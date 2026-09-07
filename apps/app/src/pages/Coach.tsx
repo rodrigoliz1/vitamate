@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
+import { Fragment, type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
 import { callOutline, cameraOutline, chatbubbleEllipsesOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, folderOpenOutline, imagesOutline, micOutline, micOffOutline, paperPlaneOutline, refreshOutline, shieldCheckmarkOutline, sparklesOutline } from 'ionicons/icons';
@@ -7,7 +7,7 @@ import { BrandMark } from '../components/BrandMark';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import { resolveUiLocale } from '../config/appFeatures';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
+import { executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
 import { isNativeIos } from '../services/nativePlatform';
 import { prepareFoodPhoto } from '../services/imageCompression';
@@ -28,12 +28,13 @@ interface CoachProps {
   onAddMeal(
     meal: Omit<MealEntry, 'id' | 'createdAt' | 'source' | 'confirmed'> & {
       source?: MealEntry['source'];
+      id?: string;
     },
   ): string;
   onDeleteMeal(id: string): void;
-  onAddManualWorkout(workout: { title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }): string;
+  onAddManualWorkout(workout: { id?: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }): string;
   onDeleteWorkout(id: string): void;
-  onAddSleep(sleep: Omit<SleepEntry, 'id' | 'createdAt'>): string;
+  onAddSleep(sleep: Omit<SleepEntry, 'id' | 'createdAt'> & { id?: string }): string;
   onDeleteSleep(id: string): void;
   onAddHealthDocument(document: Omit<HealthDocumentSummary, 'id' | 'uploadedAt'>): string;
   onReplaceMealPlanOption(slotId: string, option: MealPlanOption): void;
@@ -41,8 +42,8 @@ interface CoachProps {
 }
 
 type PendingCoachRecord =
-  | { kind: 'meal'; preview?: string; source: 'chat' | 'photo'; meal: Extract<CoachAction, { type: 'log_meal' }>['meal']; sourceChecked: boolean }
-  | { kind: 'workout'; preview?: string; source: 'chat' | 'photo'; workout: Extract<CoachAction, { type: 'log_workout' }>['workout'] };
+  | { kind: 'meal'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; meal: Extract<CoachAction, { type: 'log_meal' }>['meal']; sourceChecked: boolean }
+  | { kind: 'workout'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; workout: Extract<CoachAction, { type: 'log_workout' }>['workout'] };
 
 function createId(): string {
   const cryptoApi = globalThis.crypto as Crypto | undefined;
@@ -127,6 +128,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       timezone: profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
       profile: {
         preferredName: profile.preferredName,
+        weightKg: profile.weightKg,
         primaryGoal: profile.primaryGoal,
         activityLevel: profile.activityLevel,
         weeklyTrainingDays: profile.weeklyTrainingDays,
@@ -256,9 +258,16 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
   }, [snapshot.coachMessages.length, busy, pendingRecord, lastAction]);
 
-  const applyCoachAction = (action: CoachAction): { success: true; message: string } => {
+  const applyCoachAction = async (
+    action: CoachAction,
+    operation?: { source: 'TEXT' | 'CALL'; sourceMessageId?: string; sourceCallTurnId?: string; callId?: string },
+  ): Promise<{ success: true; message: string }> => {
+    const persistable = action.type === 'log_meal' || action.type === 'log_workout' || action.type === 'log_sleep';
+    const persisted = persistable && operation
+      ? await persistCoachAction({ action, ...operation })
+      : null;
     if (action.type === 'log_meal') {
-      const id = onAddMeal({ ...action.meal, source: 'manual' });
+      const id = onAddMeal({ ...action.meal, id: persisted?.entityId, source: action.meal.entrySource === 'photo' ? 'photo' : 'manual' });
       setLastAction({ kind: 'meal', id, label: action.meal.name });
       return {
         success: true,
@@ -266,12 +275,14 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       };
     }
     if (action.type === 'log_workout') {
+      const storedCalories = Number(persisted?.record.calories_burned);
       const id = onAddManualWorkout({
+        id: persisted?.entityId,
         title: action.workout.title,
         activityType: action.workout.activityType,
         completedAt: action.workout.occurredAt,
         durationMinutes: action.workout.durationMinutes,
-        caloriesBurned: action.workout.caloriesBurned,
+        caloriesBurned: Number.isFinite(storedCalories) ? storedCalories : action.workout.caloriesBurned,
         perceivedEffort: action.workout.perceivedEffort,
       });
       setLastAction({ kind: 'workout', id, label: action.workout.title });
@@ -281,7 +292,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       };
     }
     if (action.type === 'log_sleep') {
-      const id = onAddSleep({ ...action.sleep, source: 'vitacoach' });
+      const id = onAddSleep({ ...action.sleep, id: persisted?.entityId, source: 'vitacoach' });
       const label = `${Math.floor(action.sleep.durationMinutes / 60)} h ${action.sleep.durationMinutes % 60} min`;
       setLastAction({ kind: 'sleep', id, label });
       return {
@@ -311,9 +322,9 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     };
   };
 
-  const stageCoachAction = async (action: CoachAction, source: 'chat' | 'photo' = 'chat', preview?: string) => {
+  const stageCoachAction = async (action: CoachAction, sourceMessageId: string, source: 'chat' | 'photo' = 'chat', preview?: string) => {
     if (action.type === 'log_meal') {
-      setPendingRecord({ kind: 'meal', source, preview, meal: action.meal, sourceChecked: false });
+      setPendingRecord({ kind: 'meal', source, preview, sourceMessageId, meal: { ...action.meal, entrySource: source }, sourceChecked: false });
       try {
         const result = await recalculateCoachMeal({
           description: action.meal.name,
@@ -331,10 +342,10 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       return;
     }
     if (action.type === 'log_workout') {
-      setPendingRecord({ kind: 'workout', source, preview, workout: action.workout });
+      setPendingRecord({ kind: 'workout', source, preview, sourceMessageId, workout: action.workout });
       return;
     }
-    applyCoachAction(action);
+    await applyCoachAction(action);
   };
 
   const ask = async (
@@ -359,7 +370,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     if (appendUser) onAppendMessages([userMessage]);
     try {
       const reply = await sendCoachMessage(context(content.trim()), history, content.trim(), options?.attachment, appendUser ? userMessage : undefined, snapshot.coachMemories);
-      if (reply.action) await stageCoachAction(reply.action);
+      if (reply.action) await stageCoachAction(reply.action, userMessage.id);
       onAppendMessages([
         reply.assistantMessage ?? {
           id: createId(),
@@ -400,7 +411,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     try {
       const prompt = `Analiza la imagen antes de asumir qué contiene. Si muestra una caminadora, reloj, bicicleta, máquina o resumen de actividad física ya realizada, lee únicamente las métricas visibles y devuelve log_workout. Si muestra comida o bebida ya consumida, devuelve log_meal. Si no es posible identificar un registro real, no devuelvas acción. En actividad usa el tiempo, calorías, distancia, velocidad e inclinación visibles para titular y estimar; no inventes datos ilegibles. En comida estima con prudencia. En ambos casos explica brevemente que preparaste un borrador editable que el usuario debe confirmar; todavía no digas que quedó registrado.`;
       const reply = await sendCoachMessage(context(prompt), snapshot.coachMessages, prompt, preview, photoMessage, snapshot.coachMemories);
-      if (reply.action) await stageCoachAction(reply.action, 'photo', preview);
+      if (reply.action) await stageCoachAction(reply.action, photoMessage.id, 'photo', preview);
       onAppendMessages([
         reply.assistantMessage ?? {
           id: createId(),
@@ -436,28 +447,27 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     }
   };
 
-  const confirmPendingRecord = () => {
+  const confirmPendingRecord = async () => {
     if (!pendingRecord) return;
-    if (pendingRecord.kind === 'workout') {
-      applyCoachAction({ type: 'log_workout', workout: pendingRecord.workout });
+    setBusy(true);
+    setError('');
+    try {
+      if (pendingRecord.kind === 'workout') {
+        await applyCoachAction({ type: 'log_workout', workout: pendingRecord.workout }, { source: 'TEXT', sourceMessageId: pendingRecord.sourceMessageId });
+        setPendingRecord(null);
+        return;
+      }
+      const pendingMeal = pendingRecord;
+      await applyCoachAction(
+        { type: 'log_meal', meal: { ...pendingMeal.meal, entrySource: pendingMeal.source } },
+        { source: 'TEXT', sourceMessageId: pendingMeal.sourceMessageId },
+      );
       setPendingRecord(null);
-      return;
+    } catch (unknownError) {
+      setError(unknownError instanceof Error ? unknownError.message : 'No se pudo registrar. Tus cambios siguen disponibles para reintentar.');
+    } finally {
+      setBusy(false);
     }
-    const pendingMeal = pendingRecord;
-    const id = onAddMeal({
-      ...pendingMeal.meal,
-      source: pendingMeal.source === 'photo' ? 'photo' : 'manual',
-    });
-    onAppendMessages([
-      {
-        id: createId(),
-        role: 'assistant',
-        content: `${MEAL_LABELS[pendingMeal.meal.mealType]} registrada. La tomaré en cuenta para las recomendaciones del resto del día.`,
-        createdAt: new Date().toISOString(),
-      },
-    ]);
-    setLastAction({ kind: 'meal', id, label: pendingMeal.meal.name });
-    setPendingRecord(null);
   };
 
   const handleHealthDocument = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -597,33 +607,48 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                 <p>{english ? 'I am VITACOACH. I use your goals, workouts, meals and preferences to coach you with context. Tell me what is really going on today.' : 'Soy VITACOACH. Uso tus metas, entrenamientos, comidas y preferencias para acompañarte con contexto. Cuéntame cómo va tu día de verdad.'}</p>
               </div>
             )}
-            {snapshot.coachMessages.map((message) => (
-              <article key={message.id} className={`coach-message coach-message--${message.role}`}>
-                <span>{message.role === 'assistant' ? 'VC' : profile.preferredName.slice(0, 1).toUpperCase()}</span>
-                <div>
-                  <small>{message.role === 'assistant' ? 'VITACOACH' : english ? 'You' : 'Tú'}</small>
-                  <p>{message.content}</p>
-                </div>
-              </article>
-            ))}
+            {snapshot.coachMessages.map((message, index) => {
+              const fromCall = message.metadata?.source === 'CALL';
+              const previous = snapshot.coachMessages[index - 1];
+              const beginsCall = fromCall && previous?.metadata?.callId !== message.metadata?.callId;
+              return (
+                <Fragment key={message.id}>
+                  {beginsCall && (
+                    <div className="coach-call-divider" role="separator">
+                      <span>{english ? 'Voice call' : 'Llamada con VITACOACH'}</span>
+                      <time dateTime={message.metadata?.startedAt ?? message.createdAt}>
+                        {new Date(message.metadata?.startedAt ?? message.createdAt).toLocaleString(uiLocale, { dateStyle: 'medium', timeStyle: 'short' })}
+                      </time>
+                    </div>
+                  )}
+                  <article className={`coach-message coach-message--${message.role}${fromCall ? ' coach-message--call' : ''}`}>
+                    <span>{message.role === 'assistant' ? 'VC' : profile.preferredName.slice(0, 1).toUpperCase()}</span>
+                    <div>
+                      <small>{message.role === 'assistant' ? 'VITACOACH' : english ? 'You' : 'Tú'}{fromCall ? ` · ${english ? 'call' : 'llamada'}` : ''}</small>
+                      <p>{message.content}</p>
+                    </div>
+                  </article>
+                </Fragment>
+              );
+            })}
             {pendingRecord && (
               <article className="coach-food-confirmation">
                 {pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}
                 <div>
                   <small>{pendingRecord.kind === 'meal' ? `Borrador de alimento${pendingRecord.sourceChecked ? ' · contrastado con fuentes' : ''}` : 'Borrador de actividad física'} · revisa antes de guardar</small>
                   {pendingRecord.kind === 'meal' ? <>
-                    <label className="field"><span>Alimento y porciones</span><input value={pendingRecord.meal.name} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, name: event.target.value }, sourceChecked: false })} /></label>
+                    <label className="field"><span>Alimento y porciones</span><input value={pendingRecord.meal.name} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, name: event.target.value, components: [], confidence: 'LOW', sourceReference: null, estimationNote: 'Descripción modificada por el usuario; se volverá a consultar antes de guardar.' }, sourceChecked: false })} /></label>
                     <div className="form-grid">
                       <label className="field"><span>Momento</span><select value={pendingRecord.meal.mealType} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, mealType: event.target.value as MealType } })}>{Object.entries(MEAL_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
                       <label className="field"><span>Fecha y hora</span><input type="datetime-local" value={toLocalDateTimeInput(pendingRecord.meal.occurredAt)} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, occurredAt: fromLocalDateTimeInput(event.target.value) } })} /></label>
                     </div>
                     <div className="form-grid coach-record-macros">
-                      <NumberField label="kcal" value={pendingRecord.meal.calories} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, calories: value } })} />
-                      <NumberField label="Proteína (g)" value={pendingRecord.meal.proteinG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, proteinG: value } })} />
-                      <NumberField label="Carbos (g)" value={pendingRecord.meal.carbohydratesG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, carbohydratesG: value } })} />
-                      <NumberField label="Grasa (g)" value={pendingRecord.meal.fatG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, fatG: value } })} />
+                      <NumberField label="kcal" value={pendingRecord.meal.calories} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, calories: value, dataSource: 'user_override', estimationNote: 'Totales ajustados por el usuario antes de confirmar.' } })} />
+                      <NumberField label="Proteína (g)" value={pendingRecord.meal.proteinG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, proteinG: value, dataSource: 'user_override', estimationNote: 'Totales ajustados por el usuario antes de confirmar.' } })} />
+                      <NumberField label="Carbos (g)" value={pendingRecord.meal.carbohydratesG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, carbohydratesG: value, dataSource: 'user_override', estimationNote: 'Totales ajustados por el usuario antes de confirmar.' } })} />
+                      <NumberField label="Grasa (g)" value={pendingRecord.meal.fatG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, fatG: value, dataSource: 'user_override', estimationNote: 'Totales ajustados por el usuario antes de confirmar.' } })} />
                     </div>
-                    <IonButton size="small" fill="outline" disabled={busy} onClick={() => void stageCoachAction({ type: 'log_meal', meal: pendingRecord.meal }, pendingRecord.source, pendingRecord.preview)}><IonIcon slot="start" icon={refreshOutline} />Recalcular con fuentes</IonButton>
+                    <IonButton size="small" fill="outline" disabled={busy} onClick={() => void stageCoachAction({ type: 'log_meal', meal: pendingRecord.meal }, pendingRecord.sourceMessageId, pendingRecord.source, pendingRecord.preview)}><IonIcon slot="start" icon={refreshOutline} />Recalcular con fuentes</IonButton>
                   </> : <>
                     <label className="field"><span>Actividad</span><input value={pendingRecord.workout.title} onChange={(event) => setPendingRecord({ ...pendingRecord, workout: { ...pendingRecord.workout, title: event.target.value } })} /></label>
                     <div className="form-grid">
@@ -637,7 +662,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                     </div>
                   </>}
                   <div>
-                    <IonButton size="small" className="primary-button" onClick={confirmPendingRecord}>
+                    <IonButton size="small" className="primary-button" disabled={busy} onClick={() => void confirmPendingRecord()}>
                       Confirmar y registrar
                     </IonButton>
                     <IonButton size="small" fill="clear" color="medium" onClick={() => setPendingRecord(null)}>
@@ -726,6 +751,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
         onEnded={async (event) => {
           const result = await recordCoachCall({ locale: uiLocale, ...event });
           onVoiceBalance(result.voiceBalance);
+          if (result.transcriptMessages.length) onMergeMessages(result.transcriptMessages);
           if (result.voiceBalance.totalRemainingSeconds <= 0) setVoiceCatalogOpen(true);
         }}
       />
@@ -917,7 +943,9 @@ function realtimeToolAction(name: string, rawArguments: string): CoachAction {
   throw new Error('Acción no autorizada');
 }
 
-function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, onEnded }: { open: boolean; english: boolean; getContext(): CoachChatContext; onClose(): void; onExhausted(): void; onAction(action: CoachAction): { success: true; message: string } | Promise<{ success: true; message: string }>; onEnded(event: { callSessionId: string; durationSeconds: number; startedAt: string; endedAt: string; usage: RealtimeCallUsage }): void | Promise<void> }) {
+type VoiceCallState = 'IDLE' | 'CONNECTING' | 'LISTENING' | 'USER_SPEAKING' | 'PROCESSING' | 'COACH_SPEAKING' | 'INTERRUPTED' | 'RECONNECTING' | 'ENDING' | 'ERROR';
+
+function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, onEnded }: { open: boolean; english: boolean; getContext(): CoachChatContext; onClose(): void; onExhausted(): void; onAction(action: CoachAction, operation: { source: 'CALL'; callId: string; sourceCallTurnId: string }): Promise<{ success: true; message: string }>; onEnded(event: { callSessionId: string; durationSeconds: number; startedAt: string; endedAt: string; transcript: CoachChatMessage[]; usage: RealtimeCallUsage }): void | Promise<void> }) {
   const connectionFailureMessage = english ? 'The call could not connect with VITACOACH. Try again.' : 'No se logró enlazar la llamada con VITACOACH. Intentalo de nuevo';
   const [listening, setListening] = useState(false);
   const [callActive, setCallActive] = useState(false);
@@ -929,6 +957,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
   const [connectionError, setConnectionError] = useState(false);
   const [requiresSecureContext, setRequiresSecureContext] = useState(false);
   const [status, setStatus] = useState(english ? 'Connecting with VITACOACH…' : 'Conectando con VITACOACH…');
+  const [callState, setCallState] = useState<VoiceCallState>('IDLE');
   const activeRef = useRef(false);
   const speakingRef = useRef(false);
   const mutedRef = useRef(false);
@@ -945,6 +974,19 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
   const finalizedRef = useRef(false);
   const greetingSentRef = useRef(false);
   const usageRef = useRef<RealtimeCallUsage>(emptyRealtimeUsage());
+  const transcriptRef = useRef(new Map<string, CoachChatMessage>());
+
+  const appendFinalTranscript = (key: string, role: CoachChatMessage['role'], content: string) => {
+    const normalized = content.trim();
+    if (!normalized || transcriptRef.current.has(key)) return;
+    transcriptRef.current.set(key, {
+      id: createId(),
+      role,
+      content: normalized,
+      createdAt: new Date().toISOString(),
+      metadata: { source: 'CALL', ...(callSessionIdRef.current ? { callId: callSessionIdRef.current } : {}) },
+    });
+  };
 
   useEffect(() => {
     if (!meteringStarted) {
@@ -1015,6 +1057,8 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
     setRequiresSecureContext(false);
     setCallActive(true);
     setStatus(english ? 'Connecting with VITACOACH…' : 'Conectando con VITACOACH…');
+    setCallState('CONNECTING');
+    transcriptRef.current.clear();
     playConnectionTone();
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
       activeRef.current = false;
@@ -1022,6 +1066,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
       setConnectionError(true);
       setRequiresSecureContext(true);
       setStatus(connectionFailureMessage);
+      setCallState('ERROR');
       return;
     }
     try {
@@ -1075,6 +1120,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
         speakingRef.current = true;
         setSpeaking(true);
         setStatus(english ? 'VITACOACH is answering…' : 'VITACOACH está contestando…');
+        setCallState('COACH_SPEAKING');
         const preferredName = callContext.profile.preferredName.trim().slice(0, 60);
         const greeting = english ? `Hi ${preferredName || 'there'}, how can I help you today?` : `${preferredName ? `Hola ${preferredName}` : 'Hola'}, ¿en qué te puedo ayudar hoy?`;
         channel.send(
@@ -1093,6 +1139,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
         if (!activeRef.current) return;
         setConnectionError(true);
         setStatus(connectionFailureMessage);
+        setCallState('ERROR');
       };
       const resolveToolCall = async (callId: string, name: string, rawArguments: string) => {
         if (completedToolCallsRef.current.has(callId)) return;
@@ -1101,10 +1148,13 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
         setSpeaking(false);
         speakingRef.current = false;
         setStatus(english ? 'Updating your VITAMATE data…' : 'Actualizando tus datos en VITAMATE…');
+        setCallState('PROCESSING');
         let output: Record<string, unknown>;
         try {
           const action = realtimeToolAction(name, rawArguments);
-          output = await onAction(action);
+          const currentCallId = callSessionIdRef.current;
+          if (!currentCallId) throw new Error(english ? 'The call reference was lost.' : 'Se perdió la referencia de la llamada.');
+          output = await onAction(action, { source: 'CALL', callId: currentCallId, sourceCallTurnId: callId });
         } catch (error) {
           output = {
             success: false,
@@ -1131,6 +1181,9 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
             call_id?: string;
             name?: string;
             arguments?: string;
+            item_id?: string;
+            response_id?: string;
+            transcript?: string;
             error?: { message?: string };
             session?: { audio?: { output?: { voice?: string } } };
             response?: {
@@ -1140,6 +1193,8 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
                 name?: string;
                 call_id?: string;
                 arguments?: string;
+                id?: string;
+                content?: Array<{ type?: string; transcript?: string; text?: string }>;
               }>;
             };
           };
@@ -1148,6 +1203,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
             setSpeaking(false);
             speakingRef.current = false;
             setStatus(connectionFailureMessage);
+            setCallState('ERROR');
           }
           if (payload.type === 'session.created' || payload.type === 'session.updated') {
             const activeVoice = payload.session?.audio?.output?.voice;
@@ -1166,6 +1222,8 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
                 setStatus(connectionFailureMessage);
               });
             }
+            if (speakingRef.current) setCallState('INTERRUPTED');
+            else setCallState('USER_SPEAKING');
             setListening(true);
             setSpeaking(false);
             speakingRef.current = false;
@@ -1176,7 +1234,14 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
             setSpeaking(true);
             speakingRef.current = true;
             setStatus(english ? 'VITACOACH is speaking…' : 'VITACOACH está respondiendo…');
+            setCallState('COACH_SPEAKING');
             void audio.play().catch(() => undefined);
+          }
+          if (payload.type === 'conversation.item.input_audio_transcription.completed' && payload.transcript) {
+            appendFinalTranscript(`user:${payload.item_id ?? createId()}`, 'user', payload.transcript);
+          }
+          if (payload.type === 'response.output_audio_transcript.done' && payload.transcript) {
+            appendFinalTranscript(`assistant:${payload.response_id ?? payload.item_id ?? createId()}`, 'assistant', payload.transcript);
           }
           if (payload.type === 'response.function_call_arguments.done' && payload.call_id && payload.name) {
             void resolveToolCall(payload.call_id, payload.name, payload.arguments ?? '{}');
@@ -1185,6 +1250,10 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
             usageRef.current = accumulateRealtimeUsage(usageRef.current, payload.response?.usage);
             let hasToolCall = false;
             for (const output of payload.response?.output ?? []) {
+              const finalTranscript = output.content?.find((content) => content.transcript || content.text);
+              if (output.type === 'message' && finalTranscript) {
+                appendFinalTranscript(`assistant:${output.id ?? createId()}`, 'assistant', finalTranscript.transcript ?? finalTranscript.text ?? '');
+              }
               if (output.type !== 'function_call' || !output.name || !output.call_id) continue;
               hasToolCall = true;
               void resolveToolCall(output.call_id, output.name, output.arguments ?? '{}');
@@ -1194,6 +1263,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
               setSpeaking(false);
               setListening(!mutedRef.current);
               setStatus(mutedRef.current ? (english ? 'Microphone muted' : 'Micrófono silenciado') : english ? 'Listening…' : 'Escuchando…');
+              setCallState(mutedRef.current ? 'IDLE' : 'LISTENING');
             }
           }
         } catch {
@@ -1205,6 +1275,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
         if (['failed', 'disconnected'].includes(peer.connectionState) && activeRef.current) {
           setConnectionError(true);
           setStatus(connectionFailureMessage);
+          setCallState(peer.connectionState === 'disconnected' ? 'RECONNECTING' : 'ERROR');
         }
       };
       const offer = await peer.createOffer();
@@ -1235,6 +1306,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
       speakingRef.current = false;
       setConnectionError(true);
       setStatus(connectionFailureMessage);
+      setCallState('ERROR');
     }
   };
   const toggleMute = () => {
@@ -1273,6 +1345,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
     setCallActive(false);
     setMeteringStarted(false);
     setConnectionError(false);
+    setCallState('IDLE');
   }
   async function finishReservation() {
     const callSessionId = callSessionIdRef.current;
@@ -1285,6 +1358,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
       startedAt: startedAtRef.current ?? reservationAtRef.current ?? endedAt,
       endedAt,
       usage: usageRef.current,
+      transcript: [...transcriptRef.current.values()].sort((left, right) => left.createdAt.localeCompare(right.createdAt)),
     });
   }
   const retry = () => {
@@ -1295,6 +1369,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
     });
   };
   function close() {
+    setCallState('ENDING');
     void finishReservation().catch(() => undefined);
     stopTransport();
     onClose();
@@ -1316,7 +1391,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
       onDidDismiss={close}
       className="voice-call-modal"
     >
-      <div className="voice-call">
+      <div className="voice-call" data-call-state={callState}>
         <audio
           ref={audioRef}
           className="voice-remote-audio"

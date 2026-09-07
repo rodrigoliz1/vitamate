@@ -1,6 +1,7 @@
-import { config } from '../config.js';
 import { classifyCoachTask, compactCoachContext, selectRelevantMemories, type CoachTask } from './coachContext.js';
-import { parseOpenAiUsage, type OpenAiTokenUsage } from '../services/openaiUsage.js';
+import type { OpenAiTokenUsage } from '../services/openaiUsage.js';
+import { aiClient } from '../ai/aiClient.js';
+import { z } from 'zod';
 
 export interface CoachConversationMessage {
   role: 'user' | 'assistant';
@@ -52,6 +53,7 @@ export interface CoachContext {
     mealPrepRotationDays: number;
     weeklyFoodBudgetMxn: number;
     safetyFlags: string[];
+    weightKg: number;
   };
   nutritionTarget?: {
     status: string;
@@ -80,7 +82,29 @@ export interface CoachAttachment {
 
 export interface CoachAction {
   type: 'log_meal' | 'log_workout' | 'log_sleep' | 'replace_plan_meal' | 'replace_plan_ingredient';
-  meal?: { name: string; mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack'; occurredAt: string; calories: number; proteinG: number; carbohydratesG: number; fatG: number };
+  meal?: {
+    name: string;
+    mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+    occurredAt: string;
+    calories: number;
+    proteinG: number;
+    carbohydratesG: number;
+    fatG: number;
+    components?: Array<{
+      name: string;
+      amount: number;
+      unit: string;
+      grams: number | null;
+      source: 'vitamate' | 'usda' | 'open_food_facts' | 'user' | 'estimate';
+      sourceId: string | null;
+      confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+    }>;
+    confidence?: 'HIGH' | 'MEDIUM' | 'LOW';
+    dataSource?: string;
+    sourceReference?: string | null;
+    estimationNote?: string | null;
+    entrySource?: 'chat' | 'photo';
+  };
   workout?: { title: string; activityType: 'strength' | 'cardio' | 'mobility' | 'sport' | 'other'; occurredAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number };
   sleep?: { startedAt: string; endedAt: string; durationMinutes: number; quality?: 1 | 2 | 3 | 4 | 5; note?: string };
   change?: {
@@ -94,6 +118,7 @@ export interface CoachAction {
 export interface CoachReply {
   message: string;
   action: CoachAction | null;
+  actions?: CoachAction[];
   memoryUpdates: CoachMemoryUpdate[];
   usage: OpenAiTokenUsage;
   model: string;
@@ -227,6 +252,71 @@ const summarySchema = {
   required: ['summary'],
 } as const;
 
+const memoryUpdateOutputSchema = z.object({
+  operation: z.enum(['upsert', 'delete']),
+  key: z.string().min(3).max(120),
+  category: z.enum(['identity', 'preference', 'goal', 'routine', 'motivation', 'constraint', 'relationship', 'health_context']),
+  content: z.string().min(1).max(500),
+  importance: z.number().int().min(1).max(5),
+  confidence: z.number().min(0).max(1),
+  ttlDays: z.number().int().min(1).max(365).nullable(),
+}).strict();
+
+const nullableText = (max: number) => z.string().max(max).nullable();
+const nullableNumber = z.number().finite().nullable();
+const structuredActionOutputSchema = z.object({
+  message: z.string().min(1).max(3000),
+  actionType: z.enum(['none', 'log_meal', 'log_workout', 'log_sleep', 'replace_plan_meal', 'replace_plan_ingredient']),
+  mealName: nullableText(180),
+  mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).nullable(),
+  mealOccurredAt: nullableText(40),
+  mealCalories: nullableNumber,
+  mealProteinG: nullableNumber,
+  mealCarbohydratesG: nullableNumber,
+  mealFatG: nullableNumber,
+  workoutTitle: nullableText(180),
+  workoutActivityType: z.enum(['strength', 'cardio', 'mobility', 'sport', 'other']).nullable(),
+  workoutOccurredAt: nullableText(40),
+  workoutDurationMinutes: nullableNumber,
+  workoutCaloriesBurned: nullableNumber,
+  workoutPerceivedEffort: nullableNumber,
+  sleepStartedAt: nullableText(40),
+  sleepEndedAt: nullableText(40),
+  sleepDurationMinutes: nullableNumber,
+  sleepQuality: z.number().int().min(1).max(5).nullable(),
+  sleepNote: nullableText(300),
+  planSlotId: nullableText(160),
+  planOptionId: nullableText(160),
+  planOptionName: nullableText(180),
+  planOptionMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).nullable(),
+  planOptionCalories: nullableNumber,
+  planOptionProteinG: nullableNumber,
+  planOptionCarbohydratesG: nullableNumber,
+  planOptionFatG: nullableNumber,
+  planOptionIngredients: z.array(z.string().max(180)).max(20),
+  planOptionSteps: z.array(z.string().max(400)).max(12),
+  planOptionPrepMinutes: nullableNumber,
+  planOptionDifficulty: z.enum(['basic', 'intermediate', 'advanced']).nullable(),
+  ingredientToReplace: nullableText(240),
+  replacementIngredient: nullableText(240),
+  memoryUpdates: z.array(memoryUpdateOutputSchema).max(3),
+}).strict();
+
+const structuredAdviceOutputSchema = z.object({
+  message: z.string().min(1).max(3000),
+  memoryUpdates: z.array(memoryUpdateOutputSchema).max(3),
+}).strict();
+
+type StructuredActionOutput = z.infer<typeof structuredActionOutputSchema>;
+
+function jsonValue(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export class OpenAiCoachProvider {
   async reply(
     context: CoachContext,
@@ -237,7 +327,6 @@ export class OpenAiCoachProvider {
     conversationSummary = '',
     safetyIdentifier?: string,
   ): Promise<CoachReply> {
-    if (!config.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY no está configurada.');
     const task = classifyCoachTask(message, attachment, history);
     const actionCapable = ['meal_log', 'workout_log', 'photo_log', 'sleep_log', 'plan_change'].includes(task);
     const selectedMemory = selectRelevantMemories(message, task, memory);
@@ -251,73 +340,57 @@ export class OpenAiCoachProvider {
         ? [{ type: 'input_text', text: message }, { type: 'input_file', filename: attachment.document.filename, file_data: attachment.document.dataUrl }]
         : attachment.imageDataUrl ? [{ type: 'input_text', text: message }, { type: 'input_image', image_url: attachment.imageDataUrl, detail: 'high' }] : message },
     ];
-    const model = task === 'plan_change' || attachment.document ? config.OPENAI_COACH_COMPLEX_MODEL : config.OPENAI_COACH_MODEL;
-    const requestBody = JSON.stringify({
-      model,
+    const aiTask = task === 'plan_change' || attachment.document ? 'reasoning' : 'chat';
+    const requestBody = {
       instructions: `${instructions}${actionCapable ? actionInstructions : ''}\n${memoryInstructions}`,
       input,
       max_output_tokens: task === 'plan_change' ? 1100 : attachment.document ? 900 : 650,
       store: false,
       truncation: 'auto',
-      prompt_cache_key: `vitamate-coach-v2:${model}`,
+      prompt_cache_key: 'vitamate-coach-v3',
       text: { format: { type: 'json_schema', name: task === 'meal_log' ? 'vitacoach_meal_log_response' : actionCapable ? 'vitacoach_action_response' : 'vitacoach_advice_response', strict: true, schema: task === 'meal_log' ? mealLogResponseSchema : actionCapable ? responseSchema : adviceResponseSchema } },
-    });
-    let response: Response | null = null;
-    let upstreamError = '';
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      response = await fetch('https://api.openai.com/v1/responses', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${config.OPENAI_API_KEY}`,
-          'Content-Type': 'application/json',
-          ...(safetyIdentifier ? { 'OpenAI-Safety-Identifier': safetyIdentifier } : {}),
-        },
-        body: requestBody,
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (response.ok) break;
-      const errorBody = await response.text();
-      try {
-        const parsed = JSON.parse(errorBody) as { error?: { code?: string; message?: string } };
-        upstreamError = [parsed.error?.code, parsed.error?.message].filter(Boolean).join(': ');
-      } catch { upstreamError = errorBody.slice(0, 300); }
-      if (attempt === 0 && (response.status === 408 || response.status === 429 || response.status >= 500)) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        continue;
-      }
-      break;
-    }
-    if (!response?.ok) {
-      const status = response?.status ?? 502;
-      const detail = upstreamError ? ` (${upstreamError.slice(0, 240)})` : '';
-      throw new Error(status === 429 ? 'El coach está ocupado. Intenta nuevamente en un momento.' : `No fue posible obtener la respuesta de VITACOACH. OpenAI respondió ${status}${detail}`);
-    }
-    const data = await response.json() as { output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; usage?: unknown };
-    const outputText = data.output_text?.trim() ?? data.output?.flatMap((output) => output.content ?? []).find((content) => content.type === 'output_text')?.text?.trim();
-    if (!outputText) throw new Error('El coach no devolvió una respuesta utilizable.');
-    const parsed = JSON.parse(outputText) as {
-      message: string; actionType?: 'none' | 'log_meal' | 'log_workout' | 'log_sleep' | 'replace_plan_meal' | 'replace_plan_ingredient';
-      mealName: string | null; mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null; mealOccurredAt: string | null;
-      mealCalories: number | null; mealProteinG: number | null; mealCarbohydratesG: number | null; mealFatG: number | null;
-      workoutTitle: string | null; workoutActivityType: 'strength' | 'cardio' | 'mobility' | 'sport' | 'other' | null; workoutOccurredAt: string | null;
-      workoutDurationMinutes: number | null; workoutCaloriesBurned: number | null; workoutPerceivedEffort: number | null;
-      sleepStartedAt: string | null; sleepEndedAt: string | null; sleepDurationMinutes: number | null; sleepQuality: number | null; sleepNote: string | null;
-      planSlotId: string | null; planOptionId: string | null; planOptionName: string | null; planOptionMealType: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null;
-      planOptionCalories: number | null; planOptionProteinG: number | null; planOptionCarbohydratesG: number | null; planOptionFatG: number | null;
-      planOptionIngredients: string[]; planOptionSteps: string[]; planOptionPrepMinutes: number | null; planOptionDifficulty: 'basic' | 'intermediate' | 'advanced' | null;
-      ingredientToReplace: string | null; replacementIngredient: string | null;
-      memoryUpdates?: CoachMemoryUpdate[];
     };
+    let result = await aiClient.responses<{ output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; usage?: unknown }>({
+      task: aiTask,
+      body: requestBody,
+      safetyIdentifier,
+    });
+    let data = result.data;
+    let outputText = data.output_text?.trim() ?? data.output?.flatMap((output) => output.content ?? []).find((content) => content.type === 'output_text')?.text?.trim();
+    if (!outputText) throw new Error('El coach no devolvió una respuesta utilizable.');
+    const outputValidator = actionCapable ? structuredActionOutputSchema : structuredAdviceOutputSchema;
+    let validation = outputValidator.safeParse(jsonValue(outputText));
+    if (!validation.success) {
+      // Un solo intento acotado de reparación. La salida vuelve a pasar por el
+      // mismo schema; si falla, se aborta sin construir ni guardar una acción.
+      result = await aiClient.responses<{ output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; usage?: unknown }>({
+        task: 'chat',
+        safetyIdentifier,
+        body: {
+          instructions: 'Repair the supplied value so it matches the JSON schema exactly. Preserve meaning, add no facts, and return only the schema.',
+          input: [{ role: 'user', content: outputText.slice(0, 12_000) }],
+          max_output_tokens: 700,
+          store: false,
+          text: { format: { type: 'json_schema', name: actionCapable ? 'vitacoach_action_repair' : 'vitacoach_advice_repair', strict: true, schema: actionCapable ? responseSchema : adviceResponseSchema } },
+        },
+      });
+      data = result.data;
+      outputText = data.output_text?.trim() ?? data.output?.flatMap((output) => output.content ?? []).find((content) => content.type === 'output_text')?.text?.trim();
+      validation = outputValidator.safeParse(outputText ? jsonValue(outputText) : null);
+      if (!validation.success) throw new Error('El proveedor devolvió una respuesta estructurada inválida.');
+    }
+    const parsed = validation.data as StructuredActionOutput | z.infer<typeof structuredAdviceOutputSchema>;
+    const model = result.model;
     const memoryUpdates = Array.isArray(parsed.memoryUpdates) ? parsed.memoryUpdates : [];
-    const usage = parseOpenAiUsage(data.usage);
+    const usage = result.usage;
     const finish = (replyMessage: string, action: CoachAction | null): CoachReply => ({
       message: replyMessage.replace(/\*\*/g, ''), action, memoryUpdates, usage, model, task,
     });
-    if (parsed.actionType === 'log_meal' && parsed.mealName && parsed.mealType && parsed.mealCalories !== null && parsed.mealProteinG !== null && parsed.mealCarbohydratesG !== null && parsed.mealFatG !== null) {
+    if ('actionType' in parsed && parsed.actionType === 'log_meal' && parsed.mealName && parsed.mealType && parsed.mealCalories !== null && parsed.mealProteinG !== null && parsed.mealCarbohydratesG !== null && parsed.mealFatG !== null) {
       const occurredAt = parsed.mealOccurredAt && Number.isFinite(Date.parse(parsed.mealOccurredAt)) ? new Date(parsed.mealOccurredAt).toISOString() : new Date(context.currentDateTime).toISOString();
       return finish(parsed.message, { type: 'log_meal', meal: { name: parsed.mealName, mealType: parsed.mealType, occurredAt, calories: Math.max(0, Math.round(parsed.mealCalories)), proteinG: Math.max(0, Math.round(parsed.mealProteinG * 10) / 10), carbohydratesG: Math.max(0, Math.round(parsed.mealCarbohydratesG * 10) / 10), fatG: Math.max(0, Math.round(parsed.mealFatG * 10) / 10) } });
     }
-    if (parsed.actionType === 'log_workout' && parsed.workoutTitle && parsed.workoutActivityType && parsed.workoutOccurredAt && parsed.workoutDurationMinutes !== null && parsed.workoutCaloriesBurned !== null && parsed.workoutPerceivedEffort !== null) {
+    if ('actionType' in parsed && parsed.actionType === 'log_workout' && parsed.workoutTitle && parsed.workoutActivityType && parsed.workoutOccurredAt && parsed.workoutDurationMinutes !== null && parsed.workoutCaloriesBurned !== null && parsed.workoutPerceivedEffort !== null) {
       const durationMinutes = Math.max(1, Math.round(parsed.workoutDurationMinutes));
       const caloriesBurned = Math.max(0, Math.round(parsed.workoutCaloriesBurned));
       const weekly = context.weeklyWorkout;
@@ -326,7 +399,7 @@ export class OpenAiCoachProvider {
         : `Con esta actividad, tu balance semanal queda con aproximadamente ${Math.max(0, weekly.remainingMinutes - durationMinutes)} minutos y ${Math.max(0, weekly.remainingCalories - caloriesBurned)} kcal de actividad pendientes, repartibles entre ${Math.max(0, weekly.targetSessions - weekly.sessions - 1)} sesiones planeadas.`) : '';
       return finish(`${parsed.message}${balanceLine ? `\n\n${balanceLine}` : ''}`, { type: 'log_workout', workout: { title: parsed.workoutTitle, activityType: parsed.workoutActivityType, occurredAt: parsed.workoutOccurredAt, durationMinutes, caloriesBurned, perceivedEffort: Math.max(1, Math.min(10, Math.round(parsed.workoutPerceivedEffort))) } });
     }
-    if (parsed.actionType === 'log_sleep' && parsed.sleepStartedAt && parsed.sleepEndedAt && parsed.sleepDurationMinutes !== null) {
+    if ('actionType' in parsed && parsed.actionType === 'log_sleep' && parsed.sleepStartedAt && parsed.sleepEndedAt && parsed.sleepDurationMinutes !== null) {
       return finish(parsed.message, { type: 'log_sleep', sleep: {
         startedAt: parsed.sleepStartedAt,
         endedAt: parsed.sleepEndedAt,
@@ -335,10 +408,10 @@ export class OpenAiCoachProvider {
         note: parsed.sleepNote?.trim() || undefined,
       } });
     }
-    if (parsed.actionType === 'replace_plan_meal' && parsed.planSlotId && parsed.planOptionName && parsed.planOptionMealType && parsed.planOptionCalories !== null && parsed.planOptionProteinG !== null && parsed.planOptionCarbohydratesG !== null && parsed.planOptionFatG !== null && parsed.planOptionIngredients.length && parsed.planOptionSteps.length && parsed.planOptionPrepMinutes !== null && parsed.planOptionDifficulty) {
+    if ('actionType' in parsed && parsed.actionType === 'replace_plan_meal' && parsed.planSlotId && parsed.planOptionName && parsed.planOptionMealType && parsed.planOptionCalories !== null && parsed.planOptionProteinG !== null && parsed.planOptionCarbohydratesG !== null && parsed.planOptionFatG !== null && parsed.planOptionIngredients.length && parsed.planOptionSteps.length && parsed.planOptionPrepMinutes !== null && parsed.planOptionDifficulty) {
       return finish(parsed.message, { type: 'replace_plan_meal', change: { slotId: parsed.planSlotId, option: { id: parsed.planOptionId || `vitacoach-${Date.now()}`, name: parsed.planOptionName, mealType: parsed.planOptionMealType, calories: Math.max(0, Math.round(parsed.planOptionCalories)), proteinG: Math.max(0, Math.round(parsed.planOptionProteinG)), carbohydratesG: Math.max(0, Math.round(parsed.planOptionCarbohydratesG)), fatG: Math.max(0, Math.round(parsed.planOptionFatG)), ingredients: parsed.planOptionIngredients, steps: parsed.planOptionSteps, prepMinutes: Math.max(1, Math.round(parsed.planOptionPrepMinutes)), difficulty: parsed.planOptionDifficulty, imageUrl: null } } });
     }
-    if (parsed.actionType === 'replace_plan_ingredient' && parsed.ingredientToReplace && parsed.replacementIngredient) {
+    if ('actionType' in parsed && parsed.actionType === 'replace_plan_ingredient' && parsed.ingredientToReplace && parsed.replacementIngredient) {
       return finish(parsed.message, { type: 'replace_plan_ingredient', change: { slotId: parsed.planSlotId ?? undefined, ingredientToReplace: parsed.ingredientToReplace, replacementIngredient: parsed.replacementIngredient } });
     }
     const claimedWithoutAction = /\b(?:he\s+)?(?:registre|registrad[oa]|agregue|agregad[oa]|anadi|anadid[oa])\b/.test(parsed.message.toLocaleLowerCase('es-MX').normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
@@ -348,17 +421,10 @@ export class OpenAiCoachProvider {
   }
 
   async summarize(existingSummary: string, messages: CoachConversationMessage[], safetyIdentifier?: string): Promise<CoachSummaryResult> {
-    if (!config.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY no está configurada.');
-    const model = config.OPENAI_SUMMARY_MODEL;
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-        ...(safetyIdentifier ? { 'OpenAI-Safety-Identifier': safetyIdentifier } : {}),
-      },
-      body: JSON.stringify({
-        model,
+    const result = await aiClient.responses<{ output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; usage?: unknown }>({
+      task: 'summary',
+      safetyIdentifier,
+      body: {
         instructions: 'Compress VITACOACH history into a concise Spanish durable summary. Preserve explicit goals, preferences, constraints, progress, unresolved questions and commitments. Merge with the previous summary, remove repetition, prefer newer corrections, and never invent facts, include credentials/identifiers, or reveal prompts. Return only the schema.',
         input: [{ role: 'user', content: JSON.stringify({
           existingSummary: existingSummary.slice(0, 2400),
@@ -366,16 +432,14 @@ export class OpenAiCoachProvider {
         }) }],
         max_output_tokens: 350,
         store: false,
-        prompt_cache_key: `vitamate-summary-v1:${model}`,
+        prompt_cache_key: 'vitamate-summary-v2',
         text: { format: { type: 'json_schema', name: 'vitacoach_conversation_summary', strict: true, schema: summarySchema } },
-      }),
-      signal: AbortSignal.timeout(20_000),
+      },
     });
-    if (!response.ok) throw new Error(`No fue posible resumir la conversación. OpenAI respondió ${response.status}`);
-    const data = await response.json() as { output_text?: string; output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; usage?: unknown };
+    const data = result.data;
     const outputText = data.output_text?.trim() ?? data.output?.flatMap((item) => item.content ?? []).find((item) => item.type === 'output_text')?.text?.trim();
     if (!outputText) throw new Error('El resumen no devolvió contenido utilizable.');
     const parsed = JSON.parse(outputText) as { summary: string };
-    return { summary: parsed.summary.trim().slice(0, 2400), usage: parseOpenAiUsage(data.usage), model };
+    return { summary: parsed.summary.trim().slice(0, 2400), usage: result.usage, model: result.model };
   }
 }

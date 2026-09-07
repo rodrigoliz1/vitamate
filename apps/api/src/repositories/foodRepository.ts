@@ -32,7 +32,13 @@ export class FoodRepository {
     if (!supabaseAdmin) return curated.slice(0, limit);
     const safe = normalized.replaceAll(',', ' ').replaceAll('%', '');
     const { data, error } = await supabaseAdmin.from('foods').select('*').neq('quality_status', 'rejected').ilike('search_text', `%${safe}%`).limit(limit * 2);
-    if (error) throw error;
+    // El catálogo embebido debe seguir funcionando durante una caída o una
+    // migración incompleta de Supabase. Un fallo de la caché nunca debe impedir
+    // registrar alimentos conocidos.
+    if (error) {
+      if (curated.length) return curated.slice(0, limit);
+      throw error;
+    }
     const combined = [...curated, ...(data ?? []).map(fromRow)];
     const unique = combined.filter((food, index, all) => all.findIndex((candidate) =>
       candidate.source === food.source && (candidate.externalId ?? candidate.name) === (food.externalId ?? food.name)

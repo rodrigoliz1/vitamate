@@ -274,13 +274,14 @@ export function useVitamate() {
   const addMeal = useCallback(
     (
       meal: Omit<MealEntry, 'id' | 'createdAt' | 'source' | 'confirmed'> & {
+        id?: string;
         source?: MealEntry['source'];
       },
     ) => {
       const now = new Date().toISOString();
       const entry: MealEntry = {
         ...meal,
-        id: createId(),
+        id: meal.id ?? createId(),
         createdAt: now,
         source: meal.source ?? 'manual',
         confirmed: true,
@@ -359,8 +360,8 @@ export function useVitamate() {
   );
 
   const addManualWorkout = useCallback(
-    (workout: { title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }) => {
-      const id = createId();
+    (workout: { id?: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }) => {
+      const id = workout.id ?? createId();
       const session: WorkoutSession = {
         id,
         workoutDayId: 'manual',
@@ -531,10 +532,10 @@ export function useVitamate() {
   );
 
   const addSleep = useCallback(
-    (input: Omit<SleepEntry, 'id' | 'createdAt'>) => {
+    (input: Omit<SleepEntry, 'id' | 'createdAt'> & { id?: string }) => {
       const entry: SleepEntry = {
         ...input,
-        id: createId(),
+        id: input.id ?? createId(),
         createdAt: new Date().toISOString(),
       };
       update((current) => ({

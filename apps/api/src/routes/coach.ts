@@ -3,16 +3,19 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OpenAiCoachProvider } from '../providers/openaiCoach.js';
 import { compactRealtimeCoachContext, compactCoachContext, selectRelevantMemories } from '../providers/coachContext.js';
-import { listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachExchange, persistCoachSummary, seedCoachMemories } from '../repositories/coachRepository.js';
+import { listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, seedCoachMemories } from '../repositories/coachRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
-import { recalculateMealFromSources, tryDeterministicCoachReply } from '../services/coachDeterministic.js';
+import { recalculateMealFromSources } from '../services/coachDeterministic.js';
 import { recordAiUsage } from '../services/openaiUsage.js';
 import { config } from '../config.js';
 import { verifySupabaseAccessToken } from '../services/supabase.js';
 import { requirePremium } from '../repositories/billingRepository.js';
 import { cancelVoiceCall, completeVoiceCall, getVoiceCreditBalance, heartbeatVoiceCall, reserveVoiceCall, startVoiceCall } from '../repositories/voiceCreditsRepository.js';
+import { coachActionInputSchema, executeCoachAction } from '../repositories/coachActionRepository.js';
+import { CoachOrchestrator } from '../services/coachOrchestrator.js';
 
 const provider = new OpenAiCoachProvider();
+const orchestrator = new CoachOrchestrator(provider);
 
 const finiteNumber = z.number().finite();
 const bodySchema = z.object({
@@ -88,6 +91,7 @@ const bodySchema = z.object({
     mealPrepRotationDays: z.number().int().min(1).max(7).default(3),
     weeklyFoodBudgetMxn: finiteNumber.min(0).max(100000).default(1400),
     safetyFlags: z.array(z.string().max(80)).max(10),
+    weightKg: finiteNumber.min(20).max(500),
   }),
   nutritionTarget: z
     .object({
@@ -232,6 +236,12 @@ const callEventSchema = z.object({
   durationSeconds: z.number().finite().int().min(0).max(86_400),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
+  transcript: z.array(z.object({
+    id: z.string().uuid(),
+    role: z.enum(['user', 'assistant']),
+    content: z.string().trim().min(1).max(6000),
+    createdAt: z.string().datetime(),
+  })).max(200).default([]),
   usage: z
     .object({
       responses: z.number().int().min(0).max(10_000),
@@ -255,6 +265,20 @@ const recalculateMealSchema = z.object({
   timezone: z.string().min(1).max(100),
   locale: z.enum(['es-MX', 'en-US']).default('es-MX'),
 });
+const executeActionSchema = z.object({
+  action: coachActionInputSchema,
+  source: z.enum(['TEXT', 'CALL']),
+  sourceMessageId: z.string().uuid().optional(),
+  sourceCallTurnId: z.string().trim().min(1).max(160).optional(),
+  callId: z.string().uuid().optional(),
+}).superRefine((value, context) => {
+  if (value.source === 'TEXT' && !value.sourceMessageId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceMessageId'], message: 'La operación de chat requiere sourceMessageId.' });
+  }
+  if (value.source === 'CALL' && (!value.callId || !value.sourceCallTurnId)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceCallTurnId'], message: 'La operación de llamada requiere callId y sourceCallTurnId.' });
+  }
+});
 
 async function authenticatedIdentity(request: { headers: { authorization?: string }; ip: string }) {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
@@ -263,6 +287,17 @@ async function authenticatedIdentity(request: { headers: { authorization?: strin
 }
 
 export async function coachRoutes(app: FastifyInstance) {
+  app.post('/v1/coach/actions/execute', async (request, reply) => {
+    const { token, userId } = await authenticatedIdentity(request);
+    if (token && !userId) return reply.code(401).send({ code: 'INVALID_SESSION', message: 'Tu sesión venció. Vuelve a iniciar sesión.' });
+    if (!userId) return reply.code(401).send({ code: 'AUTH_REQUIRED', message: 'Inicia sesión para actualizar tus datos.' });
+    await requirePremium(userId);
+    const body = executeActionSchema.parse(request.body);
+    const result = await executeCoachAction({ userId, ...body });
+    request.log.info({ userId, intent: result.intent, entityType: result.entityType, entityId: result.entityId, idempotentReplay: result.idempotentReplay }, 'Acción de VITACOACH persistida y verificada.');
+    return { success: true, ...result };
+  });
+
   app.post('/v1/coach/recalculate-meal', async (request, reply) => {
     const { token, userId } = await authenticatedIdentity(request);
     if (token && !userId) return reply.code(401).send({ code: 'INVALID_SESSION', message: 'Tu sesión venció. Vuelve a iniciar sesión.' });
@@ -355,14 +390,12 @@ export async function coachRoutes(app: FastifyInstance) {
       mealPlanContext: body.mealPlanContext,
       planChangeTarget: body.planChangeTarget,
     };
-    const response =
-      (await tryDeterministicCoachReply(body.message, body.currentDateTime, body.timezone, body.locale)) ??
-      (await provider.reply(
-        modelContext,
-        durableState?.messages ?? body.history,
-        body.message,
-        { imageDataUrl: body.imageDataUrl, document: body.document },
-        durableState?.memories ??
+    const orchestration = await orchestrator.draft({
+      context: modelContext,
+      history: durableState?.messages ?? body.history,
+      message: body.message,
+      attachment: { imageDataUrl: body.imageDataUrl, document: body.document },
+      memories: durableState?.memories ??
           body.memory.map((memory) => ({
             key: memory.key,
             category: memory.category,
@@ -370,9 +403,10 @@ export async function coachRoutes(app: FastifyInstance) {
             importance: memory.importance,
             lastConfirmedAt: memory.updatedAt,
           })),
-        durableState?.conversationSummary ?? '',
-        safetyIdentifier,
-      ));
+      conversationSummary: durableState?.conversationSummary ?? '',
+      safetyIdentifier,
+    });
+    const response = orchestration.reply;
     if (response.model !== 'none') {
       request.log.info(
         {
@@ -380,6 +414,8 @@ export async function coachRoutes(app: FastifyInstance) {
           task: response.task,
           model: response.model,
           usage: response.usage,
+          intent: orchestration.intent,
+          path: orchestration.path,
         },
         'Consumo de VITACOACH',
       );
@@ -410,7 +446,7 @@ export async function coachRoutes(app: FastifyInstance) {
           memoryUpdates: response.memoryUpdates,
         });
       } catch (error) {
-        request.log.error({ error, userId }, 'OpenAI respondió, pero no fue posible persistir el intercambio de VITACOACH.');
+        request.log.error({ error, userId }, 'El proveedor respondió, pero no fue posible persistir el intercambio de VITACOACH.');
       }
     }
     const nextMessageCount = (durableState?.totalMessageCount ?? 0) + (persisted ? 2 : 0);
@@ -440,6 +476,7 @@ export async function coachRoutes(app: FastifyInstance) {
     return {
       response: response.message,
       action: response.action,
+      actions: response.actions,
       assistantMessage: persisted?.assistantMessage ?? fallbackAssistantMessage,
       memoryUpdated: persisted?.memoryUpdated ?? false,
       memoryUpdates: response.memoryUpdates,
@@ -486,9 +523,17 @@ export async function coachRoutes(app: FastifyInstance) {
       }).catch((error) => request.log.warn({ error, userId }, 'No fue posible registrar el consumo de la llamada.'));
     }
     const call = await completeVoiceCall(userId, body.callSessionId);
+    const transcriptMessages = await persistCoachCallTranscript({
+      userId,
+      callId: body.callSessionId,
+      startedAt: body.startedAt,
+      endedAt: body.endedAt,
+      turns: body.transcript,
+    });
     return {
       recorded: true,
       call,
+      transcriptMessages,
       voiceBalance: await getVoiceCreditBalance(userId),
     };
   });
@@ -599,6 +644,12 @@ No tienes facultades administrativas: no alteres suscripciones, cuentas ajenas, 
             },
             audio: {
               input: {
+                transcription: {
+                  model: config.OPENAI_TRANSCRIPTION_MODEL,
+                  prompt: 'Conversación de bienestar y fitness en VITAMATE. Términos frecuentes: VITACOACH, calorías, proteína, carbohidratos, entrenamiento y repeticiones.',
+                  languages: [context.locale === 'en-US' ? 'en' : 'es'],
+                  delay: 'low',
+                },
                 turn_detection: {
                   type: 'semantic_vad',
                   eagerness: 'auto',
@@ -786,7 +837,7 @@ No tienes facultades administrativas: no alteres suscripciones, cuentas ajenas, 
       await cancelVoiceCall(userId, reservation.callSessionId);
       return reply.code(502).send({
         code: 'REALTIME_TOKEN_FAILED',
-        message: `OpenAI Realtime respondió ${response.status}.`,
+        message: 'No se logró enlazar la llamada con VITACOACH. Inténtalo de nuevo.',
       });
     }
     const tokenResponse = (await response.json()) as Record<string, unknown>;

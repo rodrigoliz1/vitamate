@@ -257,6 +257,12 @@ export interface CoachChatMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  metadata?: {
+    source: 'TEXT' | 'CALL';
+    callId?: string;
+    startedAt?: string;
+    endedAt?: string;
+  };
 }
 
 export type CoachMemoryCategory = 'identity' | 'preference' | 'goal' | 'routine' | 'motivation' | 'constraint' | 'relationship' | 'health_context';

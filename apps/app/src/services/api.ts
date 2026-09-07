@@ -297,7 +297,7 @@ export interface CoachChatContext {
   locale: AppLocale;
   currentDateTime: string;
   timezone: string;
-  profile: Pick<UserProfile, 'preferredName' | 'primaryGoal' | 'activityLevel' | 'weeklyTrainingDays' | 'trainingMinutes' | 'equipment' | 'dietaryPattern' | 'coachStyle' | 'safetyFlags' | 'favoriteFoods' | 'dislikedFoods' | 'allergies' | 'preferredCuisines' | 'mealsPerDay' | 'cookingLevel' | 'supplements' | 'trainingPreference' | 'preferredSport' | 'mealPreparationPreference' | 'mealPrepStructure' | 'mealPrepRotationDays' | 'weeklyFoodBudgetMxn'>;
+  profile: Pick<UserProfile, 'preferredName' | 'primaryGoal' | 'activityLevel' | 'weeklyTrainingDays' | 'trainingMinutes' | 'equipment' | 'dietaryPattern' | 'coachStyle' | 'safetyFlags' | 'favoriteFoods' | 'dislikedFoods' | 'allergies' | 'preferredCuisines' | 'mealsPerDay' | 'cookingLevel' | 'supplements' | 'trainingPreference' | 'preferredSport' | 'mealPreparationPreference' | 'mealPrepStructure' | 'mealPrepRotationDays' | 'weeklyFoodBudgetMxn' | 'weightKg'>;
   nutritionTarget?: Pick<NutritionTarget, 'status' | 'calories' | 'proteinG' | 'carbohydratesG' | 'fatG'>;
   recentWorkouts: Array<Pick<WorkoutSession, 'workoutTitle' | 'durationMinutes' | 'perceivedEffort' | 'completedAt'>>;
   availableWorkouts: Array<{
@@ -374,6 +374,12 @@ export type CoachAction =
         proteinG: number;
         carbohydratesG: number;
         fatG: number;
+        components?: Array<{ name: string; amount: number; unit: string; grams: number | null; source: 'vitamate' | 'usda' | 'open_food_facts' | 'user' | 'estimate'; sourceId: string | null; confidence: 'HIGH' | 'MEDIUM' | 'LOW' }>;
+        confidence?: 'HIGH' | 'MEDIUM' | 'LOW';
+        dataSource?: string;
+        sourceReference?: string | null;
+        estimationNote?: string | null;
+        entrySource?: 'chat' | 'photo';
       };
     }
   | {
@@ -423,9 +429,29 @@ export function recalculateCoachMeal(input: {
 export interface CoachReply {
   response: string;
   action: CoachAction | null;
+  actions?: CoachAction[];
   assistantMessage: CoachChatMessage;
   memoryUpdated: boolean;
   memoryUpdates: CoachMemoryUpdate[];
+}
+
+export interface ExecutedCoachAction {
+  success: true;
+  intent: string;
+  entityType: 'meal' | 'workout' | 'sleep' | 'weight';
+  entityId: string;
+  idempotentReplay: boolean;
+  record: Record<string, unknown>;
+}
+
+export function executeCoachAction(input: {
+  action: Extract<CoachAction, { type: 'log_meal' | 'log_workout' | 'log_sleep' }>;
+  source: 'TEXT' | 'CALL';
+  sourceMessageId?: string;
+  sourceCallTurnId?: string;
+  callId?: string;
+}): Promise<ExecutedCoachAction> {
+  return request('/v1/coach/actions/execute', { method: 'POST', body: JSON.stringify(input) });
 }
 
 export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = []): Promise<CoachReply> {
@@ -516,8 +542,8 @@ export function heartbeatCoachCall(callSessionId: string): Promise<{ active: boo
   });
 }
 
-export async function recordCoachCall(input: { callSessionId: string; locale: AppLocale; durationSeconds: number; startedAt: string; endedAt: string; usage?: RealtimeCallUsage }): Promise<{ voiceBalance: VoiceCreditBalance }> {
-  return request<{ recorded: boolean; voiceBalance: VoiceCreditBalance }>('/v1/coach/calls', {
+export async function recordCoachCall(input: { callSessionId: string; locale: AppLocale; durationSeconds: number; startedAt: string; endedAt: string; transcript: CoachChatMessage[]; usage?: RealtimeCallUsage }): Promise<{ voiceBalance: VoiceCreditBalance; transcriptMessages: CoachChatMessage[] }> {
+  return request<{ recorded: boolean; voiceBalance: VoiceCreditBalance; transcriptMessages: CoachChatMessage[] }>('/v1/coach/calls', {
     method: 'POST',
     body: JSON.stringify(input),
   });

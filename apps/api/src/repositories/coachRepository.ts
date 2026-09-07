@@ -5,6 +5,7 @@ import { requireSupabase } from '../services/supabase.js';
 export interface StoredCoachMessage extends CoachConversationMessage {
   id: string;
   createdAt: string;
+  metadata: { source: 'TEXT' | 'CALL'; callId?: string; startedAt?: string; endedAt?: string };
 }
 
 export interface StoredCoachMemory {
@@ -44,7 +45,7 @@ export async function loadCoachState(userId: string, messageLimit = 10): Promise
   const supabase = requireSupabase();
   const thread = await ensureThread(userId);
   const [{ data: messageRows, error: messageError }, { data: memoryRows, error: memoryError }, { count: messageCount, error: countError }] = await Promise.all([
-    supabase.from('coach_messages').select('id,role,content,created_at').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(messageLimit),
+    supabase.from('coach_messages').select('id,role,content,created_at,source,call_id,started_at,ended_at').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(messageLimit),
     supabase.from('coach_memories').select('memory_key,category,content,importance,last_confirmed_at,expires_at').eq('user_id', userId).eq('active', true).order('importance', { ascending: false }).order('last_confirmed_at', { ascending: false }).limit(40),
     supabase.from('coach_messages').select('id', { count: 'exact', head: true }).eq('thread_id', thread.id),
   ]);
@@ -59,6 +60,7 @@ export async function loadCoachState(userId: string, messageLimit = 10): Promise
       role: row.role as StoredCoachMessage['role'],
       content: String(row.content),
       createdAt: String(row.created_at),
+      metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}) },
     })),
     memories: (memoryRows ?? [])
       .filter((row) => !row.expires_at || new Date(String(row.expires_at)).getTime() > now)
@@ -77,9 +79,9 @@ export async function loadCoachState(userId: string, messageLimit = 10): Promise
 
 export async function loadMessagesForCoachSummary(threadId: string, limit = 30): Promise<StoredCoachMessage[]> {
   const supabase = requireSupabase();
-  const { data, error } = await supabase.from('coach_messages').select('id,role,content,created_at').eq('thread_id', threadId).order('created_at', { ascending: false }).limit(limit);
+  const { data, error } = await supabase.from('coach_messages').select('id,role,content,created_at,source,call_id,started_at,ended_at').eq('thread_id', threadId).order('created_at', { ascending: false }).limit(limit);
   if (error) throw error;
-  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at) }));
+  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}) } }));
 }
 
 export async function persistCoachSummary(input: { userId: string; threadId: string; summary: string; summarizedMessageCount: number }): Promise<void> {
@@ -105,11 +107,12 @@ export async function persistCoachExchange(input: {
     role: 'user',
     content: input.clientMessage?.content.trim() || 'Mensaje enviado a VITACOACH',
     createdAt: input.clientMessage?.createdAt ?? now,
+    metadata: { source: 'TEXT' },
   };
-  const assistantMessage: StoredCoachMessage = { id: randomUUID(), role: 'assistant', content: input.assistantContent, createdAt: now };
+  const assistantMessage: StoredCoachMessage = { id: randomUUID(), role: 'assistant', content: input.assistantContent, createdAt: now, metadata: { source: 'TEXT' } };
   const { error: messageError } = await supabase.from('coach_messages').upsert([
-    { id: userMessage.id, user_id: input.userId, thread_id: input.threadId, role: userMessage.role, content: userMessage.content, created_at: userMessage.createdAt, metadata: { source: 'vitacoach_chat' } },
-    { id: assistantMessage.id, user_id: input.userId, thread_id: input.threadId, role: assistantMessage.role, content: assistantMessage.content, created_at: assistantMessage.createdAt, metadata: { source: 'vitacoach_chat' } },
+    { id: userMessage.id, user_id: input.userId, thread_id: input.threadId, role: userMessage.role, content: userMessage.content, created_at: userMessage.createdAt, source: 'TEXT', metadata: { source: 'TEXT' } },
+    { id: assistantMessage.id, user_id: input.userId, thread_id: input.threadId, role: assistantMessage.role, content: assistantMessage.content, created_at: assistantMessage.createdAt, source: 'TEXT', metadata: { source: 'TEXT' } },
   ]);
   if (messageError) throw messageError;
 
@@ -147,11 +150,44 @@ export async function persistCoachExchange(input: {
 export async function listCoachMessages(userId: string, limit: number, before?: string): Promise<StoredCoachMessage[]> {
   const supabase = requireSupabase();
   const thread = await ensureThread(userId);
-  let query = supabase.from('coach_messages').select('id,role,content,created_at').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(limit);
+  let query = supabase.from('coach_messages').select('id,role,content,created_at,source,call_id,started_at,ended_at').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(limit);
   if (before) query = query.lt('created_at', before);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at) }));
+  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}) } }));
+}
+
+export async function persistCoachCallTranscript(input: {
+  userId: string;
+  callId: string;
+  startedAt: string;
+  endedAt: string;
+  turns: Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: string }>;
+}): Promise<StoredCoachMessage[]> {
+  const turns = input.turns
+    .filter((turn) => uuidPattern.test(turn.id) && turn.content.trim())
+    .slice(0, 200);
+  if (!turns.length) return [];
+  const thread = await ensureThread(input.userId);
+  const rows = turns.map((turn) => ({
+    id: turn.id,
+    user_id: input.userId,
+    thread_id: thread.id,
+    role: turn.role,
+    content: turn.content.trim().slice(0, 6000),
+    created_at: turn.createdAt,
+    source: 'CALL',
+    call_id: input.callId,
+    started_at: input.startedAt,
+    ended_at: input.endedAt,
+    is_final: true,
+    metadata: { source: 'CALL', call_id: input.callId, started_at: input.startedAt, ended_at: input.endedAt },
+  }));
+  const db = requireSupabase();
+  const { error } = await db.from('coach_messages').upsert(rows, { onConflict: 'id' });
+  if (error) throw error;
+  await db.from('coach_threads').update({ updated_at: input.endedAt, last_message_at: input.endedAt }).eq('id', thread.id).eq('user_id', input.userId);
+  return rows.map((row) => ({ id: row.id, role: row.role, content: row.content, createdAt: row.created_at, metadata: { source: 'CALL', callId: input.callId, startedAt: input.startedAt, endedAt: input.endedAt } }));
 }
 
 export async function seedCoachMemories(userId: string, memories: Array<{
