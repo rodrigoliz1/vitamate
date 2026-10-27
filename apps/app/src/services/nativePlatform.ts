@@ -25,6 +25,7 @@ export function dismissNativeKeyboard(): void {
 async function handleDeepLink(urlString: string): Promise<void> {
   let url: URL;
   try { url = new URL(urlString); } catch { return; }
+  if (url.protocol !== 'mx.vitamate:' && !(url.protocol === 'https:' && ['app.vitamate.mx', 'vitamate.mx'].includes(url.hostname))) return;
   const code = url.searchParams.get('code');
   if (code && supabase) await supabase.auth.exchangeCodeForSession(code).catch(() => undefined);
   const rawPath = url.protocol === 'mx.vitamate:'
@@ -63,6 +64,8 @@ export async function initializeNativePlatform(): Promise<void> {
     document.documentElement.style.removeProperty('--native-keyboard-height');
   });
   await CapacitorApp.addListener('appUrlOpen', ({ url }) => { void handleDeepLink(url); });
+  const launchUrl = await CapacitorApp.getLaunchUrl();
+  if (launchUrl?.url) await handleDeepLink(launchUrl.url);
   await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
     if (isActive) {
       clearNativeViewportState();

@@ -126,6 +126,6 @@ export async function fetchCloudSnapshot(userId: string): Promise<VitamateSnapsh
   const remoteData = (data?.profile_data ?? {}) as RemoteProfileData;
   const remote = remoteData.appSnapshot;
   return remote && [3, 4, 5, 6].includes(remote.schemaVersion ?? 0)
-    ? normalizeVitamateSnapshot(remote)
+    ? normalizeVitamateSnapshot({ ...remote, cloudUpdatedAt: remoteData.snapshotUpdatedAt ?? remote.cloudUpdatedAt })
     : null;
 }

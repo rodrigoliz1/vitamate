@@ -22,6 +22,13 @@ function isUnknownEmailError(error: unknown): boolean {
 }
 
 export async function authRoutes(app: FastifyInstance) {
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.method !== 'POST') return;
+    // An address in the body must not let a caller bypass the IP delivery budget.
+    if (!await allowPersistentRequest(`auth-delivery-ip:${request.ip}`, 20, 15 * 60_000)) {
+      return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Se solicitaron demasiados códigos. Espera unos minutos e inténtalo nuevamente.' });
+    }
+  });
   app.delete('/v1/auth/account', async (request, reply) => {
     const { userId } = await requireUser(request);
     const db = requireSupabase();

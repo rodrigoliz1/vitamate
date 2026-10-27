@@ -5,7 +5,7 @@ import App from './App';
 import { initializeNativePlatform } from './services/nativePlatform';
 import './index.css';
 
-void initializeNativePlatform();
+void initializeNativePlatform().catch(() => console.warn('No fue posible preparar todas las funciones del dispositivo.'));
 if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {

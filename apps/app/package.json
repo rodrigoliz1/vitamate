@@ -15,7 +15,8 @@
     "native:sync:ios:release": "npm run build:ios:release && cap sync ios",
     "native:open:ios": "cap open ios",
     "native:run:ios": "npm run native:sync:ios && cap run ios",
-    "native:doctor": "cap doctor"
+    "native:doctor": "cap doctor",
+    "native:install:ios": "sh scripts/install-ios-dev.sh"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "8.0.0",
@@ -23,9 +24,9 @@
     "@capacitor/barcode-scanner": "3.1.0",
     "@capacitor/browser": "8.0.3",
     "@capacitor/camera": "8.2.1",
-    "@capacitor/core": "^8.4.2",
+    "@capacitor/core": "8.5.3",
     "@capacitor/haptics": "8.0.2",
-    "@capacitor/ios": "8.4.2",
+    "@capacitor/ios": "8.5.3",
     "@capacitor/keyboard": "8.0.5",
     "@capacitor/local-notifications": "8.2.0",
     "@capacitor/network": "8.0.1",
@@ -48,18 +49,18 @@
     "react-router-dom": "^5.3.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.4.2",
+    "@capacitor/cli": "8.5.3",
     "@eslint/js": "^9",
     "@types/node": "^20.11.20",
     "@types/react": "^18.2.55",
     "@types/react-dom": "^18.2.19",
     "@types/react-router-dom": "^5.3.3",
     "@vitamate/config": "workspace:*",
-    "@vitejs/plugin-react": "^4.2.1",
+    "@vitejs/plugin-react": "4.7.0",
     "eslint": "^9",
     "typescript": "^5.3.3",
     "typescript-eslint": "^8",
-    "vite": "^5.1.4",
-    "vite-plugin-pwa": "^0.19.2"
+    "vite": "6.4.5",
+    "vite-plugin-pwa": "2.0.0"
   }
 }

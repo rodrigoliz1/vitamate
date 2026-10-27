@@ -72,7 +72,12 @@ const schema = z.object({
   INEGI_INPC_DATA_BASE_URL: z.string().url().optional(),
 });
 
-export const config = schema.parse(process.env);
+export function parseConfig(environment: Record<string, string | undefined>) {
+  // Empty optional values from hosting dashboards and templates mean absent.
+  return schema.parse(Object.fromEntries(Object.entries(environment).filter(([, value]) => value !== undefined && value.trim() !== '')));
+}
+
+export const config = parseConfig(process.env);
 
 export function isNativeAppOrigin(origin: string): boolean {
   return origin === config.NATIVE_APP_ORIGIN;

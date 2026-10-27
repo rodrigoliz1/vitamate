@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://127.0.0.1:5173";
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://app.vitamate.mx";
 
 function shouldShowIosInstallGuide(): boolean {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)

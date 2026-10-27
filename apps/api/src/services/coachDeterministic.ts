@@ -360,8 +360,9 @@ function normalizeFoodText(value: string): string {
 }
 
 function extractDurationMinutes(message: string): number | null {
-  const hourMatch = message.match(/(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|horas?)\b/i);
-  const minuteMatch = message.match(/(\d+(?:[.,]\d+)?)\s*(?:min|minutos?)\b/i);
+  const normalized = message.replace(/\bmedia\s+hora\b/gi, '30 minutos').replace(/\b(?:un|una)\s+(hora|minuto)\b/gi, '1 $1');
+  const hourMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|horas?)\b/i);
+  const minuteMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:min|minutos?)\b/i);
   const hours = hourMatch ? Number(hourMatch[1].replace(',', '.')) * 60 : 0;
   const minutes = minuteMatch ? Number(minuteMatch[1].replace(',', '.')) : 0;
   const total = Math.round(hours + minutes);

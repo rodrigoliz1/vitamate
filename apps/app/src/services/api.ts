@@ -1,5 +1,6 @@
 import type { AppLocale, CoachChatMessage, CoachMemory, CoachMemoryUpdate, FoodCatalogItem, GroceryEstimate, GroceryEstimateRequest, HealthDocumentSummary, MealPlanOption, NutritionTarget, SleepEntry, UserProfile, WorkoutSession } from '@vitamate/domain';
 import { supabase } from './supabase';
+import { fetchJsonResponse, responseError } from './http';
 
 // Production and native builds must never fall back to loopback: on an iPhone,
 // localhost is the phone itself. Local development explicitly overrides this
@@ -28,7 +29,7 @@ function apiBaseUrl(): string {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const fetchWithToken = async (accessToken?: string) =>
-    fetch(`${apiBaseUrl()}${path}`, {
+    fetchJsonResponse(`${apiBaseUrl()}${path}`, {
       ...init,
       headers: {
         'Content-Type': 'application/json',
@@ -37,29 +38,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   const session = supabase ? (await supabase.auth.getSession()).data.session : null;
-  let response: Response;
+  let result: Awaited<ReturnType<typeof fetchWithToken>>;
   try {
-    response = await fetchWithToken(session?.access_token);
+    result = await fetchWithToken(session?.access_token);
     // A suspended iOS WebView can resume with the cached session just before
     // Supabase rotates its access token. Refresh once and transparently retry
     // the authenticated request instead of treating the account as Free.
-    if (response.status === 401 && session && supabase) {
+    if (result.response.status === 401 && session && supabase) {
       const refreshed = await supabase.auth.refreshSession();
-      if (refreshed.data.session?.access_token) response = await fetchWithToken(refreshed.data.session.access_token);
+      if (refreshed.data.session?.access_token) result = await fetchWithToken(refreshed.data.session.access_token);
     }
   } catch {
     throw new Error('No pudimos conectar con VITAMATE. Verifica tu conexión e inténtalo nuevamente.');
   }
-  const data = (await response.json().catch(() => ({}))) as {
-    message?: string;
-    code?: string;
-  };
+  const { response, data } = result;
   if (!response.ok) {
-    const error = new Error(data.message ?? `Error ${response.status}`) as Error & { code?: string; status?: number };
-    error.code = data.code;
-    error.status = response.status;
-    throw error;
+    throw responseError(response.status, data);
   }
+  if (data === null) throw new Error('VITAMATE devolvió una respuesta incompleta. Inténtalo nuevamente.');
   return data as T;
 }
 

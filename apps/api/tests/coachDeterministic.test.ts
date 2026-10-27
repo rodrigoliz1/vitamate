@@ -157,3 +157,10 @@ test('separa dos comidas y un entrenamiento expresados en un solo mensaje', asyn
   assert.equal(workout?.type, 'log_workout');
   if (workout?.type === 'log_workout' && workout.workout) assert.equal(workout.workout.caloriesBurned, 336);
 });
+
+test('interpreta media hora y una hora y media sin omitir el entrenamiento', async () => {
+  for (const [duration, expected] of [['media hora', 30], ['una hora y media hora', 90], ['una hora y 30 minutos', 90]] as const) {
+    const reply = await tryDeterministicCoachReply(`Hice ${duration} de pesas`, now, 'America/Mexico_City', 'es-MX');
+    assert.equal(reply?.action?.workout?.durationMinutes, expected);
+  }
+});

@@ -1,0 +1,39 @@
+# API de pruebas sin instancia de pago. Configura los secretos en Render.
+# Publica primero esta revisión en la rama que selecciones al crear el servicio.
+services:
+  - type: web
+    name: vitamate-api-dev
+    runtime: node
+    plan: free
+    region: oregon
+    autoDeployTrigger: "off"
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false --filter vitamate-api... && corepack pnpm --filter vitamate-api build
+    startCommand: corepack pnpm --filter vitamate-api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.4
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: APP_ORIGIN
+        value: https://app.vitamate.mx,https://vitamate.mx
+      - key: NATIVE_APP_ORIGIN
+        value: capacitor://app.vitamate.mx
+      - key: PUBLIC_APP_URL
+        value: https://app.vitamate.mx
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://tokease.com/v1
+      - key: PROMO_TRIAL_ENABLED
+        value: "true"

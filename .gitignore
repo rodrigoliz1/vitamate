@@ -3,7 +3,9 @@ dist/
 .turbo/
 .pnpm-store/
 .DS_Store
+~$*
 *.tsbuildinfo
+.build/
 
 # Copias de conflicto/sincronización creadas por Finder/iCloud. El código activo
 # no lleva el sufijo " 2"; no deben publicarse en el repositorio.

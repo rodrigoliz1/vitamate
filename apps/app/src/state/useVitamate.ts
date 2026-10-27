@@ -52,6 +52,8 @@ export function useVitamate() {
   const autoSyncing = useRef(false);
   const lastAutoSyncedAt = useRef<string | null>(null);
   const latestSnapshot = useRef(snapshot);
+  const currentUserId = useRef<string | null>(null);
+  const authRevision = useRef(0);
 
   useEffect(() => {
     latestSnapshot.current = snapshot;
@@ -60,17 +62,31 @@ export function useVitamate() {
   useEffect(() => {
     if (!supabase) return;
     let cancelled = false;
+    let sessionUserId: string | null | undefined;
     const applySession = async (session: Session | null) => {
+      if (cancelled || sessionUserId === (session?.user.id ?? null)) return;
+      sessionUserId = session?.user.id ?? null;
+      currentUserId.current = sessionUserId;
+      const revision = ++authRevision.current;
+      const isCurrent = () => !cancelled && revision === authRevision.current;
       setCloudEmail(session?.user.email ?? null);
       setCloudUserId(session?.user.id ?? null);
+      setBilling(null);
+      setPromoTrial(null);
+      setVoiceBalance(null);
+      setBillingOffers([]);
+      setVoiceOffers([]);
+      setBillingConfigured(null);
+      setHealthSummary(null);
+      lastAutoSyncedAt.current = null;
       if (!session) {
-        if (!cancelled) setCloudSnapshotReady(true);
+        setCloudSnapshotReady(true);
         return;
       }
-      if (!cancelled) setCloudSnapshotReady(false);
+      setCloudSnapshotReady(false);
       const localOwner = window.localStorage.getItem(localSnapshotOwnerKey);
       const ownerMismatch = Boolean(localOwner && localOwner !== session.user.id);
-      if (ownerMismatch && !cancelled) {
+      if (ownerMismatch) {
         const empty = browserLocalRepository.empty();
         latestSnapshot.current = empty;
         setSnapshot(empty);
@@ -82,12 +98,14 @@ export function useVitamate() {
       if (!localOwner) window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
       try {
         const remote = await fetchCloudSnapshot(session.user.id);
-        if (!cancelled && remote) {
+        const local = latestSnapshot.current;
+        const localIsNewer = !ownerMismatch && local.profile && Date.parse(local.cloudUpdatedAt ?? local.profile.completedAt) > Date.parse(remote?.cloudUpdatedAt ?? remote?.profile?.completedAt ?? '1970-01-01');
+        if (isCurrent() && remote && !localIsNewer) {
           latestSnapshot.current = remote;
           setSnapshot(remote);
           browserLocalRepository.save(remote);
           window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
-        } else if (!cancelled && (ownerMismatch || !latestSnapshot.current.profile)) {
+        } else if (isCurrent() && !remote && (ownerMismatch || !latestSnapshot.current.profile)) {
           const empty = browserLocalRepository.empty();
           latestSnapshot.current = empty;
           setSnapshot(empty);
@@ -98,14 +116,18 @@ export function useVitamate() {
         // Si la red falla conservamos únicamente los datos que ya estaban
         // asociados a esta cuenta; nunca exponemos los de otra persona.
       } finally {
-        if (!cancelled) setCloudSnapshotReady(true);
+        if (isCurrent()) setCloudSnapshotReady(true);
       }
     };
-    supabase.auth.getSession().then(({ data }) => {
-      void applySession(data.session).finally(() => {
-        if (!cancelled) setSessionReady(true);
-      });
-    });
+    void supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return applySession(data.session);
+      })
+      .catch(() => {
+        if (!cancelled) setCloudMessage('No fue posible recuperar tu sesión. Vuelve a iniciar sesión.');
+      })
+      .finally(() => { if (!cancelled) setSessionReady(true); });
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       void applySession(session);
     });
@@ -125,21 +147,24 @@ export function useVitamate() {
     setBillingMessage('');
     try {
       const result = await fetchBillingStatus();
+      if (currentUserId.current !== cloudUserId) return null;
       setBilling(result.entitlement);
       setPromoTrial(result.promoTrial ?? null);
       setVoiceBalance(result.voiceBalance ?? null);
       const serverVoiceOffers = result.voiceOffers ?? [];
       const [offers, callOffers] = await Promise.all([loadBillingOffers(result.offers).catch(() => (nativeBilling ? [] : result.offers)), loadVoiceOffers(serverVoiceOffers).catch(() => serverVoiceOffers)]);
+      if (currentUserId.current !== cloudUserId) return null;
       setBillingOffers(offers);
       setVoiceOffers(callOffers);
       setBillingConfigured(nativeBilling ? offers.length > 0 : result.configured);
       return result.entitlement;
     } catch (error) {
+      if (currentUserId.current !== cloudUserId) return null;
       setBillingConfigured(null);
       setBillingMessage(error instanceof Error ? error.message : 'No fue posible consultar tu suscripción.');
       return null;
     } finally {
-      setBillingBusy(false);
+      if (currentUserId.current === cloudUserId) setBillingBusy(false);
     }
   }, [cloudUserId]);
 
@@ -962,6 +987,7 @@ export function useVitamate() {
     setCloudMessage('');
     try {
       const result = await reconcileCloudSnapshot(cloudUserId, snapshot);
+      if (currentUserId.current !== cloudUserId) return;
       lastAutoSyncedAt.current = result.snapshot.cloudUpdatedAt ?? null;
       setSnapshot(result.snapshot);
       browserLocalRepository.save(result.snapshot);
@@ -973,13 +999,14 @@ export function useVitamate() {
   }, [cloudUserId, snapshot]);
 
   useEffect(() => {
-    if (!cloudUserId || !snapshot.profile || autoSyncing.current || lastAutoSyncedAt.current === snapshot.cloudUpdatedAt) return;
+    if (!cloudUserId || !cloudSnapshotReady || !snapshot.profile || autoSyncing.current || lastAutoSyncedAt.current === snapshot.cloudUpdatedAt) return;
     const timer = window.setTimeout(async () => {
       autoSyncing.current = true;
       const sourceUpdatedAt = snapshot.cloudUpdatedAt ?? null;
       let shouldRetry = false;
       try {
         const result = await reconcileCloudSnapshot(cloudUserId, snapshot);
+        if (currentUserId.current !== cloudUserId) return;
         if ((latestSnapshot.current.cloudUpdatedAt ?? null) === sourceUpdatedAt) {
           lastAutoSyncedAt.current = result.snapshot.cloudUpdatedAt ?? null;
           setSnapshot(result.snapshot);
@@ -997,13 +1024,14 @@ export function useVitamate() {
       }
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [autoSyncPulse, cloudUserId, snapshot]);
+  }, [autoSyncPulse, cloudSnapshotReady, cloudUserId, snapshot]);
 
   const signOutCloud = useCallback(async () => {
     if (!supabase) return;
     setCloudBusy(true);
     try {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
       activeWorkoutRepository.clear();
       setCloudMessage('Sesión cerrada. Tus datos locales permanecen en este dispositivo.');
     } finally {
@@ -1034,7 +1062,7 @@ export function useVitamate() {
   }, [cloudUserId]);
 
   const billingPeriodActive = !billing?.currentPeriodEnd || Date.parse(billing.currentPeriodEnd) > Date.now();
-  const isPremium = billing?.plan === 'premium' && ['active', 'trialing'].includes(billing.status) && billingPeriodActive;
+  const isPremium = billing?.userId === cloudUserId && billing?.plan === 'premium' && ['active', 'trialing'].includes(billing.status) && billingPeriodActive;
 
   return {
     snapshot,

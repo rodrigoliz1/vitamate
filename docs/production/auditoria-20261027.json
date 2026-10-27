@@ -1,0 +1,45 @@
+{
+  "date": "2026-10-27",
+  "base_commit": "6c64a2b99e915cb7643c93e30929bb10fbc24d02",
+  "working_copy": "/Users/rodrigo/Developer/vitamate-audit-20261027",
+  "branch": "codex/auditoria-ios-20261027",
+  "checks": {
+    "node": "22.23.4",
+    "pnpm": "8.15.4",
+    "tests_passed": 34,
+    "typecheck": "passed",
+    "lint": "passed",
+    "web_builds": 3,
+    "dependency_audit_all_severities": 0,
+    "mobile_viewports": [
+      320,
+      390,
+      440
+    ],
+    "stale_account_race": "passed with controlled services",
+    "render_schema": "passed against official JSON schema",
+    "supabase_readonly_schema_probes": {
+      "profiles": 200,
+      "subscription_entitlements": 200,
+      "voice_credit_purchases": 200,
+      "coach_operations": 200
+    }
+  },
+  "not_completed": [
+    "new Render deployment",
+    "signed iOS build",
+    "iPhone installation",
+    "real account/purchase/AI/HealthKit end-to-end checks"
+  ],
+  "native_blockers": [
+    "Xcode reported no Apple account/provisioning profile",
+    "unsigned diagnostic build failed with ENOSPC"
+  ],
+  "original_copy": {
+    "tracked_entries": 335,
+    "resident_files_compared": 116,
+    "resident_differences": 0,
+    "pending_icloud": 219,
+    "overwritten": false
+  }
+}
