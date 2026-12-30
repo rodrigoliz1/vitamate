@@ -19,6 +19,7 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   PROFILE_PRIVATE: [403, 'Este perfil es privado. Mándale una solicitud de amistad.'],
   FOLLOW_LIMIT: [409, 'Llegaste al máximo de personas que puedes seguir.'],
   POST_NOT_FOUND: [404, 'Esto ya no está disponible.'],
+  COMMENT_NOT_FOUND: [404, 'Ese comentario ya no está disponible.'],
   POST_LIMIT: [429, 'Publicaste mucho hoy. Mañana puedes seguir.'],
   STORY_NOT_FOUND: [404, 'Esa historia ya no está disponible.'],
   CHAT_CLOSED: [403, 'Para escribirle, primero tienen que ser amigos.'],

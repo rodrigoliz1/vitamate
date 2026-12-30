@@ -25,18 +25,17 @@ export default function OpenGraphImage() {
         <img src={logo} width={444} height={96} alt="" />
 
         <div style={{ display: "flex", flexDirection: "column", maxWidth: 900 }}>
-          <div style={{ display: "flex", color: "#C6E372", fontSize: 22, fontWeight: 800, letterSpacing: "0.18em" }}>TU COMPAÑERO DIARIO</div>
-          <div style={{ display: "flex", marginTop: 18, fontSize: 70, fontWeight: 800, letterSpacing: "-0.055em", lineHeight: 1.03 }}>
+          <div style={{ display: "flex", fontSize: 78, fontWeight: 800, letterSpacing: "-0.055em", lineHeight: 1.03 }}>
             La vida fit que se adapta a tu vida.
           </div>
           <div style={{ display: "flex", marginTop: 24, color: "#C3C8C5", fontSize: 30, lineHeight: 1.35 }}>
-            Entrenamiento, nutrición y VITACOACH en una sola experiencia.
+            Entrenamiento, comida, amigos y un coach que recuerda tu semana.
           </div>
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "#C3C8C5", fontSize: 22 }}>
           <div style={{ display: "flex" }}>vitamate.mx</div>
-          <div style={{ display: "flex", padding: "12px 18px", borderRadius: 999, background: "#AFD83A", color: "#101214", fontWeight: 700 }}>COME · ENTRENA · AVANZA</div>
+          <div style={{ display: "flex", padding: "12px 18px", borderRadius: 999, background: "#AFD83A", color: "#101214", fontWeight: 700 }}>Empieza gratis</div>
         </div>
       </div>
     ),

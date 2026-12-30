@@ -918,3 +918,15 @@ button.header-icon { border: 0; background: transparent; }
 /* iOS da a los campos de fecha su ancho natural y se salían de la tarjeta. */
 input:is([type='date'], [type='datetime-local'], [type='time']) { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
 .field input:is([type='date'], [type='datetime-local'])::-webkit-date-and-time-value { text-align: left; }
+
+/* ---------- Menús y diálogos del sistema ---------- */
+ion-action-sheet, ion-alert { --background: #fff; --backdrop-opacity: .4; --button-color: #101214; --color: #101214; --button-color-destructive: #c4381f; }
+:root[data-theme='dark'] :is(ion-action-sheet, ion-alert) { --background: #24282a; --button-color: #f6f7f3; --color: #f6f7f3; --button-color-destructive: #ff8a78; --backdrop-opacity: .6; }
+ion-action-sheet .action-sheet-button.sc-ion-action-sheet-ios { min-height: 56px; font-size: 1.1875rem; }
+ion-action-sheet .action-sheet-group.sc-ion-action-sheet-ios { border-radius: 16px; }
+ion-action-sheet .action-sheet-group-cancel.sc-ion-action-sheet-ios .action-sheet-button { border: 0; background: var(--background); font-weight: 650; }
+:root[data-theme='dark'] ion-action-sheet .action-sheet-button.sc-ion-action-sheet-ios { background-image: none; box-shadow: inset 0 -.5px rgba(255, 255, 255, .12); }
+
+/* Los avisos breves salen arriba de la barra, no encima. */
+@media (max-width: 1023px) { ion-toast.toast-position-bottom, ion-toast { --ion-safe-area-bottom: var(--chrome-bottom); } }
+.coach-conversation .coach-message--user:not(.coach-message--call) > div p, :root[data-theme='dark'] .coach-conversation .coach-message--user:not(.coach-message--call) > div p { color: var(--on-action) !important; }

@@ -1,0 +1,59 @@
+/* Pantallas anchas: la barra inferior pasa a ser lateral y el contenido usa el espacio. */
+.side-brand, .side-account { display: none; }
+
+@media (min-width: 1024px) {
+  :root { --side: 244px; --tab-h: 0px; --gutter: 32px; }
+  :root.has-active-workout { --session-h: 0px; }
+  ion-tabs ion-router-outlet { left: var(--side); }
+
+  .app-tab-bar { top: 0; right: auto; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; width: var(--side); height: 100%; max-height: none; padding: 104px 14px 24px; border-top: 0; border-right: .5px solid var(--vita-line); background: var(--vita-cream); -webkit-backdrop-filter: none; backdrop-filter: none; contain: none; }
+  .app-tab-bar ion-tab-button, :root[data-theme='dark'] .app-tab-bar ion-tab-button { flex: 0 0 50px; width: 100%; max-width: none; height: 50px; border-radius: 14px; --color: var(--vita-ink); }
+  .app-tab-bar ion-tab-button::part(native), .app-tab-bar ion-tab-button.tab-selected::part(native), .vitacoach-tab.tab-selected::part(native) { flex-direction: row; justify-content: flex-start; gap: 14px; padding: 0 16px; border-radius: 14px; }
+  .app-tab-bar ion-tab-button.tab-selected::part(native), .vitacoach-tab.tab-selected::part(native) { background: var(--fill); }
+  .app-tab-bar ion-label, .vitacoach-tab ion-label { margin: 0 0 0 14px; font-size: 1rem; font-weight: 500; }
+  .app-tab-bar ion-tab-button.tab-selected ion-label { font-weight: 700; }
+  .app-tab-bar .tab-count { position: static; order: 3; margin-left: auto; }
+  .app-tab-bar .tab-lock { position: static; order: 3; margin-left: auto; font-size: 1rem; }
+  .side-brand, .side-account { position: fixed; z-index: 31; left: 0; width: var(--side); }
+  .side-brand { top: 30px; display: block; padding: 0 30px; color: var(--vita-ink); }
+  .side-brand .brand-mark { height: 34px; }
+  .side-account { bottom: 18px; display: block; padding: 0 14px; }
+  .side-account a { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-radius: 14px; color: var(--vita-ink); text-decoration: none; }
+  .side-account span:last-child { display: grid; min-width: 0; line-height: 1.3; }
+  .side-account strong, .side-account small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side-account small { color: var(--vita-muted); font-size: .8125rem; }
+  /* Estas pantallas ocupan todo: no llevan navegación. */
+  body.guided-workout-active :is(.side-brand, .side-account) { display: none; }
+
+  .app-page .page-shell { width: min(100% - var(--gutter) * 2, 920px); padding-top: 34px; }
+  .app-page :is(.social-page, .sub-page) { width: min(100% - var(--gutter) * 2, 620px); }
+  .app-page :is(.settings-page, .account-shell, .reminders-shell) { width: min(100% - var(--gutter) * 2, 760px); }
+  .app-header .brand-mark { visibility: hidden; }
+  .app-header:has(> .brand-mark:only-child) { display: none; }
+  /* La cuenta ya está en la barra lateral. */
+  .dashboard-shell .avatar-link { display: none; }
+
+  /* En la barra lateral no tapa ni el chat ni las publicaciones. */
+  .active-workout-bar { right: auto; bottom: 88px; left: 14px; width: calc(var(--side) - 28px); margin: 0; }
+  .active-workout-bar > ion-icon { display: none; }
+  .active-workout-bar__text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* La conversación se lee en columna, no de orilla a orilla. */
+  .chat-messages, .chat-composer, .thread-scroll > * { width: 100%; max-width: 760px; margin-inline: auto; }
+  .workout-card { overflow: hidden; }
+  .nav-bar { padding-top: 14px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-tab-bar ion-tab-button:hover::part(native), .side-account a:hover { background: var(--fill); }
+  :is(.quick-action, .week-card, .energy-card--interactive, .account-card--button, .grocery-summary-card, .subscription-plan):hover { border-color: var(--fill-strong); }
+  :is(.pill-button, .primary-button):not(:disabled):hover { filter: brightness(1.05); }
+  .post-action:hover, .icon-button:hover { background: var(--fill); }
+}
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+ion-content:focus-visible, main:focus-visible, .ion-page:focus-visible, ion-modal:focus-visible { outline: none; }
+
+@media (min-width: 721px) {
+  .account-details > div { grid-template-columns: 1fr 1fr; column-gap: 36px; }
+  .account-details article:nth-child(2) { border-top: 0; }
+  .weekly-meal-card { grid-template-columns: 84px minmax(0, 1fr) 160px; }
+}

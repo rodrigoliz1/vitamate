@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { cartOutline, chatbubbleEllipsesOutline, chevronBack, chevronForward, closeOutline, locationOutline, refreshOutline, restaurantOutline } from 'ionicons/icons';
-import { buildWeeklyGroceryList, convertText, formatFood, formatVolume, weeklyMealPlanForDate, type GroceryEstimate, type GroceryIngredientEstimate, type MeasurementUnits, type UserProfile, t, uiLocale, translate } from '@vitamate/domain';
+import { buildWeeklyGroceryList, convertText, formatFood, formatVolume, weeklyMealPlanForDate, type GroceryEstimate, type GroceryIngredientEstimate, type MeasurementUnits, t, uiLocale, translate } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { mealImageUrls } from '../data/staticMedia';
+import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
 import { estimateGroceryCost } from '../services/api';
 
-const CHECKED_KEY = 'vitamate.weekly-grocery-checked.v1';
+const CHECKED_KEY = 'vitamate.weekly-grocery-checked.v2';
 const MARKET_PREFS_KEY = 'vitamate.market-location.v1';
 const PRICE_WARNING = 'Los precios son aproximados y pueden variar según la tienda, marca, presentación, disponibilidad, ciudad y fecha de compra.';
 const LOCATIONS = [
@@ -28,10 +29,9 @@ const money = (value: number | null | undefined) => value === null || value === 
 const quantityLabel = (quantity: number, unit: 'g' | 'ml' | 'pieza', units: MeasurementUnits) => unit === 'g' ? formatFood(quantity, units.food) : unit === 'ml' ? formatVolume(quantity, units.volume) : `${quantity} ${translate(quantity === 1 ? 'pieza' : 'piezas')}`;
 const confidenceLabel = (value: GroceryEstimate['confidence']) => ({ high: 'Alta', medium: 'Media', low: 'Baja', unavailable: 'Sin datos' }[value]);
 
-const PlanSemanal = ({ snapshot, onUpdateProfile, onSelectMealPlanOption }: { snapshot: VitamateSnapshot; onUpdateProfile(profile: UserProfile): void; onSelectMealPlanOption(slotId: string, optionIndex: 0 | 1): void }) => {
+const PlanSemanal = ({ snapshot, onSaveBudget, onSelectMealPlanOption }: { snapshot: VitamateSnapshot; onSaveBudget(weeklyFoodBudgetMxn: number): void; onSelectMealPlanOption(slotId: string, optionIndex: 0 | 1): void }) => {
   const units = useUnits();
   const images = mealImageUrls;
-  const [checked, setChecked] = useState<Record<string, boolean>>(() => stored(CHECKED_KEY, {}));
   const [activeDay, setActiveDay] = useState(() => (new Date().getDay() + 6) % 7);
   const [groceryOpen, setGroceryOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -42,10 +42,18 @@ const PlanSemanal = ({ snapshot, onUpdateProfile, onSelectMealPlanOption }: { sn
   const profile = snapshot.profile!;
   const [budgetDraft, setBudgetDraft] = useState(String(profile.weeklyFoodBudgetMxn));
 
-  useEffect(() => { window.localStorage.setItem(CHECKED_KEY, JSON.stringify(checked)); }, [checked]);
   useEffect(() => { window.localStorage.setItem(MARKET_PREFS_KEY, JSON.stringify(marketPrefs)); }, [marketPrefs]);
 
-  const plan = useMemo(() => weeklyMealPlanForDate(snapshot.mealPlans), [snapshot.mealPlans]);
+  const today = useToday();
+  useEffect(() => { setActiveDay((new Date().getDay() + 6) % 7); }, [today]);
+  const plan = useMemo(() => weeklyMealPlanForDate(snapshot.mealPlans, new Date(`${today}T12:00:00`)), [snapshot.mealPlans, today]);
+  // Las marcas son de esta semana y de esta cuenta: el lunes la lista empieza limpia.
+  const listKey = `${plan?.weekStart ?? ''}:${profile.completedAt}`;
+  const [marks, setMarks] = useState<{ list: string; checked: Record<string, boolean> }>(() => stored(CHECKED_KEY, { list: '', checked: {} }));
+  const checked = marks.list === listKey ? marks.checked : {};
+  const setChecked = (recipe: (current: Record<string, boolean>) => Record<string, boolean>) => setMarks((current) => ({ list: listKey, checked: recipe(current.list === listKey ? current.checked : {}) }));
+
+  useEffect(() => { window.localStorage.setItem(CHECKED_KEY, JSON.stringify(marks)); }, [marks]);
   const grocery = useMemo(() => plan ? buildWeeklyGroceryList(plan) : { items: [] }, [plan]);
 
   useEffect(() => {
@@ -100,7 +108,7 @@ const PlanSemanal = ({ snapshot, onUpdateProfile, onSelectMealPlanOption }: { sn
       <Link className="grocery-chat-button" to={`/coach?draft=${encodeURIComponent(translate('Quiero hacer cambios a mi plan alimenticio y lista semanal del súper:') + ' ')}`} onClick={() => setGroceryOpen(false)}><IonIcon icon={chatbubbleEllipsesOutline} /> Ajustar con VITACOACH</Link>
     </div></IonModal>
 
-    <IonModal isOpen={budgetOpen} onDidDismiss={() => setBudgetOpen(false)} className="budget-modal"><div className="budget-modal-shell"><header><div><p className="eyebrow">Presupuesto alimenticio</p><h2>Ajusta tu semana</h2></div><button onClick={() => setBudgetOpen(false)} aria-label="Cerrar"><IonIcon icon={closeOutline} /></button></header><p>VITAMATE usará este monto para priorizar ingredientes y sustituciones más prácticas.</p><label>Presupuesto semanal (MXN)<input type="number" min="300" step="50" inputMode="numeric" value={budgetDraft} onChange={(event) => setBudgetDraft(event.target.value)} /></label><div className="budget-comparison"><span>Plan actual</span><strong>{money(planCost)}</strong><small>{planCost === null ? 'Primero importa observaciones de PROFECO para comparar el presupuesto sin inventar precios.' : planCost > Number(budgetDraft) ? t`Hay que reducir aproximadamente $${Math.max(0, planCost - Number(budgetDraft)).toLocaleString(uiLocale())}.` : 'El plan cabe dentro de este presupuesto estimado.'}</small></div><IonButton expand="block" className="primary-button" disabled={Number(budgetDraft) < 300} onClick={() => { onUpdateProfile({ ...profile, weeklyFoodBudgetMxn: Number(budgetDraft) }); setBudgetOpen(false); }}>Guardar presupuesto</IonButton><Link className="budget-coach-link" to={`/coach?draft=${encodeURIComponent(t`Ajusta mi plan y lista semanal a un presupuesto máximo de $${budgetDraft} MXN, conservando mis metas de proteína y calorías.`)}`} onClick={() => setBudgetOpen(false)}>Pedir a VITACOACH que lo optimice</Link></div></IonModal>
+    <IonModal isOpen={budgetOpen} onDidDismiss={() => setBudgetOpen(false)} className="budget-modal"><div className="budget-modal-shell"><header><div><p className="eyebrow">Presupuesto alimenticio</p><h2>Ajusta tu semana</h2></div><button onClick={() => setBudgetOpen(false)} aria-label="Cerrar"><IonIcon icon={closeOutline} /></button></header><p>VITAMATE usará este monto para priorizar ingredientes y sustituciones más prácticas.</p><label>Presupuesto semanal (MXN)<input type="number" min="300" step="50" inputMode="numeric" value={budgetDraft} onChange={(event) => setBudgetDraft(event.target.value)} /></label><div className="budget-comparison"><span>Plan actual</span><strong>{money(planCost)}</strong><small>{planCost === null ? 'Primero importa observaciones de PROFECO para comparar el presupuesto sin inventar precios.' : planCost > Number(budgetDraft) ? t`Hay que reducir aproximadamente $${Math.max(0, planCost - Number(budgetDraft)).toLocaleString(uiLocale())}.` : 'El plan cabe dentro de este presupuesto estimado.'}</small></div><IonButton expand="block" className="primary-button" disabled={Number(budgetDraft) < 300} onClick={() => { onSaveBudget(Number(budgetDraft)); setBudgetOpen(false); }}>Guardar presupuesto</IonButton><Link className="budget-coach-link" to={`/coach?draft=${encodeURIComponent(t`Ajusta mi plan y lista semanal a un presupuesto máximo de $${budgetDraft} MXN, conservando mis metas de proteína y calorías.`)}`} onClick={() => setBudgetOpen(false)}>Pedir a VITACOACH que lo optimice</Link></div></IonModal>
   </>;
 };
 

@@ -30,8 +30,9 @@ export class FoodRepository {
     const normalized = normalizeSearch(query);
     const curated = curatedFoods.filter((food) => normalizeSearch(food.name).includes(normalized));
     if (!supabaseAdmin) return curated.slice(0, limit);
-    const safe = normalized.replaceAll(',', ' ').replaceAll('%', '');
-    const { data, error } = await supabaseAdmin.from('foods').select('*').neq('quality_status', 'rejected').ilike('search_text', `%${safe}%`).limit(limit * 2);
+    // La base guarda los acentos: cada letra que puede llevarlo acepta cualquiera y después se compara sin acentos.
+    const safe = normalized.replaceAll(',', ' ').replace(/[%_\\]/g, '').replace(/[aeioun]/g, '_');
+    const { data, error } = await supabaseAdmin.from('foods').select('*').neq('quality_status', 'rejected').ilike('search_text', `%${safe}%`).limit(200);
     // El catálogo embebido debe seguir funcionando durante una caída o una
     // migración incompleta de Supabase. Un fallo de la caché nunca debe impedir
     // registrar alimentos conocidos.
@@ -39,7 +40,7 @@ export class FoodRepository {
       if (curated.length) return curated.slice(0, limit);
       throw error;
     }
-    const combined = [...curated, ...(data ?? []).map(fromRow)];
+    const combined = [...curated, ...(data ?? []).filter((row) => normalizeSearch(String(row.search_text ?? '')).includes(normalized)).map(fromRow)];
     const unique = combined.filter((food, index, all) => all.findIndex((candidate) =>
       candidate.source === food.source && (candidate.externalId ?? candidate.name) === (food.externalId ?? food.name)
     ) === index);

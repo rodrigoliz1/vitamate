@@ -41,3 +41,14 @@ test('un regalo activo se conserva aunque la campaña se desactive', () => {
 test('no ofrece la promoción cuando el interruptor está apagado', () => {
   assert.equal(promotionalTrialOffer(entitlement(), false).state, 'unavailable');
 });
+
+test('el fin de un cobro no apaga el acceso que otro proveedor mantiene', async () => {
+  const { endsAnotherAccess } = await import('../src/repositories/billingRepository.js');
+  const later = new Date(Date.now() + 86_400_000).toISOString();
+  const apple = entitlement({ plan: 'premium', status: 'active', source: 'apple', currentPeriodEnd: later });
+  assert.equal(endsAnotherAccess(apple, { source: 'stripe', active: false }), true);
+  assert.equal(endsAnotherAccess(apple, { source: 'stripe', active: true }), false);
+  assert.equal(endsAnotherAccess(apple, { source: 'apple', active: false }), false);
+  assert.equal(endsAnotherAccess(entitlement({ plan: 'premium', status: 'trialing', promoTrialStatus: 'active', currentPeriodEnd: later }), { source: 'stripe', active: false }), true);
+  assert.equal(endsAnotherAccess(entitlement({ plan: 'premium', status: 'active', source: 'apple', currentPeriodEnd: '2026-01-01T00:00:00.000Z' }), { source: 'stripe', active: false }), false);
+});

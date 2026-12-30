@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildWeeklyGroceryList, buildWeeklyNutritionBalance, calculateNutritionTarget, dailyMealPlanFromWeek, generateDailyMealPlan, generateStarterWorkoutPlan, generateWeeklyMealPlan, getProgressivePrescription, nutritionForGrams, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, servingMassInGrams, weeklyMealPlanForDate, type MealEntry, type UserProfile, type WorkoutSession } from '../src/index.ts';
+import { buildWeeklyGroceryList, buildWeeklyNutritionBalance, calculateNutritionTarget, dailyMealPlanFromWeek, generateDailyMealPlan, generateStarterWorkoutPlan, generateWeeklyMealPlan, getProgressivePrescription, nutritionForGrams, refreshWeeklyMealPlan, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, servingMassInGrams, weeklyMealPlanForDate, type MealEntry, type UserProfile, type WorkoutSession } from '../src/index.ts';
 
 const profile: UserProfile = {
   preferredName: 'Prueba', dateOfBirth: '1995-05-10', biologicalSexForCalculation: 'female', heightCm: 165, weightKg: 65,
@@ -126,4 +126,16 @@ test('genera alternativas reales de gimnasio y casa para la misma semana', () =>
   assert.notDeepEqual(gym.days[0].exercises.map((item) => item.slug), home.days[0].exercises.map((item) => item.slug));
   assert.equal(home.days[0].exercises[0].progressionMinReps, 6);
   assert.equal(home.days[0].exercises[0].progressionMaxReps, 10);
+});
+
+test('cambiar el presupuesto a media semana respeta lo ya vivido y lo elegido', () => {
+  const now = new Date('2026-07-15T12:00:00-06:00');
+  const target = calculateNutritionTarget(profile, now);
+  const week = generateWeeklyMealPlan(profile, target, now);
+  const slot = week.days[5].plan.meals[0];
+  const chosen = selectWeeklyMealPlanOption(week, slot.id, 1);
+  const cheaper = refreshWeeklyMealPlan(chosen, generateWeeklyMealPlan({ ...profile, weeklyFoodBudgetMxn: 800 }, target, now), now);
+  assert.deepEqual(cheaper.days[0], chosen.days[0]);
+  const same = refreshWeeklyMealPlan(chosen, generateWeeklyMealPlan(profile, target, now), now);
+  assert.equal(same.days[5].plan.meals[0].selectedOptionIndex, 1);
 });

@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { isUsername, normalizeUsername } from '@vitamate/domain';
+import { isUsername, normalizeUsername, STORY_SECONDS } from '@vitamate/domain';
 import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
-import { checkContent, removePhotos, storePhoto, withPhotos } from '../services/socialMedia.js';
+import { checkContent, confirmVideo, removePhotos, storePhoto, sweepUnused, videoTicket, withPhotos } from '../services/socialMedia.js';
 import { phoneNotice, pushPending } from '../services/socialNotices.js';
 import { id, socialMember, today, tooMany } from './social.js';
 
@@ -20,6 +20,23 @@ export const cardSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('trophy'), title: z.string().trim().min(1).max(80), detail: z.string().trim().max(120), icon: z.string().regex(/^[a-z_-]{1,30}$/i), tier: small(12) }),
 ]);
 
+const near = (limit: number) => z.number().finite().min(-limit).max(limit);
+const placement = { x: near(3), y: near(3), scale: z.number().min(.05).max(12), rotation: near(3_600) };
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+export const stickerSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('mention'), userId: id, username: z.string().max(20), ...placement }),
+  z.object({ type: z.literal('poll'), question: text(80).default(''), options: z.array(text(28).refine(Boolean)).min(2).max(4), ...placement }),
+  z.object({ type: z.literal('question'), question: text(80).refine(Boolean), ...placement }),
+]);
+export const storyMediaSchema = (user: string) => {
+  const file = (extension: string) => z.string().regex(new RegExp(`^${user}/[0-9a-f-]{36}\\.${extension}$`)).nullable().optional();
+  return z.object({
+    video: file('mp4'), overlay: file('png'), duration: z.number().min(.3).max(STORY_SECONDS + 1).optional(), start: z.number().min(0).max(600).optional(),
+    muted: z.boolean().optional(), flip: z.boolean().optional(), filter: z.string().regex(/^[a-z]{1,20}$/).optional(),
+    frame: z.object(placement).optional(), colors: z.tuple([color, color]).optional(), stickers: z.array(stickerSchema).max(6).optional(),
+  }).refine(({ video, duration }) => !video || duration);
+};
+
 export async function networkRoutes(app: FastifyInstance) {
   const param = (request: FastifyRequest) => id.parse((request.params as { id: string }).id);
   /** Sólo se pueden usar fotos que subió la misma persona. */
@@ -29,6 +46,12 @@ export async function networkRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'media', 20);
     const { photo } = z.object({ photo: z.string().max(4_800_000) }).parse(request.body);
     return { path: await storePhoto(user, photo) };
+  });
+  app.post('/v1/social/media/video', { bodyLimit: 4_000_000 }, async (request) => {
+    const user = await socialMember(request, 'video', 6);
+    if (!await allowPersistentRequest(`social:video-day:${user}`, 30, 86_400_000)) throw Object.assign(new Error('Ya subiste muchos videos hoy. Inténtalo mañana.'), { statusCode: 429, code: 'RATE_LIMITED' });
+    const { frames } = z.object({ frames: z.array(z.string().max(1_200_000)).min(1).max(3) }).parse(request.body);
+    return videoTicket(user, frames);
   });
 
   // Perfiles
@@ -78,16 +101,30 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/posts', async (request) => {
     const user = await socialMember(request, 'post', 10);
-    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience })
+    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience, ratio: z.number().min(.5).max(2).nullable().default(null) })
       .refine(({ body, photos, card }) => body || photos.length || card).parse(request.body);
     await checkContent({ text: [post.body, post.card && 'title' in post.card ? post.card.title : ''].join('\n') });
-    return withPhotos(await network.createPost(user, post));
+    const created = await network.createPost(user, post);
+    await sweepUnused(user).catch(() => undefined);
+    return withPhotos(created);
   });
   app.get('/v1/social/posts/:id', async (request) => withPhotos(await network.post(await socialMember(request, 'read'), param(request))));
   app.delete('/v1/social/posts/:id', async (request) => {
     await removePhotos(await network.deletePost(await socialMember(request, 'post', 20), param(request)));
     return { deleted: true };
   });
+  app.put('/v1/social/posts/:id', async (request) => {
+    const user = await socialMember(request, 'post', 20);
+    const changes = z.object({ body: text(1_000), audience }).parse(request.body);
+    await checkContent({ text: changes.body });
+    return withPhotos(await network.editPost(user, param(request), changes.body, changes.audience));
+  });
+  app.put('/v1/social/posts/:id/save', async (request) => {
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    await network.savePost(await socialMember(request, 'like', 90), param(request), on);
+    return { saved: on };
+  });
+  app.get('/v1/social/saved', async (request) => ({ posts: await withPhotos(await network.savedPosts(await socialMember(request, 'read'))) }));
   app.get('/v1/social/posts/:id/likes', async (request) => ({ people: await withPhotos(await network.likers(await socialMember(request, 'read'), param(request))) }));
   app.put('/v1/social/posts/:id/like', async (request) => {
     const { on, author } = z.object({ on: z.boolean(), author: id.optional() }).parse(request.body);
@@ -97,10 +134,10 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/posts/:id/comments', async (request) => {
     const user = await socialMember(request, 'comment', 20);
-    const { body, author } = z.object({ body: text(500).refine(Boolean), author: id.optional() }).parse(request.body);
+    const { body, author, parentId, replyTo } = z.object({ body: text(500).refine(Boolean), author: id.optional(), parentId: id.nullable().default(null), replyTo: id.optional() }).parse(request.body);
     await checkContent({ text: body });
-    const comment = await network.comment(user, param(request), body);
-    if (author) await pushPending([author]);
+    const comment = await network.comment(user, param(request), body, parentId);
+    await pushPending([author, replyTo].filter((person): person is string => Boolean(person)));
     return withPhotos(comment);
   });
   app.delete('/v1/social/comments/:id', async (request) => {
@@ -108,14 +145,24 @@ export async function networkRoutes(app: FastifyInstance) {
     return { deleted: true };
   });
 
+  app.put('/v1/social/comments/:id/like', async (request) => {
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    const author = await network.likeComment(await socialMember(request, 'like', 90), param(request), on);
+    if (author) await pushPending([author]);
+    return { liked: on };
+  });
+
   // Historias
   app.get('/v1/social/stories', async (request) => ({ groups: await withPhotos(await network.stories(await socialMember(request, 'read'))) }));
   app.post('/v1/social/stories', async (request) => {
     const user = await socialMember(request, 'post', 10);
-    const story = z.object({ photo: own(user).nullable().default(null), body: text(200).default(''), tone: small(5).default(0), audience }).refine(({ photo, body }) => photo || body).parse(request.body);
-    await checkContent({ text: story.body });
+    const story = z.object({ photo: own(user).nullable().default(null), body: text(200).default(''), tone: small(5).default(0), audience, media: storyMediaSchema(user).nullable().default(null) }).refine(({ photo, body, media }) => photo || (body && !media)).parse(request.body);
+    const words = (story.media?.stickers ?? []).flatMap((sticker) => sticker.type === 'mention' ? [] : sticker.type === 'poll' ? [sticker.question, ...sticker.options] : [sticker.question]);
+    await Promise.all([checkContent({ text: [story.body, ...words].join('\n') }), story.media?.video ? confirmVideo(story.media.video) : null]);
     const storyId = await network.createStory(user, story);
     await network.purgeStories(user).then(removePhotos).catch(() => undefined);
+    await sweepUnused(user).catch(() => undefined);
+    await pushPending((story.media?.stickers ?? []).flatMap((sticker) => sticker.type === 'mention' ? [sticker.userId] : []));
     return { id: storyId };
   });
   app.delete('/v1/social/stories/:id', async (request) => {
@@ -128,6 +175,14 @@ export async function networkRoutes(app: FastifyInstance) {
     await network.seeStory(user, param(request), liked);
     if (liked && author) await pushPending([author]);
     return { seen: true };
+  });
+  app.post('/v1/social/stories/:id/answer', async (request) => {
+    const user = await socialMember(request, 'message', 60);
+    const answer = z.object({ sticker: small(9), choice: small(3).nullable().default(null), body: text(200).nullable().default(null), author: id }).parse(request.body);
+    if (answer.body) await checkContent({ text: answer.body });
+    const results = await network.answerStory(user, param(request), answer.sticker, answer.choice, answer.body);
+    await pushPending([answer.author]);
+    return { results };
   });
   app.get('/v1/social/stories/:id/views', async (request) => ({ people: await withPhotos(await network.storyViewers(await socialMember(request, 'read'), param(request))) }));
 

@@ -33,6 +33,9 @@ export async function authRoutes(app: FastifyInstance) {
   app.delete('/v1/auth/account', async (request, reply) => {
     const { userId } = await requireUser(request);
     const db = requireSupabase();
+    // La base borra en cascada; las fotos viven en el almacén y se quitan aparte, antes que nada:
+    // si falla, la cuenta sigue completa y se puede volver a intentar.
+    await removeAllPhotos(userId);
     const { data: billingCustomer, error: billingError } = await db.from('billing_customers').select('stripe_customer_id').eq('user_id', userId).maybeSingle();
     if (billingError) throw billingError;
     if (billingCustomer?.stripe_customer_id && config.STRIPE_SECRET_KEY) {
@@ -40,8 +43,6 @@ export async function authRoutes(app: FastifyInstance) {
       const subscriptions = await stripe.subscriptions.list({ customer: billingCustomer.stripe_customer_id, status: 'all', limit: 100 });
       await Promise.all(subscriptions.data.filter((subscription) => !['canceled', 'incomplete_expired'].includes(subscription.status)).map((subscription) => stripe.subscriptions.cancel(subscription.id)));
     }
-    // La base borra en cascada; las fotos viven en el almacén y se quitan aparte.
-    await removeAllPhotos(userId);
     const { error } = await db.auth.admin.deleteUser(userId);
     if (error) throw error;
     return reply.code(200).send({ deleted: true });

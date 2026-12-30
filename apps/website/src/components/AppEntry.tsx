@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import Image from "next/image";
+import { Icon } from "./Icon";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://app.vitamate.mx";
 
@@ -13,7 +15,7 @@ function shouldShowIosInstallGuide(): boolean {
   return ios && !standalone;
 }
 
-export function AppEntry({ children = "Ingresar", className = "button button-primary" }: { children?: ReactNode; className?: string }) {
+export function AppEntry({ children = "Ingresar", className = "button" }: { children?: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -46,28 +48,16 @@ export function AppEntry({ children = "Ingresar", className = "button button-pri
       {open && typeof document !== "undefined" && createPortal(
         <div className="install-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}>
           <section className="install-guide" role="dialog" aria-modal="true" aria-labelledby="install-title">
-            <button className="install-close" type="button" onClick={() => setOpen(false)} aria-label="Cerrar">×</button>
-            <div className="install-copy">
-              <span className="eyebrow">Tu app, siempre a un toque</span>
-              <h2 id="install-title">Agrega VITAMATE a tu iPhone</h2>
-              <p>No necesitas descargar nada. Safari puede instalar la Web App en tu pantalla de inicio.</p>
-              <ol className="install-steps">
-                <li><span>1</span><div><strong>Abre en Safari</strong><small>Si estás en otro navegador, copia vitamate.mx y ábrelo en Safari.</small></div></li>
-                <li><span>2</span><div><strong>Toca Compartir</strong><small>Es el icono de un cuadro con una flecha hacia arriba.</small></div></li>
-                <li><span>3</span><div><strong>Agregar a inicio</strong><small>Confirma “Agregar” y VITAMATE aparecerá como cualquier app.</small></div></li>
-              </ol>
-              <button className="button button-primary button-wide" type="button" onClick={continueToApp}>Entendido, entrar a VITAMATE <span>→</span></button>
-              <button className="quiet-action" type="button" onClick={continueToApp}>Entrar ahora sin instalar</button>
-            </div>
-            <div className="install-phone" aria-hidden="true">
-              <div className="phone-island" />
-              <div className="phone-screen">
-                <span className="phone-kicker">Safari</span>
-                <div className="share-icon">↑</div>
-                <div className="add-home-row"><img className="mini-app-icon" src="/favicon.svg" alt="" /><span>Agregar a pantalla de inicio</span><b>›</b></div>
-                <div className="home-preview"><img className="mini-app-icon large" src="/favicon.svg" alt="" /><strong>VITAMATE</strong><small>Tu compañero diario</small></div>
-              </div>
-            </div>
+            <button className="install-close" type="button" onClick={() => setOpen(false)} aria-label="Cerrar"><Icon name="close" /></button>
+            <Image src="/icon-512.png" alt="" width={64} height={64} />
+            <h2 id="install-title">Ponla en tu pantalla de inicio</h2>
+            <p>Mientras llega al App Store, Safari la instala en tres toques y se abre como cualquier app.</p>
+            <ol>
+              <li><strong>Abre vitamate.mx en Safari</strong><small>Si estás en otro navegador, copia el enlace.</small></li>
+              <li><strong>Toca Compartir <Icon name="share" /></strong><small>Está en la barra de Safari.</small></li>
+              <li><strong>Elige Agregar a inicio</strong><small>Confirma y listo.</small></li>
+            </ol>
+            <button className="button button-wide" type="button" onClick={continueToApp} autoFocus>Entrar a VITAMATE</button>
           </section>
         </div>
       , document.body)}

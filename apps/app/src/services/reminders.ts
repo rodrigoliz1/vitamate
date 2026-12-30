@@ -51,7 +51,7 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
     actionTypeId: 'VITAMATE_REMINDER',
     threadIdentifier: `vitamate.${reminder.kind}`,
     schedule: { on: { ...(weekday === null ? {} : { weekday: weekdayMap[weekday] }), hour, minute }, repeats: true },
-    extra: { reminderId: reminder.id, path: '/recordatorios' },
+    extra: { reminderId: reminder.id, time, path: '/recordatorios' },
   };
 }
 
@@ -77,7 +77,7 @@ export async function initializeReminderNotifications(): Promise<void> {
   await LocalNotifications.addListener('localNotificationActionPerformed', ({ actionId, notification }) => {
     const reminderId = String(notification.extra?.reminderId ?? '');
     if (actionId === 'COMPLETE' && reminderId) {
-      window.dispatchEvent(new CustomEvent('vitamate:reminder-completed', { detail: { reminderId } }));
+      window.dispatchEvent(new CustomEvent('vitamate:reminder-completed', { detail: { reminderId, time: notification.extra?.time as string | undefined } }));
     }
     navigateFromNotification(String(notification.extra?.path ?? '/recordatorios'));
   });
@@ -112,12 +112,23 @@ function nextWebOccurrence(reminders: WellnessReminder[]): { reminder: WellnessR
   return candidate;
 }
 
+/** Chrome en Android sólo permite avisos desde el service worker. */
+async function showWebNotification(reminder: WellnessReminder) {
+  const title = translate(reminder.kind === 'vitacoach' ? 'VITACOACH está contigo' : reminder.title);
+  const options = { body: translate(reminderBody(reminder)), tag: `vitamate-${reminder.id}`, icon: '/icon-192.png' };
+  try {
+    const worker = await navigator.serviceWorker?.getRegistration();
+    if (worker) await worker.showNotification(title, options);
+    else new Notification(title, options);
+  } catch { /* El navegador no muestra avisos. */ }
+}
+
 function scheduleWebSession(reminders: WellnessReminder[]) {
   if (webTimer) window.clearTimeout(webTimer);
   const next = nextWebOccurrence(reminders);
   if (!next || Notification.permission !== 'granted') return;
   webTimer = window.setTimeout(() => {
-    new Notification(translate(next.reminder.title), { body: translate(reminderBody(next.reminder)), tag: `vitamate-${next.reminder.id}` });
+    if (Date.now() >= next.at - 1_000) void showWebNotification(next.reminder);
     scheduleWebSession(reminders);
   }, Math.min(next.at - Date.now(), 2_147_000_000));
 }

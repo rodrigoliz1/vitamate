@@ -1,16 +1,17 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonPage, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { arrowUp, heart } from 'ionicons/icons';
+import { arrowUp, closeOutline, heart, heartOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { t, type SocialComment, type SocialPerson } from '@vitamate/domain';
+import { t, threadComments, type SocialComment, type SocialPerson } from '@vitamate/domain';
 import { networkApi } from '../services/network';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { SocialState } from '../state/useSocial';
 import { useRemote } from './data';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
-import { ago, PostCard, ReportSheet, SharePost } from './PostCard';
+import { MentionHints } from './Mentions';
+import { ago, PostCard, Rich, ReportSheet, SharePost } from './PostCard';
 import { errorText, Sheet } from './Sheets';
-import { Avatar, Name, SheetFrame, useSubmit } from './ui';
+import { Avatar, burst, centerOf, Name, SheetFrame, useSubmit } from './ui';
 import { useHiddenTabs } from './useHiddenTabs';
 
 export function ThreadPage({ social }: { social: SocialState }) {
@@ -19,6 +20,8 @@ export function ThreadPage({ social }: { social: SocialState }) {
   const [say, toast] = useToast();
   const { data: post, error, refresh, update } = useRemote(`post:${id}`, () => networkApi.post(id));
   const [text, setText] = useState('');
+  const [replying, setReplying] = useState<SocialComment | null>(null);
+  const [open, setOpen] = useState<string[]>([]);
   const [chosen, setChosen] = useState<SocialComment | null>(null);
   const [reporting, setReporting] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -29,31 +32,62 @@ export function ThreadPage({ social }: { social: SocialState }) {
   useIonViewDidEnter(() => { void refresh(); }, [id]);
   useHiddenTabs();
   const myId = social.overview?.me?.id ?? '';
+  // La mención que se puso sola se quita o se cambia mientras nadie la haya editado.
+  const prefix = useRef('');
+  const clearPrefix = () => { const last = prefix.current; prefix.current = ''; if (last) setText((current) => current.trim() === last.trim() ? '' : current); };
+  const answer = (comment: SocialComment) => {
+    clearPrefix();
+    setReplying(comment);
+    // Al responder a una respuesta se menciona a quien la escribió, como en cualquier hilo.
+    if (comment.parentId && comment.author.id !== myId) { const mention = `@${comment.author.username} `; prefix.current = mention; setText((current) => current.trim() ? current : mention); }
+    field.current?.focus();
+  };
   const send = (event: FormEvent) => {
     event.preventDefault();
     const body = text.trim();
     if (!body || !post) return;
     void submit(async () => {
       try {
-        const comment = await networkApi.comment(post, body);
+        const comment = await networkApi.comment(post, body, replying);
         update((current) => ({ ...current, comments: current.comments + 1, thread: [...current.thread, comment] }));
         setText('');
+        setReplying(null);
+        if (comment.parentId) setOpen((current) => [...current, comment.parentId as string]);
         if (field.current) field.current.style.height = 'auto';
         workoutHaptics.tap();
-        requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }));
+        window.setTimeout(() => document.getElementById(`comentario-${comment.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
       } catch (reason) { say(errorText(reason)); }
     });
   };
-  const drop = (comment: string) => update((current) => ({ ...current, comments: Math.max(0, current.comments - 1), thread: current.thread.filter((item) => item.id !== comment) }));
+  const like = async (comment: SocialComment) => {
+    const on = !comment.liked;
+    const apply = (liked: boolean) => update((current) => ({ ...current, thread: current.thread.map((item) => item.id === comment.id ? { ...item, liked, likes: Math.max(0, (comment.likes ?? 0) + (liked === comment.liked ? 0 : liked ? 1 : -1)) } : item) }));
+    apply(on);
+    if (on) workoutHaptics.tap();
+    try { await networkApi.likeComment(comment.id, on); } catch (reason) { apply(!on); say(errorText(reason)); }
+  };
+  const drop = (comment: string) => update((current) => ({ ...current, comments: Math.max(0, current.comments - current.thread.filter((item) => item.id === comment || item.parentId === comment).length), thread: current.thread.filter((item) => item.id !== comment && item.parentId !== comment) }));
   const mine = chosen?.author.id === myId || post?.author.id === myId;
+  // Quien ya participa en la conversación y tus amigos.
+  const mentionable = [...new Map([...(post ? [post.author, ...post.thread.map(({ author }) => author)] : []), ...(social.overview?.friends ?? [])].filter((person) => person.id !== myId).map((person) => [person.id, person])).values()];
+  const threads = threadComments(post?.thread ?? []);
+  const row = (comment: SocialComment) => <article key={comment.id} id={`comentario-${comment.id}`}><button type="button" aria-label={t`Abrir a ${comment.author.name}`} onClick={() => router.push(`/social/persona/${comment.author.id}`)}><Avatar person={comment.author} size={comment.parentId ? 28 : 36} /></button>
+    <div><div className="comment-text" role="button" tabIndex={0} aria-label="Opciones del comentario" onClick={() => setChosen(comment)} onKeyDown={(event) => { if (event.key === 'Enter') setChosen(comment); }}><strong translate="no">{comment.author.name}</strong><p translate="no"><Rich text={comment.body} /></p></div>
+      <span className="comment-line"><small>{ago(comment.createdAt)}</small>{Boolean(comment.likes) && <small>{comment.likes === 1 ? '1 me gusta' : t`${comment.likes ?? 0} me gusta`}</small>}<button type="button" onClick={() => answer(comment)}>Responder</button></span></div>
+    <button type="button" className={`comment-like${comment.liked ? ' is-liked' : ''}`} aria-pressed={Boolean(comment.liked)} aria-label={comment.liked ? 'Quitar me gusta' : 'Me gusta'} onClick={(event) => { if (!comment.liked) burst(centerOf(event.currentTarget), heart); void like(comment); }}><IonIcon icon={comment.liked ? heart : heartOutline} /></button></article>;
   return <IonPage className="app-page chat-page"><IonContent fullscreen scrollY={false}><main className="chat-shell"><NavBar title="Publicación" />
     <div className="thread-scroll" ref={scroller}>{!post ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton tall rows={1} /> : <>
-      <PostCard open post={post} myId={myId} onChange={(next) => update((current) => ({ ...current, ...next }))} onRemoved={() => router.canGoBack() ? router.goBack() : router.push('/social', 'back', 'replace')} onShare={() => setSharing(true)} onMessage={say} />
+      <PostCard open post={post} myId={myId} onChange={(next) => update((current) => ({ ...current, ...next, thread: current.thread, comments: current.comments }))} onRemoved={() => router.canGoBack() ? router.goBack() : router.push('/social', 'back', 'replace')} onShare={() => setSharing(true)} onMessage={say} />
       {post.likes > 0 && <button type="button" className="likers-link" onClick={() => void networkApi.likers(id).then(setLikers, (reason) => say(errorText(reason)))}><IonIcon icon={heart} />{post.likes === 1 ? 'A 1 persona le gusta' : t`A ${post.likes} personas les gusta`}</button>}
-      <section className="comments">{post.thread.length ? post.thread.map((comment) => <article key={comment.id}><button type="button" aria-label={t`Abrir a ${comment.author.name}`} onClick={() => router.push(`/social/persona/${comment.author.id}`)}><Avatar person={comment.author} size={36} /></button><div role="button" tabIndex={0} aria-label="Opciones del comentario" onClick={() => setChosen(comment)} onKeyDown={(event) => { if (event.key === 'Enter') setChosen(comment); }}><strong translate="no">{comment.author.name}</strong><p translate="no">{comment.body}</p><small>{ago(comment.createdAt)}</small></div></article>) : <p className="social-note">Sé la primera persona en comentar.</p>}</section></>}</div>
-    <form className="chat-composer" onSubmit={send}><div className="chat-field"><textarea ref={field} rows={1} maxLength={500} value={text} aria-label="Escribe un comentario" placeholder="Escribe un comentario" onChange={(event) => { setText(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div><button type="submit" className="chat-send" aria-label="Enviar" disabled={!text.trim() || busy || !post} onPointerDown={(event) => event.preventDefault()}>{busy ? <IonSpinner /> : <IonIcon icon={arrowUp} />}</button></form>
+      <section className="comments">{threads.length ? threads.map(({ replies, ...comment }) => {
+        const shown = open.includes(comment.id) || replies.length < 3 ? replies : [];
+        return <div className="comment-thread" key={comment.id}>{row(comment)}{replies.length > 0 && <div className="comment-replies">{shown.map(row)}{!shown.length && <button type="button" className="comment-more" onClick={() => setOpen((current) => [...current, comment.id])}>{t`Ver ${replies.length} respuestas`}</button>}</div>}</div>;
+      }) : <p className="social-note">Sé la primera persona en comentar.</p>}</section></>}</div>
+    <form className="chat-composer" onSubmit={send}><MentionHints text={text} people={mentionable} onPick={(next) => { setText(next); field.current?.focus(); }} />{replying && <div className="chat-reply"><span><strong translate="no">{replying.author.name}</strong><small translate="no">{replying.body}</small></span><button type="button" aria-label="Quitar respuesta" onClick={() => { clearPrefix(); setReplying(null); }}><IonIcon icon={closeOutline} /></button></div>}<div className="chat-field"><textarea ref={field} rows={1} maxLength={500} value={text} aria-label="Escribe un comentario" placeholder={replying ? 'Escribe una respuesta' : 'Escribe un comentario'} onChange={(event) => { setText(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div><button type="submit" className="chat-send" aria-label="Enviar" disabled={!text.trim() || busy || !post} onPointerDown={(event) => event.preventDefault()}>{busy ? <IonSpinner /> : <IonIcon icon={arrowUp} />}</button></form>
   </main></IonContent>
     <IonActionSheet isOpen={Boolean(chosen) && !reporting} onDidDismiss={() => setChosen(null)} buttons={[
+      { text: 'Responder', handler: () => { const target = chosen; if (target) window.setTimeout(() => answer(target), 320); } },
+      { text: 'Copiar', handler: () => { if (chosen) void navigator.clipboard.writeText(chosen.body).then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); } },
       ...(mine ? [{ text: 'Eliminar comentario', role: 'destructive', handler: () => { const target = chosen; if (target) void networkApi.deleteComment(target.id).then(() => drop(target.id), (reason) => say(errorText(reason))); } }] : []),
       ...(chosen && chosen.author.id !== myId ? [{ text: 'Reportar comentario', role: 'destructive', handler: () => { const target = chosen.id; window.setTimeout(() => setReporting(target), 250); } }] : []),
       { text: 'Cancelar', role: 'cancel' }]} />

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
-export function Reveal({ children, className = "", delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
-  return <div className={`reveal ${className}`} style={{ "--reveal-delay": `${delay}ms` } as React.CSSProperties}>{children}</div>;
+/** Aparece al entrar en pantalla. Es sólo CSS: sin soporte o con movimiento reducido, se ve igual desde el inicio. */
+export function Reveal({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`reveal ${className}`}>{children}</div>;
 }

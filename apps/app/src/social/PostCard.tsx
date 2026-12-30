@@ -1,13 +1,22 @@
-import { useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
-import { addOutline, chatbubbleOutline, closeOutline, ellipsisHorizontal, heart, heartOutline, imagesOutline, lockClosed, paperPlaneOutline, ribbonOutline } from 'ionicons/icons';
-import { t, timeAgo, uiLocale, weeklyRatio, type ReportedContent, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost } from '@vitamate/domain';
+import { addOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, heart, heartOutline, imagesOutline, lockClosed, optionsOutline, paperPlaneOutline, ribbonOutline } from 'ionicons/icons';
+import { splitMentions, t, timeAgo, uiLocale, weeklyRatio, type ReportedContent, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost } from '@vitamate/domain';
 import { Flame, Medal } from '../components/Medal';
 import { networkApi } from '../services/network';
-import type { NativePhotoSource } from '../services/nativeCamera';
 import { workoutHaptics } from '../services/workoutActivity';
-import { pickPhoto, stableUrl, uploadPhoto } from './data';
-import { Avatar, burst, centerOf, Name, PhotoSourceSheet, Ring, Segments, SheetFrame, useSubmit } from './ui';
+import type { Shot, EditorStart } from '../media/PhotoEditor';
+import { PhotoFlow } from '../media/PhotoFlow';
+import { PhotoViewer, useLiftZoom } from '../media/Zoom';
+import { stableUrl, uploadPhoto } from './data';
+import { MentionHints } from './Mentions';
+import { Avatar, burst, centerOf, Name, Ring, Segments, SheetFrame, useSubmit } from './ui';
+
+/** Texto con las menciones como enlaces al perfil. */
+export function Rich({ text }: { text: string }) {
+  const router = useIonRouter();
+  return <>{splitMentions(text).map((part, index) => part.username ? <a key={index} className="mention" href={`/social/u/${part.username}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); router.push(`/social/u/${part.username}`); }}>{part.text}</a> : part.text)}</>;
+}
 
 export const ago = (iso: string) => timeAgo(iso, uiLocale() === 'en-US');
 
@@ -21,18 +30,29 @@ export function CardArt({ card, small }: { card: SocialCard; small?: boolean }) 
   return <div className={`post-achievement is-${card.kind}${small ? ' is-small' : ''}`}><span className="post-achievement-art">{content.art}</span><span><strong>{content.value}</strong><small>{content.label}</small></span></div>;
 }
 
-export function Photos({ photos, onDoubleTap }: { photos: string[]; onDoubleTap?(origin: { x: number; y: number }): void }) {
+export function Photos({ photos, ratio, onDoubleTap }: { photos: string[]; ratio?: number | null; onDoubleTap?(origin: { x: number; y: number }): void }) {
   const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
   const last = useRef({ at: 0, x: 0, y: 0 });
+  const track = useRef<HTMLDivElement>(null);
+  const wait = useRef(0);
+  useLiftZoom(track);
+  const step = (by: number) => track.current?.scrollBy({ left: by * track.current.clientWidth, behavior: 'smooth' });
   const tap = (event: PointerEvent) => {
     const now = Date.now();
     const near = Math.hypot(event.clientX - last.current.x, event.clientY - last.current.y) < 30;
-    if (now - last.current.at < 300 && near) { last.current.at = 0; onDoubleTap?.({ x: event.clientX, y: event.clientY }); } else last.current = { at: now, x: event.clientX, y: event.clientY };
+    if (now - last.current.at < 300 && near) { last.current.at = 0; window.clearTimeout(wait.current); onDoubleTap?.({ x: event.clientX, y: event.clientY }); } else {
+      last.current = { at: now, x: event.clientX, y: event.clientY };
+      // Con ratón no hay pellizco: un clic la abre en grande.
+      if (event.pointerType === 'mouse') { const target = photos[index]; wait.current = window.setTimeout(() => setOpen(stableUrl(target)), 300); }
+    }
   };
-  return <div className="post-photos" onPointerUp={tap}>
-    <div className="post-track" onScroll={(event) => setIndex(Math.round(event.currentTarget.scrollLeft / Math.max(1, event.currentTarget.clientWidth)))}>
+  return <div className="post-photos" style={{ '--ratio': ratio ?? 1 } as CSSProperties}>
+    <div className="post-track" ref={track} onPointerUp={tap} onScroll={(event) => setIndex(Math.round(event.currentTarget.scrollLeft / Math.max(1, event.currentTarget.clientWidth)))}>
       {photos.map((photo, position) => <img key={stableUrl(photo)} src={stableUrl(photo)} alt={photos.length > 1 ? t`Foto ${position + 1} de ${photos.length}` : 'Foto de la publicación'} loading="lazy" draggable={false} />)}</div>
     {photos.length > 1 && <span className="post-dots" aria-hidden="true">{photos.map((photo, position) => <i key={stableUrl(photo)} className={position === index ? 'is-on' : ''} />)}</span>}
+    {photos.length > 1 && <><b className="post-count" translate="no" aria-hidden="true">{`${index + 1}/${photos.length}`}</b>{index > 0 && <button type="button" className="post-step is-back" aria-label="Foto anterior" onClick={() => step(-1)}><IonIcon icon={chevronBack} /></button>}{index < photos.length - 1 && <button type="button" className="post-step" aria-label="Foto siguiente" onClick={() => step(1)}><IonIcon icon={chevronForward} /></button>}</>}
+    <PhotoViewer photo={open} alt="Foto de la publicación" onClose={() => setOpen(null)} />
   </div>;
 }
 
@@ -41,6 +61,7 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [expanded, setExpanded] = useState(Boolean(open));
+  const [editing, setEditing] = useState(false);
   const saving = useRef(false);
   const mine = post.author.id === myId;
   const long = post.body.length > 260 || post.body.split('\n').length > 6;
@@ -51,26 +72,46 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
     if (on) workoutHaptics.tap();
     try { await networkApi.like(post, on); } catch (reason) { onChange(post); onMessage(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } finally { saving.current = false; }
   };
+  const keep = async () => {
+    const on = !post.saved;
+    onChange({ ...post, saved: on });
+    workoutHaptics.tap();
+    try { await networkApi.savePost(post.id, on); if (on) onMessage('Guardada. Está en tu perfil.'); } catch (reason) { onChange(post); onMessage(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); }
+  };
   const go = () => { if (!open) router.push(`/social/publicacion/${post.id}`); };
   return <article className="post">
-    <header><button type="button" className="social-open" onClick={() => router.push(`/social/persona/${post.author.id}`)}><Avatar person={post.author} /><Name person={post.author}>{ago(post.createdAt)}{post.audience === 'friends' && <> · <IonIcon icon={lockClosed} aria-label="Sólo amigos" /></>}</Name></button>
+    <header><button type="button" className="social-open" onClick={() => router.push(`/social/persona/${post.author.id}`)}><Avatar person={post.author} /><Name person={post.author}>{ago(post.createdAt)}{post.edited && <> · Editada</>}{post.audience === 'friends' && <> · <IonIcon icon={lockClosed} aria-label="Sólo amigos" /></>}</Name></button>
       <button type="button" className="icon-button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button></header>
-    {post.body && <p className={`post-body${long && !expanded ? ' is-clipped' : ''}`} translate="no">{post.body}</p>}
+    {post.body && <p className={`post-body${long && !expanded ? ' is-clipped' : ''}`} translate="no"><Rich text={post.body} /></p>}
     {long && !expanded && <button type="button" className="post-more" onClick={() => setExpanded(true)}>Ver más</button>}
     {post.card && <CardArt card={post.card} />}
-    {post.photos.length > 0 && <Photos photos={post.photos} onDoubleTap={(origin) => { burst(origin, heart); void like(true); }} />}
+    {post.photos.length > 0 && <Photos photos={post.photos} ratio={post.ratio} onDoubleTap={(origin) => { burst(origin, heart); void like(true); }} />}
     <footer>
       <button type="button" className={`post-action${post.liked ? ' is-liked' : ''}`} aria-pressed={post.liked} aria-label={post.liked ? 'Quitar me gusta' : 'Me gusta'} onClick={(event) => { if (!post.liked) burst(centerOf(event.currentTarget.firstElementChild ?? event.currentTarget), heart); void like(!post.liked); }}><IonIcon icon={post.liked ? heart : heartOutline} />{post.likes > 0 && <span>{post.likes}</span>}</button>
       <button type="button" className="post-action" aria-label="Comentarios" onClick={go}><IonIcon icon={chatbubbleOutline} />{post.comments > 0 && <span>{post.comments}</span>}</button>
       <button type="button" className="post-action" aria-label="Mandar por mensaje" onClick={() => onShare(post)}><IonIcon icon={paperPlaneOutline} /></button>
+      <button type="button" className={`post-action is-save${post.saved ? ' is-saved' : ''}`} aria-pressed={Boolean(post.saved)} aria-label={post.saved ? 'Quitar de guardadas' : 'Guardar publicación'} onClick={() => void keep()}><IonIcon icon={post.saved ? bookmark : bookmarkOutline} /></button>
     </footer>
     <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} buttons={[
-      ...(mine ? [{ text: 'Eliminar publicación', role: 'destructive', handler: () => { void networkApi.deletePost(post.id).then(() => { onRemoved(post.id); onMessage('Publicación eliminada.'); }, (reason: Error) => onMessage(reason.message)); } }]
+      ...(mine ? [{ text: 'Editar publicación', handler: () => { window.setTimeout(() => setEditing(true), 250); } }, { text: 'Eliminar publicación', role: 'destructive', handler: () => { void networkApi.deletePost(post.id).then(() => { onRemoved(post.id); onMessage('Publicación eliminada.'); }, (reason: Error) => onMessage(reason.message)); } }]
         : [{ text: 'Reportar publicación', role: 'destructive', handler: () => { window.setTimeout(() => setReporting(true), 250); } }]),
       { text: 'Cancelar', role: 'cancel' },
     ]} />
+    <EditPost post={post} open={editing} onClose={() => setEditing(false)} onSaved={(next) => { setEditing(false); onChange(next); onMessage('Cambios guardados.'); }} />
     <ReportSheet open={reporting} type="post" id={post.id} onClose={() => setReporting(false)} onDone={() => { setReporting(false); onRemoved(post.id); onMessage('Gracias por avisarnos. Ya no verás esto.'); }} />
   </article>;
+}
+
+function EditPost({ post, open, onClose, onSaved }: { post: SocialPost; open: boolean; onClose(): void; onSaved(post: SocialPost): void }) {
+  const [body, setBody] = useState(post.body);
+  const [audience, setAudience] = useState(post.audience);
+  const { busy, error, setError, submit } = useSubmit();
+  const empty = !body.trim() && !post.photos.length && !post.card;
+  return <IonModal isOpen={open} onWillPresent={() => { setBody(post.body); setAudience(post.audience); setError(''); }} onDidDismiss={onClose}>{open && <SheetFrame title="Editar publicación" onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); if (!empty) void submit(async () => onSaved(await networkApi.editPost(post.id, body.trim(), audience))); }}>
+    <label className="field"><span>Texto</span><textarea rows={5} maxLength={1_000} value={body} onChange={(event) => setBody(event.target.value)} /></label>
+    <h3>¿Quién la ve?</h3><Segments<SocialAudience> label="¿Quién la ve?" value={audience} onChange={setAudience} options={[{ value: 'followers', label: 'Seguidores' }, { value: 'friends', label: 'Sólo amigos' }]} />
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <button type="submit" className="pill-button is-primary is-wide" disabled={busy || empty}>{busy ? <IonSpinner /> : 'Guardar'}</button></form></SheetFrame>}</IonModal>;
 }
 
 const REASONS: Record<ReportReason, string> = { harassment: 'Me molesta o acosa', spam: 'Es spam o engaño', sexual: 'Contenido sexual', violence: 'Violencia o amenazas', self_harm: 'Alguien puede hacerse daño', other: 'Otra cosa' };
@@ -81,9 +122,9 @@ export function ReportSheet({ open, type, id, onClose, onDone }: { open: boolean
 }
 
 export interface CardChoice { label: string; card: SocialCard }
-type Draft = { id: number; preview: string; path?: string; error?: boolean };
+type Draft = { id: number; preview: string; path?: string; shot: Shot };
 
-export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, onPosted, onClose }: { me: SocialPerson; isOpen: boolean | undefined; choices: CardChoice[]; initialCard?: SocialCard; onPosted(post: SocialPost): void; onClose(): void }) {
+export function PostComposer({ me, friends, isOpen: profileOpen, choices, initialCard, onPosted, onClose }: { me: SocialPerson; friends: SocialPerson[]; isOpen: boolean | undefined; choices: CardChoice[]; initialCard?: SocialCard; onPosted(post: SocialPost): void; onClose(): void }) {
   const [body, setBody] = useState('');
   const [photos, setPhotos] = useState<Draft[]>([]);
   const [card, setCard] = useState<SocialCard | null>(initialCard ?? null);
@@ -91,25 +132,28 @@ export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, on
   const [source, setSource] = useState(false);
   const [audience, setAudience] = useState<SocialAudience>('followers');
   const { busy, error, setError, submit } = useSubmit();
-  const uploading = photos.some(({ path, error: failed }) => !path && !failed);
-  const add = async (from: NativePhotoSource) => {
-    try {
-      const preview = await pickPhoto(from);
-      if (!preview) return;
-      const id = Date.now();
-      setPhotos((current) => [...current, { id, preview }]);
-      // Sube mientras se escribe: publicar se siente inmediato.
-      try { const path = await uploadPhoto(preview); setPhotos((current) => current.map((photo) => photo.id === id ? { ...photo, path } : photo)); }
-      catch (reason) { setPhotos((current) => current.filter((photo) => photo.id !== id)); throw reason; }
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir la fotografía seleccionada.'); }
+  const [ratio, setRatio] = useState<number | null>(null);
+  const [editing, setEditing] = useState<EditorStart | null>(null);
+  const turn = useRef(0);
+  const uploading = photos.some(({ path }) => !path);
+  // Sube mientras se escribe: publicar se siente inmediato.
+  const take = (edited: { photos: string[]; ratio: number; shots: Shot[] }) => {
+    const mine = turn.current += 1;
+    setError('');
+    setRatio(edited.ratio);
+    setPhotos(edited.photos.map((preview, index) => ({ id: mine * 10 + index, preview, shot: edited.shots[index] })));
+    edited.photos.forEach((preview, index) => void uploadPhoto(preview).then(
+      (path) => setPhotos((current) => current.map((photo) => photo.id === mine * 10 + index ? { ...photo, path } : photo)),
+      (reason: Error) => { if (turn.current !== mine) return; setPhotos((current) => current.filter((photo) => photo.id !== mine * 10 + index)); setError(reason.message); }));
   };
   const ready = Boolean(body.trim() || photos.length || card) && !uploading;
-  const save = (event: FormEvent) => { event.preventDefault(); if (ready) void submit(async () => { onPosted(await networkApi.createPost({ body: body.trim(), photos: photos.flatMap(({ path }) => path ? [path] : []), card, audience })); }); };
+  const save = (event: FormEvent) => { event.preventDefault(); if (ready) void submit(async () => { onPosted(await networkApi.createPost({ body: body.trim(), photos: photos.flatMap(({ path }) => path ? [path] : []), card, audience, ratio: photos.length ? ratio : null })); }); };
   return <form className="modal-card social-form post-composer" onSubmit={save}>
     <header><button type="button" className="icon-button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button><h2>Nueva publicación</h2><button type="submit" className="pill-button is-primary" disabled={!ready || busy}>{busy ? <IonSpinner /> : 'Publicar'}</button></header>
     <div className="post-write"><Avatar person={me} /><textarea aria-label="Escribe tu publicación" placeholder="¿Qué quieres compartir?" maxLength={1_000} rows={4} value={body} autoFocus onChange={(event) => { setBody(event.target.value); setError(''); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div>
+    <MentionHints text={body} people={friends} onPick={setBody} />
     {card && <div className="post-attached"><CardArt card={card} /><button type="button" className="photo-remove" aria-label="Quitar logro" onClick={() => setCard(null)}><IonIcon icon={closeOutline} /></button></div>}
-    {photos.length > 0 && <div className="post-previews">{photos.map((photo) => <span key={photo.id}><img src={photo.preview} alt="Foto por publicar" />{!photo.path && <IonSpinner />}<button type="button" className="photo-remove" aria-label="Quitar foto" onClick={() => setPhotos((current) => current.filter(({ id }) => id !== photo.id))}><IonIcon icon={closeOutline} /></button></span>)}
+    {photos.length > 0 && <div className="post-previews">{photos.map((photo) => <span key={photo.id}><button type="button" className="post-preview" aria-label="Editar foto" onClick={() => setEditing({ sources: [], shots: photos.map(({ shot }) => shot), ratio: ratio ?? undefined, index: photos.indexOf(photo) })}><img src={photo.preview} alt="" /><IonIcon icon={optionsOutline} /></button>{!photo.path && <IonSpinner />}<button type="button" className="photo-remove" aria-label="Quitar foto" onClick={() => setPhotos((current) => current.filter(({ id }) => id !== photo.id))}><IonIcon icon={closeOutline} /></button></span>)}
       {photos.length < 4 && <button type="button" className="post-add" aria-label="Agregar otra foto" onClick={() => setSource(true)}><IonIcon icon={addOutline} /></button>}</div>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="post-tools"><button type="button" className="pill-button" disabled={photos.length >= 4} onClick={() => setSource(true)}><IonIcon icon={imagesOutline} />Foto</button>{choices.length > 0 && <button type="button" className="pill-button" aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}><IonIcon icon={ribbonOutline} />Logro</button>}{body.length > 900 && <small>{1_000 - body.length}</small>}</div>
@@ -117,7 +161,7 @@ export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, on
     <h3>¿Quién la ve?</h3>
     <Segments<SocialAudience> label="¿Quién la ve?" value={audience} onChange={setAudience} options={[{ value: 'followers', label: profileOpen ? 'Todos' : 'Seguidores' }, { value: 'friends', label: 'Sólo amigos' }]} />
     <p className="social-note">{audience === 'friends' ? 'Sólo quienes aceptaste como amigos.' : profileOpen === undefined ? 'La ven tus amigos y quienes te siguen.' : profileOpen ? 'Tu perfil es abierto: cualquiera en VITAMATE puede verla.' : 'Tu perfil es privado: la ven tus amigos y quienes ya te siguen.'}</p>
-    <PhotoSourceSheet isOpen={source} onClose={() => setSource(false)} onPick={(from) => void add(from)} />
+    <PhotoFlow open={source} onClose={() => setSource(false)} limit={4 - photos.length} mode="post" onError={setError} onDone={take} editing={editing} onEditingEnd={() => setEditing(null)} extend={(sources) => ({ sources, shots: photos.map(({ shot }) => shot), ratio: ratio ?? undefined, index: photos.length })} />
   </form>;
 }
 

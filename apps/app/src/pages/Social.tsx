@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
 import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, personAddOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
@@ -16,7 +16,8 @@ import { LoadError, Skeleton, useToast } from '../social/page';
 import { PostComposer } from '../social/PostCard';
 import { Retos } from '../social/Retos';
 import { AddFriend, errorText, InviteSheet, Sheet } from '../social/Sheets';
-import { StoryComposer, StoryRail, StoryViewer } from '../social/Stories';
+import { StoryStudio } from '../media/StoryStudio';
+import { StoryRail, StoryViewer } from '../social/Stories';
 import { Avatar, Segments } from '../social/ui';
 import { Requests } from '../social/Notices';
 import type { SocialState } from '../state/useSocial';
@@ -33,6 +34,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const [composing, setComposing] = useState(false);
   const [storying, setStorying] = useState(false);
   const [watching, setWatching] = useState<number | null>(null);
+  const [target, setTarget] = useState<string>();
   const [say, toast] = useToast();
   const me = overview?.me ?? null;
   const key = me?.id ?? 'none';
@@ -40,6 +42,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const stories = useRemote(`stories:${key}`, async () => me ? networkApi.stories() : []);
   const own = useRemote(`profile:${key}`, async () => me ? networkApi.profile(me.id) : null);
   const choices = useCardChoices(snapshot);
+  const [lookedFor, setLookedFor] = useState('');
   const groups = stories.data ?? [];
   const reloadFeed = feed.refresh;
   const reloadStories = stories.refresh;
@@ -50,6 +53,17 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   useEffect(() => {
     if (location.pathname === '/social' && new URLSearchParams(location.search).get('ver') === 'retos') setTab('challenges');
   }, [location.pathname, location.search]);
+  // Un aviso de historia la abre directamente, si todavía existe.
+  const wanted = location.pathname === '/social' ? new URLSearchParams(location.search).get('historia') : null;
+  const found = wanted && stories.data ? stories.data.findIndex((group) => group.stories.some(({ id }) => id === wanted)) : -1;
+  const looked = useRef('');
+  useEffect(() => {
+    if (!visible || !wanted || !stories.data) return;
+    // La lista guardada puede ser anterior al aviso: antes de decir que no existe, se pide de nuevo.
+    if (found < 0 && looked.current !== wanted) { void reloadStories().finally(() => { looked.current = wanted; setLookedFor(wanted); }); return; }
+    router.push('/social', 'none', 'replace');
+    if (found >= 0) { setTarget(wanted); setWatching(found); } else say('Esa historia ya no está disponible.');
+  }, [visible, wanted, found, stories.data, router, say, reloadStories, lookedFor]);
   useEffect(() => {
     if (!visible) return undefined;
     const timer = window.setInterval(() => { if (!document.hidden) { void refresh(); void reloadStories(); } }, REFRESH_MS);
@@ -86,9 +100,9 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
 
   {me && <>
     <Sheet open={adding} onClose={() => setAdding(false)}><AddFriend me={me} social={social} onOpen={openPerson} onMessage={say} onClose={() => setAdding(false)} /></Sheet>
-    <Sheet open={composing} onClose={() => setComposing(false)}><PostComposer me={me} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
-    <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => setStorying(false)}>{storying && <StoryComposer onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
-    <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
+    <Sheet open={composing} onClose={() => setComposing(false)}><PostComposer me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
+    <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => setStorying(false)}>{storying && <StoryStudio friends={overview?.friends ?? []} choices={choices} onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
+    <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); setTarget(undefined); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} storyId={target} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
     <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {
       const person = overview?.outgoing.find(({ username }) => username === social.invite?.username);
       if (person) await social.run(() => socialApi.removeFriend(person.id));

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { splitMentions, threadComments, type SocialComment } from '../src/index.js';
+
+test('menciones: respeta correos y conserva el texto', () => {
+  const text = 'Vamos @anasofi, escribe a yo@correo.com';
+  const parts = splitMentions(text);
+  assert.equal(parts.map((part) => part.text).join(''), text);
+  assert.deepEqual(parts.filter((part) => part.username).map((part) => part.username), ['anasofi']);
+});
+
+test('las respuestas quedan bajo su comentario', () => {
+  const comment = (id: string, parentId?: string) => ({ id, parentId }) as unknown as SocialComment;
+  const tree = threadComments([comment('a'), comment('b'), comment('c', 'a'), comment('d', 'borrado')]);
+  assert.deepEqual(tree.map(({ id, replies }) => [id, replies.map((reply) => reply.id)]), [['a', ['c']], ['b', []]]);
+});

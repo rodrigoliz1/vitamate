@@ -35,6 +35,8 @@ export function VoiceCreditsModal({ isOpen, balance, offers, busy, message, onDi
     setSelected(offer.id);
     try {
       await onPurchase(offer);
+    } catch {
+      // El motivo ya se muestra en `message`.
     } finally {
       setSelected(null);
     }

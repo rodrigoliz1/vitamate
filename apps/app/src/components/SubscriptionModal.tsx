@@ -29,7 +29,7 @@ export function SubscriptionModal({ isOpen, onDismiss, entitlement, offers, conf
   const webPurchase = entitlement?.source === 'stripe' || (entitlement?.source !== 'apple' && Boolean(entitlement?.stripeCustomerId));
   const start = async (interval: 'month' | 'year') => {
     setBusy(interval); setError('');
-    try { onLeavingForCheckout?.(); const purchased = await onPurchase(interval); if (purchased) onDismiss(); }
+    try { onLeavingForCheckout?.(); const purchased = await onPurchase(interval); if (purchased) onDismiss(); else if (native) setBusy(null); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible abrir el pago.'); setBusy(null); }
   };
   const portal = async () => {

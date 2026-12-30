@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
+import { networkRepository } from '../repositories/networkRepository.js';
 import { requireSupabase } from './supabase.js';
 
 const BUCKET = 'social-media';
 const LINK_SECONDS = 24 * 3_600;
 const MAX_BYTES = 3_500_000;
+export const MAX_VIDEO_BYTES = 45_000_000;
 /** Categorías que no se publican. Lo demás se deja a los reportes, para no censurar de más. */
 const REFUSED = ['sexual', 'sexual/minors', 'violence/graphic', 'hate/threatening', 'harassment/threatening', 'self-harm/instructions', 'self-harm/intent', 'illicit/violent'];
 
@@ -38,13 +40,42 @@ export async function checkContent(input: { text?: string; photo?: string }): Pr
   if (flagged) throw refused();
 }
 
+/** Capa transparente con el texto y los dibujos que van sobre un video. */
+function decodeOverlay(dataUrl: string): Buffer {
+  const base64 = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl)?.[1];
+  const bytes = base64 ? Buffer.from(base64, 'base64') : null;
+  if (!bytes || bytes.length < 60 || bytes.length > MAX_BYTES || !bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) throw badPhoto();
+  return bytes;
+}
+
 export async function storePhoto(user: string, dataUrl: string): Promise<string> {
-  const bytes = decodePhoto(dataUrl);
+  const overlay = dataUrl.startsWith('data:image/png');
+  const bytes = overlay ? decodeOverlay(dataUrl) : decodePhoto(dataUrl);
   await checkContent({ photo: dataUrl });
-  const path = `${user}/${randomUUID()}.jpg`;
-  const { error } = await requireSupabase().storage.from(BUCKET).upload(path, bytes, { contentType: 'image/jpeg', cacheControl: '31536000' });
+  const path = `${user}/${randomUUID()}.${overlay ? 'png' : 'jpg'}`;
+  const { error } = await requireSupabase().storage.from(BUCKET).upload(path, bytes, { contentType: overlay ? 'image/png' : 'image/jpeg', cacheControl: '31536000' });
   if (error) throw Object.assign(new Error('No pudimos subir la foto. Inténtalo de nuevo.'), { statusCode: 503, code: 'PHOTO_UPLOAD_FAILED', exposeMessage: true, cause: error });
   return path;
+}
+
+/** Permiso para subir un solo video directo al almacén. Antes se revisan cuadros del video. */
+export async function videoTicket(user: string, frames: string[]): Promise<{ path: string; url: string }> {
+  await Promise.all(frames.map((frame) => { decodePhoto(frame); return checkContent({ photo: frame }); }));
+  const path = `${user}/${randomUUID()}.mp4`;
+  const { data, error } = await requireSupabase().storage.from(BUCKET).createSignedUploadUrl(path);
+  if (error) throw Object.assign(new Error('No pudimos subir el video. Inténtalo de nuevo.'), { statusCode: 503, code: 'VIDEO_UPLOAD_FAILED', exposeMessage: true, cause: error });
+  return { path, url: data.signedUrl };
+}
+
+/** El video lo subió el teléfono: aquí se confirma que llegó, que es video y que cabe. */
+export async function confirmVideo(path: string): Promise<void> {
+  const [folder, name] = path.split('/');
+  const { data, error } = await requireSupabase().storage.from(BUCKET).list(folder, { limit: 1, search: name });
+  const file = data?.find((item) => item.name === name);
+  const { size = 0, mimetype = '' } = (file?.metadata ?? {}) as { size?: number; mimetype?: string };
+  if (!error && file && size > 1_000 && size <= MAX_VIDEO_BYTES && mimetype.startsWith('video/')) return;
+  if (file) await removePhotos([path]);
+  throw Object.assign(new Error('El video no terminó de subir. Inténtalo de nuevo.'), { statusCode: 409, code: 'VIDEO_MISSING' });
 }
 
 export async function removePhotos(paths: Array<string | null | undefined>): Promise<void> {
@@ -54,19 +85,29 @@ export async function removePhotos(paths: Array<string | null | undefined>): Pro
   if (error) console.warn('social photo removal failed', error.name);
 }
 
+/** Archivos que se subieron y nunca se publicaron (o cuya publicación falló), después de un día. */
+export async function sweepUnused(user: string): Promise<void> {
+  const { data, error } = await requireSupabase().storage.from(BUCKET).list(user, { limit: 100, sortBy: { column: 'created_at', order: 'asc' } });
+  if (error || !data?.length) return;
+  const old = data.filter(({ created_at: at }) => at && Date.now() - Date.parse(at) > 24 * 3_600_000).map(({ name }) => `${user}/${name}`);
+  if (old.length) await removePhotos(await networkRepository.unusedFiles(user, old));
+}
+
+/** Si algo no se puede borrar, falla: la cuenta no se elimina dejando fotos sin dueño. */
 export async function removeAllPhotos(user: string): Promise<void> {
   const folder = requireSupabase().storage.from(BUCKET);
   for (let turn = 0; turn < 50; turn += 1) {
     const { data, error } = await folder.list(user, { limit: 1_000 });
-    if (error) { console.warn('social photo listing failed', error.name); return; }
+    if (error) throw error;
     if (!data.length) return;
-    await removePhotos(data.map(({ name }) => `${user}/${name}`));
+    const { error: failed } = await folder.remove(data.map(({ name }) => `${user}/${name}`));
+    if (failed) throw failed;
     if (data.length < 1_000) return;
   }
 }
 
-const MEDIA_KEYS = new Set(['avatar', 'photo', 'photos']);
-const isPath = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(value);
+const MEDIA_KEYS = new Set(['avatar', 'photo', 'photos', 'video', 'overlay']);
+const isPath = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|png|mp4)$/.test(value);
 
 /** Cambia cada ruta privada por un enlace temporal. Todo lo que sale al teléfono pasa por aquí. */
 export async function withPhotos<T>(value: T): Promise<T> {

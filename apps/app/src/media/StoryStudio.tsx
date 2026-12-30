@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
+import { arrowUndoOutline, at, barChartOutline, brushOutline, calendarOutline, chevronBack, closeOutline, colorFilterOutline, colorPaletteOutline, contrastOutline, createOutline, cutOutline, flashOutline, happyOutline, helpCircleOutline, people, removeOutline, reorderThreeOutline, ribbonOutline, star, textOutline, timeOutline, trashOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
+import { STORY_SECONDS, t, type Placement, type SocialAudience, type SocialFriend, type StoryMedia, type StorySticker } from '@vitamate/domain';
+import { networkApi } from '../services/network';
+import { setNativeTheme } from '../services/nativePlatform';
+import { grabFrames, readClip, uploadVideo, type VideoClip } from '../services/video';
+import { workoutHaptics } from '../services/workoutActivity';
+import type { CardChoice } from '../social/PostCard';
+import { Avatar, SheetFrame } from '../social/ui';
+import { useGesture } from './gesture';
+import { cssFilter, FILTERS, paintLook, PLAIN, type FilterId } from './look';
+import { pickMedia, readPhoto, shrink } from './pick';
+import { placed, StageFrame, StickerView, useStage } from './Stage';
+import { COLORS, drawStroke, drawStrokes, edgeColors, FONTS, HEIGHT, inks, interactive, loadCardArt, paintLayer, renderOverlay, renderScene, startFrame, TONES, WIDTH, type Base, type Layer, type LayerKind, type Pen, type Stroke, type TextStyle } from './story';
+import { StoryCamera, type StartFrom } from './StoryCamera';
+
+type Media = { kind: 'photo'; full: HTMLCanvasElement; small: HTMLCanvasElement } | { kind: 'video'; clip: VideoClip } | { kind: 'text' };
+type Mode = 'move' | 'text' | 'draw' | 'filter' | 'trim';
+const HOME: Placement = { x: .5, y: .5, scale: 1, rotation: 0 };
+const NEW_TEXT: TextStyle = { text: '', font: 'clasica', color: '#ffffff', back: 'none', align: 'center', size: 88 };
+const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
+
+export function StoryStudio({ friends, choices, onDone, onClose }: { friends: SocialFriend[]; choices: CardChoice[]; onDone(): void; onClose(): void }) {
+  const [media, setMedia] = useState<Media | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
+  const openPhoto = (full: HTMLCanvasElement) => { setError(''); setMedia({ kind: 'photo', full, small: shrink(full, full.width, full.height, 1_200) }); };
+  const openClip = async (source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip'>) => {
+    setOpening(true);
+    try { const clip = await readClip(source); setError(''); setMedia({ kind: 'video', clip }); } catch (reason) { setError(errorOf(reason)); } finally { setOpening(false); }
+  };
+  const pick = async (from: StartFrom) => {
+    try {
+      const [item] = await pickMedia({ source: from, videos: from === 'photos' });
+      if (!item) return;
+      if (item.kind === 'video') await openClip(item); else openPhoto(await readPhoto(item.url));
+    } catch (reason) { setError(errorOf(reason)); }
+  };
+  if (opening) return <div className="studio is-opening"><IonSpinner /><p>Preparando video…</p></div>;
+  if (!media) return <StoryCamera error={error} onClose={onClose} onPick={(from) => void pick(from)} onText={() => setMedia({ kind: 'text' })} onPhoto={openPhoto} onVideo={(file, flip) => void openClip({ url: URL.createObjectURL(file), file, flip })} />;
+  return <Editor media={media} friends={friends} choices={choices} onBack={() => setMedia(null)} onDone={onDone} />;
+}
+
+function Editor({ media, friends, choices, onBack, onDone }: { media: Media; friends: SocialFriend[]; choices: CardChoice[]; onBack(): void; onDone(): void }) {
+  const video = media.kind === 'video' ? media.clip : null;
+  const natural = useMemo(() => media.kind === 'photo' ? { width: media.full.width, height: media.full.height } : video ?? { width: WIDTH, height: HEIGHT }, [media, video]);
+  const [mode, setMode] = useState<Mode>(media.kind === 'text' ? 'text' : 'move');
+  const [frame, setFrame] = useState<Placement>(() => media.kind === 'text' ? HOME : startFrame(natural));
+  const [colors, setColors] = useState<[string, string]>(() => media.kind === 'photo' ? edgeColors(media.small) : media.kind === 'text' ? TONES[0] : ['#23282c', '#101214']);
+  const [filter, setFilter] = useState<FilterId>('normal');
+  const [layers, setLayers] = useState<Layer[]>([]);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [editing, setEditing] = useState<Layer | null>(null);
+  const [tray, setTray] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [clip, setClip] = useState(() => ({ start: 0, length: Math.min(STORY_SECONDS, video?.duration ?? 0) }));
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [overTrash, setOverTrash] = useState(false);
+  const [guides, setGuides] = useState({ x: false, y: false });
+  const [thumbs, setThumbs] = useState<HTMLCanvasElement[]>([]);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const size = useStage(holder, mode === 'text');
+  const nextId = useRef(1);
+
+  useEffect(() => {
+    if (!video) return undefined;
+    let live = true;
+    const count = 9;
+    void grabFrames(video.url, Array.from({ length: count }, (_, index) => video.duration * (index + .5) / count), 220, (canvas, index) => { if (live && !index) setColors(edgeColors(canvas)); })
+      .then((next) => { if (live) setThumbs(next); }, () => undefined);
+    return () => { live = false; };
+  }, [video]);
+
+  const add = (layer: LayerKind, at: Partial<Placement> = {}) => {
+    if ('sticker' in layer && layers.filter(interactive).length >= 6) { setError('Caben hasta 6 menciones, encuestas y preguntas.'); return; }
+    setError('');
+    const id = nextId.current += 1;
+    // Lo nuevo no cae justo encima de lo anterior.
+    const shift = layers.filter((item) => Math.abs(item.y - .5) < .02).length * .17;
+    setLayers((current) => [...current, { ...HOME, y: .5 + shift, ...at, ...layer, id } as Layer]);
+    workoutHaptics.tap();
+  };
+  const patch = (id: number, change: (layer: Layer) => Partial<Placement>) => setLayers((current) => current.map((layer) => layer.id === id ? { ...layer, ...change(layer) } as Layer : layer));
+
+  // ---------- Gestos ----------
+  const grabbed = useRef<{ id: number | null; x: number; y: number; rotation: number }>({ id: null, x: 0, y: 0, rotation: 0 });
+  const snapped = useRef({ x: false, y: false, turn: false, trash: false });
+  const hit = (x: number, y: number): number | null => {
+    const nodes = [...stage.current?.querySelectorAll<HTMLElement>('[data-layer]') ?? []].reverse();
+    for (const node of nodes) {
+      const box = node.getBoundingClientRect();
+      const pad = Math.max(10, (56 - Math.min(box.width, box.height)) / 2);
+      if (x > box.left - pad && x < box.right + pad && y > box.top - pad && y < box.bottom + pad) return Number(node.dataset.layer);
+    }
+    return null;
+  };
+  useGesture(stage, {
+    onStart: (event, fingers) => {
+      if (fingers > 1) return;
+      const id = hit(event.clientX, event.clientY);
+      const target = layers.find((layer) => layer.id === id) ?? frame;
+      grabbed.current = { id, x: target.x, y: target.y, rotation: target.rotation };
+      snapped.current = { x: false, y: false, turn: false, trash: false };
+      // Lo que se toca pasa al frente.
+      if (id !== null) setLayers((current) => { const layer = current.find((item) => item.id === id); return layer ? [...current.filter((item) => item.id !== id), layer] : current; });
+    },
+    onMove: ({ dx, dy, scale, rotation, x, y }) => {
+      const held = grabbed.current;
+      if (held.id === null && media.kind === 'text') return;
+      held.x += dx / size.width;
+      held.y += dy / size.height;
+      held.rotation += rotation;
+      const near = { x: Math.abs(held.x - .5) < .018, y: Math.abs(held.y - .5) < .012, turn: Math.abs(held.rotation - Math.round(held.rotation / 90) * 90) < 4 };
+      const box = stage.current?.getBoundingClientRect();
+      const trash = Boolean(held.id !== null && box && Math.abs(x - box.left - box.width / 2) < 52 && y > box.bottom - 92);
+      if ((near.x && !snapped.current.x) || (near.y && !snapped.current.y) || (rotation !== 0 && near.turn && !snapped.current.turn) || trash !== snapped.current.trash) workoutHaptics.tap();
+      snapped.current = { ...near, trash };
+      setGuides({ x: near.x, y: near.y });
+      setOverTrash(trash);
+      const next = (current: Placement, min: number, max: number) => ({ x: near.x ? .5 : held.x, y: near.y ? .5 : held.y, rotation: near.turn ? Math.round(held.rotation / 90) * 90 : held.rotation, scale: Math.min(max, Math.max(min, current.scale * scale)) });
+      if (held.id === null) setFrame((current) => next(current, .3, 6)); else { setDragging(held.id); patch(held.id, (current) => next(current, .25, 5)); }
+    },
+    onEnd: ({ moved, held: time }) => {
+      const { id } = grabbed.current;
+      setGuides({ x: false, y: false });
+      setDragging(null);
+      setOverTrash(false);
+      if (id !== null && snapped.current.trash && moved > 8) { workoutHaptics.set(); setLayers((current) => current.filter((layer) => layer.id !== id)); return; }
+      if (moved > 8 || time > 350) return;
+      const layer = layers.find((item) => item.id === id);
+      if (!layer) { setEditing(null); setMode('text'); return; }
+      if (layer.kind === 'text') { setEditing(layer); setMode('text'); return; }
+      if ('look' in layer) { workoutHaptics.tap(); setLayers((current) => current.map((item) => item.id === id && 'look' in item ? { ...item, look: item.look + 1 } : item)); }
+    },
+    onWheel: (factor, x, y) => { const id = hit(x, y); if (id !== null) patch(id, (layer) => ({ scale: Math.min(5, Math.max(.25, layer.scale * factor)) })); else if (media.kind !== 'text') setFrame((current) => ({ ...current, scale: Math.min(6, Math.max(.3, current.scale * factor)) })); },
+  }, mode === 'move' && !busy && size.width > 0);
+
+  // ---------- Video ----------
+  useEffect(() => {
+    const element = player.current;
+    if (!element) return undefined;
+    element.muted = muted;
+    if (busy) { element.pause(); return undefined; }
+    void element.play().catch(() => { element.muted = true; void element.play().catch(() => undefined); });
+    const loop = window.setInterval(() => { if (element.currentTime >= clip.start + clip.length - .04 || element.currentTime < clip.start - .3 || element.ended) { element.currentTime = clip.start; void element.play().catch(() => undefined); } }, 60);
+    return () => window.clearInterval(loop);
+  }, [muted, clip, busy]);
+
+  const publish = async (audience: SocialAudience) => {
+    if (busy) return;
+    setError('');
+    setBusy('Preparando…');
+    await new Promise((resolve) => { window.setTimeout(resolve, 40); });
+    try {
+      const stickers: StorySticker[] = layers.flatMap((layer) => interactive(layer) ? [{ ...layer.sticker, x: layer.x, y: layer.y, scale: layer.scale, rotation: layer.rotation }] : []);
+      const base: Base = media.kind === 'photo' ? { source: media.full, ...natural } : { source: null, ...natural };
+      const extra: StoryMedia = { colors, stickers };
+      if (video) {
+        const [cover] = await grabFrames(video.url, [clip.start + .05], 1_280);
+        Object.assign(base, { source: cover, width: cover.width, height: cover.height, flip: video.flip });
+        const overlay = renderOverlay({ strokes, layers });
+        setBusy('Subiendo video…');
+        const [sent, overlayPath] = await Promise.all([uploadVideo(video, clip.start, clip.length, muted), overlay ? networkApi.uploadPhoto(overlay) : null]);
+        Object.assign(extra, { video: sent.path, overlay: overlayPath, start: sent.start, duration: clip.length, muted, flip: Boolean(video.flip), filter, frame } satisfies StoryMedia);
+      }
+      setBusy('Publicando…');
+      const photo = await networkApi.uploadPhoto(renderScene({ base, frame, filter, colors, strokes, layers }));
+      const words = layers.flatMap((layer) => layer.kind === 'text' ? [layer.style.text.trim()] : []).join(' ').slice(0, 200);
+      await networkApi.createStory({ photo, body: words, tone: 0, audience, media: extra });
+      workoutHaptics.done();
+      onDone();
+    } catch (reason) { setError(errorOf(reason)); setBusy(''); }
+  };
+
+  const saveText = (style: TextStyle) => {
+    setMode('move');
+    setEditing(null);
+    if (editing) setLayers((current) => style.text.trim() ? current.map((layer) => layer.id === editing.id && layer.kind === 'text' ? { ...layer, style } : layer) : current.filter((layer) => layer.id !== editing.id));
+    else if (style.text.trim()) add({ kind: 'text', style });
+  };
+  const back = () => layers.length || strokes.length ? setLeaving(true) : onBack();
+  const empty = media.kind === 'text' && !layers.length && !strokes.length;
+  const unit = size.width / WIDTH;
+  const tools = mode === 'move' && dragging === null && !busy;
+  return <div className={`studio is-${mode}`}>
+    <div className="studio-stage" ref={holder}><StageFrame size={size} frameRef={stage} background={colors}>
+      {media.kind === 'photo' && <BasePhoto photo={media.small} filter={filter} frame={frame} />}
+      {video && <video ref={player} className="stage-base" src={video.url} playsInline loop={false} style={{ ...placed({ ...frame, scale: 1 }), width: `${frame.scale * 100}%`, aspectRatio: `${video.width} / ${video.height}`, filter: cssFilter(filter), transform: `translate(-50%, -50%) rotate(${frame.rotation}deg)${video.flip ? ' scaleX(-1)' : ''}` }} />}
+      <Drawing strokes={strokes} active={mode === 'draw'} onUndo={() => setStrokes((current) => current.slice(0, -1))} onDone={() => setMode('move')} onStroke={(stroke) => setStrokes((current) => [...current, stroke])} stage={stage} />
+      {layers.map((layer) => layer.id === editing?.id ? null : <div key={layer.id} data-layer={layer.id} className={`stage-layer${dragging === layer.id && overTrash ? ' is-leaving' : ''}`} style={placed(layer)}>{interactive(layer) ? <StickerView sticker={layer.sticker} /> : <PaintedLayer layer={layer} unit={unit} busy={dragging === layer.id} />}</div>)}
+      {guides.x && dragging !== null && <i className="stage-guide is-x" />}{guides.y && dragging !== null && <i className="stage-guide is-y" />}
+      {empty && mode === 'move' && <p className="stage-empty">Toca para escribir</p>}
+      {dragging !== null && <span className={`stage-trash${overTrash ? ' is-over' : ''}`}><IonIcon icon={trashOutline} /></span>}
+    </StageFrame></div>
+
+    {tools && <div className="studio-top"><button type="button" className="media-round" aria-label="Regresar" onClick={back}><IonIcon icon={layers.length || strokes.length ? closeOutline : chevronBack} /></button>
+      <div className="studio-tools">
+        <button type="button" className="media-round" aria-label="Texto" onClick={() => { setEditing(null); setMode('text'); }}><IonIcon icon={textOutline} /></button>
+        <button type="button" className="media-round" aria-label="Stickers" onClick={() => setTray(true)}><IonIcon icon={happyOutline} /></button>
+        <button type="button" className="media-round" aria-label="Dibujar" onClick={() => setMode('draw')}><IonIcon icon={brushOutline} /></button>
+        {media.kind === 'text' ? <button type="button" className="media-round" aria-label="Cambiar fondo" onClick={() => { workoutHaptics.tap(); setColors((current) => TONES[(TONES.findIndex((tone) => tone[0] === current[0]) + 1) % TONES.length]); }}><IonIcon icon={colorPaletteOutline} /></button>
+          : <button type="button" className="media-round" aria-label="Filtros" onClick={() => setMode('filter')}><IonIcon icon={colorFilterOutline} /></button>}
+        {video && <><button type="button" className="media-round" aria-label="Recortar video" onClick={() => setMode('trim')}><IonIcon icon={cutOutline} /></button><button type="button" className="media-round" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} aria-pressed={muted} onClick={() => { workoutHaptics.tap(); setMuted(!muted); }}><IonIcon icon={muted ? volumeMuteOutline : volumeHighOutline} /></button></>}
+      </div></div>}
+    {error && <p className="studio-note" role="alert">{error}</p>}
+    {busy && <div className="studio-busy" role="status"><IonSpinner /><p>{busy}</p></div>}
+
+    {mode === 'text' && <TextEditor initial={editing?.kind === 'text' ? editing.style : NEW_TEXT} unit={unit} onDone={saveText} />}
+    {mode === 'filter' && <div className="studio-panel"><div className="editor-strip">{FILTERS.map(({ id, name }) => <button type="button" key={id} aria-pressed={filter === id} onClick={() => { workoutHaptics.tap(); setFilter(id); }}><FilterFace source={media.kind === 'photo' ? media.small : thumbs[0]} id={id} />{name}</button>)}</div><button type="button" className="pill-button is-primary" onClick={() => setMode('move')}>Listo</button></div>}
+    {mode === 'trim' && video && <div className="studio-panel"><Trim duration={video.duration} thumbs={thumbs} value={clip} onChange={setClip} onSeek={(time) => { if (player.current) player.current.currentTime = time; }} />{!Capacitor.isNativePlatform() && <p className="editor-hint">Desde la web se sube el video completo; sólo se muestra esta parte.</p>}<button type="button" className="pill-button is-primary" onClick={() => setMode('move')}>Listo</button></div>}
+    {tools && <footer className="studio-send"><button type="button" disabled={empty} onClick={() => void publish('followers')}><IonIcon icon={people} />Tu historia</button><button type="button" disabled={empty} onClick={() => void publish('friends')}><IonIcon icon={star} />Sólo amigos</button></footer>}
+
+    <StickerTray open={tray} friends={friends} choices={choices} onClose={() => setTray(false)} onAdd={async (layer) => { setTray(false); if (layer.kind === 'card') await loadCardArt(layer.card); add(layer); }} />
+    {leaving && <div className="studio-ask" role="alertdialog" aria-label="¿Descartar la historia?"><div><h2>¿Descartar la historia?</h2><p>Perderás lo que agregaste.</p><button type="button" className="is-danger" onClick={onBack}>Descartar</button><button type="button" onClick={() => setLeaving(false)}>Seguir editando</button></div></div>}
+  </div>;
+}
+
+function BasePhoto({ photo, filter, frame }: { photo: HTMLCanvasElement; filter: FilterId; frame: Placement }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => { const context = canvas.current?.getContext('2d', { willReadFrequently: true }); if (!context) return; context.drawImage(photo, 0, 0); paintLook(context, { ...PLAIN, filter }); }, [photo, filter]);
+  return <canvas ref={canvas} className="stage-base" width={photo.width} height={photo.height} style={{ ...placed({ ...frame, scale: 1 }), width: `${frame.scale * 100}%` }} />;
+}
+function FilterFace({ source, id }: { source?: HTMLCanvasElement; id: FilterId }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => { const context = canvas.current?.getContext('2d', { willReadFrequently: true }); if (!context || !source) return; const side = Math.min(source.width, source.height); context.drawImage(source, (source.width - side) / 2, (source.height - side) / 2, side, side, 0, 0, 132, 132); paintLook(context, { ...PLAIN, filter: id }); }, [source, id]);
+  return <canvas ref={canvas} width={132} height={132} />;
+}
+
+/** Se vuelve a pintar nítido cuando se suelta; mientras se mueve sólo se estira. */
+function PaintedLayer({ layer, unit, busy }: { layer: Layer; unit: number; busy: boolean }) {
+  const target = useRef<HTMLSpanElement>(null);
+  const density = useRef(1);
+  if (!busy) density.current = Math.round(Math.min(3, Math.max(.4, layer.scale * unit * Math.min(3, window.devicePixelRatio || 1))) * 4) / 4 || .25;
+  const key = JSON.stringify('style' in layer ? layer.style : 'card' in layer ? [layer.card, layer.look] : 'look' in layer ? [layer.kind, layer.look, layer.at] : '');
+  const latest = useRef(layer);
+  latest.current = layer;
+  const sharp = density.current;
+  useLayoutEffect(() => {
+    const painted = paintLayer(latest.current, sharp);
+    if (!painted || !target.current) return;
+    painted.canvas.style.width = `${painted.width * unit}px`;
+    painted.canvas.style.height = `${painted.height * unit}px`;
+    target.current.replaceChildren(painted.canvas);
+  }, [key, sharp, unit]);
+  return <span ref={target} role="img" aria-label={layer.kind === 'text' ? layer.style.text : 'Sticker'} />;
+}
+
+const PENS: Array<{ id: Pen; name: string; icon: string }> = [{ id: 'pen', name: 'Pluma', icon: createOutline }, { id: 'marker', name: 'Marcador', icon: brushOutline }, { id: 'neon', name: 'Neón', icon: flashOutline }, { id: 'eraser', name: 'Borrador', icon: removeOutline }];
+function Drawing({ strokes, active, stage, onStroke, onUndo, onDone }: { strokes: Stroke[]; active: boolean; stage: RefObject<HTMLDivElement | null>; onStroke(stroke: Stroke): void; onUndo(): void; onDone(): void }) {
+  const done = useRef<HTMLCanvasElement>(null);
+  const live = useRef<HTMLCanvasElement>(null);
+  const [pen, setPen] = useState<Pen>('pen');
+  const [color, setColor] = useState(COLORS[0]);
+  const [size, setSize] = useState(16);
+  const [drawing, setDrawing] = useState(false);
+  const current = useRef<Stroke | null>(null);
+  useLayoutEffect(() => { const context = done.current?.getContext('2d'); if (context) drawStrokes(context, strokes); live.current?.getContext('2d')?.clearRect(0, 0, WIDTH, HEIGHT); }, [strokes]);
+  useEffect(() => {
+    const element = stage.current;
+    if (!active || !element) return undefined;
+    const point = (event: PointerEvent): [number, number] => { const box = element.getBoundingClientRect(); return [(event.clientX - box.left) / box.width * WIDTH, (event.clientY - box.top) / box.height * HEIGHT]; };
+    const paint = () => {
+      const stroke = current.current;
+      if (!stroke) return;
+      if (stroke.pen === 'eraser') { const context = done.current?.getContext('2d'); if (context) drawStroke(context, stroke); return; }
+      const context = live.current?.getContext('2d');
+      if (context) { context.clearRect(0, 0, WIDTH, HEIGHT); drawStroke(context, stroke); }
+    };
+    const down = (event: PointerEvent) => { if (current.current || event.button > 0 || (event.target as Element).closest('.draw-tools')) return; element.setPointerCapture(event.pointerId); current.current = { pen, color, size, points: [point(event)] }; setDrawing(true); paint(); };
+    const move = (event: PointerEvent) => { const stroke = current.current; if (!stroke) return; const steps = event.getCoalescedEvents?.() ?? []; for (const step of steps.length ? steps : [event]) stroke.points.push(point(step)); paint(); };
+    const up = () => { const stroke = current.current; current.current = null; setDrawing(false); if (stroke) onStroke(stroke); };
+    element.addEventListener('pointerdown', down);
+    element.addEventListener('pointermove', move);
+    element.addEventListener('pointerup', up);
+    element.addEventListener('pointercancel', up);
+    return () => { element.removeEventListener('pointerdown', down); element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', up); element.removeEventListener('pointercancel', up); };
+  }, [active, stage, pen, color, size, onStroke]);
+  return <><canvas ref={done} className="stage-ink" width={WIDTH} height={HEIGHT} /><canvas ref={live} className="stage-ink" width={WIDTH} height={HEIGHT} />
+    {active && <div className={`draw-tools${drawing ? ' is-drawing' : ''}`}>
+      <div className="draw-top"><button type="button" className="media-round" aria-label="Deshacer" disabled={!strokes.length} onClick={() => { workoutHaptics.tap(); onUndo(); }}><IonIcon icon={arrowUndoOutline} /></button><span className="draw-pens" role="group" aria-label="Pincel">{PENS.map(({ id, name, icon }) => <button type="button" key={id} aria-label={name} aria-pressed={pen === id} onClick={() => setPen(id)}><IonIcon icon={icon} /></button>)}</span><button type="button" className="pill-button is-primary" onClick={onDone}>Listo</button></div>
+      <SizeSlider value={size} min={5} max={64} onChange={setSize} label="Grosor" />
+      <Swatches value={color} onChange={(next) => { setColor(next); if (pen === 'eraser') setPen('pen'); }} /></div>}</>;
+}
+function SizeSlider({ value, min, max, label, onChange }: { value: number; min: number; max: number; label: string; onChange(value: number): void }) {
+  return <label className="size-slider"><input type="range" aria-label={label} min={min} max={max} value={value} onChange={(event) => onChange(Number(event.target.value))} /></label>;
+}
+function Swatches({ value, onChange }: { value: string; onChange(color: string): void }) {
+  return <div className="swatches" role="group" aria-label="Color">{COLORS.map((color, index) => <button type="button" key={color} aria-label={t`Color ${index + 1}`} aria-pressed={value === color} style={{ background: color }} onPointerDown={(event) => event.preventDefault()} onClick={() => { workoutHaptics.tap(); onChange(color); }} />)}</div>;
+}
+
+const ALIGN = ['center', 'left', 'right'] as const;
+const BACKS = ['none', 'solid', 'soft'] as const;
+function TextEditor({ initial, unit, onDone }: { initial: TextStyle; unit: number; onDone(style: TextStyle): void }) {
+  const [style, setStyle] = useState(initial);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const font = FONTS.find(({ id }) => id === style.font) ?? FONTS[0];
+  const { ink, fill } = inks(style);
+  const fit = useCallback(() => { const element = field.current; if (element) { element.style.height = 'auto'; element.style.height = `${element.scrollHeight}px`; } }, []);
+  useLayoutEffect(fit, [style, fit]);
+  useEffect(() => { const element = field.current; element?.focus(); element?.setSelectionRange(element.value.length, element.value.length); }, []);
+  // Tocar un botón no debe cerrar el teclado.
+  const keep = (event: React.PointerEvent) => event.preventDefault();
+  return <div className="text-editor" onClick={(event) => { if (event.target === event.currentTarget) onDone(style); }}>
+    <div className="text-top"><button type="button" className="media-round" aria-label="Alineación" onPointerDown={keep} onClick={() => setStyle({ ...style, align: ALIGN[(ALIGN.indexOf(style.align) + 1) % 3] })}><IonIcon icon={reorderThreeOutline} className={`is-${style.align}`} /></button><button type="button" className="media-round" aria-label="Fondo del texto" aria-pressed={style.back !== 'none'} onPointerDown={keep} onClick={() => setStyle({ ...style, back: BACKS[(BACKS.indexOf(style.back) + 1) % 3] })}><IonIcon icon={contrastOutline} /></button><button type="button" className="pill-button is-primary" onPointerDown={keep} onClick={() => onDone(style)}>Listo</button></div>
+    <SizeSlider value={style.size} min={42} max={190} label="Tamaño" onChange={(size) => setStyle({ ...style, size })} />
+    <div className="text-field" onClick={(event) => { if (event.target === event.currentTarget) onDone(style); }}><textarea ref={field} rows={1} maxLength={240} aria-label="Texto de la historia" placeholder="Escribe algo" value={style.text} onChange={(event) => setStyle({ ...style, text: event.target.value })}
+      style={{ color: ink, background: fill && style.text ? fill : undefined, fontFamily: font.family, fontWeight: font.weight, fontStyle: font.style, textAlign: style.align, textTransform: font.upper ? 'uppercase' : undefined, '--text-size': `${style.size * unit}px` } as CSSProperties} /></div>
+    <div className="text-bottom"><div className="text-fonts" role="group" aria-label="Letra">{FONTS.map(({ id, name, family, weight, style: slant }) => <button type="button" key={id} aria-pressed={style.font === id} style={{ fontFamily: family, fontWeight: weight, fontStyle: slant }} onPointerDown={keep} onClick={() => setStyle({ ...style, font: id })}>{name}</button>)}</div>
+      <Swatches value={style.color} onChange={(color) => setStyle({ ...style, color })} /></div>
+  </div>;
+}
+
+function Trim({ duration, thumbs, value, onChange, onSeek }: { duration: number; thumbs: HTMLCanvasElement[]; value: { start: number; length: number }; onChange(value: { start: number; length: number }): void; onSeek(time: number): void }) {
+  const track = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLSpanElement>(null);
+  const held = useRef<{ part: 'start' | 'end' | 'all'; offset: number } | null>(null);
+  useLayoutEffect(() => { strip.current?.replaceChildren(...thumbs); }, [thumbs]);
+  const end = value.start + value.length;
+  const timeAt = (x: number) => { const box = track.current?.getBoundingClientRect(); return box ? Math.min(duration, Math.max(0, (x - box.left) / box.width * duration)) : 0; };
+  const down = (event: React.PointerEvent) => {
+    const time = timeAt(event.clientX);
+    const part = (event.target as HTMLElement).dataset.part as 'start' | 'end' | undefined;
+    held.current = { part: part ?? 'all', offset: time - value.start };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const move = (event: React.PointerEvent) => {
+    const grip = held.current;
+    if (!grip) return;
+    const time = timeAt(event.clientX);
+    const least = Math.min(1, duration);
+    if (grip.part === 'all') { const start = Math.min(duration - value.length, Math.max(0, time - grip.offset)); onChange({ start, length: value.length }); return onSeek(start); }
+    if (grip.part === 'start') { const start = Math.min(time, end - least); const stop = Math.min(end, start + STORY_SECONDS); onChange({ start, length: stop - start }); return onSeek(start); }
+    const stop = Math.max(time, value.start + least);
+    const start = Math.max(value.start, stop - STORY_SECONDS);
+    onChange({ start, length: stop - start });
+    return onSeek(Math.max(start, stop - .6));
+  };
+  const step = (part: 'start' | 'end') => (event: React.KeyboardEvent) => {
+    const by = event.key === 'ArrowRight' ? .5 : event.key === 'ArrowLeft' ? -.5 : 0;
+    if (!by) return;
+    if (part === 'start') { const start = Math.min(end - 1, Math.max(0, end - STORY_SECONDS, value.start + by)); onChange({ start, length: end - start }); } else { const stop = Math.min(duration, value.start + STORY_SECONDS, Math.max(value.start + 1, end + by)); onChange({ start: value.start, length: stop - value.start }); }
+  };
+  return <div className="trim"><p>{t`${value.length.toFixed(1)} s de ${duration.toFixed(1)} s`}</p><div className="trim-track" ref={track} onPointerDown={down} onPointerMove={move} onPointerUp={() => { held.current = null; }} onPointerCancel={() => { held.current = null; }}><span ref={strip} /><i style={{ left: 0, width: `${value.start / duration * 100}%` }} /><i style={{ right: 0, width: `${(1 - end / duration) * 100}%` }} />
+    <div style={{ left: `${value.start / duration * 100}%`, width: `${value.length / duration * 100}%` }}><button type="button" data-part="start" aria-label="Inicio" onKeyDown={step('start')} /><button type="button" data-part="end" aria-label="Final" onKeyDown={step('end')} /></div></div></div>;
+}
+
+function StickerTray({ open, friends, choices, onAdd, onClose }: { open: boolean; friends: SocialFriend[]; choices: CardChoice[]; onAdd(layer: LayerKind): Promise<void>; onClose(): void }) {
+  const [step, setStep] = useState<'all' | 'mention' | 'poll' | 'question' | 'card'>('all');
+  const [question, setQuestion] = useState('');
+  const [options, setOptions] = useState(['', '']);
+  const close = () => { setStep('all'); setQuestion(''); setOptions(['', '']); onClose(); };
+  const put = (layer: LayerKind) => { void onAdd(layer); close(); };
+  const sticker = (next: StorySticker): LayerKind => ({ kind: next.type, sticker: next });
+  const filled = options.map((option) => option.trim()).filter(Boolean);
+  const titles = { all: 'Stickers', mention: 'Mencionar', poll: 'Encuesta', question: 'Pregunta', card: 'Tus logros' };
+  return <IonModal className="sticker-modal" isOpen={open} onDidDismiss={close} initialBreakpoint={.62} breakpoints={[0, .62, .94]}>{open && <SheetFrame title={titles[step]} onClose={close}>
+    {step === 'all' && <div className="sticker-grid">
+      <button type="button" onClick={() => setStep('mention')} disabled={!friends.length}><IonIcon icon={at} />Mención</button><button type="button" onClick={() => setStep('poll')}><IonIcon icon={barChartOutline} />Encuesta</button><button type="button" onClick={() => setStep('question')}><IonIcon icon={helpCircleOutline} />Pregunta</button>
+      <button type="button" onClick={() => put({ kind: 'time', look: 0, at: Date.now() })}><IonIcon icon={timeOutline} />Hora</button><button type="button" onClick={() => put({ kind: 'date', look: 0, at: Date.now() })}><IonIcon icon={calendarOutline} />Fecha</button><button type="button" disabled={!choices.length} onClick={() => setStep('card')}><IonIcon icon={ribbonOutline} />Logro</button></div>}
+    {step === 'mention' && <div className="settings-group">{friends.map((person) => <button type="button" className="settings-row social-row" key={person.id} onClick={() => put(sticker({ type: 'mention', userId: person.id, username: person.username, ...HOME }))}><Avatar person={person} /><span><strong translate="no">{person.name}</strong><small translate="no">{`@${person.username}`}</small></span></button>)}</div>}
+    {step === 'poll' && <form onSubmit={(event) => { event.preventDefault(); if (filled.length > 1) put(sticker({ type: 'poll', question: question.trim(), options: filled, ...HOME })); }}><label className="field"><span>Pregunta</span><input value={question} maxLength={80} placeholder="¿Pierna o espalda?" autoFocus onChange={(event) => setQuestion(event.target.value)} /></label>
+      {options.map((option, index) => <label className="field" key={index}><span>{t`Opción ${index + 1}`}</span><input value={option} maxLength={28} onChange={(event) => setOptions(options.map((item, place) => place === index ? event.target.value : item))} /></label>)}
+      {options.length < 4 && <button type="button" className="text-button" onClick={() => setOptions([...options, ''])}>Agregar opción</button>}<button type="submit" className="pill-button is-primary is-wide" disabled={filled.length < 2}>Agregar</button></form>}
+    {step === 'question' && <form onSubmit={(event) => { event.preventDefault(); if (question.trim()) put(sticker({ type: 'question', question: question.trim(), ...HOME })); }}><label className="field"><span>Tu pregunta</span><input value={question} maxLength={80} placeholder="Pregúntame lo que quieras" autoFocus onChange={(event) => setQuestion(event.target.value)} /></label><p className="social-note">Verás las respuestas y quién las mandó.</p><button type="submit" className="pill-button is-primary is-wide" disabled={!question.trim()}>Agregar</button></form>}
+    {step === 'card' && <div className="card-choices">{choices.map((choice) => <button type="button" key={choice.label} onClick={() => put({ kind: 'card', card: choice.card, look: 0 })}><ChoiceFace choice={choice} /></button>)}</div>}
+  </SheetFrame>}</IonModal>;
+}
+function ChoiceFace({ choice }: { choice: CardChoice }) {
+  const target = useRef<HTMLSpanElement>(null);
+  useEffect(() => { let live = true; void loadCardArt(choice.card).then(() => { const painted = paintLayer({ ...HOME, id: 0, kind: 'card', card: choice.card, look: 0 }, 1); if (live && painted) { painted.canvas.style.width = '100%'; target.current?.replaceChildren(painted.canvas); } }); return () => { live = false; }; }, [choice]);
+  return <span ref={target} role="img" aria-label={choice.label} />;
+}

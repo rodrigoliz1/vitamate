@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { deactivateNotificationDevice, notificationDevicesForUser, upsertNotificationDevice } from '../repositories/notificationRepository.js';
+import { deactivateNotificationDevice, notificationDevicesForUser, removeNotificationDevice, upsertNotificationDevice } from '../repositories/notificationRepository.js';
 import { apnsConfigured, sendApplePush } from '../services/apns.js';
 import { requireUser } from '../services/auth.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
@@ -19,6 +19,14 @@ export async function notificationRoutes(app: FastifyInstance) {
     const body = deviceSchema.parse(request.body);
     await upsertNotificationDevice({ userId, ...body });
     return { registered: true };
+  });
+
+  // Al cerrar sesión, este teléfono deja de recibir lo de esa cuenta.
+  app.delete('/v1/notifications/devices', async (request) => {
+    const { userId } = await requireUser(request);
+    const { token } = deviceSchema.pick({ token: true }).parse(request.body);
+    await removeNotificationDevice(userId, token);
+    return { removed: true };
   });
 
   app.post('/v1/notifications/test', async (request, reply) => {

@@ -37,7 +37,10 @@ function hasCompleteMacros(food: NormalizedFood): boolean {
     .every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0);
 }
 
-function canonicalQuery(name: string): string | null {
+/** Palabras que dicen cómo viene el alimento, no que sea otro platillo. */
+const PLAIN_WORDS = new Set(['asada', 'asado', 'baked', 'blanca', 'blanco', 'boiled', 'breast', 'cocidas', 'cocidos', 'cooked', 'entera', 'entero', 'fresca', 'fresco', 'fresh', 'fried', 'greek', 'griego', 'grilled', 'hervida', 'hervido', 'horno', 'natural', 'parrilla', 'pechuga', 'pieza', 'piezas', 'plain', 'plancha', 'rebanada', 'rebanadas', 'sliced', 'trozo', 'trozos', 'vapor', 'white', 'maiz', 'corn', 'agua', 'water', 'hojuelas', 'filete', 'fillet', 'huevos', 'eggs']);
+
+export function canonicalQuery(name: string): string | null {
   const value = normalize(name);
   const aliases: Array<[RegExp, string]> = [
     [/\b(pollo|chicken)\b/, 'pechuga de pollo'],
@@ -53,7 +56,9 @@ function canonicalQuery(name: string): string | null {
     [/\b(salmon)\b/, 'salmón'],
     [/\b(atun|tuna)\b/, 'atún en agua'],
   ];
-  return aliases.find(([pattern]) => pattern.test(value))?.[1] ?? null;
+  // «Ensalada César con pollo» no es una pechuga: el alias sólo vale si no hay otro ingrediente.
+  const alias = aliases.find(([pattern]) => pattern.test(value));
+  return alias && meaningfulTokens(value).every((token) => alias[0].test(token) || PLAIN_WORDS.has(token)) ? alias[1] : null;
 }
 
 function bestMatch(query: string, candidates: NormalizedFood[]): { food: NormalizedFood; score: number } | null {

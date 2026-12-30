@@ -11,6 +11,7 @@
 		B22E00000000000000000031 /* WorkoutRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000021 /* WorkoutRemote.swift */; };
 		B22E00000000000000000032 /* WorkoutRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000021 /* WorkoutRemote.swift */; };
 		B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000022 /* ShareSheetPlugin.swift */; };
+		B22E00000000000000000073 /* VideoToolsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000072 /* VideoToolsPlugin.swift */; };
 		B22E00000000000000000043 /* SocialInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000042 /* SocialInboxPlugin.swift */; };
 		B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000002 /* WorkoutActivityPlugin.swift */; };
 		B22E00000000000000000013 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000003 /* MainViewController.swift */; };
@@ -57,6 +58,7 @@
 		B22E00000000000000000001 /* WorkoutAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutAttributes.swift; sourceTree = "<group>"; };
 		B22E00000000000000000021 /* WorkoutRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutRemote.swift; sourceTree = "<group>"; };
 		B22E00000000000000000022 /* ShareSheetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheetPlugin.swift; sourceTree = "<group>"; };
+		B22E00000000000000000072 /* VideoToolsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoToolsPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000042 /* SocialInboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialInboxPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000002 /* WorkoutActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000003 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
@@ -125,6 +127,7 @@
 				B22E00000000000000000001 /* WorkoutAttributes.swift */,
 				B22E00000000000000000021 /* WorkoutRemote.swift */,
 				B22E00000000000000000022 /* ShareSheetPlugin.swift */,
+				B22E00000000000000000072 /* VideoToolsPlugin.swift */,
 				B22E00000000000000000042 /* SocialInboxPlugin.swift */,
 				B22E00000000000000000002 /* WorkoutActivityPlugin.swift */,
 				B22E00000000000000000003 /* MainViewController.swift */,
@@ -269,6 +272,7 @@
 				B22E00000000000000000011 /* WorkoutAttributes.swift in Sources */,
 				B22E00000000000000000031 /* WorkoutRemote.swift in Sources */,
 				B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */,
+				B22E00000000000000000073 /* VideoToolsPlugin.swift in Sources */,
 				B22E00000000000000000043 /* SocialInboxPlugin.swift in Sources */,
 				B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */,
 				B22E00000000000000000013 /* MainViewController.swift in Sources */,
@@ -442,7 +446,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -468,7 +472,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -490,7 +494,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -514,7 +518,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;

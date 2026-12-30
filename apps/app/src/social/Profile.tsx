@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { chatbubbleOutline, ellipsisHorizontal, flagOutline, lockClosedOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline } from 'ionicons/icons';
+import { IonActionSheet, IonButton, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
+import { bookmarkOutline, chatbubbleOutline, ellipsisHorizontal, flagOutline, lockClosedOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, uiLocale, weeklyRatio, type SocialConnection, type SocialProfile } from '@vitamate/domain';
 import { Flame } from '../components/Medal';
@@ -11,6 +11,7 @@ import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { SocialState } from '../state/useSocial';
 import { useCardChoices } from './cards';
+import { PhotoViewer } from '../media/Zoom';
 import { stableUrl, useRemote } from './data';
 import { EmptyFeed, Feed, joinPosts } from './Feed';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
@@ -47,7 +48,7 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
 
   return <IonPage className="app-page"><IonContent fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
-    <main className="page-shell sub-page"><NavBar title={person ? <h1 translate="no">{`@${person.username}`}</h1> : ''}>{person && (mine ? <><button type="button" aria-label="Compartir mi enlace" onClick={share}><IonIcon icon={shareOutline} /></button><button type="button" aria-label="Ajustes de amigos" onClick={() => setSheet('settings')}><IonIcon icon={settingsOutline} /></button></> : <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>)}</NavBar>
+    <main className="page-shell sub-page"><NavBar title={person ? <h1 translate="no">{`@${person.username}`}</h1> : ''}>{person && (mine ? <><button type="button" aria-label="Guardadas" onClick={() => router.push('/social/guardadas')}><IonIcon icon={bookmarkOutline} /></button><button type="button" aria-label="Compartir mi enlace" onClick={share}><IonIcon icon={shareOutline} /></button><button type="button" aria-label="Ajustes de amigos" onClick={() => setSheet('settings')}><IonIcon icon={settingsOutline} /></button></> : <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>)}</NavBar>
       {!person ? profile.error ? <LoadError text={profile.error} onRetry={() => void refresh()} /> : <Skeleton tall /> : <>
         <section className="profile-head">
           <button type="button" className="profile-face" aria-label={mine ? 'Editar perfil' : 'Ver foto'} disabled={!mine && !person.avatar} onClick={() => setSheet(mine ? 'edit' : 'photo')}>{person.sessions !== undefined ? <Ring ratio={weeklyRatio(person)} size={108} stroke={5}><Avatar person={person} size={92} /></Ring> : <Avatar person={person} size={100} />}</button>
@@ -78,8 +79,8 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
       <Sheet open={sheet === 'challenge'} onClose={close}><ChallengeForm friends={friends} initialFriend={id} onClose={close} onSave={async (challenge) => { await social.run(() => socialApi.createChallenge(challenge)); say('Reto creado. Les llegó la invitación.'); close(); }} /></Sheet>
       <Sheet open={sheet === 'remove'} onClose={close}><SheetFrame title={t`¿Eliminar a ${person.name}?`} onClose={close}><p>Dejarán de ver sus semanas, de seguirse y de poder escribirse. Los retos que ya empezaron siguen. No le avisamos.</p><IonButton expand="block" color="danger" disabled={busy} onClick={() => { close(); void act(() => social.run(() => socialApi.removeFriend(id)), 'Ya no son amigos.'); }}>Eliminar de mis amigos</IonButton></SheetFrame></Sheet>
       <Sheet open={sheet === 'block'} onClose={close}><BlockSheet person={person} onClose={close} onBlocked={async (text) => { say(text); await social.refresh(); close(); window.setTimeout(() => router.push('/social', 'back', 'replace'), 700); }} /></Sheet>
-      {me && <Sheet open={sheet === 'post'} onClose={close}><PostComposer me={me} isOpen={person.isOpen} choices={choices} onClose={close} onPosted={(post) => { posts.update((current) => [post, ...current]); void profile.refresh(); close(); say('Publicado.'); }} /></Sheet>}
-      <IonModal className="full-modal" isOpen={sheet === 'photo'} onDidDismiss={close}>{person.avatar && <button type="button" className="photo-viewer" aria-label="Cerrar" onClick={close}><img src={stableUrl(person.avatar)} alt={t`Foto de ${person.name}`} /></button>}</IonModal>
+      {me && <Sheet open={sheet === 'post'} onClose={close}><PostComposer me={me} friends={friends} isOpen={person.isOpen} choices={choices} onClose={close} onPosted={(post) => { posts.update((current) => [post, ...current]); void profile.refresh(); close(); say('Publicado.'); }} /></Sheet>}
+      <PhotoViewer photo={sheet === 'photo' && person.avatar ? stableUrl(person.avatar) : null} alt={t`Foto de ${person.name}`} onClose={close} />
     </>}{toast}</IonPage>;
 }
 

@@ -1,20 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, mergeHealthWorkouts, routineFor, refreshWeeklyMealPlan, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
-import { fetchCloudSnapshot, reconcileCloudSnapshot } from '../services/cloudRepository';
-import { supabase, supabaseConfigured } from '../services/supabase';
+import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, reconcileCloudSnapshot } from '../services/cloudRepository';
+import { mergeSnapshots, snapshotBase } from '../data/mergeSnapshot';
+import { storedUser, supabase, supabaseConfigured } from '../services/supabase';
 import { claimPromotionalTrial as claimRemotePromotionalTrial, deleteAccount as deleteRemoteAccount, fetchBillingStatus, reconcileCheckout as reconcileStripeCheckout, reconcileVoiceCheckout as reconcileStripeVoiceCheckout, registerAccount, requestAuthOtp, requestPasswordReset, resendRegistrationOtp, type BillingEntitlement, type BillingOffer, type OtpVerificationType, type ProfileChanges, type PromotionalTrialOffer, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
-import { loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, purchaseVoiceTime, restoreSubscriptions, startSubscription } from '../services/nativeBilling';
+import { isCancelled, loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, purchaseVoiceTime, restoreSubscriptions, startSubscription, watchPurchases } from '../services/nativeBilling';
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
 import type { WellnessReminder } from '../models/reminders';
+import { useToday } from './today';
 import { syncReminderNotifications } from '../services/reminders';
 import { clearInbox, closeInbox } from '../services/inbox';
 import { syncEngagementNotices } from '../services/engagementNotices';
-import { enableRemoteNotifications } from '../services/pushNotifications';
+import { disableRemoteNotifications, enableRemoteNotifications } from '../services/pushNotifications';
 
 const localSnapshotOwnerKey = 'vitamate.snapshot.owner.v1';
+const billingKey = 'vitamate.billing.v1';
+const healthKey = 'vitamate.health.connected';
+/** Sin fecha de fin conocida, el último acceso confirmado vale una semana sin conexión. */
+const OFFLINE_ACCESS_MS = 7 * 86_400_000;
+
+function savedBilling(userId: string): BillingEntitlement | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(billingKey) ?? 'null') as { at: number; entitlement: BillingEntitlement } | null;
+    return value?.entitlement.userId === userId && (value.entitlement.currentPeriodEnd || Date.now() - value.at < OFFLINE_ACCESS_MS) ? value.entitlement : null;
+  } catch { return null; }
+}
+
+/** El permiso de Apple Health pertenece a quien lo dio, no al teléfono. */
+function healthConnected(userId: string | null): boolean {
+  if (!userId || !supportsNativeHealth()) return false;
+  const value = window.localStorage.getItem(healthKey);
+  if (value === 'true') window.localStorage.setItem(healthKey, window.localStorage.getItem(localSnapshotOwnerKey) ?? userId);
+  return window.localStorage.getItem(healthKey) === userId;
+}
 
 function createId(): string {
   const cryptoApi = globalThis.crypto as Crypto | undefined;
@@ -54,6 +75,14 @@ function withWeights(current: VitamateSnapshot, entries: WeightEntry[]): Vitamat
   return { ...current, weightEntries, profile, nutritionTarget: calculateNutritionTarget(profile) };
 }
 
+type FromHealth = { id?: string; source?: string; externalId?: string; healthId?: string };
+const healthIdOf = (entry?: FromHealth) => entry?.externalId ?? entry?.healthId ?? (entry?.source === 'apple_health' ? entry.id : undefined);
+/** Lo que se borra aquí no debe volver con la siguiente lectura de Apple Health. */
+function hide(current: VitamateSnapshot, entry?: FromHealth): string[] | undefined {
+  const id = healthIdOf(entry);
+  return id ? [...(current.hiddenHealthIds ?? []).filter((item) => item !== id), id].slice(-500) : current.hiddenHealthIds;
+}
+
 export type RestorableEntry =
   | { list: 'meals'; item: MealEntry }
   | { list: 'workoutSessions'; item: WorkoutSession }
@@ -73,6 +102,7 @@ export function useVitamate() {
   const [cloudMessage, setCloudMessage] = useState('');
   const [sessionReady, setSessionReady] = useState(!supabase);
   const [cloudSnapshotReady, setCloudSnapshotReady] = useState(!supabase);
+  const [cloudFailed, setCloudFailed] = useState(false);
   const [billing, setBilling] = useState<BillingEntitlement | null>(null);
   const [promoTrial, setPromoTrial] = useState<PromotionalTrialOffer | null>(null);
   const [billingOffers, setBillingOffers] = useState<BillingOffer[]>([]);
@@ -84,22 +114,23 @@ export function useVitamate() {
   const [healthSummary, setHealthSummary] = useState<NativeHealthSummary | null>(null);
   const [healthBusy, setHealthBusy] = useState(false);
   const [healthMessage, setHealthMessage] = useState('');
-  const [autoSyncPulse, setAutoSyncPulse] = useState(0);
-  const autoSyncing = useRef(false);
-  const lastAutoSyncedAt = useRef<string | null>(null);
+  const syncing = useRef<Promise<'uploaded' | 'downloaded' | 'same' | null> | null>(null);
   const latestSnapshot = useRef(snapshot);
   const currentUserId = useRef<string | null>(null);
   const authRevision = useRef(0);
+  const cloudEmailRef = useRef<string | null>(null);
+  const retryCloud = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     latestSnapshot.current = snapshot;
   }, [snapshot]);
+  useEffect(() => { cloudEmailRef.current = cloudEmail; }, [cloudEmail]);
 
   useEffect(() => {
     if (!supabase) return;
     let cancelled = false;
     let sessionUserId: string | null | undefined;
-    const applySession = async (session: Session | null) => {
+    const applySession = async (session: { user: Pick<Session['user'], 'id' | 'email'> } | null) => {
       if (cancelled || sessionUserId === (session?.user.id ?? null)) return;
       sessionUserId = session?.user.id ?? null;
       currentUserId.current = sessionUserId;
@@ -107,67 +138,64 @@ export function useVitamate() {
       const isCurrent = () => !cancelled && revision === authRevision.current;
       setCloudEmail(session?.user.email ?? null);
       setCloudUserId(session?.user.id ?? null);
-      setBilling(null);
+      setBilling(session ? savedBilling(session.user.id) : null);
       setPromoTrial(null);
       setVoiceBalance(null);
       setBillingOffers([]);
       setVoiceOffers([]);
       setBillingConfigured(null);
       setHealthSummary(null);
-      lastAutoSyncedAt.current = null;
       if (!session) {
+        setCloudFailed(false);
         setCloudSnapshotReady(true);
         return;
       }
       setCloudSnapshotReady(false);
       const localOwner = window.localStorage.getItem(localSnapshotOwnerKey);
-      const ownerMismatch = Boolean(localOwner && localOwner !== session.user.id);
-      if (ownerMismatch) {
-        const empty = browserLocalRepository.empty();
-        latestSnapshot.current = empty;
-        setSnapshot(empty);
-        browserLocalRepository.save(empty);
-        window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
-      }
+      const put = (value: VitamateSnapshot) => {
+        latestSnapshot.current = value;
+        setSnapshot(value);
+        browserLocalRepository.save(value);
+      };
+      if (localOwner && localOwner !== session.user.id) put(browserLocalRepository.empty());
       // Snapshots created before account scoping are adopted once by the
       // first authenticated account after this migration.
-      if (!localOwner) window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
+      window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
+      // Con datos de esta cuenta se abre de inmediato; la nube se pone al día por detrás.
+      if (latestSnapshot.current.profile) {
+        setCloudSnapshotReady(true);
+        return;
+      }
       try {
         const remote = await fetchCloudSnapshot(session.user.id);
-        const local = latestSnapshot.current;
-        const localIsNewer = !ownerMismatch && local.profile && Date.parse(local.cloudUpdatedAt ?? local.profile.completedAt) > Date.parse(remote?.cloudUpdatedAt ?? remote?.profile?.completedAt ?? '1970-01-01');
-        if (isCurrent() && remote && !localIsNewer) {
-          latestSnapshot.current = remote;
-          setSnapshot(remote);
-          browserLocalRepository.save(remote);
-          window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
-        } else if (isCurrent() && !remote && (ownerMismatch || !latestSnapshot.current.profile)) {
-          const empty = browserLocalRepository.empty();
-          latestSnapshot.current = empty;
-          setSnapshot(empty);
-          browserLocalRepository.save(empty);
-          window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
-        }
+        if (!isCurrent()) return;
+        if (remote) put(remote);
+        setCloudFailed(false);
+        setCloudSnapshotReady(true);
       } catch {
-        // Si la red falla conservamos únicamente los datos que ya estaban
-        // asociados a esta cuenta; nunca exponemos los de otra persona.
-      } finally {
-        if (isCurrent()) setCloudSnapshotReady(true);
+        // «No pude leer» no es «no hay copia»: empezar de cero borraría su historial.
+        if (isCurrent()) setCloudFailed(true);
       }
     };
+    retryCloud.current = () => {
+      const userId = currentUserId.current;
+      sessionUserId = undefined;
+      void supabase!.auth.getSession().then(({ data }) => applySession(data.session ?? (userId ? { user: { id: userId, email: cloudEmailRef.current ?? undefined } } : null)));
+    };
+    /** Sin internet la sesión no se puede renovar, pero la persona sigue siendo la misma. */
+    const offlineSession = async () => {
+      const user = await storedUser();
+      return user ? { user } : null;
+    };
     void supabase.auth.getSession()
-      .then(({ data, error }) => {
-        if (error) throw error;
-        return applySession(data.session);
-      })
-      .catch(() => {
-        if (!cancelled) setCloudMessage('No fue posible recuperar tu sesión. Vuelve a iniciar sesión.');
-      })
+      .then(async ({ data }) => applySession(data.session ?? await offlineSession()))
+      .catch(async () => applySession(await offlineSession()))
       .finally(() => { if (!cancelled) setSessionReady(true); });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       // También cuando la sesión se cierra desde otro teléfono.
       if (event === 'SIGNED_OUT') void clearInbox();
-      void applySession(session);
+      // Sólo un cierre explícito saca de la cuenta; un arranque sin red llega aquí sin sesión.
+      if (session || event === 'SIGNED_OUT') void applySession(session);
     });
     return () => {
       cancelled = true;
@@ -187,6 +215,7 @@ export function useVitamate() {
       const result = await fetchBillingStatus();
       if (currentUserId.current !== cloudUserId) return null;
       setBilling(result.entitlement);
+      window.localStorage.setItem(billingKey, JSON.stringify({ at: Date.now(), entitlement: result.entitlement }));
       setPromoTrial(result.promoTrial ?? null);
       setVoiceBalance(result.voiceBalance ?? null);
       const serverVoiceOffers = result.voiceOffers ?? [];
@@ -227,13 +256,14 @@ export function useVitamate() {
   useEffect(() => {
     void refreshBilling();
   }, [refreshBilling]);
-
-  useEffect(() => {
-    void syncReminderNotifications(snapshot.reminders).catch(() => undefined);
-  }, [snapshot.reminders]);
+  useEffect(() => cloudUserId ? watchPurchases(cloudUserId, { voice: setVoiceBalance, subscription: () => void refreshBilling() }) : undefined, [cloudUserId, refreshBilling]);
 
   // Cada registro cambia qué avisos hacen falta. Al salir sin sesión se retiran.
   const noticesFor = sessionReady && cloudSnapshotReady ? (cloudUserId ? 'account' : 'none') : 'waiting';
+  // Al cerrar sesión también se retiran los recordatorios: el teléfono puede cambiar de manos.
+  useEffect(() => {
+    if (noticesFor !== 'waiting') void syncReminderNotifications(noticesFor === 'account' ? snapshot.reminders : []).catch(() => undefined);
+  }, [noticesFor, snapshot.reminders]);
   useEffect(() => {
     if (noticesFor === 'waiting') return undefined;
     const sync = () => void syncEngagementNotices(noticesFor === 'account' ? latestSnapshot.current : null);
@@ -256,14 +286,22 @@ export function useVitamate() {
   const update = useCallback((recipe: (current: VitamateSnapshot) => VitamateSnapshot) => {
     // Persistimos antes de que una navegación externa (Checkout, enlace mágico,
     // cierre de Safari) pueda desmontar React. Evita reiniciar el cuestionario.
-    const next = {
-      ...recipe(latestSnapshot.current),
-      cloudUpdatedAt: new Date().toISOString(),
-    };
+    const changed = recipe(latestSnapshot.current);
+    // Sin cambios no hay nada que sellar: una copia intacta no debe parecer más nueva que la de otro teléfono.
+    if (changed === latestSnapshot.current) return;
+    const next = { ...changed, cloudUpdatedAt: new Date().toISOString() };
     latestSnapshot.current = next;
     browserLocalRepository.save(next);
     setSnapshot(next);
   }, []);
+
+  // El lunes empieza otra semana aunque la app siga abierta.
+  const today = useToday();
+  useEffect(() => {
+    if (cloudSnapshotReady && snapshot.profile && snapshot.nutritionTarget && !weeklyMealPlanForDate(snapshot.mealPlans)) {
+      update((current) => current.profile && !weeklyMealPlanForDate(current.mealPlans) ? { ...current, mealPlans: [...current.mealPlans, generateWeeklyMealPlan(current.profile, current.nutritionTarget)].slice(-8) } : current);
+    }
+  }, [cloudSnapshotReady, snapshot.mealPlans, snapshot.nutritionTarget, snapshot.profile, today, update]);
 
   const importHealthSummary = useCallback(
     (summary: NativeHealthSummary) => {
@@ -272,18 +310,20 @@ export function useVitamate() {
       update((snapshot) => {
         // Solo desde que usa VITAMATE: lo anterior no debe regalar trofeos ni semanas.
         const since = snapshot.profile ? new Date(snapshot.profile.completedAt).setHours(0, 0, 0, 0) : Infinity;
-        const workoutSessions = mergeHealthWorkouts(snapshot.workoutSessions, summary.workouts.filter((workout) => Date.parse(workout.startedAt) >= since));
+        const hidden = new Set(snapshot.hiddenHealthIds);
+        const workoutSessions = mergeHealthWorkouts(snapshot.workoutSessions, summary.workouts.filter((workout) => Date.parse(workout.startedAt) >= since && !hidden.has(workout.id)));
         const current = workoutSessions === snapshot.workoutSessions ? snapshot : { ...snapshot, workoutSessions };
-        if (!summary.sleepEntries.length) return current;
         const existingByExternalId = new Map(current.sleepEntries.filter((entry) => entry.externalId).map((entry) => [entry.externalId!, entry]));
-        const imported = summary.sleepEntries.map((entry) => {
+        const imported = summary.sleepEntries.filter((entry) => !entry.externalId || !hidden.has(entry.externalId)).map((entry) => {
           const existing = entry.externalId ? existingByExternalId.get(entry.externalId) : undefined;
+          if (existing && existing.durationMinutes >= entry.durationMinutes) return existing;
           return {
             ...entry,
             id: existing?.id ?? createId(),
             createdAt: existing?.createdAt ?? new Date().toISOString(),
           } satisfies SleepEntry;
         });
+        if (imported.every((entry) => existingByExternalId.get(entry.externalId!) === entry)) return current;
         const importedIds = new Set(imported.map((entry) => entry.externalId));
         return {
           ...current,
@@ -295,16 +335,16 @@ export function useVitamate() {
   );
 
   useEffect(() => {
-    if (!supportsNativeHealth() || window.localStorage.getItem('vitamate.health.connected') !== 'true') return;
+    if (!cloudSnapshotReady || !healthConnected(cloudUserId)) return;
     void readNativeHealthSummary()
       .then(importHealthSummary)
       .catch(() => undefined);
-  }, [importHealthSummary]);
+  }, [cloudSnapshotReady, cloudUserId, importHealthSummary]);
 
   useEffect(() => {
     const resume = () => {
       void refreshBilling();
-      if (supportsNativeHealth() && window.localStorage.getItem('vitamate.health.connected') === 'true') {
+      if (healthConnected(cloudUserId)) {
         void readNativeHealthSummary()
           .then(importHealthSummary)
           .catch(() => undefined);
@@ -312,11 +352,12 @@ export function useVitamate() {
     };
     window.addEventListener('vitamate:native-resume', resume);
     return () => window.removeEventListener('vitamate:native-resume', resume);
-  }, [importHealthSummary, refreshBilling]);
+  }, [cloudUserId, importHealthSummary, refreshBilling]);
 
   useEffect(() => {
     const complete = (event: Event) => {
-      const reminderId = (event as CustomEvent<{ reminderId?: string }>).detail?.reminderId;
+      const reminderId = (event as CustomEvent<{ reminderId?: string; time?: string }>).detail?.reminderId;
+      const time = (event as CustomEvent<{ time?: string }>).detail?.time;
       if (!reminderId) return;
       const now = new Date().toISOString();
       update((current) => ({
@@ -325,6 +366,7 @@ export function useVitamate() {
           {
             id: createId(),
             reminderId,
+            ...(time ? { time } : {}),
             completedAt: now,
             outcome: 'completed' as const,
           },
@@ -464,7 +506,7 @@ export function useVitamate() {
         activityType: workout.activityType,
         caloriesBurned: workout.caloriesBurned,
         requirementCreditMinutes: workout.durationMinutes,
-        feedback: `Actividad registrada por VITACOACH: ${workout.durationMinutes} min y ${workout.caloriesBurned} kcal estimadas.`,
+        feedback: t`Actividad registrada por VITACOACH: ${workout.durationMinutes} min y ${workout.caloriesBurned} kcal estimadas.`,
       };
       update((current) => ({
         ...current,
@@ -480,6 +522,7 @@ export function useVitamate() {
       update((current) => ({
         ...current,
         workoutSessions: current.workoutSessions.filter((session) => session.id !== id),
+        hiddenHealthIds: hide(current, current.workoutSessions.find((session) => session.id === id)),
       }));
     },
     [update],
@@ -559,7 +602,7 @@ export function useVitamate() {
     (input: UserProfile) => {
       const profile = matchRoutine(input, latestSnapshot.current.profile);
       const nutritionTarget = calculateNutritionTarget(profile);
-      const newPlan = generateWeeklyMealPlan(profile, nutritionTarget);
+      const newPlan = refreshWeeklyMealPlan(weeklyMealPlanForDate(latestSnapshot.current.mealPlans), generateWeeklyMealPlan(profile, nutritionTarget));
       update((current) => ({
         ...current,
         profile,
@@ -585,7 +628,7 @@ export function useVitamate() {
         }
         const profile = matchRoutine(merged, current.profile);
         const nutritionTarget = calculateNutritionTarget(profile);
-        const menu = touched(MENU_CHANGES) ? generateWeeklyMealPlan(profile, nutritionTarget) : null;
+        const menu = touched(MENU_CHANGES) ? refreshWeeklyMealPlan(weeklyMealPlanForDate(current.mealPlans), generateWeeklyMealPlan(profile, nutritionTarget)) : null;
         return {
           ...current, profile, nutritionTarget,
           workoutPlan: touched(WORKOUT_CHANGES) ? generateStarterWorkoutPlan(profile) : current.workoutPlan,
@@ -718,7 +761,9 @@ export function useVitamate() {
   const restoreEntry = useCallback(
     (entry: RestorableEntry) => {
       const back = <T extends { id: string }>(list: T[], item: T) => [item, ...list.filter(({ id }) => id !== item.id)];
-      update((current) => {
+      const healthId = entry.list === 'sleepEntries' || entry.list === 'workoutSessions' ? healthIdOf(entry.item as FromHealth) : undefined;
+      update((snapshot) => {
+        const current = healthId ? { ...snapshot, hiddenHealthIds: snapshot.hiddenHealthIds?.filter((id) => id !== healthId) } : snapshot;
         if (entry.list === 'weightEntries') return withWeights(current, back(current.weightEntries, entry.item));
         if (entry.list === 'goals') return { ...current, engagement: { ...current.engagement, goals: back(current.engagement.goals, entry.item) } };
         if (entry.list === 'meals') return { ...current, meals: back(current.meals, entry.item) };
@@ -751,6 +796,7 @@ export function useVitamate() {
       update((current) => ({
         ...current,
         sleepEntries: current.sleepEntries.filter((entry) => entry.id !== id),
+        hiddenHealthIds: hide(current, current.sleepEntries.find((entry) => entry.id === id)),
       }));
     },
     [update],
@@ -793,10 +839,11 @@ export function useVitamate() {
   );
 
   const completeReminder = useCallback(
-    (reminderId: string, outcome: 'completed' | 'skipped' = 'completed') => {
+    (reminderId: string, time?: string, outcome: 'completed' | 'skipped' = 'completed') => {
       const entry = {
         id: createId(),
         reminderId,
+        ...(time ? { time } : {}),
         completedAt: new Date().toISOString(),
         outcome,
       } as const;
@@ -1075,6 +1122,7 @@ export function useVitamate() {
         if (result.voiceBalance) setVoiceBalance(result.voiceBalance);
         return result;
       } catch (error) {
+        if (isCancelled(error)) return null;
         const message = error instanceof Error ? error.message : 'No fue posible comprar minutos.';
         setBillingMessage(message);
         throw error;
@@ -1095,6 +1143,7 @@ export function useVitamate() {
         if (result.entitlement) setBilling(result.entitlement);
         return result.entitlement ?? null;
       } catch (error) {
+        if (isCancelled(error)) return null;
         const message = error instanceof Error ? error.message : 'No fue posible completar la suscripción.';
         setBillingMessage(message);
         throw error;
@@ -1141,7 +1190,7 @@ export function useVitamate() {
     setHealthMessage('');
     try {
       const summary = await readNativeHealthSummary(true);
-      window.localStorage.setItem('vitamate.health.connected', 'true');
+      if (cloudUserId) window.localStorage.setItem(healthKey, cloudUserId);
       importHealthSummary(summary);
       setHealthMessage('Apple Health está conectado. Tus pasos, actividades, calorías y sueño ya cuentan en VITAMATE.');
       return summary;
@@ -1152,7 +1201,7 @@ export function useVitamate() {
     } finally {
       setHealthBusy(false);
     }
-  }, [importHealthSummary]);
+  }, [cloudUserId, importHealthSummary]);
 
   const refreshHealth = useCallback(async () => {
     setHealthBusy(true);
@@ -1170,64 +1219,85 @@ export function useVitamate() {
     }
   }, [importHealthSummary]);
 
+  /** Una sola sincronización a la vez; lo que se edite mientras viaja se suma al resultado. */
+  const sync = useCallback(() => {
+    if (syncing.current) return syncing.current;
+    const userId = cloudUserId;
+    const run = async () => {
+      let direction: 'uploaded' | 'downloaded' | 'same' | null = null;
+      for (let turn = 0; turn < 5 && userId; turn += 1) {
+        const sent = latestSnapshot.current;
+        if (!sent.profile || currentUserId.current !== userId) return direction;
+        const result = await reconcileCloudSnapshot(userId, sent);
+        if (currentUserId.current !== userId) return direction;
+        direction = direction === 'downloaded' ? direction : result.direction;
+        const now = latestSnapshot.current;
+        const edited = now !== sent && now.cloudUpdatedAt !== sent.cloudUpdatedAt;
+        const next = edited ? { ...mergeSnapshots(snapshotBase(userId, sent), now, result.snapshot), cloudUpdatedAt: new Date().toISOString() } : result.snapshot;
+        if (next.cloudUpdatedAt !== now.cloudUpdatedAt) {
+          latestSnapshot.current = next;
+          browserLocalRepository.save(next);
+          setSnapshot(next);
+        }
+        if (!edited) return direction;
+      }
+      return direction;
+    };
+    syncing.current = run().finally(() => { syncing.current = null; });
+    return syncing.current;
+  }, [cloudUserId]);
+
   const syncCloud = useCallback(async () => {
     if (!cloudUserId) throw new Error('Primero inicia sesión.');
     setCloudBusy(true);
     setCloudMessage('');
     try {
-      const result = await reconcileCloudSnapshot(cloudUserId, snapshot);
-      if (currentUserId.current !== cloudUserId) return;
-      lastAutoSyncedAt.current = result.snapshot.cloudUpdatedAt ?? null;
-      setSnapshot(result.snapshot);
-      browserLocalRepository.save(result.snapshot);
-      window.localStorage.setItem(localSnapshotOwnerKey, cloudUserId);
-      setCloudMessage(result.direction === 'uploaded' ? 'Tus datos locales se guardaron en la nube.' : 'Recuperamos la copia más reciente de la nube.');
+      const direction = await sync();
+      setCloudMessage(direction === 'downloaded' ? 'Recuperamos la copia más reciente de la nube.' : 'Tus datos están guardados en la nube.');
     } finally {
       setCloudBusy(false);
     }
-  }, [cloudUserId, snapshot]);
+  }, [cloudUserId, sync]);
 
+  const canSync = Boolean(cloudUserId && cloudSnapshotReady && snapshot.profile);
+  // Al abrir, al volver a la app y al recuperar internet: así se ve lo que se hizo en otro teléfono.
   useEffect(() => {
-    if (!cloudUserId || !cloudSnapshotReady || !snapshot.profile || autoSyncing.current || lastAutoSyncedAt.current === snapshot.cloudUpdatedAt) return;
-    const timer = window.setTimeout(async () => {
-      autoSyncing.current = true;
-      const sourceUpdatedAt = snapshot.cloudUpdatedAt ?? null;
-      let shouldRetry = false;
-      try {
-        const result = await reconcileCloudSnapshot(cloudUserId, snapshot);
-        if (currentUserId.current !== cloudUserId) return;
-        if ((latestSnapshot.current.cloudUpdatedAt ?? null) === sourceUpdatedAt) {
-          lastAutoSyncedAt.current = result.snapshot.cloudUpdatedAt ?? null;
-          setSnapshot(result.snapshot);
-          browserLocalRepository.save(result.snapshot);
-          window.localStorage.setItem(localSnapshotOwnerKey, cloudUserId);
-        } else {
-          lastAutoSyncedAt.current = sourceUpdatedAt;
-          shouldRetry = true;
-        }
-      } catch {
-        // La sincronización manual continúa disponible si la red está temporalmente fuera de servicio.
-      } finally {
-        autoSyncing.current = false;
-        if (shouldRetry) setAutoSyncPulse((value) => value + 1);
-      }
-    }, 900);
+    if (!canSync) return undefined;
+    const pull = () => { if (document.visibilityState === 'visible') void sync().catch(() => undefined); };
+    pull();
+    window.addEventListener('online', pull);
+    window.addEventListener('vitamate:native-resume', pull);
+    document.addEventListener('visibilitychange', pull);
+    return () => { window.removeEventListener('online', pull); window.removeEventListener('vitamate:native-resume', pull); document.removeEventListener('visibilitychange', pull); };
+  }, [canSync, sync]);
+  // Cada cambio se guarda solo. Si la red falla, se insiste cada vez más espaciado.
+  useEffect(() => {
+    if (!canSync || !cloudUserId || !hasPendingChanges(cloudUserId, snapshot)) return undefined;
+    let wait = 900;
+    let timer = window.setTimeout(function push() {
+      sync().catch(() => { wait = Math.min(wait * 4, 120_000); timer = window.setTimeout(push, wait); });
+    }, wait);
     return () => window.clearTimeout(timer);
-  }, [autoSyncPulse, cloudSnapshotReady, cloudUserId, snapshot]);
+  }, [canSync, cloudUserId, snapshot, sync]);
 
   const signOutCloud = useCallback(async () => {
     if (!supabase) return;
     setCloudBusy(true);
     try {
+      if (cloudUserId && hasPendingChanges(cloudUserId, latestSnapshot.current)) {
+        await sync().catch(() => undefined);
+        if (hasPendingChanges(cloudUserId, latestSnapshot.current)) throw new Error('Hay cambios que todavía no llegan a tu cuenta. Conéctate a internet y vuelve a intentarlo.');
+      }
       await closeInbox();
+      await disableRemoteNotifications();
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       activeWorkoutRepository.clear();
-      setCloudMessage('Sesión cerrada. Tus datos locales permanecen en este dispositivo.');
+      setCloudMessage('Sesión cerrada. Tus datos están guardados en tu cuenta.');
     } finally {
       setCloudBusy(false);
     }
-  }, []);
+  }, [cloudUserId, sync]);
 
   const deleteAccount = useCallback(async () => {
     if (!supabase || !cloudUserId) throw new Error('No encontramos una sesión activa.');
@@ -1241,6 +1311,9 @@ export function useVitamate() {
       browserLocalRepository.save(empty);
       activeWorkoutRepository.clear();
       window.localStorage.removeItem(localSnapshotOwnerKey);
+      window.localStorage.removeItem(billingKey);
+      window.localStorage.removeItem(healthKey);
+      forgetCloudBase();
       latestSnapshot.current = empty;
       setSnapshot(empty);
       setBilling(null);
@@ -1342,6 +1415,8 @@ export function useVitamate() {
       userId: cloudUserId,
       sessionReady,
       snapshotReady: cloudSnapshotReady,
+      failed: cloudFailed,
+      retry: () => retryCloud.current(),
       busy: cloudBusy,
       message: cloudMessage,
     },

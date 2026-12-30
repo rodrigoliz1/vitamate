@@ -40,3 +40,8 @@ export async function deactivateNotificationDevice(id: string): Promise<void> {
   if (error) throw error;
 }
 
+
+export async function removeNotificationDevice(userId: string, token: string): Promise<void> {
+  const { error } = await requireSupabase().from('notification_devices').delete().eq('user_id', userId).eq('device_token', token);
+  if (error) throw error;
+}

@@ -1,14 +1,13 @@
-import type { Metadata } from "next";
-import { DM_Sans, Fraunces } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist } from "next/font/google";
 import "./globals.css";
 
-const sans = DM_Sans({ variable: "--font-sans", subsets: ["latin"] });
-const display = Fraunces({ variable: "--font-display", subsets: ["latin"] });
+const sans = Geist({ variable: "--font-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://vitamate.mx"),
   title: { default: "VITAMATE — La vida fit que se adapta a tu vida", template: "%s · VITAMATE" },
-  description: "Entrenamiento, nutrición y acompañamiento personal con IA en una sola experiencia.",
+  description: "Entrenamiento guiado, plan de comidas, amigos y un coach con IA que recuerda cómo va tu semana.",
   applicationName: "VITAMATE",
   keywords: ["entrenamiento personalizado", "nutrición", "coach IA", "macronutrientes", "bienestar"],
   icons: {
@@ -37,6 +36,8 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
+export const viewport: Viewport = { themeColor: "#c6e372", viewportFit: "cover" };
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="es" className={`${sans.variable} ${display.variable}`}><body>{children}</body></html>;
+  return <html lang="es-MX" className={sans.variable}><body>{children}</body></html>;
 }

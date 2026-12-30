@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Redirect, Route } from 'react-router-dom';
+import { Link, Redirect, Route } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
 import { barbell, chatbubbles, home, lockClosed, people, restaurant, trendingUp } from 'ionicons/icons';
@@ -15,6 +15,9 @@ import { METRIC_UNITS, type UserProfile, t, uiLocale } from '@vitamate/domain';
 import { Onboarding } from './components/Onboarding';
 import { SignupJourney } from './components/SignupJourney';
 import { PlanSelection } from './components/PlanSelection';
+import { CloudUnreachable } from './components/CloudUnreachable';
+import { BrandMark } from './components/BrandMark';
+import { Avatar } from './social/ui';
 import { PremiumGate } from './components/PremiumGate';
 import { SubscriptionModal } from './components/SubscriptionModal';
 import { SubscriptionCelebration } from './components/SubscriptionCelebration';
@@ -42,6 +45,7 @@ import { ChatPage, ChatsPage } from './social/Chats';
 import { NoticeBanner, NoticesPage } from './social/Notices';
 import { ProfilePage } from './social/Profile';
 import { ThreadPage } from './social/Thread';
+import { MentionPage, SavedPage } from './social/Mentions';
 import { UsernameGate } from './components/UsernameGate';
 import { useSocial } from './state/useSocial';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
@@ -51,6 +55,8 @@ import './App.css';
 import './features.css';
 import './native.css';
 import './social/social.css';
+import './media/media.css';
+import './wide.css';
 
 // El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
 setupIonicReact({ mode: 'ios', scrollAssist: false, scrollPadding: false, inputBlurring: false });
@@ -238,7 +244,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice && !social.needsUsername && splashGone);
   const achievements = useAchievements(snapshot, ready, units, actions.recordAchievements);
   // BrandSplash cubre la pantalla mientras no se sabe a dónde ir.
-  const loaded = actions.cloud.sessionReady && (!actions.cloud.email || actions.cloud.snapshotReady);
+  const loaded = actions.cloud.sessionReady && (!actions.cloud.email || actions.cloud.snapshotReady || actions.cloud.failed);
   useEffect(() => { onReady(loaded); }, [loaded, onReady]);
   if (!actions.cloud.sessionReady) return <IonApp />;
   if (!actions.cloud.email)
@@ -268,6 +274,12 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         />
       </IonApp>
     );
+  if (actions.cloud.failed && !actions.cloud.snapshotReady)
+    return (
+      <IonApp>
+        <CloudUnreachable onRetry={actions.cloud.retry} onSignOut={actions.signOutCloud} />
+      </IonApp>
+    );
   if (!actions.cloud.snapshotReady) return <IonApp />;
   if (!snapshot.profile)
     return (
@@ -293,7 +305,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
           <IonRouterOutlet>
             <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} />} />
             <Route exact path="/nutricion" render={() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />} />
-            <Route exact path="/plan-semanal" render={() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onUpdateProfile={actions.updateProfile} onSelectMealPlanOption={actions.selectMealPlanOption} />)} />
+            <Route exact path="/plan-semanal" render={() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onSelectMealPlanOption={actions.selectMealPlanOption} />)} />
             <Route exact path="/entrenar" render={() => <Entrenar snapshot={snapshot} onCompleteWorkout={actions.completeGuidedWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />} />
             <Route
               exact
@@ -307,6 +319,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/mensajes" render={() => <ChatsPage social={social} />} />
             <Route exact path="/social/mensajes/:id" render={() => <ChatPage social={social} />} />
             <Route exact path="/social/persona/:id" render={() => <ProfilePage social={social} snapshot={snapshot} />} />
+            <Route exact path="/social/u/:username" render={() => <MentionPage social={social} />} />
+            <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />
             <Route exact path="/logros" render={() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />} />
             <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
@@ -348,6 +362,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             </IonTabButton>
           </IonTabBar>
         </IonTabs>
+        <div className="side-brand"><BrandMark compact /></div>
+        <nav className="side-account" aria-label={english ? 'Account' : 'Cuenta'}><Link to="/cuenta">{social.overview?.me ? <Avatar person={social.overview.me} size={36} /> : <span className="avatar-link">{snapshot.profile.preferredName.charAt(0)}</span>}<span><strong translate="no">{snapshot.profile.preferredName}</strong><small>{english ? 'Account and settings' : 'Cuenta y ajustes'}</small></span></Link></nav>
         <ActiveWorkoutBar profileCompletedAt={snapshot.profile.completedAt} />
         <SubscriptionModal isOpen={subscriptionOpen} onDismiss={() => setSubscriptionOpen(false)} entitlement={actions.billing.entitlement} offers={actions.billing.offers} configured={actions.billing.configured} loading={actions.billing.busy} statusMessage={actions.billing.message} native={actions.billing.native} onRefresh={actions.billing.refresh} onPurchase={actions.billing.purchase} onManage={actions.billing.manage} onRestore={actions.billing.restore} onLeavingForCheckout={actions.completePlanSelection} />
         {promoNotice && (

@@ -909,6 +909,23 @@ export function generateWeeklyMealPlan(profile: UserProfile, target: NutritionTa
   return { id: `weekly-meal-plan-${localDateKey(start)}`, weekStart: localDateKey(start), days };
 }
 
+/** Rehace el menú a media semana sin tocar los días que ya pasaron ni lo que se eligió y sigue disponible. */
+export function refreshWeeklyMealPlan(previous: WeeklyMealPlan | null, next: WeeklyMealPlan, now = new Date()): WeeklyMealPlan {
+  if (!previous || previous.weekStart !== next.weekStart) return next;
+  const today = localDateKey(now);
+  return { ...next, days: next.days.map((day) => {
+    const before = previous.days.find(({ dateKey }) => dateKey === day.dateKey);
+    if (!before) return day;
+    if (day.dateKey < today) return before;
+    return { ...day, plan: { ...day.plan, meals: day.plan.meals.map((slot) => {
+      const old = before.plan.meals.find(({ id }) => id === slot.id);
+      const chosen = old?.options[old.selectedOptionIndex ?? 0]?.id;
+      const index = slot.options.findIndex(({ id }) => id === chosen);
+      return index < 0 ? slot : { ...slot, selectedOptionIndex: index as 0 | 1 };
+    }) } };
+  }) };
+}
+
 export function weeklyMealPlanForDate(plans: WeeklyMealPlan[], now = new Date()): WeeklyMealPlan | null {
   const weekStart = localDateKey(startOfLocalWeek(now));
   return plans.find((plan) => plan.weekStart === weekStart) ?? null;

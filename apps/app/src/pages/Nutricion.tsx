@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
@@ -6,6 +6,7 @@ import { atTime, convertText, dailyMealPlanFromWeek, defaultQuantityUnit, format
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
 import { QuantityField } from '../components/MeasureInputs';
+import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
 import { localFoodCatalog } from '../data/foodCatalog';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -85,6 +86,14 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   const mealImages = mealImageUrls;
   const [periodMode, setPeriodMode] = useState<PeriodMode>('day');
   const [anchorDate, setAnchorDate] = useState(() => new Date());
+  const today = useToday();
+  const shownToday = useRef(today);
+  // Quien estaba viendo «hoy» sigue viendo hoy después de medianoche.
+  useEffect(() => {
+    const before = shownToday.current;
+    shownToday.current = today;
+    if (before !== today) setAnchorDate((date) => localDateKey(date) === before ? new Date() : date);
+  }, [today]);
   const period = useMemo(() => nutritionPeriod(anchorDate, periodMode), [anchorDate, periodMode]);
   const meals = useMemo(
     () =>
@@ -130,7 +139,8 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     const timer = window.setTimeout(async () => {
       if (!cancelled) setLoading(true);
       try {
-        setResults(await searchFoods(query.trim()));
+        const found = await searchFoods(query.trim());
+        if (!cancelled) setResults(found);
       } catch {
         /* Offline catalog stays available. */
       } finally {
@@ -1024,7 +1034,8 @@ function shiftPeriod(anchor: Date, mode: PeriodMode, amount: number): Date {
   const next = new Date(anchor);
   if (mode === 'day') next.setDate(next.getDate() + amount);
   else if (mode === 'week') next.setDate(next.getDate() + amount * 7);
-  else next.setMonth(next.getMonth() + amount);
+  // Desde el día 31, sumar un mes brincaría los de 30.
+  else { next.setDate(1); next.setMonth(next.getMonth() + amount); }
   return next;
 }
 export default Nutricion;

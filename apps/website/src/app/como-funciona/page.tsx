@@ -1,16 +1,31 @@
 import type { Metadata } from "next";
 import { AppEntry } from "@/components/AppEntry";
 import { PageShell } from "@/components/PageShell";
+import { Phone } from "@/components/Phone";
 import { Reveal } from "@/components/Reveal";
 
-export const metadata: Metadata = { title: "Cómo funciona", description: "Del quiz inicial al seguimiento semanal adaptativo de VITAMATE." };
+export const metadata: Metadata = { title: "Cómo funciona", description: "De unas preguntas a un plan que se ajusta cada semana." };
+
 const steps = [
-  ["01", "Cuéntanos cómo vives", "Objetivos, experiencia, horarios, gustos, restricciones, suplementos, presupuesto, cocina y forma preferida de entrenar."],
-  ["02", "Recibe una semana practicable", "VITAMATE organiza entrenamientos y comidas alrededor de tu disponibilidad; tú confirmas y puedes cambiar cualquier propuesta."],
-  ["03", "Registra sin fricción", "Texto, voz, fotografía, búsqueda, código de barras o un toque durante el entrenamiento. El sistema pide confirmación cuando hay una estimación."],
-  ["04", "Aprende y ajusta", "El balance semanal y tu percepción de esfuerzo permiten ajustar el siguiente paso sin borrar el progreso por un día imperfecto."],
+  ["Cuéntanos cómo vives", "Objetivo, experiencia, horarios, gustos, restricciones, presupuesto y dónde prefieres entrenar. Toma unos cinco minutos y se puede cambiar cuando quieras."],
+  ["Recibe una semana posible", "Entrenamientos y comidas alrededor de tu disponibilidad. Cambia cualquier propuesta con un toque."],
+  ["Registra como te salga", "Texto, voz, foto, búsqueda o código de barras. Si algo es una estimación, te lo decimos y lo confirmas."],
+  ["Ajusta y sigue", "El balance semanal y tu esfuerzo percibido definen el siguiente paso, sin borrar lo avanzado por un día distinto."],
 ] as const;
 
 export default function HowItWorksPage() {
-  return <PageShell><section className="subhero centered section-shell"><Reveal><span className="eyebrow">De cero a acompañado</span><h1>Personal desde el inicio.<br /><em>Más preciso con el tiempo.</em></h1><p>VITAMATE combina tus decisiones, registros y retroalimentación. Tú conservas el control.</p></Reveal></section><section className="process section-shell">{steps.map(([number, title, text], index) => <Reveal key={number} delay={index * 70}><article><span>{number}</span><div><h2>{title}</h2><p>{text}</p></div><i>↘</i></article></Reveal>)}</section><section className="method-grid section-shell"><Reveal><div className="method-card dark"><span className="eyebrow light">El principio</span><h2>Una meta semanal.<br />Siete oportunidades.</h2><p>Calorías, macronutrientes y actividad se observan en conjunto. La flexibilidad no elimina la dirección; la hace sostenible.</p></div></Reveal><Reveal delay={100}><div className="method-card pale"><span className="eyebrow">Tu decisión siempre manda</span><h2>IA que propone.<br />Tú confirmas.</h2><p>Una fotografía de comida o un consejo de entrenamiento no se trata como verdad absoluta. Puedes corregir cantidades, rechazar opciones y editar tus datos.</p></div></Reveal></section><section className="simple-cta section-shell"><Reveal><h2>Tu primera semana empieza con una conversación honesta.</h2><p>No necesitas tener todo resuelto para comenzar.</p><AppEntry>Crear mi perfil <span>→</span></AppEntry></Reveal></section></PageShell>;
+  return (
+    <PageShell>
+      <section className="subhero shell"><h1>Cinco minutos de preguntas. Una semana lista.</h1><p>Después, cada registro hace que el plan se parezca más a ti.</p></section>
+      <section className="steps shell">
+        <div className="steps-phone"><Phone shot="hoy" alt="Pantalla Hoy con racha y nutrición del día" /></div>
+        <ol>{steps.map(([title, text]) => <li key={title}><Reveal><h2>{title}</h2><p>{text}</p></Reveal></li>)}</ol>
+      </section>
+      <section className="shell pair">
+        <Reveal className="tile is-dark"><div><h3>Una meta semanal, siete oportunidades</h3><p>Calorías, macros y actividad se miran juntas. Lo que falta hoy se reparte en los días que quedan.</p></div></Reveal>
+        <Reveal className="tile is-lime"><div><h3>La IA propone, tú decides</h3><p>Una foto de comida no es una verdad absoluta. Corrige cantidades, rechaza opciones y edita tus datos cuando quieras.</p></div></Reveal>
+      </section>
+      <section className="closing"><div className="shell"><h2>No necesitas tener todo resuelto.</h2><p>Empieza con lo que comiste hoy.</p><AppEntry>Crear mi perfil</AppEntry></div></section>
+    </PageShell>
+  );
 }

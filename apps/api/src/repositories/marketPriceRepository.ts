@@ -42,15 +42,15 @@ export class MarketPriceRepository {
       id: String(relation.id), canonicalName: String(relation.canonical_name), category: String(relation.category), baseUnit: relation.base_unit as CanonicalIngredientRow['baseUnit'],
     };
 
-    // Contains matching is restricted to reviewed aliases and chooses the
-    // longest match. This avoids grouping commercially distinct products.
+    // Contains matching is restricted to whole words of reviewed aliases and
+    // chooses the longest match. This avoids grouping commercially distinct products.
     const { data: candidates, error: aliasesError } = await supabaseAdmin
       .from('ingredient_aliases')
       .select('normalized_alias,ingredient_id,food_ingredients!inner(id,canonical_name,category,base_unit)')
       .in('match_type', ['contains', 'reviewed']);
     if (aliasesError) throw aliasesError;
     const candidate = (candidates ?? [])
-      .filter((row) => normalized.includes(String(row.normalized_alias)) || String(row.normalized_alias).includes(normalized))
+      .filter((row) => ` ${normalized} `.includes(` ${String(row.normalized_alias)} `))
       .sort((a, b) => String(b.normalized_alias).length - String(a.normalized_alias).length)[0];
     const candidateRelation = candidate?.food_ingredients as unknown as Record<string, unknown> | undefined;
     return candidateRelation ? {

@@ -10,7 +10,6 @@ const links = [
   ["/funciones", "Funciones"],
   ["/como-funciona", "Cómo funciona"],
   ["/precios", "Planes"],
-  ["/fuentes", "Fuentes"],
   ["/nosotros", "Nosotros"],
 ] as const;
 
@@ -31,7 +30,7 @@ export function SiteHeader() {
         <nav id="site-navigation" className={open ? "is-open" : ""} aria-label="Navegación principal">
           {links.map(([href, label]) => <Link key={href} href={href} className={pathname === href ? "active" : ""} onClick={() => setOpen(false)}>{label}</Link>)}
         </nav>
-        <AppEntry className="nav-login">Ingresar <span>↗</span></AppEntry>
+        <AppEntry className="nav-login">Entrar</AppEntry>
       </div>
     </header>
   );

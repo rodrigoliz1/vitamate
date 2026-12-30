@@ -58,7 +58,7 @@ const ACTIVITIES: Partial<Record<Workout['workoutType'], Activity>> = {
 
 async function readWorkouts(): Promise<HealthWorkout[]> {
   const start = startOfToday(); start.setDate(start.getDate() - WORKOUT_DAYS);
-  const { workouts } = await Health.queryWorkouts({ startDate: start.toISOString(), endDate: new Date().toISOString(), limit: 100, ascending: true });
+  const { workouts } = await Health.queryWorkouts({ startDate: start.toISOString(), endDate: new Date().toISOString(), limit: 200, ascending: false });
   return workouts.filter((workout) => workout.platformId && workout.duration >= 60).map((workout) => {
     const [title, activityType] = ACTIVITIES[workout.workoutType] ?? ['Actividad', 'other'];
     return {
@@ -74,7 +74,8 @@ async function readWorkouts(): Promise<HealthWorkout[]> {
 }
 
 function sleepNightKey(endedAt: string): string {
-  const date = new Date(endedAt);
+  // Lo dormido antes de medianoche pertenece a la noche con la que se despierta.
+  const date = new Date(Date.parse(endedAt) + 6 * 3_600_000);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
@@ -116,8 +117,9 @@ function normalizeAppleSleep(samples: HealthSample[]): Array<Omit<SleepEntry, 'i
 }
 
 async function readSleepEntries(): Promise<Array<Omit<SleepEntry, 'id' | 'createdAt'>>> {
-  const start = new Date(Date.now() - 8 * 86_400_000);
-  const result = await Health.readSamples({ dataType: 'sleep', startDate: start.toISOString(), endDate: new Date().toISOString(), limit: 500, ascending: true });
+  // Desde un mediodía: una ventana que empieza a media noche recortaría la primera.
+  const start = startOfToday(); start.setDate(start.getDate() - 8); start.setHours(12);
+  const result = await Health.readSamples({ dataType: 'sleep', startDate: start.toISOString(), endDate: new Date().toISOString(), limit: 4_000, ascending: false });
   return normalizeAppleSleep(result.samples);
 }
 

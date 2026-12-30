@@ -15,6 +15,9 @@ if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in 
   }, { once: true });
 }
 
+// La interfaz no se acerca; las fotos sí, con su propio gesto.
+for (const name of ['gesturestart', 'gesturechange']) document.addEventListener(name, (event) => event.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (event) => { if (event.touches.length > 1 && event.cancelable) event.preventDefault(); }, { passive: false });
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><App /></React.StrictMode>,
 );

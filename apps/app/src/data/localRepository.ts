@@ -47,6 +47,8 @@ export interface VitamateSnapshot {
   planSelectionCompleted: boolean;
   engagement: EngagementState;
   preferences: AppPreferences;
+  /** Registros de Apple Health que la persona borró: no se vuelven a importar. */
+  hiddenHealthIds?: string[];
   cloudUpdatedAt?: string;
 }
 
@@ -147,6 +149,8 @@ export const browserLocalRepository = {
     }
   },
   save(snapshot: VitamateSnapshot): void {
-    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    if (typeof window === 'undefined') return;
+    // Sin espacio, la sesión sigue en memoria y la nube conserva la copia.
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot)); } catch { /* */ }
   },
 };

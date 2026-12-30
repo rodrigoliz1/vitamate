@@ -4,6 +4,19 @@ import { Reveal } from "@/components/Reveal";
 
 export const metadata: Metadata = { title: "Nosotros", description: "La misión y los principios detrás de VITAMATE." };
 
+const principles = [
+  ["Practicidad", "Una recomendación sólo sirve si cabe en tu horario, tu presupuesto y tu cocina."],
+  ["Transparencia", "Mostramos fuentes, supuestos y límites. Una estimación se presenta como estimación."],
+  ["Autonomía", "Tú corriges, cambias, borras y decides. La IA acompaña; no reemplaza tu criterio."],
+  ["Continuidad", "El progreso se mira en semanas y tendencias, no en un momento aislado."],
+] as const;
+
 export default function AboutPage() {
-  return <PageShell><section className="about-hero"><div className="section-shell"><Reveal><span className="eyebrow light">Vitamina + mate</span><h1>Vitalidad con<br /><em>compañía.</em></h1><p>VITAMATE nació de una convicción sencilla: la mejor rutina no es la más rígida, sino la que entiende a la persona que intenta vivirla.</p></Reveal></div></section><section className="about-story section-shell"><Reveal><span className="eyebrow">Nuestra misión</span><h2>Convertir la información en acompañamiento cotidiano.</h2></Reveal><Reveal delay={90}><div className="story-copy"><p>Entrenar, comer y recuperarse están conectados. Sin embargo, muchas herramientas los fragmentan y exigen que el usuario se adapte a ellas. VITAMATE busca invertir esa relación.</p><p>Construimos una experiencia en la que la tecnología propone, explica y recuerda, pero la persona conserva la decisión. Queremos que cada registro sirva para comprender, no para castigar.</p></div></Reveal></section><section className="principles section-shell">{[["01", "Practicidad", "Una recomendación sólo es útil si puede hacerse en tu horario, presupuesto y contexto."], ["02", "Transparencia", "Mostramos fuentes, supuestos, confianza y límites; no disfrazamos estimaciones de hechos."], ["03", "Autonomía", "Tú corriges, cambias, borras y decides. La IA acompaña; no reemplaza tu criterio."], ["04", "Continuidad", "El progreso se observa en semanas y tendencias, no en un momento aislado."]].map(([n,t,d], i) => <Reveal key={n} delay={i*60}><article><span>{n}</span><h3>{t}</h3><p>{d}</p></article></Reveal>)}</section></PageShell>;
+  return (
+    <PageShell>
+      <section className="subhero shell"><h1>Vitalidad con compañía.</h1><p>VITAMATE nació en México de una convicción sencilla: la mejor rutina no es la más rígida, sino la que entiende a la persona que intenta vivirla.</p></section>
+      <section className="shell story"><Reveal><h2>Que la información acompañe, no que persiga.</h2></Reveal><Reveal><p>Entrenar, comer y descansar están conectados, pero casi siempre viven en aplicaciones distintas que te piden adaptarte a ellas. Queremos invertir esa relación.</p><p>La tecnología propone, explica y recuerda; la decisión es tuya. Cada registro debe servir para entenderte mejor, nunca para castigarte.</p></Reveal></section>
+      <section className="shell principles">{principles.map(([title, text]) => <Reveal key={title}><h3>{title}</h3><p>{text}</p></Reveal>)}</section>
+    </PageShell>
+  );
 }

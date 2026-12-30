@@ -411,7 +411,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           activityType: action.workout.activityType,
           completedAt: action.workout.occurredAt,
           durationMinutes: action.workout.durationMinutes,
-          caloriesBurned: Number.isFinite(storedCalories) ? storedCalories : action.workout.caloriesBurned,
+          caloriesBurned: Number.isFinite(storedCalories) && !action.workout.caloriesByUser ? storedCalories : action.workout.caloriesBurned,
           perceivedEffort: action.workout.perceivedEffort,
         });
         const recover = replaced(action.replacesId);
@@ -830,7 +830,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                     </div>
                     <div className="form-grid coach-record-macros">
                       <NumberField label="Minutos" value={pendingRecord.workout.durationMinutes} min={1} onChange={(value) => setPendingRecord({ ...pendingRecord, workout: { ...pendingRecord.workout, durationMinutes: value } })} />
-                      <NumberField label="kcal activas" value={pendingRecord.workout.caloriesBurned} onChange={(value) => setPendingRecord({ ...pendingRecord, workout: { ...pendingRecord.workout, caloriesBurned: value } })} />
+                      <NumberField label="kcal activas" value={pendingRecord.workout.caloriesBurned} onChange={(value) => setPendingRecord({ ...pendingRecord, workout: { ...pendingRecord.workout, caloriesBurned: value, caloriesByUser: true } })} />
                       <NumberField label="Esfuerzo (1–10)" value={pendingRecord.workout.perceivedEffort} min={1} max={10} onChange={(value) => setPendingRecord({ ...pendingRecord, workout: { ...pendingRecord.workout, perceivedEffort: value } })} />
                     </div>
                   </>}
@@ -1087,12 +1087,7 @@ function VoiceCall({ open, voice, english, getContext, onClose, onExhausted, onA
         oscillator.stop(startsAt + 0.09);
       });
       window.setTimeout(() => void audioContext.close(), 650);
-    } catch (error) {
-      if ((error as Error & { code?: string })?.code === 'VOICE_CREDITS_EXHAUSTED') {
-        stopTransport();
-        onExhausted();
-        return;
-      }
+    } catch {
       /* El tono es decorativo; la llamada continúa si el navegador lo bloquea. */
     }
   };
@@ -1190,7 +1185,7 @@ function VoiceCall({ open, voice, english, getContext, onClose, onExhausted, onA
               output_modalities: ['audio'],
               max_output_tokens: 100,
               instructions: `This is the opening of the call. Say exactly this greeting, naturally and warmly, with no extra words: ${JSON.stringify(greeting)}`,
-              metadata: { vitamate_event: 'call_greeting', voice: 'marin' },
+              metadata: { vitamate_event: 'call_greeting', voice },
             },
           }),
         );
@@ -1266,7 +1261,7 @@ function VoiceCall({ open, voice, english, getContext, onClose, onExhausted, onA
           }
           if (payload.type === 'session.created' || payload.type === 'session.updated') {
             const activeVoice = payload.session?.audio?.output?.voice;
-            if (activeVoice && activeVoice !== 'marin') {
+            if (activeVoice && activeVoice !== voice) {
               setConnectionError(true);
               setStatus(connectionFailureMessage);
             }
@@ -1354,7 +1349,13 @@ function VoiceCall({ open, voice, english, getContext, onClose, onExhausted, onA
         return;
       }
       await peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
-    } catch {
+    } catch (error) {
+      const { code, name } = error as Error & { code?: string };
+      if (code === 'VOICE_CREDITS_EXHAUSTED') {
+        stopTransport();
+        onExhausted();
+        return;
+      }
       if (!activeRef.current) return;
       peerRef.current?.close();
       peerRef.current = null;
@@ -1364,7 +1365,7 @@ function VoiceCall({ open, voice, english, getContext, onClose, onExhausted, onA
       setSpeaking(false);
       speakingRef.current = false;
       setConnectionError(true);
-      setStatus(connectionFailureMessage);
+      setStatus(name === 'NotAllowedError' ? (english ? 'VITAMATE needs the microphone. Turn it on in Settings and try again.' : 'VITAMATE necesita el micrófono. Actívalo en Ajustes y vuelve a intentarlo.') : connectionFailureMessage);
       setCallState('ERROR');
     }
   };

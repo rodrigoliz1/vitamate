@@ -1,27 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PageShell } from "@/components/PageShell";
+import { LegalPage } from "@/components/LegalPage";
 
-export const metadata: Metadata = {
-  title: "Soporte",
-  description: "Ayuda, contacto y administración de cuenta para usuarios de VITAMATE.",
-};
+export const metadata: Metadata = { title: "Soporte", description: "Ayuda, contacto y administración de cuenta en VITAMATE." };
 
 export default function SupportPage() {
-  return <PageShell>
-    <section className="legal-hero section-shell">
-      <span className="eyebrow">Estamos contigo</span>
-      <h1>Soporte VITAMATE</h1>
-      <p>Ayuda para tu cuenta, suscripción y experiencia en la app.</p>
-    </section>
-    <div className="legal-layout section-shell">
-      <aside><span>Ayuda</span><a href="#contacto">Contacto</a><a href="#cuenta">Cuenta</a><a href="#suscripcion">Suscripción</a><a href="#privacidad">Privacidad</a></aside>
-      <article className="legal-document">
-        <section id="contacto"><h2>Contacto</h2><p>Escríbenos a <a href="mailto:soporte@vitamate.mx">soporte@vitamate.mx</a>. Incluye el correo de tu cuenta, el dispositivo y una descripción del problema. Nunca envíes contraseñas, códigos OTP ni datos completos de pago.</p></section>
-        <section id="cuenta"><h2>Cuenta y acceso</h2><p>Puedes recuperar tu contraseña desde la pantalla de inicio de sesión. Para eliminar definitivamente tu cuenta y sus datos, entra en la app, abre tu nombre, selecciona <strong>Eliminar mi cuenta y mis datos</strong> y confirma la acción.</p></section>
-        <section id="suscripcion"><h2>Suscripciones</h2><p>Las compras realizadas en iPhone se administran desde tu cuenta de App Store. En la app abre Cuenta → Suscripción → Administrar en App Store. Las compras realizadas en vitamate.mx se administran desde el mismo sitio.</p></section>
-        <section id="privacidad"><h2>Privacidad y seguridad</h2><p>Consulta nuestro <Link href="/privacidad">Aviso de privacidad</Link> y los <Link href="/terminos">Términos de uso</Link>. Para ejercer derechos de privacidad escribe a <a href="mailto:privacidad@vitamate.mx">privacidad@vitamate.mx</a>.</p></section>
-      </article>
-    </div>
-  </PageShell>;
+  return <LegalPage title="Soporte" updated="Ayuda para tu cuenta, tu suscripción y la app." sections={[
+    ["Contacto", <p key="contact">Escríbenos a <a href="mailto:soporte@vitamate.mx">soporte@vitamate.mx</a>. Incluye el correo de tu cuenta, tu dispositivo y qué pasó. Nunca envíes contraseñas, códigos ni datos completos de pago.</p>],
+    ["Cuenta y acceso", <p key="account">Recupera tu contraseña desde la pantalla de inicio de sesión. Para eliminar tu cuenta y tus datos, abre tu cuenta en la app, elige <strong>Eliminar mi cuenta y mis datos</strong> y confirma.</p>],
+    ["Suscripciones", <p key="billing">Las compras hechas en iPhone se administran desde tu cuenta de App Store; las hechas en la web, desde Cuenta, Suscripción. Al cancelar conservas el acceso hasta que termine el periodo pagado.</p>],
+    ["Avisos", <p key="notices">Si no te llegan, revisa que estén permitidos en Configuración, Notificaciones, VITAMATE. En la web, el navegador también debe tener permiso.</p>],
+    ["Reportar contenido", <p key="report">En Amigos, abre los tres puntos de una publicación, historia, comentario o perfil y elige <strong>Reportar</strong>. También puedes bloquear a quien quieras: dejará de verte y no se le avisa.</p>],
+    ["Privacidad", <p key="privacy">Consulta el <Link href="/privacidad">aviso de privacidad</Link> y los <Link href="/terminos">términos</Link>. Para ejercer tus derechos escribe a <a href="mailto:privacidad@vitamate.mx">privacidad@vitamate.mx</a>.</p>],
+  ]} />;
 }

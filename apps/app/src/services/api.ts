@@ -236,6 +236,10 @@ export function registerPushDevice(input: { token: string; platform: 'ios'; envi
   });
 }
 
+export function removePushDevice(token: string): Promise<{ removed: true }> {
+  return request('/v1/notifications/devices', { method: 'DELETE', body: JSON.stringify({ token }) });
+}
+
 export async function searchFoods(query: string, external = true): Promise<FoodCatalogItem[]> {
   const data = await request<{ items: FoodCatalogItem[] }>(`/v1/foods/search?q=${encodeURIComponent(query)}&external=${external}`);
   return data.items;
@@ -423,6 +427,8 @@ export type CoachAction =
         occurredAt: string;
         durationMinutes: number;
         caloriesBurned: number;
+        /** La persona corrigió las calorías: mandan sobre el cálculo del servidor. */
+        caloriesByUser?: boolean;
         perceivedEffort: number;
       };
     }

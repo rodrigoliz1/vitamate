@@ -99,6 +99,12 @@ export async function userIdForCustomer(stripeCustomerId: string): Promise<strin
   return data?.user_id ?? null;
 }
 
+/** ¿Este aviso de un cobro terminado apagaría un acceso que otro proveedor (o el regalo) mantiene vigente? */
+export function endsAnotherAccess(existing: Entitlement, incoming: { source: 'stripe' | 'apple'; active: boolean }, now = Date.now()): boolean {
+  const current = existing.plan === 'premium' && ['trialing', 'active'].includes(existing.status) && (!existing.currentPeriodEnd || Date.parse(existing.currentPeriodEnd) > now);
+  return !incoming.active && current && existing.source !== incoming.source;
+}
+
 export async function upsertSubscription(input: {
   userId: string; status: BillingStatus; stripeCustomerId: string; subscriptionId: string;
   priceId: string | null; billingInterval: 'month' | 'year' | null;
@@ -106,6 +112,7 @@ export async function upsertSubscription(input: {
 }): Promise<void> {
   const premium = ['trialing', 'active'].includes(input.status)
     && (!input.currentPeriodEnd || Date.parse(input.currentPeriodEnd) > Date.now());
+  if (!premium && endsAnotherAccess(await getEntitlement(input.userId), { source: 'stripe', active: false })) return;
   const payload: Record<string, unknown> = {
     user_id: input.userId,
     plan: premium ? 'premium' : 'free',
@@ -155,6 +162,7 @@ export async function upsertAppleSubscription(input: {
     updated_at: now,
   }, { onConflict: 'original_transaction_id' });
   if (mappingError) throw mappingError;
+  if (endsAnotherAccess(existingEntitlement, { source: 'apple', active: input.active })) return;
   const { error } = await db.from('subscription_entitlements').upsert({
     user_id: input.userId,
     plan: input.active ? 'premium' : 'free',

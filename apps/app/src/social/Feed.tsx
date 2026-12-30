@@ -17,7 +17,7 @@ export function joinPosts(known: SocialPost[], fresh: SocialPost[]): SocialPost[
 }
 
 /** Lista de publicaciones con páginas. Sirve igual para el inicio y para un perfil. */
-export function Feed({ posts, error, author, myId, friends, empty, onUpdate, onRetry, onMessage }: { posts: SocialPost[] | null; error: string; author: string | null; myId: string; friends: SocialPerson[]; empty: React.ReactNode; onUpdate(change: (posts: SocialPost[]) => SocialPost[]): void; onRetry(): void; onMessage(text: string): void }) {
+export function Feed({ whole, posts, error, author, myId, friends, empty, onUpdate, onRetry, onMessage }: { /** Ya está completa: no hay más páginas. */ whole?: boolean; posts: SocialPost[] | null; error: string; author: string | null; myId: string; friends: SocialPerson[]; empty: React.ReactNode; onUpdate(change: (posts: SocialPost[]) => SocialPost[]): void; onRetry(): void; onMessage(text: string): void }) {
   const [sharing, setSharing] = useState<SocialPost | null>(null);
   // El final se recuerda por la última publicación: si la lista cambia, se vuelve a buscar.
   const [endedAt, setEndedAt] = useState('');
@@ -25,7 +25,7 @@ export function Feed({ posts, error, author, myId, friends, empty, onUpdate, onR
   const [loading, setLoading] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const last = posts?.[posts.length - 1];
-  const more = Boolean(posts && posts.length >= PAGE && last?.id !== endedAt);
+  const more = Boolean(!whole && posts && posts.length >= PAGE && last?.id !== endedAt);
   useEffect(() => {
     if (!more || failed || !last || !end.current) return undefined;
     let active = true;

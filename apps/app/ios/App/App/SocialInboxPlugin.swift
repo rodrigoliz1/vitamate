@@ -66,7 +66,10 @@ final class SocialInbox {
         }
     }
 
-    func post(_ notices: [SocialNotice], badge: Int?) async {
+    /// Devuelve los que iOS aceptó: los demás vuelven a intentarse.
+    @discardableResult
+    func post(_ notices: [SocialNotice], badge: Int?) async -> [String] {
+        var shown: [String] = []
         let center = UNUserNotificationCenter.current()
         for notice in notices {
             let content = UNMutableNotificationContent()
@@ -77,8 +80,9 @@ final class SocialInbox {
             content.userInfo = ["cap_extra": ["path": notice.path]]
             if let badge { content.badge = NSNumber(value: badge) }
             // El id del aviso evita repetirlo.
-            try? await center.add(UNNotificationRequest(identifier: "social.\(notice.id)", content: content, trigger: nil))
+            if (try? await center.add(UNNotificationRequest(identifier: "social.\(notice.id)", content: content, trigger: nil))) != nil { shown.append(notice.id) }
         }
+        return shown
     }
 
     func setBadge(_ count: Int) {
@@ -152,8 +156,8 @@ final class SocialInbox {
         guard status == 200, let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return false }
         // Si la sesión cambió mientras respondía, esos avisos ya no son de aquí.
         guard InboxKey.read() == token else { return true }
-        await post(reply.notices, badge: reply.badge)
-        if !reply.notices.isEmpty { await confirm(reply.notices.map(\.id), url: url, token: token) }
+        let accepted = await post(reply.notices, badge: reply.badge)
+        if !accepted.isEmpty { await confirm(accepted, url: url, token: token) }
         return true
     }
 }

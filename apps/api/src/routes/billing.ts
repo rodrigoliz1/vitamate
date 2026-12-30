@@ -38,9 +38,11 @@ function customerId(value: string | Stripe.Customer | Stripe.DeletedCustomer | n
   return typeof value === 'string' ? value : value.id;
 }
 
-async function projectSubscription(subscription: Stripe.Subscription): Promise<void> {
-  const customer = customerId(subscription.customer);
+async function projectSubscription(incoming: Stripe.Subscription): Promise<void> {
+  const customer = customerId(incoming.customer);
   if (!customer) return;
+  // El fin de una suscripción vieja no apaga la que la reemplazó.
+  const subscription = ACTIVE.includes(incoming.status) ? incoming : await stripeSubscriptionForCustomer(customer) ?? incoming;
   const userId = subscription.metadata.vitamate_user_id || (await userIdForCustomer(customer));
   if (!userId) return;
   await saveCustomer(userId, customer);
@@ -76,13 +78,24 @@ async function stripeCustomer(userId: string): Promise<string> {
   return customer.id;
 }
 
-async function activeStripeSubscriptionForCustomer(customer: string): Promise<Stripe.Subscription | null> {
+const ACTIVE = ['trialing', 'active'];
+/** Con el cobro atorado la suscripción sigue viva: otra igual cobraría dos veces. */
+const UNPAID = ['past_due', 'unpaid', 'paused'];
+
+async function stripeSubscriptionForCustomer(customer: string, statuses = ACTIVE): Promise<Stripe.Subscription | null> {
   const subscriptions = await requireStripe().subscriptions.list({
     customer,
     status: 'all',
     limit: 20,
   });
-  return subscriptions.data.filter((subscription) => ['trialing', 'active'].includes(subscription.status)).sort((a, b) => b.created - a.created)[0] ?? null;
+  return subscriptions.data.filter((subscription) => statuses.includes(subscription.status)).sort((a, b) => statuses.indexOf(a.status) - statuses.indexOf(b.status) || b.created - a.created)[0] ?? null;
+}
+
+async function grantStripeVoice(session: Stripe.Checkout.Session): Promise<void> {
+  const selected = voicePackage(session.metadata?.package_id ?? '');
+  const userId = session.client_reference_id ?? session.metadata?.vitamate_user_id;
+  if (!selected || !userId) return;
+  await grantVoiceCredit({ userId, provider: 'stripe', reference: session.id, packageId: selected.id, seconds: selected.seconds, amount: selected.amount, currency: selected.currency });
 }
 
 async function projectAppleTransaction(transaction: Awaited<ReturnType<typeof verifyAppleTransaction>>, expectedUserId?: string, renewal?: Awaited<ReturnType<typeof verifyAppleRenewalInfo>>): Promise<string> {
@@ -167,7 +180,7 @@ export async function billingRoutes(app: FastifyInstance) {
       try {
         const customer = await customerIdForUser(userId);
         if (customer) {
-          const subscription = await activeStripeSubscriptionForCustomer(customer);
+          const subscription = await stripeSubscriptionForCustomer(customer);
           if (subscription) {
             await projectSubscription(subscription);
             entitlement = await getEntitlement(userId);
@@ -185,7 +198,10 @@ export async function billingRoutes(app: FastifyInstance) {
     if (configured && offersCache && offersCache.expiresAt > Date.now()) {
       offers = offersCache.offers;
     } else if (configured) {
-      const [monthly, annual] = await Promise.all([stripe!.prices.retrieve(config.STRIPE_PRICE_MONTHLY!), stripe!.prices.retrieve(config.STRIPE_PRICE_ANNUAL!)]);
+      // Sin los precios de Stripe se conservan los últimos: el acceso de la persona no depende de ellos.
+      const prices = await Promise.all([stripe!.prices.retrieve(config.STRIPE_PRICE_MONTHLY!), stripe!.prices.retrieve(config.STRIPE_PRICE_ANNUAL!)]).catch((error: unknown) => { request.log.warn({ err: error }, 'No fue posible leer los precios de Stripe'); return null; });
+      if (prices) {
+      const [monthly, annual] = prices;
       offers = [
         {
           interval: 'month',
@@ -199,6 +215,7 @@ export async function billingRoutes(app: FastifyInstance) {
         },
       ];
       offersCache = { offers, expiresAt: Date.now() + 15 * 60_000 };
+      } else offers = offersCache?.offers ?? [];
     }
     return {
       entitlement,
@@ -310,9 +327,12 @@ export async function billingRoutes(app: FastifyInstance) {
     }
     const stripeClient = requireStripe();
     const customer = await stripeCustomer(userId);
-    const existingSubscription = await activeStripeSubscriptionForCustomer(customer);
+    const existingSubscription = await stripeSubscriptionForCustomer(customer, [...ACTIVE, ...UNPAID]);
     if (existingSubscription) {
       await projectSubscription(existingSubscription);
+      if (UNPAID.includes(existingSubscription.status)) {
+        throw Object.assign(new Error('Tu suscripción tiene un pago pendiente. Actualiza tu forma de pago; no se creó otro cobro.'), { statusCode: 409, code: 'SUBSCRIPTION_PAYMENT_DUE' });
+      }
       throw Object.assign(new Error('Ya tienes una suscripción Premium vigente. Actualizamos tu acceso; no se creó otro cobro.'), { statusCode: 409, code: 'SUBSCRIPTION_ALREADY_ACTIVE' });
     }
     // La prueba sólo se marca como utilizada cuando Stripe crea realmente una
@@ -402,8 +422,8 @@ export async function billingRoutes(app: FastifyInstance) {
   });
 
   app.post('/v1/billing/voice/apple/verify', async (request) => {
+    // Apple ya cobró: los minutos se abonan aunque Premium haya vencido entretanto.
     const { userId } = await requireUser(request);
-    if (!(await isPremium(userId))) throw Object.assign(new Error('Los paquetes de llamada requieren VITAMATE Premium.'), { statusCode: 402, code: 'PREMIUM_REQUIRED' });
     const input = z
       .object({
         transactionId: z.string().min(8).max(100),
@@ -438,6 +458,12 @@ export async function billingRoutes(app: FastifyInstance) {
     try {
       if (notification.data?.signedTransactionInfo) {
         const transaction = await verifyAppleTransaction(notification.data.signedTransactionInfo);
+        const voice = voicePackageForAppleProduct(transaction.productId ?? '');
+        if (voice) {
+          // Red de seguridad: si el teléfono no alcanzó a confirmar la compra, Apple nos avisa igual.
+          if (transaction.appAccountToken && transaction.transactionId && !transaction.revocationDate) await grantVoiceCredit({ userId: transaction.appAccountToken, provider: 'apple', reference: transaction.transactionId, packageId: voice.id, seconds: voice.seconds, amount: voice.amount, currency: voice.currency });
+          return { received: true };
+        }
         const renewal = notification.data.signedRenewalInfo ? await verifyAppleRenewalInfo(notification.data.signedRenewalInfo) : undefined;
         const owner = transaction.originalTransactionId ? await userIdForAppleOriginalTransaction(transaction.originalTransactionId) : null;
         if (owner || transaction.appAccountToken) await projectAppleTransaction(transaction, owner ?? transaction.appAccountToken, renewal);
@@ -464,21 +490,10 @@ export async function billingRoutes(app: FastifyInstance) {
     try {
       if (event.type.startsWith('customer.subscription.')) {
         await projectSubscription(event.data.object as Stripe.Subscription);
-      } else if (event.type === 'checkout.session.completed') {
+      } else if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
         const session = event.data.object as Stripe.Checkout.Session;
-        if (session.mode === 'payment' && session.metadata?.vitamate_kind === 'voice_credit' && session.payment_status === 'paid') {
-          const selected = voicePackage(session.metadata?.package_id ?? '');
-          const userId = session.client_reference_id ?? session.metadata?.vitamate_user_id;
-          if (selected && userId)
-            await grantVoiceCredit({
-              userId,
-              provider: 'stripe',
-              reference: session.id,
-              packageId: selected.id,
-              seconds: selected.seconds,
-              amount: selected.amount,
-              currency: selected.currency,
-            });
+        if (session.mode === 'payment') {
+          if (session.metadata?.vitamate_kind === 'voice_credit' && session.payment_status === 'paid') await grantStripeVoice(session);
         } else {
           const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
           if (subscriptionId) await projectSubscription(await stripe.subscriptions.retrieve(subscriptionId));

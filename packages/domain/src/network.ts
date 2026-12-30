@@ -21,12 +21,28 @@ export type SocialCard =
 export interface SocialPost {
   id: string; author: SocialPerson; body: string; photos: string[]; card: SocialCard | null;
   audience: SocialAudience; createdAt: string; likes: number; liked: boolean; comments: number;
+  /** Ancho entre alto de sus fotos. */
+  ratio?: number | null; edited?: boolean; saved?: boolean;
 }
-export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string }
+export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string; parentId?: string | null; likes?: number; liked?: boolean }
 export type SocialThread = SocialPost & { thread: SocialComment[] };
-export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience }
+export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null }
 
-export interface SocialStory { id: string; photo: string | null; body: string; tone: number; audience: SocialAudience; createdAt: string; seen: boolean; liked: boolean; views?: number }
+export interface SocialStory { id: string; photo: string | null; body: string; tone: number; audience: SocialAudience; createdAt: string; seen: boolean; liked: boolean; views?: number; media?: StoryMedia | null; results?: Record<string, StoryResult> }
+/** Lugar de un elemento en el lienzo 9:16: centro de 0 a 1, tamaño y giro en grados. */
+export interface Placement { x: number; y: number; scale: number; rotation: number }
+export type StorySticker = Placement & (
+  | { type: 'mention'; userId: string; username: string }
+  | { type: 'poll'; question: string; options: string[] }
+  | { type: 'question'; question: string });
+export interface StoryMedia {
+  video?: string | null; overlay?: string | null; duration?: number; start?: number; muted?: boolean; flip?: boolean;
+  filter?: string; frame?: Placement; colors?: [string, string]; stickers?: StorySticker[];
+}
+export interface StoryResult { choice: number | null; answered: boolean; counts: number[] | null }
+export type StoryViewerPerson = SocialPerson & { liked: boolean; answers?: string[] };
+export interface NewStory { photo: string | null; body: string; tone: number; audience: SocialAudience; media?: StoryMedia | null }
+export const STORY_SECONDS = 60;
 export interface StoryGroup { person: SocialPerson; seen: boolean; stories: SocialStory[] }
 
 export type ReactionKind = 'heart' | 'strong' | 'fire' | 'like' | 'happy';
@@ -40,7 +56,7 @@ export interface ChatMessage {
 export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[] }
 export interface ChatSummary { person: SocialPerson; last: ChatMessage; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'story_like' | 'message' | 'cheer' | 'challenge' | 'challenge_joined';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'message' | 'cheer' | 'challenge' | 'challenge_joined';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
@@ -57,30 +73,37 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     return extra ?? (english ? 'Sent you a message' : 'Te mandó un mensaje');
   }
   if (kind === 'cheer') return (english ? CHEERS_EN : CHEERS)[extra as CheerKind] ?? (english ? 'Cheered you on' : 'Te mandó ánimo');
-  if (kind === 'comment') return `${english ? 'Commented:' : 'Comentó:'} ${extra ?? ''}`.trim();
-  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment'>, [string, string]> = {
+  const quoted: Partial<Record<SocialNoticeKind, [string, string]>> = {
+    comment: ['Comentó:', 'Commented:'], reply: ['Te respondió:', 'Replied to you:'], comment_like: ['Le gustó tu comentario:', 'Liked your comment:'],
+    mention: ['Te mencionó:', 'Mentioned you:'], story_answer: ['Respondió en tu historia:', 'Answered your story:'],
+  };
+  const lead = quoted[kind];
+  if (lead) return `${lead[english ? 1 : 0]} ${extra ?? ''}`.trim();
+  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_answer'>, [string, string]> = {
     request: ['Quiere ser tu amistad', 'Wants to be your friend'],
     accepted: ['Aceptó tu solicitud', 'Accepted your request'],
     follow: ['Empezó a seguirte', 'Started following you'],
     like: ['Le gustó tu publicación', 'Liked your post'],
     story_like: ['Le gustó tu historia', 'Liked your story'],
+    story_mention: ['Te mencionó en su historia', 'Mentioned you in their story'],
     challenge: ['Te invitó a un reto', 'Invited you to a challenge'],
     challenge_joined: ['Entró a tu reto', 'Joined your challenge'],
   };
-  return copy[kind][english ? 1 : 0];
+  return copy[kind as keyof typeof copy][english ? 1 : 0];
 }
 
 /** Pantalla que abre cada aviso. */
 export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity'> & { actor: Pick<SocialPerson, 'id'> }): string {
   if (notice.kind === 'message') return `/social/mensajes/${notice.actor.id}`;
-  if ((notice.kind === 'like' || notice.kind === 'comment') && notice.entity) return `/social/publicacion/${notice.entity}`;
+  if (['like', 'comment', 'reply', 'comment_like', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
+  if (['story_like', 'story_mention', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
   if (notice.kind === 'accepted' || notice.kind === 'follow') return `/social/persona/${notice.actor.id}`;
   if (notice.kind === 'challenge' || notice.kind === 'challenge_joined' || notice.kind === 'cheer') return '/social?ver=retos';
   return '/social';
 }
 
 /** Rutas que un aviso puede abrir. Nada fuera de Amigos. */
-export const isSocialPath = (path: string): boolean => /^\/social(?:\?ver=retos|\/(?:mensajes|avisos|(?:mensajes|persona|publicacion)\/[0-9a-f-]{36}))?$/.test(path);
+export const isSocialPath = (path: string): boolean => /^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|(?:mensajes|persona|publicacion)\/[0-9a-f-]{36}))?$/.test(path);
 
 export function timeAgo(iso: string, english: boolean, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -96,4 +119,25 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): 
   const merged = new Map(current.map((message) => [message.id, message]));
   incoming.forEach((message) => merged.set(message.id, message));
   return [...merged.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+/** Parte un texto en trozos normales y menciones, para volverlas enlaces. */
+export function splitMentions(text: string): Array<{ text: string; username?: string }> {
+  const parts: Array<{ text: string; username?: string }> = [];
+  let from = 0;
+  for (const match of text.matchAll(/(^|[^A-Za-z0-9_@])@([A-Za-z][A-Za-z0-9_]{2,19})(?![A-Za-z0-9_])/g)) {
+    const start = match.index + match[1].length;
+    if (start > from) parts.push({ text: text.slice(from, start) });
+    parts.push({ text: `@${match[2]}`, username: match[2].toLowerCase() });
+    from = start + match[2].length + 1;
+  }
+  if (from < text.length) parts.push({ text: text.slice(from) });
+  return parts;
+}
+
+/** Un solo nivel, como se lee: cada comentario con sus respuestas debajo. */
+export function threadComments(comments: SocialComment[]): Array<SocialComment & { replies: SocialComment[] }> {
+  const roots = new Map(comments.filter(({ parentId }) => !parentId).map((comment) => [comment.id, { ...comment, replies: [] as SocialComment[] }]));
+  for (const comment of comments) if (comment.parentId) roots.get(comment.parentId)?.replies.push(comment);
+  return [...roots.values()];
 }
