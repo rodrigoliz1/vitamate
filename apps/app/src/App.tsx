@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Redirect, Route } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
-import { barbell, chatbubbles, home, lockClosed, restaurant, trendingUp } from 'ionicons/icons';
+import { barbell, chatbubbles, home, lockClosed, people, restaurant, trendingUp } from 'ionicons/icons';
 import '@ionic/react/css/core.css';
 import '@ionic/react/css/normalize.css';
 import '@ionic/react/css/structure.css';
@@ -37,6 +37,9 @@ import Nutricion from './pages/Nutricion';
 import PlanSemanal from './pages/PlanSemanal';
 import Progreso from './pages/Progreso';
 import Recordatorios from './pages/Recordatorios';
+import Social from './pages/Social';
+import { UsernameGate } from './components/UsernameGate';
+import { useSocial } from './state/useSocial';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
 import { syncWorkoutActivity } from './services/workoutActivity';
 import { useVitamate } from './state/useVitamate';
@@ -237,8 +240,9 @@ const App: React.FC = () => {
     setPromoPresentation({ key, storage });
     setPromoNotice(notice);
   }, [actions.billing.isPremium, actions.billing.promoTrial, actions.cloud.userId, celebration, promoNotice, snapshot.planSelectionCompleted, snapshot.profile, subscriptionOpen]);
+  const social = useSocial(actions.cloud.userId, actions.cloud.email, snapshot, Boolean(actions.cloud.snapshotReady && snapshot.profile));
   const units = snapshot.profile?.measurement ?? METRIC_UNITS;
-  const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice);
+  const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice && !social.needsUsername);
   const achievements = useAchievements(snapshot, ready, units, actions.recordAchievements);
   if (!actions.cloud.sessionReady) return <AppBootScreen />;
   if (!actions.cloud.email)
@@ -301,7 +305,8 @@ const App: React.FC = () => {
               render={() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />)}
             />
             <Route exact path="/progreso" render={() => gated('Progreso, metas y personalización', <Progreso snapshot={snapshot} onAddWeight={actions.addWeight} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onUpdateProfile={actions.updateProfile} health={actions.health} cloud={actions.cloud} onRequestMagicLink={actions.requestMagicLink} onSyncCloud={actions.syncCloud} onSignOutCloud={actions.signOutCloud} />)} />
-            <Route exact path="/cuenta" render={() => <Cuenta snapshot={snapshot} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />} />
+            <Route exact path="/cuenta" render={() => <Cuenta snapshot={snapshot} username={social.overview?.me?.username} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />} />
+            <Route exact path="/social" render={() => <Social social={social} />} />
             <Route exact path="/logros" render={() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />} />
             <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/recordatorios" render={() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} />} />
@@ -329,6 +334,11 @@ const App: React.FC = () => {
               <IonIcon icon={chatbubbles} />
               <IonLabel>VITACOACH</IonLabel>
               {!premium && <IonIcon className="tab-lock" icon={lockClosed} />}
+            </IonTabButton>
+            <IonTabButton tab="social" href="/social">
+              <IonIcon icon={people} />
+              <IonLabel>{english ? 'Friends' : 'Amigos'}</IonLabel>
+              {social.pending > 0 && <span className="tab-count" aria-label={t`Novedades: ${social.pending}`}>{social.pending > 9 ? '9+' : social.pending}</span>}
             </IonTabButton>
             <IonTabButton tab="progreso" href={premium ? '/progreso' : undefined} onClick={premium ? undefined : requirePremium}>
               <IonIcon icon={trendingUp} />
@@ -366,6 +376,7 @@ const App: React.FC = () => {
             onSubscribe={() => { setPromoNotice(null); setPromoPresentation(null); setSubscriptionOpen(true); }}
           />
         )}
+        <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />
         {celebration && <SubscriptionCelebration entitlement={celebration} isOpen onDismiss={() => setCelebration(null)} />}
         {achievements.streakNotice !== null && <StreakNotice days={achievements.streakNotice} onDone={achievements.clearStreak} />}
         {achievements.items.length > 0 && <Celebration items={achievements.items} onDone={achievements.clear} />}

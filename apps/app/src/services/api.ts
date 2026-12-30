@@ -27,7 +27,7 @@ function apiBaseUrl(): string {
   return configuredBaseUrl.replace(/\/v1$/, '');
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const fetchWithToken = async (accessToken?: string) =>
     fetchJsonResponse(`${apiBaseUrl()}${path}`, {
       ...init,

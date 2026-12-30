@@ -11,9 +11,11 @@ Este documento es la fuente de trabajo para completar el cuestionario de privaci
 | Fotos o videos | Fotos de alimentos y archivos elegidos | Sí | No | Análisis solicitado |
 | Otro contenido | Mensajes, memoria de VITACOACH y notas | Sí | No | Coach y personalización |
 | Historial de compras | Producto, vigencia y transacción | Sí | No | Suscripción/antifraude |
-| ID de usuario | UUID de Supabase y appAccountToken | Sí | No | Cuenta/seguridad |
+| ID de usuario | UUID de Supabase, username y appAccountToken | Sí | No | Cuenta/seguridad |
 
 VITAMATE no usa datos para publicidad ni seguimiento entre apps o sitios. No se declara ubicación precisa, contactos, historial de navegación, SMS ni llamadas telefónicas.
+
+La sección Amigos muestra a amistades aceptadas el nombre preferido, username, racha, nivel, días activos y número de entrenamientos de la semana; se puede apagar. En los retos, los participantes ven el avance de ese reto. Nunca se muestran email, peso, alimentos, calorías ni documentos. Los ánimos son frases fijas y se puede bloquear y reportar (`social_reports`, revisión manual).
 
 ## Encargados tecnológicos actuales
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
+import { outputOptions } from './modelOptions.js';
 import { parseOpenAiUsage, type OpenAiTokenUsage } from '../services/openaiUsage.js';
 
 export type AiTaskKind = 'chat' | 'reasoning' | 'summary';
@@ -98,7 +99,7 @@ export class AiClient {
                 ? { 'OpenAI-Safety-Identifier': input.safetyIdentifier }
                 : {}),
             },
-            body: JSON.stringify({ ...input.body, model: selected.model }),
+            body: JSON.stringify({ ...input.body, model: selected.model, ...(selected.provider === 'openai-fallback' ? outputOptions(selected.model, config.OPENAI_REASONING_EFFORT, Number(input.body.max_output_tokens ?? 1_000)) : {}) }),
             signal: timeoutController.signal,
           });
           if (response.ok) {

@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { outputOptions } from '../ai/modelOptions.js';
 import type { PhotoFoodAnalysis } from '../types.js';
 import { parseOpenAiUsage, type OpenAiTokenUsage } from '../services/openaiUsage.js';
 
@@ -41,7 +42,7 @@ export class OpenAiFoodVisionProvider {
           { type: 'input_text', text: `Analyze this food or packaged-product photo for a nutrition diary. Identify visible foods, estimate edible portions and macros conservatively. Return a visible brand when clear and a barcode only when every digit is legible; otherwise use null and never guess. Reply in ${locale}. Flag uncertainty in notes. Never imply medical certainty.` },
           { type: 'input_image', image_url: imageDataUrl, detail: 'high' },
         ] }],
-        max_output_tokens: 650,
+        ...outputOptions(config.OPENAI_VISION_MODEL, config.OPENAI_REASONING_EFFORT, 900),
         store: false,
         text: { format: { type: 'json_schema', name: 'food_photo_analysis', strict: true, schema: analysisSchema } },
       }),

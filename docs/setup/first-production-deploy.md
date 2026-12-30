@@ -68,8 +68,8 @@ Agregar en **Render → Environment**. Las variables marcadas como secretas nunc
 | `SUPABASE_URL` | URL del proyecto Supabase | secreto de servidor |
 | `SUPABASE_SERVICE_ROLE_KEY` | service role de Supabase | secreto de servidor |
 | `OPENAI_API_KEY` | clave rotada de OpenAI | secreto |
-| `OPENAI_VISION_MODEL` | `gpt-4o-mini` o modelo elegido | texto |
-| `OPENAI_COACH_MODEL` | `gpt-4o-mini` o modelo elegido | texto |
+| `OPENAI_VISION_MODEL` | `gpt-6-luna` o modelo elegido | texto |
+| `OPENAI_COACH_MODEL` | `gpt-6-luna` o modelo elegido | texto |
 | `OPENAI_REALTIME_MODEL` | `gpt-realtime-2.1` | texto |
 | `OPENAI_REALTIME_VOICE` | `marin` | texto |
 | `FAL_KEY` | clave rotada fal.ai | secreto |

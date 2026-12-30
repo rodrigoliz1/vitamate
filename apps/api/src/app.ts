@@ -15,6 +15,7 @@ import { marketPriceRoutes } from "./routes/marketPrices.js";
 import { billingRoutes } from "./routes/billing.js";
 import { authRoutes } from "./routes/auth.js";
 import { notificationRoutes } from "./routes/notifications.js";
+import { socialRoutes } from "./routes/social.js";
 
 export async function buildApp(options: { logger?: boolean } = {}) {
   const app = Fastify({
@@ -104,5 +105,6 @@ export async function buildApp(options: { logger?: boolean } = {}) {
   await app.register(billingRoutes);
   await app.register(authRoutes);
   await app.register(notificationRoutes);
+  await app.register(socialRoutes);
   return app;
 }

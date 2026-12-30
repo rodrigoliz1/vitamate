@@ -62,12 +62,13 @@ export function compactCoachContext(context: CoachContext, task: CoachTask): Rec
       primaryGoal: context.profile.primaryGoal,
       coachStyle: context.profile.coachStyle,
       safetyFlags: context.profile.safetyFlags,
+      // Siempre: un «dame un snack» sin contexto llegó a recomendar un alérgeno.
+      allergies: context.profile.allergies,
+      dietaryPattern: context.profile.dietaryPattern,
       ...(context.profile.measurement ? { units: context.profile.measurement } : {}),
     },
   };
   const nutritionProfile = {
-    dietaryPattern: context.profile.dietaryPattern,
-    allergies: context.profile.allergies,
     dislikedFoods: context.profile.dislikedFoods,
     favoriteFoods: context.profile.favoriteFoods,
     preferredCuisines: context.profile.preferredCuisines,
@@ -128,6 +129,9 @@ export function compactRealtimeCoachContext(context: CoachContext): Record<strin
       primaryGoal: context.profile.primaryGoal,
       coachStyle: context.profile.coachStyle,
       safetyFlags: context.profile.safetyFlags,
+      // Siempre: un «dame un snack» sin contexto llegó a recomendar un alérgeno.
+      allergies: context.profile.allergies,
+      dietaryPattern: context.profile.dietaryPattern,
       ...(context.profile.measurement ? { units: context.profile.measurement } : {}),
     },
     nutrition: {

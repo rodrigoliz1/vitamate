@@ -40,6 +40,10 @@
 ### Suscripciones y Entitlements
 - **billing_customers**, **subscriptions**, **entitlements**, **billing_events**: Reflejan la fuente de la verdad originada por webhooks (Stripe/Apple).
 
+### Amigos y retos
+- **social_profiles**, **social_days**: username y conteos diarios que publica la app (sin peso, calorías ni alimentos).
+- **social_friendships**, **social_blocks**, **social_reports**, **social_cheers**, **social_challenges**, **social_challenge_members**: relaciones, bloqueos, ánimos y retos. Los clientes no tienen acceso directo; las funciones `social_*` validan cada regla y sólo las ejecuta la API.
+
 ## Seguridad de Archivos (Buckets)
 - Las imágenes de progreso y comida se guardan en un bucket `private`.
 - Las URIs usan firmas de corta duración.

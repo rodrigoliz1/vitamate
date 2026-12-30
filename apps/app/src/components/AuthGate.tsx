@@ -5,6 +5,8 @@ import { checkmarkCircle, eyeOffOutline, eyeOutline, lockClosedOutline, logInOut
 import type { OtpVerificationType } from '../services/api';
 import { dismissNativeKeyboard } from '../services/nativePlatform';
 import { BrandMark } from './BrandMark';
+import { savePendingUsername } from '../services/social';
+import { canUseUsername, UsernameField, useUsernameStatus } from './UsernameField';
 
 type View = 'welcome' | 'register' | 'verify' | 'login' | 'forgot' | 'recover';
 type EntryView = Extract<View, 'welcome' | 'register' | 'verify' | 'login'>;
@@ -14,6 +16,7 @@ interface AuthGateProps {
   message: string;
   initialView?: EntryView;
   initialEmail?: string;
+  suggestedUsername?: string;
   onStartQuiz(): void;
   onBack?(): void;
   onRegister(email: string, password: string): Promise<{ verificationType: 'signup' }>;
@@ -50,6 +53,7 @@ export function AuthGate({
   message,
   initialView = 'welcome',
   initialEmail = '',
+  suggestedUsername = '',
   onStartQuiz,
   onBack,
   onRegister,
@@ -61,6 +65,8 @@ export function AuthGate({
 }: AuthGateProps) {
   const [view, setView] = useState<View>(initialView);
   const [email, setEmail] = useState(initialEmail);
+  const [username, setUsername] = useState(suggestedUsername);
+  const usernameStatus = useUsernameStatus(view === 'register' ? username : '');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [otp, setOtp] = useState('');
@@ -92,6 +98,7 @@ export function AuthGate({
     if (password !== passwordConfirmation) return setError('Las contraseñas no coinciden.');
     try {
       const response = await onRegister(email.trim(), password);
+      savePendingUsername(email, username);
       setVerificationType(response.verificationType);
       window.localStorage.setItem(verificationTypeStorageKey(email), response.verificationType);
       startCooldown('signup');
@@ -170,10 +177,11 @@ export function AuthGate({
     <p className="eyebrow">Tu cuenta VITAMATE</p><h1>{title}</h1><p>{lead}</p>
     {view === 'welcome' && <div className="auth-choice-grid"><IonButton className="primary-button" expand="block" onClick={() => { resetError(); onStartQuiz(); }}><IonIcon slot="start" icon={personAddOutline} />Crear mi cuenta</IonButton><IonButton fill="outline" expand="block" onClick={() => { resetError(); transitionTo('login'); }}><IonIcon slot="start" icon={logInOutline} />Iniciar sesión</IonButton></div>}
     {view === 'register' && <form onSubmit={submitRegister}>
+      <UsernameField value={username} status={usernameStatus} onChange={setUsername} />
       <label className="field"><span>Correo electrónico</span><input type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="tu@correo.com" /></label>
       <PasswordField label="Contraseña" value={password} onChange={setPassword} show={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete="new-password" placeholder="Mínimo 10 caracteres" />
       <PasswordField label="Confirma tu contraseña" value={passwordConfirmation} onChange={setPasswordConfirmation} show={showPasswordConfirmation} onToggle={() => setShowPasswordConfirmation((value) => !value)} autoComplete="new-password" placeholder="Repite tu contraseña" />
-      <IonButton type="submit" expand="block" className="primary-button" disabled={busy || !email.includes('@') || password.length < 10 || password !== passwordConfirmation}>{busy ? <IonSpinner /> : <>Crear y guardar mi plan<IonIcon slot="end" icon={checkmarkCircle} /></>}</IonButton>
+      <IonButton type="submit" expand="block" className="primary-button" disabled={busy || !canUseUsername(usernameStatus) || !email.includes('@') || password.length < 10 || password !== passwordConfirmation}>{busy ? <IonSpinner /> : <>Crear y guardar mi plan<IonIcon slot="end" icon={checkmarkCircle} /></>}</IonButton>
     </form>}
     {view === 'verify' && <form onSubmit={submitVerification}><label className="field otp-field"><span>Código de acceso</span><input type="text" inputMode="numeric" autoComplete="one-time-code" required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, ''))} placeholder="Código" /></label><IonButton type="submit" expand="block" className="primary-button" disabled={busy || !otp}>{busy ? <IonSpinner /> : <>Verificar y continuar<IonIcon slot="end" icon={checkmarkCircle} /></>}</IonButton><ResendButton seconds={resendSeconds} busy={busy} onClick={resendCode} /></form>}
     {view === 'login' && <form onSubmit={submitLogin}><label className="field"><span>Correo electrónico</span><input type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="tu@correo.com" /></label><PasswordField label="Contraseña" value={password} onChange={setPassword} show={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete="current-password" placeholder="Tu contraseña" /><button type="button" className="auth-forgot-password" onClick={() => { resetError(); setPassword(''); transitionTo('forgot'); }}>Olvidé mi contraseña</button><IonButton type="submit" expand="block" className="primary-button" disabled={busy || !email.includes('@') || !password}>{busy ? <IonSpinner /> : <>Entrar a VITAMATE<IonIcon slot="end" icon={logInOutline} /></>}</IonButton></form>}

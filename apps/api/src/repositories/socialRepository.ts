@@ -1,0 +1,52 @@
+import type { NewChallenge, SocialActivityUpdate, SocialOverview } from '@vitamate/domain';
+import { requireSupabase } from '../services/supabase.js';
+
+/** Las reglas viven en la base (migración 0019); aquí sólo se nombran sus errores. */
+const ERRORS: Record<string, [status: number, message: string]> = {
+  USERNAME_REQUIRED: [409, 'Primero elige tu username.'],
+  USERNAME_INVALID: [400, 'Ese username no se puede usar. Prueba con otro.'],
+  USERNAME_TAKEN: [409, 'Ese username ya está ocupado.'],
+  USERNAME_COOLDOWN: [429, 'Puedes cambiar tu username una vez cada 14 días.'],
+  ACTIVITY_INVALID: [400, 'Revisa los datos enviados.'],
+  FRIEND_SELF: [400, 'Ese es tu propio username.'],
+  FRIEND_NOT_FOUND: [404, 'No encontramos a esa persona. Revisa el username.'],
+  FRIEND_LIMIT: [409, 'Llegaste al máximo de 100 amigos.'],
+  REQUEST_LIMIT: [409, 'Tienes muchas solicitudes pendientes. Espera a que respondan.'],
+  REQUEST_NOT_FOUND: [404, 'Esa solicitud ya no está disponible.'],
+  CHEER_LIMIT: [429, 'Ya le mandaste varios ánimos hoy. Mañana puedes mandar más.'],
+  CHALLENGE_INVALID: [400, 'Elige de 1 a 9 amigos para el reto.'],
+  CHALLENGE_LIMIT: [409, 'Puedes tener hasta 10 retos a la vez.'],
+  CHALLENGE_NOT_FOUND: [404, 'Ese reto ya no está disponible.'],
+};
+
+export function socialError(error: { code?: string; message?: string }): Error {
+  const known = ERRORS[error.message ?? ''];
+  if (known) return Object.assign(new Error(known[1]), { statusCode: known[0], code: error.message });
+  // La función todavía no existe: falta aplicar la migración.
+  if (error.code === 'PGRST202') return Object.assign(new Error('La parte social estará disponible pronto.'), { statusCode: 503, code: 'SOCIAL_NOT_READY', exposeMessage: true });
+  return Object.assign(new Error(error.message ?? 'Error de base de datos'), { cause: error });
+}
+
+async function call<T = null>(name: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await requireSupabase().rpc(name, args);
+  if (error) throw socialError(error);
+  return data as T;
+}
+
+export const socialRepository = {
+  available: (username: string) => call<boolean>('social_username_available', { p_username: username }),
+  setUsername: (user: string, username: string) => call('social_set_username', { p_user: user, p_username: username }),
+  setSharing: (user: string, sharing: boolean) => call('social_set_sharing', { p_user: user, p_sharing: sharing }),
+  publish: (user: string, activity: SocialActivityUpdate) => call('social_publish', { p_user: user, p_activity: activity }),
+  overview: (user: string, today: string) => call<SocialOverview>('social_overview', { p_user: user, p_today: today }),
+  request: (user: string, username: string) => call<{ status: 'pending' | 'accepted'; userId: string; isNew: boolean }>('social_request_friend', { p_user: user, p_username: username }),
+  accept: (user: string, other: string) => call('social_accept_friend', { p_user: user, p_other: other }),
+  remove: (user: string, other: string) => call('social_remove_friend', { p_user: user, p_other: other }),
+  block: (user: string, other: string, reason: string | null) => call('social_block', { p_user: user, p_other: other, p_reason: reason }),
+  unblock: (user: string, other: string) => call('social_unblock', { p_user: user, p_other: other }),
+  cheer: (user: string, other: string, kind: string) => call('social_cheer', { p_user: user, p_other: other, p_kind: kind }),
+  readCheers: (user: string) => call('social_read_cheers', { p_user: user }),
+  createChallenge: (user: string, challenge: NewChallenge, today: string) => call<string>('social_create_challenge', { p_user: user, p_challenge: challenge, p_today: today }),
+  joinChallenge: (user: string, challenge: string, today: string) => call('social_join_challenge', { p_user: user, p_challenge: challenge, p_today: today }),
+  leaveChallenge: (user: string, challenge: string) => call('social_leave_challenge', { p_user: user, p_challenge: challenge }),
+};

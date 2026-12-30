@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonPage } from '@ionic/react';
 import { arrowForward, barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, nutritionOutline, sparkles } from 'ionicons/icons';
-import type { UserProfile } from '@vitamate/domain';
+import { normalizeUsername, type UserProfile } from '@vitamate/domain';
 import type { OtpVerificationType } from '../services/api';
 import { dismissNativeKeyboard, isNativeIos } from '../services/nativePlatform';
 import { AuthGate } from './AuthGate';
@@ -78,6 +78,7 @@ export function SignupJourney(props: SignupJourneyProps) {
     message={props.message}
     initialView={stage === 'register' ? 'register' : stage === 'verify' ? 'verify' : stage === 'login' ? 'login' : 'welcome'}
     initialEmail={stage === 'verify' ? props.pendingRegistrationEmail ?? '' : ''}
+    suggestedUsername={normalizeUsername(props.pendingProfile?.preferredName ?? '')}
     onStartQuiz={() => navigate('quiz')}
     onBack={stage === 'register' || stage === 'verify' ? () => navigate('quiz') : stage === 'login' ? () => navigate(loginReturn) : undefined}
     onRegister={register}

@@ -11,6 +11,7 @@ export * from './engagement/progress.js';
 export * from './engagement/phrases.js';
 export * from './engagement/followUp.js';
 export * from './engagement/notices.js';
+export * from './social.js';
 
 export type BiologicalSexForCalculation = 'female' | 'male' | 'not_provided';
 export type PrimaryGoal =

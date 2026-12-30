@@ -2,7 +2,7 @@ import { t, uiLocale } from '@vitamate/domain';
 import { useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
 import { Link } from 'react-router-dom';
-import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, createOutline, logOutOutline, mailOutline, personCircleOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, trophyOutline, warningOutline } from 'ionicons/icons';
+import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, createOutline, logOutOutline, mailOutline, peopleOutline, personCircleOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, trophyOutline, warningOutline } from 'ionicons/icons';
 import { BrandMark } from '../components/BrandMark';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -10,6 +10,7 @@ import type { BillingEntitlement, VoiceCreditBalance, VoiceCreditOffer } from '.
 
 interface Props {
   snapshot: VitamateSnapshot;
+  username?: string;
   cloudEmail: string | null;
   entitlement: BillingEntitlement | null;
   voiceBalance: VoiceCreditBalance | null;
@@ -32,7 +33,7 @@ const goalLabels: Record<string, string> = {
   strength: 'Ganar fuerza',
 };
 
-const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, billingBusy, billingMessage, onOpenSubscription, onPurchaseVoice, onSignOut, onDeleteAccount }: Props) => {
+const Cuenta = ({ snapshot, username, cloudEmail, entitlement, voiceBalance, voiceOffers, billingBusy, billingMessage, onOpenSubscription, onPurchaseVoice, onSignOut, onDeleteAccount }: Props) => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmation, setConfirmation] = useState('');
   const confirmWord = uiLocale() === 'en-US' ? 'DELETE' : 'ELIMINAR';
@@ -119,6 +120,14 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
             <span>
               <strong>Ajustes</strong>
               <small>Horarios, avisos, unidades y apariencia.</small>
+            </span>
+            <IonIcon icon={chevronForward} />
+          </Link>
+          <Link to="/social" className="account-settings-link">
+            <IonIcon icon={peopleOutline} />
+            <span>
+              <strong>{username ? `@${username}` : 'Amigos y username'}</strong>
+              <small>Agrega amigos, propongan retos y mándense ánimos.</small>
             </span>
             <IonIcon icon={chevronForward} />
           </Link>
