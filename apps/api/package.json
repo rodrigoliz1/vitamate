@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "start": "tsx src/index.ts",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "import:off": "node scripts/import-open-food-facts.mjs",
     "import:profeco": "node scripts/import-profeco-prices.mjs",
     "import:inpc": "node scripts/import-inegi-inpc.mjs",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.17.24",
+    "esbuild": "0.28.1",
     "typescript": "^5.8.2"
   }
 }

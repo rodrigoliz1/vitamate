@@ -475,7 +475,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     event.target.value = '';
     if (!file) return;
     if (file.type !== 'application/pdf') return setError('Por ahora VITACOACH acepta estudios en PDF.');
-    if (file.size > 8_000_000) return setError('El PDF debe pesar menos de 8 MB.');
+    if (file.size > 3_000_000) return setError('El PDF debe pesar menos de 3 MB.');
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));

@@ -23,3 +23,5 @@ dist/
 # Estado local de herramientas.
 supabase/.temp/
 *.log
+
+.vercel/
