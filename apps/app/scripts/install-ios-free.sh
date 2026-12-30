@@ -3,7 +3,9 @@
 # Omite Push remoto y Associated Domains, que Apple no permite sin membresía.
 # El perfil gratuito vence a los 7 días: vuelve a ejecutar este script.
 #
-# Uso: sh scripts/install-ios-free.sh UDID_DEL_IPHONE
+# Uso: sh scripts/install-ios-free.sh UDID_DEL_IPHONE [OTRO_UDID...]
+# Compila una vez e instala en todos a la vez. Sin cable funciona si el iPhone
+# ya está emparejado, desbloqueado y en la misma red Wi-Fi que la Mac.
 # Opcional: VITE_API_BASE_URL=https://otro-servicio.onrender.com
 set -eu
 
@@ -34,5 +36,25 @@ xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debu
   -destination "id=$device_id" -derivedDataPath "$build_dir" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
   VITAMATE_ENTITLEMENTS="$entitlements" build
-xcrun devicectl device install app --device "$device_id" "$build_dir/Build/Products/Debug-iphoneos/App.app"
-xcrun devicectl device process launch --device "$device_id" --terminate-existing mx.vitamate.app
+
+app="$build_dir/Build/Products/Debug-iphoneos/App.app"
+install_on() {
+  log="$build_dir/install-$1.log"
+  for attempt in 1 2 3 4; do
+    if xcrun devicectl device install app --device "$1" "$app" >"$log" 2>&1; then
+      echo "Instalada en $1"
+      xcrun devicectl device process launch --device "$1" --terminate-existing mx.vitamate.app >>"$log" 2>&1 || echo "Ábrela a mano en $1 (¿está bloqueado?)."
+      return 0
+    fi
+    [ "$attempt" = 4 ] || sleep 8
+  done
+  echo "NO se instaló en $1. Desbloquéalo y conéctalo por cable o a la misma red Wi-Fi." >&2
+  tail -2 "$log" >&2
+  return 1
+}
+
+pids=""
+for id in "$@"; do install_on "$id" & pids="$pids $!"; done
+status=0
+for pid in $pids; do wait "$pid" || status=1; done
+exit "$status"
