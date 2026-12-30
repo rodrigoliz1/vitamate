@@ -511,3 +511,9 @@ ion-button[fill='outline'], ion-button.button-outline { --border-color: transpar
 input[type='checkbox'], input[type='range'] { accent-color: var(--vita-sage); }
 input[type='checkbox'] { width: 22px; height: 22px; }
 .form-grid { align-items: end; }
+
+/* Bienvenida: cabe completa sin tocar el indicador de inicio. */
+.native-welcome-shell { grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100%; min-height: 640px; padding-top: calc(var(--safe-top) + 8px); padding-bottom: calc(var(--safe-bottom) + 10px); }
+.native-welcome-shell h1 { font-size: 2.125rem; line-height: 1.08; letter-spacing: -.028em; text-wrap: balance; }
+.native-welcome-copy { padding-top: 22px; }
+.native-welcome-art { transform: scale(.86); transform-origin: 50% 0; }
