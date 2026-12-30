@@ -1,0 +1,73 @@
+/* Animación de inicio. Las medidas están en unidades del SVG oficial (--u) y sólo
+   se animan transform y opacity. Los tiempos van con FULL_MS de BrandSplash.tsx. */
+html.is-booting, html.is-booting body { background: #101214 !important; }
+.splash { --u: calc(min(84vw, 460px) / 1232); --draw: cubic-bezier(.45, 0, .7, .75); --settle: cubic-bezier(.16, .84, .24, 1); position: fixed; z-index: 100000; inset: 0; display: grid; place-items: center; overflow: hidden; background: #101214; -webkit-user-select: none; user-select: none; }
+.splash-stage { position: relative; width: calc(var(--u) * 1232); height: calc(var(--u) * 266); }
+.splash svg { display: block; width: calc(var(--u) * 1232); height: calc(var(--u) * 266); overflow: visible; }
+
+/* La V nace grande y al centro; luego toma su lugar en el logotipo. */
+.splash-v { position: absolute; inset: 0; transform-origin: calc(var(--u) * 147.5) 50%; transform: translateX(calc(var(--u) * 468.5)) scale(1.9); }
+.splash-letter { position: absolute; inset: 0; opacity: 0; }
+
+/* Centro de cada brazo: (581.25, 362) y (657.75, 362), menos el origen (472, 229). */
+.splash-arm { --tilt: -32.09deg; --cx: 109.25; --travel: calc(var(--u) * -146); position: absolute; top: calc(var(--u) * (133 - 106)); left: calc(var(--u) * (var(--cx) - 34)); width: calc(var(--u) * 68); height: calc(var(--u) * 212); opacity: 0; transform: rotate(var(--tilt)); }
+.splash-arm--right { --tilt: 32.09deg; --cx: 185.75; --travel: calc(var(--u) * 146); }
+.splash-window, .splash-counter { position: absolute; inset: 0; }
+.splash-window { overflow: hidden; border-radius: calc(var(--u) * 34); transform: translateY(var(--travel)); }
+.splash-counter { transform: translateY(calc(var(--travel) * -1)); }
+/* Endereza el dibujo alrededor del mismo centro. */
+.splash-arm svg { position: absolute; top: calc(var(--u) * -27); left: calc(var(--u) * (34 - var(--cx))); transform-origin: calc(var(--u) * var(--cx)) 50%; transform: rotate(calc(var(--tilt) * -1)); }
+
+.splash.is-play .splash-arm { animation: splash-dot 140ms ease-out forwards; }
+.splash.is-play .splash-arm--right { animation-delay: 350ms; animation-duration: 90ms; }
+.splash.is-play .splash-arm--left .splash-window { animation: splash-window 340ms 60ms var(--draw) forwards; }
+.splash.is-play .splash-arm--left .splash-counter { animation: splash-counter 340ms 60ms var(--draw) forwards; }
+.splash.is-play .splash-arm--right .splash-window { animation: splash-window 460ms 380ms var(--settle) forwards; }
+.splash.is-play .splash-arm--right .splash-counter { animation: splash-counter 460ms 380ms var(--settle) forwards; }
+.splash.is-play .splash-v { animation: splash-place 520ms 610ms cubic-bezier(.6, 0, .1, 1) forwards; }
+.splash.is-play .splash-letter { animation: splash-letter 340ms var(--settle) forwards; }
+@keyframes splash-dot { to { opacity: 1; } }
+@keyframes splash-window { to { transform: translateY(0); } }
+@keyframes splash-counter { to { transform: translateY(0); } }
+@keyframes splash-place { to { transform: translateX(0) scale(1); } }
+@keyframes splash-letter { from { opacity: 0; transform: translateX(calc(var(--u) * -20)); } to { opacity: 1; transform: none; } }
+
+/* Si la app tarda más que la animación, una línea corre bajo el logotipo. */
+.splash-wait { position: absolute; top: calc(50% + var(--u) * 210); left: 50%; width: 112px; height: 3px; margin-left: -56px; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, .1); opacity: 0; }
+.splash-wait i { display: block; width: 40%; height: 100%; border-radius: inherit; background: #afd83a; transform: translateX(-110%); }
+.splash.is-play .splash-wait { animation: splash-dot 300ms 2000ms ease-out forwards; }
+.splash.is-play .splash-wait i { animation: splash-run 1.25s 2000ms cubic-bezier(.5, 0, .4, 1) infinite; }
+@keyframes splash-run { to { transform: translateX(260%); } }
+.splash > p { position: absolute; right: 24px; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); left: 24px; margin: 0; color: rgba(255, 255, 255, .72); font-size: .9375rem; text-align: center; opacity: 0; transition: opacity 300ms ease; }
+.splash > p.is-visible { opacity: 1; }
+
+/* Salida: el logotipo se acerca apenas y la pantalla aparece debajo. */
+.splash.is-leave { pointer-events: none; animation: splash-out 320ms 90ms ease-in-out forwards; }
+.splash.is-leave :is(.splash-arm, .splash-letter) { opacity: 1; }
+.splash.is-leave :is(.splash-v, .splash-window, .splash-counter) { transform: none; }
+.splash.is-leave .splash-stage { animation: splash-lift 260ms cubic-bezier(.4, 0, 1, 1) forwards; }
+.splash.is-leave .splash-wait { display: none; }
+@keyframes splash-out { to { opacity: 0; } }
+@keyframes splash-lift { to { opacity: 0; transform: scale(1.06); } }
+
+/* Recarga web: el logotipo ya formado, sin repetir la animación. */
+.splash.is-still :is(.splash-arm, .splash-letter) { opacity: 1; animation: none !important; }
+.splash.is-still :is(.splash-v, .splash-window, .splash-counter) { transform: none; animation: none !important; }
+/* Al entrar a la cuenta sólo se dibuja la V, sin repetir la presentación. */
+.splash.is-again .splash-v { transform: translateX(calc(var(--u) * 468.5)) scale(1.9); animation: none; }
+.splash.is-again .splash-letter { opacity: 0; animation: none; }
+.splash.is-again .splash-wait { margin-top: 28px; }
+.splash.is-again { animation: splash-in 180ms ease-out; }
+.splash.is-again.is-leave { animation: splash-out 320ms 90ms ease-in-out forwards; }
+@keyframes splash-in { from { opacity: 0; } }
+
+/* native.css acorta toda animación a 1 ms con esta preferencia; aquí se cambia por un fundido. */
+@media (prefers-reduced-motion: reduce) {
+  .splash :is(.splash-arm, .splash-letter) { opacity: 1; animation: none !important; }
+  .splash :is(.splash-v, .splash-window, .splash-counter) { transform: none; animation: none !important; }
+  .splash .splash-stage { opacity: 0; }
+  .splash.is-play .splash-stage { animation: splash-dot 220ms ease-out forwards !important; }
+  .splash.is-leave .splash-stage { opacity: 1; animation: none !important; }
+  .splash.is-leave { animation: splash-out 240ms ease-out forwards !important; }
+  .splash .splash-wait i { width: 100%; transform: none; animation: none !important; opacity: .6; }
+}

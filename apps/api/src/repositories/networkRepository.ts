@@ -38,9 +38,12 @@ export const networkRepository = {
   notices: (user: string) => call<SocialNotice[]>('social_activity_list', { p_user: user }),
   readNotices: (user: string) => call('social_read_notices', { p_user: user }),
   counts: (user: string) => call<SocialCounts>('social_counts', { p_user: user }),
-  claimNotices: (user: string) => call<SocialNotice[]>('social_claim_notices', { p_user: user }),
+  /** Con `lease`, el aviso queda apartado dos minutos hasta que el teléfono confirme que lo mostró. */
+  claimNotices: (user: string, lease = false) => call<SocialNotice[]>('social_claim_notices', { p_user: user, p_lease: lease }),
+  shownNotices: (user: string, ids: string[]) => call('social_shown_notices', { p_user: user, p_ids: ids }),
   registerInbox: (user: string, hash: string, english: boolean) => call('social_inbox_register', { p_user: user, p_hash: hash, p_english: english }),
   inboxUser: (hash: string) => call<{ userId: string; english: boolean } | null>('social_inbox_user', { p_hash: hash }),
   revokeInbox: (hash: string) => call('social_inbox_revoke', { p_hash: hash }),
+  revokeInboxes: (user: string) => call('social_inbox_revoke_all', { p_user: user }),
   report: (user: string, type: ReportedContent, id: string, reason: ReportReason) => call('social_report', { p_user: user, p_type: type, p_id: id, p_reason: reason }),
 };

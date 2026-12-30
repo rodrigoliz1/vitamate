@@ -64,8 +64,8 @@ export function AppEntry({ children = "Ingresar", className = "button button-pri
               <div className="phone-screen">
                 <span className="phone-kicker">Safari</span>
                 <div className="share-icon">↑</div>
-                <div className="add-home-row"><span className="mini-app-icon">V</span><span>Agregar a pantalla de inicio</span><b>›</b></div>
-                <div className="home-preview"><span className="mini-app-icon large">V</span><strong>VITAMATE</strong><small>Tu compañero diario</small></div>
+                <div className="add-home-row"><img className="mini-app-icon" src="/favicon.svg" alt="" /><span>Agregar a pantalla de inicio</span><b>›</b></div>
+                <div className="home-preview"><img className="mini-app-icon large" src="/favicon.svg" alt="" /><strong>VITAMATE</strong><small>Tu compañero diario</small></div>
               </div>
             </div>
           </section>

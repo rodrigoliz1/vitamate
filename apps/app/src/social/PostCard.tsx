@@ -82,7 +82,7 @@ export function ReportSheet({ open, type, id, onClose, onDone }: { open: boolean
 export interface CardChoice { label: string; card: SocialCard }
 type Draft = { id: number; preview: string; path?: string; error?: boolean };
 
-export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, onPosted, onClose }: { me: SocialPerson; isOpen: boolean; choices: CardChoice[]; initialCard?: SocialCard; onPosted(post: SocialPost): void; onClose(): void }) {
+export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, onPosted, onClose }: { me: SocialPerson; isOpen: boolean | undefined; choices: CardChoice[]; initialCard?: SocialCard; onPosted(post: SocialPost): void; onClose(): void }) {
   const [body, setBody] = useState('');
   const [photos, setPhotos] = useState<Draft[]>([]);
   const [card, setCard] = useState<SocialCard | null>(initialCard ?? null);
@@ -114,7 +114,7 @@ export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, on
     {choosing && <div className="card-choices">{choices.map((choice) => <button type="button" key={choice.label} onClick={() => { setCard(choice.card); setChoosing(false); }}><CardArt card={choice.card} small /></button>)}</div>}
     <h3>¿Quién la ve?</h3>
     <Segments<SocialAudience> label="¿Quién la ve?" value={audience} onChange={setAudience} options={[{ value: 'followers', label: profileOpen ? 'Todos' : 'Seguidores' }, { value: 'friends', label: 'Sólo amigos' }]} />
-    <p className="social-note">{audience === 'friends' ? 'Sólo quienes aceptaste como amigos.' : profileOpen ? 'Tu perfil es abierto: cualquiera en VITAMATE puede verla.' : 'Tu perfil es privado: la ven tus amigos y quienes ya te siguen.'}</p>
+    <p className="social-note">{audience === 'friends' ? 'Sólo quienes aceptaste como amigos.' : profileOpen === undefined ? 'La ven tus amigos y quienes te siguen.' : profileOpen ? 'Tu perfil es abierto: cualquiera en VITAMATE puede verla.' : 'Tu perfil es privado: la ven tus amigos y quienes ya te siguen.'}</p>
   </form>;
 }
 

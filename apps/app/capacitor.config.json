@@ -2,7 +2,7 @@
   "appId": "mx.vitamate.app",
   "appName": "VITAMATE",
   "webDir": "dist",
-  "backgroundColor": "#F8F6EF",
+  "backgroundColor": "#101214",
   "server": {
     "iosScheme": "capacitor",
     "hostname": "app.vitamate.mx"
@@ -25,15 +25,16 @@
       "autoBackdropColor": "auto"
     },
     "SplashScreen": {
-      "launchShowDuration": 1200,
+      "launchShowDuration": 6000,
       "launchAutoHide": true,
-      "backgroundColor": "#F8F6EFFF",
+      "launchFadeOutDuration": 0,
+      "backgroundColor": "#101214FF",
       "showSpinner": false
     },
     "StatusBar": {
       "overlaysWebView": true,
-      "style": "light",
-      "backgroundColor": "#F8F6EF"
+      "style": "dark",
+      "backgroundColor": "#101214"
     },
     "LocalNotifications": {
       "presentationOptions": ["badge", "sound", "banner", "list"]

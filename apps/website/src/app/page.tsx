@@ -51,16 +51,16 @@ export default function Home() {
         </div>
         <div className="product-proof-grid">
           <Reveal className="product-shot product-shot-main" delay={60}>
-            <Image src="/product/dashboard.webp" alt="Panel principal de VITAMATE con nutrición y progreso semanal" width={620} height={1291} sizes="(max-width: 760px) 84vw, 390px" />
+            <Image src="/product/dashboard-2.webp" alt="Panel principal de VITAMATE con nutrición y progreso semanal" width={620} height={1291} sizes="(max-width: 760px) 84vw, 390px" />
             <span><b>Tu día, de un vistazo</b><small>Nutrición, entrenamiento y acciones importantes.</small></span>
           </Reveal>
           <div className="product-proof-side">
             <Reveal className="product-shot product-shot-side" delay={130}>
-              <Image src="/product/training.webp" alt="Entrenamiento personalizado dentro de VITAMATE" width={620} height={1291} sizes="(max-width: 760px) 72vw, 300px" />
+              <Image src="/product/training-2.webp" alt="Entrenamiento personalizado dentro de VITAMATE" width={620} height={1291} sizes="(max-width: 760px) 72vw, 300px" />
               <span><b>Entrena con estructura</b><small>Rutinas listas para ejecutar y registrar.</small></span>
             </Reveal>
             <Reveal className="product-shot product-shot-side product-shot-health" delay={200}>
-              <Image src="/product/apple-health.webp" alt="Conexión de VITAMATE con Apple Health" width={620} height={1286} sizes="(max-width: 760px) 72vw, 300px" />
+              <Image src="/product/apple-health-2.webp" alt="Conexión de VITAMATE con Apple Health" width={620} height={1291} sizes="(max-width: 760px) 72vw, 300px" />
               <span><b>Tu salud, conectada</b><small>Actividad, frecuencia cardiaca y sueño.</small></span>
             </Reveal>
           </div>
@@ -73,8 +73,8 @@ export default function Home() {
           <Reveal className="chat-stage" delay={100}>
             <div className="chat-glow" />
             <figure className="real-app-shot real-app-shot-coach">
-              <Image src="/product/vitacoach.webp" alt="Conversación real con VITACOACH dentro de la aplicación" width={620} height={1286} sizes="(max-width: 760px) 78vw, 390px" />
-              <figcaption><i /> Conversación real dentro de VITAMATE</figcaption>
+              <Image src="/product/vitacoach-2.webp" alt="Ejemplo de conversación con VITACOACH dentro de la aplicación" width={620} height={1291} sizes="(max-width: 760px) 78vw, 390px" />
+              <figcaption><i /> Ejemplo de conversación en VITAMATE</figcaption>
             </figure>
           </Reveal>
         </div>
@@ -83,7 +83,7 @@ export default function Home() {
       <section className="weekly-section section-shell">
         <Reveal className="weekly-visual">
           <figure className="real-app-shot real-app-shot-weekly">
-            <Image src="/product/weekly-plan.webp" alt="Plan semanal de alimentación y lista de compras en VITAMATE" width={620} height={1291} sizes="(max-width: 760px) 78vw, 390px" />
+            <Image src="/product/weekly-plan-2.webp" alt="Plan semanal de alimentación y lista de compras en VITAMATE" width={620} height={1291} sizes="(max-width: 760px) 78vw, 390px" />
             <figcaption><i /> Planeación semanal que se adapta a ti</figcaption>
           </figure>
         </Reveal>

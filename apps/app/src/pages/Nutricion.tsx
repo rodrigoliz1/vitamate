@@ -352,7 +352,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                 <IonIcon icon={calendarOutline} />
                 <strong>{period.label}</strong>
                 <small>
-                  {meals.length} {meals.length === 1 ? 'registro' : 'registros'}
+                  {meals.length === 1 ? '1 registro' : t`${meals.length} registros`}
                 </small>
               </span>
               <button type="button" aria-label="Periodo siguiente" disabled={currentPeriod} onClick={() => setAnchorDate((date) => shiftPeriod(date, periodMode, 1))}>

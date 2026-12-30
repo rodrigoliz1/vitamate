@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { noticePath, noticeText, uiLocale, type SocialNotice } from '@vitamate/domain';
 import { apiUrl } from './api';
 import { networkApi } from './network';
+import { forgetOutbox } from '../social/outbox';
 import { notificationPermission } from './reminders';
 
 interface PhoneNotice { id: string; title: string; body: string; path: string; thread: string }
@@ -18,18 +19,28 @@ const OWNER_KEY = 'vitamate.social-inbox.owner.v1';
 export const NOTICE_EVENT = 'vitamate:social-notice';
 
 /** Deja al teléfono listo para revisar la bandeja cuando la app no está abierta. */
-export async function setUpInbox(userId: string): Promise<void> {
+export async function setUpInbox(userId: string, isCurrent: () => boolean): Promise<void> {
   if (!native) return;
   const owner = `${userId}:${uiLocale()}`;
   const { configured } = await SocialInbox.status();
   if (configured && window.localStorage.getItem(OWNER_KEY) === owner) return;
-  await SocialInbox.configure({ url: apiUrl('/v1/social/inbox'), token: await networkApi.inboxKey(uiLocale() === 'en-US') });
+  const token = await networkApi.inboxKey(uiLocale() === 'en-US');
+  // Si la sesión cambió mientras respondía, esa llave ya no es de este teléfono.
+  if (!isCurrent()) return;
+  await SocialInbox.configure({ url: apiUrl('/v1/social/inbox'), token });
   window.localStorage.setItem(OWNER_KEY, owner);
+}
+
+/** Antes de cerrar sesión: ningún teléfono conserva llaves de esa cuenta. */
+export async function closeInbox(): Promise<void> {
+  await Promise.race([networkApi.revokeInboxes().catch(() => undefined), new Promise((resolve) => { window.setTimeout(resolve, 3_000); })]);
+  await clearInbox();
 }
 
 /** Al cerrar sesión, este teléfono deja de recibir avisos de esa cuenta. */
 export async function clearInbox(): Promise<void> {
   window.localStorage.removeItem(OWNER_KEY);
+  forgetOutbox(true);
   if (native) await SocialInbox.clear().catch(() => undefined);
 }
 

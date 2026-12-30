@@ -1,41 +1,41 @@
 * { box-sizing: border-box; }
 :root {
   --vita-surface: #ffffff;
-  --vita-surface-soft: #edf3ed;
+  --vita-surface-soft: #eff2e8;
   --vita-surface-translucent: rgba(255, 255, 255, .86);
-  --vita-action: #2f5233;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --vita-forest: #78a980;
-  --vita-forest-deep: #bad7be;
-  --vita-sage: #91b596;
-  --vita-sage-soft: #273a2d;
-  --vita-peach: #e0bda7;
-  --vita-peach-soft: #3a2d26;
-  --vita-navy: #aac3d5;
-  --vita-cream: #101713;
-  --vita-white: #19231c;
-  --vita-surface: #19231c;
-  --vita-surface-soft: #223127;
-  --vita-surface-translucent: rgba(25, 35, 28, .9);
-  --vita-action: #3f6c47;
-  --vita-ink: #edf5ee;
-  --vita-muted: #aab8ad;
-  --vita-line: #34443a;
-  --vita-danger: #ef9993;
+  --vita-forest: #c6e372;
+  --vita-forest-deep: #ddf0a6;
+  --vita-sage: #afd83a;
+  --vita-sage-soft: #2a3218;
+  --vita-peach: #f3b27a;
+  --vita-peach-soft: #33281c;
+  --vita-navy: #9dbbd3;
+  --vita-cream: #101214;
+  --vita-white: #1a1d20;
+  --vita-surface: #1a1d20;
+  --vita-surface-soft: #23272b;
+  --vita-surface-translucent: rgba(26, 29, 32, .9);
+  --hero: radial-gradient(120% 140% at 100% 0, rgba(175, 216, 58, .13), transparent 52%), #20252a;
+  --vita-ink: #f4f6f1;
+  --vita-muted: #a5aba8;
+  --vita-line: rgba(255, 255, 255, .1);
+  --vita-danger: #f0958c;
   --vita-shadow: 0 18px 50px rgba(0, 0, 0, .3);
   --ion-background-color: var(--vita-cream);
   --ion-text-color: var(--vita-ink);
-  --ion-color-primary: var(--vita-action);
-  --ion-color-primary-rgb: 63, 108, 71;
+  --ion-color-primary: var(--vita-forest);
+  --ion-color-primary-rgb: 198, 227, 114;
+  --ion-color-primary-contrast: var(--on-action);
 }
 html, body, #root { width: 100%; max-width: 100%; min-height: 100%; overflow-x: hidden; }
 /* Sin min-height: el teclado reduce esta altura y todo lo que vive dentro
    (pantallas, hojas, barra inferior) se acomoda por encima de él. */
 ion-app { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% - var(--native-keyboard-height, 0px)); min-height: 0; overflow: hidden; }
-html { background: var(--vita-cream, #f7f5ef); overscroll-behavior-x: none; }
-body { margin: 0; min-width: 320px; min-height: 100dvh; color: var(--vita-ink, #183024); background: var(--vita-cream, #f7f5ef); font-family: -apple-system, ui-sans-serif, Inter, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { background: var(--vita-cream, #f6f7f3); overscroll-behavior-x: none; }
+body { margin: 0; min-width: 320px; min-height: 100dvh; color: var(--vita-ink, #14171a); background: var(--vita-cream, #f6f7f3); font-family: -apple-system, ui-sans-serif, Inter, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button, input, select, textarea { font: inherit; }
 html.capacitor-ios, html.capacitor-ios body, html.capacitor-ios ion-app { touch-action: pan-y; overscroll-behavior-x: none; }
 html.capacitor-ios input, html.capacitor-ios select, html.capacitor-ios textarea { font-size: 16px; }
@@ -43,4 +43,4 @@ html.capacitor-ios ion-content::part(scroll) { overflow-x: hidden; overscroll-be
 button { color: inherit; }
 h1, h2, h3, p { margin-top: 0; }
 a { color: inherit; }
-::selection { color: white; background: #5a7d5e; }
+::selection { color: var(--on-action); background: var(--brand-lime-light); }

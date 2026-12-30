@@ -15,7 +15,7 @@ export type Me = NonNullable<SocialOverview['me']>;
 export const errorText = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
 
 export const CHEER_ART: Record<CheerKind, { icon: string; tone: string }> = {
-  great: { icon: thumbsUp, tone: '#45729c' }, streak: { icon: flame, tone: '#d9702f' }, train: { icon: barbell, tone: '#3f8a55' },
+  great: { icon: thumbsUp, tone: '#45729c' }, streak: { icon: flame, tone: '#d9702f' }, train: { icon: barbell, tone: '#5a7a16' },
   steady: { icon: ribbon, tone: '#8a5a86' }, congrats: { icon: trophy, tone: '#b8861f' }, rest: { icon: moon, tone: '#3d7f7c' },
 };
 

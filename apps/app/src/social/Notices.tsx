@@ -15,9 +15,9 @@ import { errorText, RequestSheet, Sheet, SocialSettings } from './Sheets';
 import { Avatar, burst, centerOf, Name } from './ui';
 
 const ART: Record<SocialNoticeKind, { icon: string; tone: string }> = {
-  request: { icon: personAdd, tone: '#45729c' }, accepted: { icon: people, tone: '#3f8a55' }, follow: { icon: personAdd, tone: '#8a5a86' },
-  like: { icon: heart, tone: '#d9534a' }, story_like: { icon: heart, tone: '#d9534a' }, comment: { icon: chatbubble, tone: '#45729c' }, message: { icon: chatbubble, tone: '#3f8a55' },
-  cheer: { icon: sparkles, tone: '#b8861f' }, challenge: { icon: flag, tone: '#d9702f' }, challenge_joined: { icon: flag, tone: '#3f8a55' },
+  request: { icon: personAdd, tone: '#45729c' }, accepted: { icon: people, tone: '#5a7a16' }, follow: { icon: personAdd, tone: '#8a5a86' },
+  like: { icon: heart, tone: '#d9534a' }, story_like: { icon: heart, tone: '#d9534a' }, comment: { icon: chatbubble, tone: '#45729c' }, message: { icon: chatbubble, tone: '#5a7a16' },
+  cheer: { icon: sparkles, tone: '#b8861f' }, challenge: { icon: flag, tone: '#d9702f' }, challenge_joined: { icon: flag, tone: '#5a7a16' },
 };
 
 /** Solicitudes por responder, con su hoja de detalle. */
@@ -29,7 +29,7 @@ export function Requests({ social, onMessage }: { social: SocialState; onMessage
   const act = async (target: SocialPerson, action: () => Promise<unknown>) => { if (busy) return; setBusy(target.id); try { await action(); } catch (reason) { onMessage(errorText(reason)); } finally { setBusy(''); } };
   return <>{incoming.length > 0 && <section className="requests"><h2>Solicitudes</h2>{incoming.map((item) => <article key={item.id}><button type="button" className="social-open" aria-label={t`Ver quién es ${item.name}`} onClick={() => setPerson(item)}><Avatar person={item} size={48} /><Name person={item} /></button>
     <button type="button" className="icon-button" aria-label={t`Rechazar a ${item.name}`} disabled={Boolean(busy)} onClick={() => void act(item, () => social.run(() => socialApi.removeFriend(item.id)))}><IonIcon icon={closeOutline} /></button>
-    <button type="button" className="pill-button is-primary" disabled={Boolean(busy)} onClick={(event) => { const origin = centerOf(event.currentTarget); void act(item, async () => { await accept(item); burst(origin, people, '#4f9a63'); }); }}>{busy === item.id ? <IonSpinner /> : 'Aceptar'}</button></article>)}</section>}
+    <button type="button" className="pill-button is-primary" disabled={Boolean(busy)} onClick={(event) => { const origin = centerOf(event.currentTarget); void act(item, async () => { await accept(item); burst(origin, people, '#7a9f1c'); }); }}>{busy === item.id ? <IonSpinner /> : 'Aceptar'}</button></article>)}</section>}
     <Sheet open={Boolean(person)} onClose={() => setPerson(null)}>{person && <RequestSheet person={person} onClose={() => setPerson(null)} onAccept={async () => { await accept(person); setPerson(null); }}
       onReject={async () => { await social.run(() => socialApi.removeFriend(person.id)); onMessage('Rechazaste la solicitud. No le avisamos.'); setPerson(null); }} onBlocked={async (text) => { await social.refresh(); onMessage(text); setPerson(null); }} />}</Sheet></>;
 }

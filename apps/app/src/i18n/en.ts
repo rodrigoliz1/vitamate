@@ -3,7 +3,10 @@ import type { Dictionary } from '@vitamate/domain';
 /** Español (tal como aparece en el código o en los datos) → inglés. `tests/i18n.test.ts` avisa si falta algo. */
 export const english: Dictionary = {
   'Preparando VITAMATE': 'Getting VITAMATE ready',
-  'Preparando tu experiencia': 'Getting things ready for you',
+  'Tu conexión va lenta. Seguimos cargando.': 'Your connection is slow. Still loading.',
+  'Cargar más': 'Load more',
+  '1 registro': '1 log',
+  '{0} registros': '{0} logs',
   'Plan alimenticio y lista semanal del súper': 'Meal plan and weekly grocery list',
   'VITACOACH por chat y llamada': 'VITACOACH by chat and call',
   'Progreso, metas y personalización': 'Progress, goals and personalization',

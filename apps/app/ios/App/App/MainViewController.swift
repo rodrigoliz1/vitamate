@@ -2,6 +2,12 @@ import Capacitor
 import UIKit
 
 final class MainViewController: CAPBridgeViewController {
+    /// Antes de que la app elija, el fondo es grafito: la hora y los íconos van en blanco.
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        let chosen = super.preferredStatusBarStyle
+        return chosen == .default ? .lightContent : chosen
+    }
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkoutActivityPlugin())
         bridge?.registerPluginInstance(ShareSheetPlugin())
@@ -15,8 +21,8 @@ final class MainViewController: CAPBridgeViewController {
         }
         let background = UIColor { traits in
             traits.userInterfaceStyle == .dark
-                ? UIColor(red: 16 / 255, green: 23 / 255, blue: 19 / 255, alpha: 1)
-                : UIColor(red: 248 / 255, green: 246 / 255, blue: 239 / 255, alpha: 1)
+                ? UIColor(red: 16 / 255, green: 18 / 255, blue: 20 / 255, alpha: 1)
+                : UIColor(red: 246 / 255, green: 247 / 255, blue: 243 / 255, alpha: 1)
         }
         webView?.backgroundColor = background
         webView?.scrollView.backgroundColor = background

@@ -1,6 +1,8 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { friendInviteUrl, translate } from '@vitamate/domain';
 import { medalSvg, flameSvg } from '../components/medalArt';
+import { lockupSvg } from '../brand/lockupSvg';
+import { GRAPHITE, GREEN } from '../brand/paths';
 
 interface ShareSheetPlugin { shareLink(options: { url: string; text: string }): Promise<{ completed: boolean }>; shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }> }
 const ShareSheet = registerPlugin<ShareSheetPlugin>('ShareSheet');
@@ -51,9 +53,14 @@ export async function renderShareCard(source: ShareCard): Promise<HTMLCanvasElem
   canvas.height = HEIGHT;
   const context = canvas.getContext('2d')!;
   const background = context.createLinearGradient(0, 0, 0, HEIGHT);
-  background.addColorStop(0, '#2F5839');
-  background.addColorStop(1, '#152A1B');
+  background.addColorStop(0, '#23282C');
+  background.addColorStop(1, GRAPHITE);
   context.fillStyle = background;
+  context.fillRect(0, 0, WIDTH, HEIGHT);
+  const glow = context.createRadialGradient(WIDTH / 2, 430, 0, WIDTH / 2, 430, 760);
+  glow.addColorStop(0, 'rgba(175, 216, 58, .26)');
+  glow.addColorStop(1, 'rgba(175, 216, 58, 0)');
+  context.fillStyle = glow;
   context.fillRect(0, 0, WIDTH, HEIGHT);
 
   // Rayos suaves detrás de la medalla.
@@ -84,7 +91,7 @@ export async function renderShareCard(source: ShareCard): Promise<HTMLCanvasElem
   do { context.font = `800 ${valueSize}px ${FONT}`; valueSize -= 6; } while (context.measureText(card.value).width > WIDTH - 140 && valueSize > 60);
   context.fillText(card.value, WIDTH / 2, 830);
   context.font = `600 54px ${FONT}`;
-  context.fillStyle = '#E6C7B2';
+  context.fillStyle = GREEN.right;
   let y = 912;
   for (const line of wrap(context, card.title, WIDTH - 180).slice(0, 2)) { context.fillText(line, WIDTH / 2, y); y += 64; }
   if (card.detail) {
@@ -104,9 +111,8 @@ export async function renderShareCard(source: ShareCard): Promise<HTMLCanvasElem
       context.fillText(stat.label, x, 1160);
     });
   }
-  context.fillStyle = '#FFFFFF';
-  context.font = `800 40px ${FONT}`;
-  context.fillText('VITAMATE', WIDTH / 2, HEIGHT - 86);
+  const logo = await loadSvg(lockupSvg());
+  context.drawImage(logo, (WIDTH - 300) / 2, HEIGHT - 148, 300, 300 * 266 / 1232);
   context.fillStyle = 'rgba(255, 255, 255, .62)';
   context.font = `400 30px ${FONT}`;
   context.fillText('vitamate.mx', WIDTH / 2, HEIGHT - 42);

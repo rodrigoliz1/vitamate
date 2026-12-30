@@ -2,22 +2,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { prepareFoodPhoto } from '../services/imageCompression';
 import { networkApi } from '../services/network';
+import { forgetOutbox } from './outbox';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
 
 /** Lo último que respondió el servidor, para abrir cada pantalla sin espera. */
 const cache = new Map<string, unknown>();
-export const forgetSocial = (): void => cache.clear();
+export const forgetSocial = (): void => { cache.clear(); links.clear(); forgetOutbox(); };
 
-export function useRemote<T>(key: string, load: () => Promise<T>) {
+/** Con `join`, lo que llega se une a lo que ya se había cargado en vez de reemplazarlo. */
+export function useRemote<T>(key: string, load: () => Promise<T>, join?: (known: T, fresh: T) => T) {
   const [state, setState] = useState<{ key: string; data: T | null; error: string }>(() => ({ key, data: (cache.get(key) as T) ?? null, error: '' }));
   const turn = useRef(0);
   const loader = useRef(load);
   loader.current = load;
+  const joiner = useRef(join);
+  joiner.current = join;
   const refresh = useCallback(async () => {
     const mine = ++turn.current;
     try {
-      const data = await loader.current();
+      const fresh = await loader.current();
       if (mine !== turn.current) return;
+      const known = cache.get(key) as T | undefined;
+      const data = known && joiner.current ? joiner.current(known, fresh) : fresh;
       cache.set(key, data);
       setState({ key, data, error: '' });
     } catch (reason) {
@@ -37,14 +43,20 @@ export function useRemote<T>(key: string, load: () => Promise<T>) {
 
 // Cada respuesta trae un enlace temporal distinto para la misma foto. Se conserva
 // el primero mientras sirva, para que la imagen no parpadee al actualizar.
-const LINK_MS = 20 * 3_600_000;
-const links = new Map<string, { url: string; at: number }>();
+const MARGIN_MS = 10 * 60_000;
+const links = new Map<string, { url: string; until: number }>();
+function linkEnd(url: string): number {
+  try {
+    const [, claims] = (new URL(url).searchParams.get('token') ?? '').split('.');
+    return (JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/'))) as { exp: number }).exp * 1_000 || 0;
+  } catch { return 0; }
+}
 export function stableUrl(url: string): string {
   if (url.startsWith('data:')) return url;
   const [path] = url.split('?');
   const known = links.get(path);
-  if (known && Date.now() - known.at < LINK_MS) return known.url;
-  links.set(path, { url, at: Date.now() });
+  if (known && known.until - Date.now() > MARGIN_MS) return known.url;
+  links.set(path, { url, until: linkEnd(url) });
   return url;
 }
 

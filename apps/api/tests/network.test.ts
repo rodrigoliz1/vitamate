@@ -15,7 +15,7 @@ test('perfiles, publicaciones, historias, mensajes y avisos exigen sesión', asy
     ['GET', '/v1/social/posts'], ['POST', '/v1/social/posts'], ['GET', `/v1/social/posts/${id}`], ['DELETE', `/v1/social/posts/${id}`], ['GET', `/v1/social/posts/${id}/likes`], ['PUT', `/v1/social/posts/${id}/like`], ['POST', `/v1/social/posts/${id}/comments`], ['DELETE', `/v1/social/comments/${id}`],
     ['GET', '/v1/social/stories'], ['POST', '/v1/social/stories'], ['DELETE', `/v1/social/stories/${id}`], ['POST', `/v1/social/stories/${id}/view`], ['GET', `/v1/social/stories/${id}/views`],
     ['GET', '/v1/social/chats'], ['GET', `/v1/social/chats/${id}`], ['POST', `/v1/social/chats/${id}/messages`], ['POST', `/v1/social/chats/${id}/read`], ['PUT', `/v1/social/chats/${id}`], ['PUT', `/v1/social/messages/${id}/reaction`], ['DELETE', `/v1/social/messages/${id}`],
-    ['GET', '/v1/social/notices'], ['POST', '/v1/social/notices/read'], ['POST', '/v1/social/notices/claim'], ['POST', '/v1/social/inbox'], ['GET', '/v1/social/inbox'], ['DELETE', '/v1/social/inbox'], ['POST', '/v1/social/reports'], ['DELETE', '/v1/coach/messages'],
+    ['GET', '/v1/social/notices'], ['POST', '/v1/social/notices/read'], ['POST', '/v1/social/notices/claim'], ['POST', '/v1/social/notices/shown'], ['POST', '/v1/social/inbox/shown'], ['POST', '/v1/social/inbox'], ['GET', '/v1/social/inbox'], ['DELETE', '/v1/social/inbox'], ['POST', '/v1/social/reports'], ['DELETE', '/v1/coach/messages'],
   ] as const) {
     const needsBody = method === 'POST' || method === 'PUT';
     const response = await app.inject({ method, url, ...(needsBody ? { payload: { on: true, body: 'x', author: id, kind: null, at: new Date().toISOString() } } : {}) });

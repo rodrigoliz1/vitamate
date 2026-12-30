@@ -23,12 +23,34 @@ export function dismissNativeKeyboard(): void {
   if (Capacitor.isNativePlatform()) void Keyboard.hide().catch(() => undefined);
 }
 
-export function setNativeTheme(theme: 'light' | 'dark'): void {
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#101713' : '#F7F5EF');
-  if (!Capacitor.isNativePlatform()) return;
+let currentTheme: 'light' | 'dark' = 'light';
+let splashShown = true;
+
+function paintSystemBars(): void {
+  const dark = splashShown || currentTheme === 'dark';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101214' : '#F6F7F3');
   // En Capacitor, Style.Light significa texto oscuro sobre fondo claro.
-  void StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light }).catch(() => undefined);
-  void Keyboard.setStyle({ style: theme === 'dark' ? KeyboardStyle.Dark : KeyboardStyle.Light }).catch(() => undefined);
+  if (Capacitor.isNativePlatform()) void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => undefined);
+}
+
+export function setNativeTheme(theme: 'light' | 'dark'): void {
+  currentTheme = theme;
+  paintSystemBars();
+  if (Capacitor.isNativePlatform()) void Keyboard.setStyle({ style: theme === 'dark' ? KeyboardStyle.Dark : KeyboardStyle.Light }).catch(() => undefined);
+}
+
+/** La pantalla de inicio es grafito en ambos temas: la hora va en blanco hasta que se retira. */
+export function setSplashShown(shown: boolean): void {
+  splashShown = shown;
+  document.documentElement.classList.toggle('is-booting', shown);
+  paintSystemBars();
+}
+
+/** Quita el fondo nativo cuando la animación web ya está pintada en el mismo color. */
+export async function hideNativeSplash(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  const hidden = SplashScreen.hide({ fadeOutDuration: 0 }).catch(() => undefined);
+  await Promise.race([hidden, new Promise((resolve) => window.setTimeout(resolve, 120))]);
 }
 
 /** La barra ^ v ✓ tapa el chat; en formularios numéricos sí hace falta su botón Listo. */
@@ -104,6 +126,6 @@ export async function initializeNativePlatform(): Promise<void> {
       window.dispatchEvent(new CustomEvent('vitamate:native-resume'));
     }
   });
-  window.addEventListener('load', () => { void SplashScreen.hide(); }, { once: true });
-  window.setTimeout(() => { void SplashScreen.hide(); }, 1600);
+  // Respaldo por si la animación no llegó a montarse.
+  window.setTimeout(() => { void hideNativeSplash(); }, 1600);
 }

@@ -24,8 +24,8 @@ function visualKind(slug: string): VisualKind {
 }
 
 function Pose({ kind, finish }: { kind: VisualKind; finish: boolean }) {
-  const body = { fill: 'none', stroke: '#193c35', strokeWidth: 5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  const load = { fill: 'none', stroke: '#5a7d5e', strokeWidth: 4, strokeLinecap: 'round' as const };
+  const body = { fill: 'none', stroke: '#23272b', strokeWidth: 5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const load = { fill: 'none', stroke: '#7a9f1c', strokeWidth: 4, strokeLinecap: 'round' as const };
   if (kind === 'squat') return <g {...body}><circle cx="60" cy={finish ? 39 : 25} r="9" /><path d={finish ? 'M55 49 L46 76 L30 92 M46 76 L74 78 L84 97 M53 57 L34 62 M53 57 L74 61' : 'M60 35 L60 72 L43 103 M60 72 L78 103 M58 46 L38 54 M58 46 L79 54'} /><path {...load} d={finish ? 'M30 52 H82' : 'M33 42 H86'} /></g>;
   if (kind === 'hinge') return <g {...body}><circle cx={finish ? 86 : 60} cy={finish ? 43 : 25} r="9" /><path d={finish ? 'M78 50 L47 67 L42 96 M47 67 L71 100 M72 54 L89 80 M53 64 L71 82' : 'M60 35 L60 71 L45 103 M60 71 L75 103 M57 47 L45 76 M62 47 L75 76'} /><path {...load} d={finish ? 'M65 82 H96 M70 78 V88 M91 78 V88' : 'M40 78 H80 M45 74 V84 M75 74 V84'} /></g>;
   if (kind === 'bench') return <g {...body}><path {...load} d="M20 87 H100 M28 87 V103 M92 87 V103" /><circle cx={finish ? 58 : 48} cy="55" r="9" /><path d={finish ? 'M66 61 L88 75 M66 61 L88 74 M88 74 L94 44 M55 64 L45 84 L35 102 M55 64 L69 84 L82 102' : 'M56 61 L83 76 M83 76 L92 75 M47 64 L37 84 L28 102 M47 64 L64 84 L76 102'} /><path {...load} d={finish ? 'M77 43 H106 M81 39 V47 M102 39 V47' : 'M80 72 H105 M84 68 V76 M101 68 V76'} /></g>;
@@ -49,12 +49,12 @@ function TechniqueDiagram({ exercise }: { exercise: WorkoutExercise }) {
   const kind = visualKind(exercise.slug);
   return <div className="exercise-guide-fallback exercise-guide-fallback--diagram" role="img" aria-label={t`Secuencia visual de inicio y final para ${exercise.name}`}>
     <svg viewBox="0 0 360 180" aria-hidden="true">
-      <rect width="360" height="180" rx="22" fill="#eef4ed" />
+      <rect width="360" height="180" rx="22" fill="#eff2e8" />
       <rect x="14" y="14" width="158" height="134" rx="16" fill="#fff" />
       <rect x="188" y="14" width="158" height="134" rx="16" fill="#fff" />
       <g transform="translate(35 24)"><Pose kind={kind} finish={false} /></g>
       <g transform="translate(209 24)"><Pose kind={kind} finish /></g>
-      <path d="M168 82 H192 M185 75 L192 82 L185 89" fill="none" stroke="#5a7d5e" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M168 82 H192 M185 75 L192 82 L185 89" fill="none" stroke="#7a9f1c" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
       <text x="93" y="166" textAnchor="middle">INICIO</text><text x="267" y="166" textAnchor="middle">POSICIÓN CLAVE</text>
     </svg>
     <small>{exercise.name} · esquema técnico específico</small>

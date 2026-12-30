@@ -3,12 +3,12 @@ interface Metal { light: string; base: string; dark: string; ink: string }
 
 const METALS: Metal[] = [
   { light: '#EFC7A6', base: '#CE8F66', dark: '#8E5736', ink: '#FFFFFF' },
-  { light: '#E3EAE4', base: '#A9B8AD', dark: '#6A7A70', ink: '#24452D' },
+  { light: '#E3EAE4', base: '#A9B8AD', dark: '#6A7A70', ink: '#23272B' },
   { light: '#FFE08A', base: '#E2AE3A', dark: '#9A6C12', ink: '#4A3205' },
-  { light: '#A5DDB2', base: '#4F9A63', dark: '#245636', ink: '#FFFFFF' },
+  { light: '#DDF0A6', base: '#AFD83A', dark: '#5A7A16', ink: '#101214' },
   { light: '#A9CCF0', base: '#4B7FB5', dark: '#1F4470', ink: '#FFFFFF' },
   { light: '#E5B9DE', base: '#A05F9A', dark: '#5E2F5C', ink: '#FFFFFF' },
-  { light: '#5E7D69', base: '#1F3B27', dark: '#0B1810', ink: '#FFE08A' },
+  { light: '#4A5158', base: '#1C2024', dark: '#0B0D0E', ink: '#C6E372' },
 ];
 const LOCKED: Metal = { light: '#C9D0CA', base: '#A3ADA5', dark: '#7C877F', ink: '#EEF1EE' };
 

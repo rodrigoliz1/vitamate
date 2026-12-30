@@ -19,7 +19,7 @@ import { PremiumGate } from './components/PremiumGate';
 import { SubscriptionModal } from './components/SubscriptionModal';
 import { SubscriptionCelebration } from './components/SubscriptionCelebration';
 import { PromoTrialModal, type PromoTrialNotice } from './components/PromoTrialModal';
-import { BrandMark } from './components/BrandMark';
+import { BrandSplash } from './brand/BrandSplash';
 import type { BillingEntitlement } from './services/api';
 import { useLanguagePreference } from './state/language';
 import { Celebration } from './components/Celebration';
@@ -73,25 +73,13 @@ function initialPendingEmail(): string | null {
   return window.localStorage.getItem(pendingEmailStorageKey);
 }
 
-function AppBootScreen() {
-  return (
-    <IonApp>
-      <main className="app-boot-screen" aria-label="Preparando VITAMATE">
-        <div className="app-boot-halo">
-          <BrandMark />
-        </div>
-        <p>Preparando tu experiencia</p>
-        <span className="app-boot-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-      </main>
-    </IonApp>
-  );
-}
-
 const App: React.FC = () => {
+  const [ready, setReady] = useState(false);
+  const [splashGone, setSplashGone] = useState(false);
+  return <><AppContent onReady={setReady} splashGone={splashGone} /><BrandSplash ready={ready} onGone={setSplashGone} /></>;
+};
+
+const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean }> = ({ onReady, splashGone }) => {
   const actions = useVitamate();
   const { snapshot } = actions;
   const [theme, setTheme] = useThemePreference();
@@ -247,9 +235,12 @@ const App: React.FC = () => {
   }, [actions.billing.isPremium, actions.billing.promoTrial, actions.cloud.userId, celebration, promoNotice, snapshot.planSelectionCompleted, snapshot.profile, subscriptionOpen]);
   const social = useSocial(actions.cloud.userId, actions.cloud.email, snapshot, Boolean(actions.cloud.snapshotReady && snapshot.profile));
   const units = snapshot.profile?.measurement ?? METRIC_UNITS;
-  const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice && !social.needsUsername);
+  const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice && !social.needsUsername && splashGone);
   const achievements = useAchievements(snapshot, ready, units, actions.recordAchievements);
-  if (!actions.cloud.sessionReady) return <AppBootScreen />;
+  // BrandSplash cubre la pantalla mientras no se sabe a dónde ir.
+  const loaded = actions.cloud.sessionReady && (!actions.cloud.email || actions.cloud.snapshotReady);
+  useEffect(() => { onReady(loaded); }, [loaded, onReady]);
+  if (!actions.cloud.sessionReady) return <IonApp />;
   if (!actions.cloud.email)
     return (
       <IonApp>
@@ -277,7 +268,7 @@ const App: React.FC = () => {
         />
       </IonApp>
     );
-  if (!actions.cloud.snapshotReady) return <AppBootScreen />;
+  if (!actions.cloud.snapshotReady) return <IonApp />;
   if (!snapshot.profile)
     return (
       <IonApp>

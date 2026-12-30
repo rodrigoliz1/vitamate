@@ -1,22 +1,31 @@
 :root {
-  --vita-forest: #2f5233;
-  --vita-forest-deep: #1f3b27;
-  --vita-sage: #5a7d5e;
-  --vita-sage-soft: #dce8dc;
-  --vita-peach: #e6c7b2;
-  --vita-peach-soft: #f5e8de;
-  --vita-navy: #1a2e3e;
-  --vita-cream: #f7f5ef;
+  /* Verdes oficiales del logotipo. Sobre ellos, siempre texto grafito. */
+  --brand-lime: #afd83a;
+  --brand-lime-light: #c6e372;
+  --brand-graphite: #101214;
+  --vita-action: var(--brand-lime);
+  --on-action: var(--brand-graphite);
+  /* Lo que escribe la persona en un chat. */
+  --bubble: var(--brand-lime-light);
+  --hero: radial-gradient(120% 140% at 100% 0, rgba(175, 216, 58, .16), transparent 52%), #15181b;
+  --vita-forest: #4a6b10;
+  --vita-forest-deep: #2f4509;
+  --vita-sage: #7a9f1c;
+  --vita-sage-soft: #eaf4cf;
+  --vita-peach: #ffb570;
+  --vita-peach-soft: #fff1df;
+  --vita-navy: #3e5c76;
+  --vita-cream: #f6f7f3;
   --vita-white: #ffffff;
-  --vita-ink: #183024;
-  --vita-muted: #66736a;
-  --vita-line: #dfe5df;
-  --vita-danger: #9d3434;
-  --vita-shadow: 0 18px 50px rgba(31, 59, 39, 0.1);
+  --vita-ink: #14171a;
+  --vita-muted: #5d6462;
+  --vita-line: rgba(16, 18, 20, .1);
+  --vita-danger: #b3392f;
+  --vita-shadow: 0 18px 50px rgba(16, 18, 20, .1);
   --vita-radius-lg: 28px;
   --vita-radius-md: 18px;
   --vita-radius-sm: 12px;
   --ion-color-primary: var(--vita-forest);
-  --ion-color-primary-rgb: 47, 82, 51;
+  --ion-color-primary-rgb: 74, 107, 16;
   --ion-color-primary-contrast: #ffffff;
 }

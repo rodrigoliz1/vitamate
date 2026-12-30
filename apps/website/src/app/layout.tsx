@@ -13,10 +13,10 @@ export const metadata: Metadata = {
   keywords: ["entrenamiento personalizado", "nutrición", "coach IA", "macronutrientes", "bienestar"],
   icons: {
     icon: [
-      { url: "/favicon.svg?v=vitamate-20260716", type: "image/svg+xml" },
+      { url: "/favicon.svg?v=vitamate-20261230", type: "image/svg+xml" },
       { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    shortcut: "/favicon.svg?v=vitamate-20260716",
+    shortcut: "/favicon.svg?v=vitamate-20261230",
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {

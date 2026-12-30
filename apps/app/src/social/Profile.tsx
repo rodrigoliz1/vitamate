@@ -12,7 +12,7 @@ import { workoutHaptics } from '../services/workoutActivity';
 import type { SocialState } from '../state/useSocial';
 import { useCardChoices } from './cards';
 import { stableUrl, useRemote } from './data';
-import { EmptyFeed, Feed } from './Feed';
+import { EmptyFeed, Feed, joinPosts } from './Feed';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { PostComposer } from './PostCard';
 import { BlockSheet, ChallengeForm, CheerGrid, EditProfile, errorText, Sheet, SocialSettings } from './Sheets';
@@ -28,7 +28,7 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const profile = useRemote(`profile:${id}`, () => networkApi.profile(id));
-  const posts = useRemote(`posts:${id}`, () => networkApi.posts(id));
+  const posts = useRemote(`posts:${id}`, () => networkApi.posts(id), joinPosts);
   const choices = useCardChoices(snapshot);
   const refresh = () => Promise.all([profile.refresh(), posts.refresh()]);
   useIonViewDidEnter(() => { void refresh(); }, [id]);

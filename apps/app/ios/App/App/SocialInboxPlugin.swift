@@ -58,6 +58,12 @@ final class SocialInbox {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskIdentifier)
         InboxKey.delete()
         UserDefaults.standard.removeObject(forKey: Self.addressKey)
+        Task {
+            // Lo que ya estaba en la pantalla bloqueada tampoco se queda.
+            let center = UNUserNotificationCenter.current()
+            let shown = await center.deliveredNotifications().map(\.request.identifier).filter { $0.hasPrefix("social.") }
+            center.removeDeliveredNotifications(withIdentifiers: shown)
+        }
     }
 
     func post(_ notices: [SocialNotice], badge: Int?) async {
@@ -120,6 +126,15 @@ final class SocialInbox {
         farewellTime = .invalid
     }
 
+    private func confirm(_ ids: [String], url: URL, token: String) async {
+        var request = URLRequest(url: url.appendingPathComponent("shown"), timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.setValue("Inbox \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONEncoder().encode(["ids": ids])
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     private func check() async -> Bool {
         // Con la app al frente, los avisos los pide y muestra la propia app.
         guard UIApplication.shared.applicationState == .background,
@@ -130,10 +145,15 @@ final class SocialInbox {
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return true }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("Inbox \(token)", forHTTPHeaderField: "Authorization")
+        // El servidor los aparta y espera la confirmación: si se corta la red, vuelven.
+        request.setValue("1", forHTTPHeaderField: "X-Vitamate-Confirm")
         guard let (data, response) = try? await URLSession.shared.data(for: request), let status = (response as? HTTPURLResponse)?.statusCode else { return false }
         if status == 401 { clear(); return true }
         guard status == 200, let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return false }
+        // Si la sesión cambió mientras respondía, esos avisos ya no son de aquí.
+        guard InboxKey.read() == token else { return true }
         await post(reply.notices, badge: reply.badge)
+        if !reply.notices.isEmpty { await confirm(reply.notices.map(\.id), url: url, token: token) }
         return true
     }
 }

@@ -40,7 +40,9 @@ export const networkApi = {
   deleteMessage: (id: string) => send('DELETE', `/messages/${id}`),
   notices: async () => (await get<{ notices: SocialNotice[] }>('/notices')).notices,
   readNotices: () => send('POST', '/notices/read'),
-  claimNotices: () => send<{ notices: SocialNotice[]; counts: SocialCounts }>('POST', '/notices/claim'),
+  claimNotices: () => send<{ notices: SocialNotice[]; counts: SocialCounts }>('POST', '/notices/claim', { lease: true }),
+  shownNotices: (ids: string[]) => send('POST', '/notices/shown', { ids }),
+  revokeInboxes: () => send('DELETE', '/inbox'),
   inboxKey: async (english: boolean) => (await send<{ token: string }>('POST', '/inbox', { english })).token,
   report: (type: ReportedContent, id: string, reason: ReportReason) => send('POST', '/reports', { type, id, reason }),
 };

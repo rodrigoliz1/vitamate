@@ -136,7 +136,7 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
       setCounts(next);
       setBadge(next.notices + next.chats);
       if (!notices.length) return;
-      void showNotices(notices).catch(() => undefined);
+      void showNotices(notices).then(() => networkApi.shownNotices(notices.map(({ id }) => id))).catch(() => undefined);
       emitLive({ event: 'poll' });
       if (notices.some(({ kind }) => !['message', 'like', 'comment', 'story_like', 'follow'].includes(kind))) void refresh();
     } catch { /* Se vuelve a intentar en la siguiente revisión. */ } finally {
@@ -147,7 +147,7 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
   useEffect(() => {
     if (!hasUsername || !userId) return undefined;
     void check();
-    void setUpInbox(userId).catch(() => undefined);
+    void setUpInbox(userId, () => user.current === userId).catch(() => undefined);
     const disconnect = connectLive(userId);
     const stop = listenLive(({ event }) => { if (event === 'notice') void check(); });
     const timer = window.setInterval(() => { if (!document.hidden && Date.now() - checkedAt.current >= (isLive() ? LIVE_CHECK_MS : CHECK_MS)) void check(); }, 5_000);

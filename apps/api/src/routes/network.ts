@@ -173,9 +173,12 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/notices/read', async (request) => { await network.readNotices(await socialMember(request, 'read')); return { read: true }; });
   app.post('/v1/social/notices/claim', async (request) => {
     const user = await socialMember(request, 'claim', 60);
-    const [notices, counts] = await Promise.all([network.claimNotices(user), network.counts(user)]);
+    const [notices, counts] = await Promise.all([network.claimNotices(user, z.object({ lease: z.boolean().default(false) }).parse(request.body ?? {}).lease), network.counts(user)]);
     return { notices: await withPhotos(notices), counts };
   });
+
+  const shown = (request: FastifyRequest) => z.object({ ids: z.array(id).max(200) }).parse(request.body).ids;
+  app.post('/v1/social/notices/shown', async (request) => { await network.shownNotices(await socialMember(request, 'claim', 60), shown(request)); return { shown: true }; });
 
   // El teléfono revisa la bandeja en segundo plano con una llave que sólo sirve para esto.
   const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -196,10 +199,23 @@ export async function networkRoutes(app: FastifyInstance) {
     if (!await allowPersistentRequest(`social:inbox:${key.slice(0, 32)}`, 20)) throw tooMany();
     const owner = await network.inboxUser(key);
     if (!owner) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
-    const [notices, counts] = await Promise.all([network.claimNotices(owner.userId), network.counts(owner.userId)]);
+    const [notices, counts] = await Promise.all([network.claimNotices(owner.userId, request.headers['x-vitamate-confirm'] === '1'), network.counts(owner.userId)]);
     return { notices: notices.map((notice) => phoneNotice(notice, owner.english)), badge: counts.notices + counts.chats };
   });
-  app.delete('/v1/social/inbox', async (request) => { await network.revokeInbox(inboxHash(request)); return { revoked: true }; });
+  app.post('/v1/social/inbox/shown', async (request) => {
+    const key = inboxHash(request);
+    if (!await allowPersistentRequest(`social:inbox:${key.slice(0, 32)}`, 20)) throw tooMany();
+    const owner = await network.inboxUser(key);
+    if (!owner) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
+    await network.shownNotices(owner.userId, shown(request));
+    return { shown: true };
+  });
+  // Con la llave se borra sólo ésa; con la sesión, las de todos sus teléfonos.
+  app.delete('/v1/social/inbox', async (request) => {
+    if (request.headers.authorization?.startsWith('Inbox ')) await network.revokeInbox(inboxHash(request));
+    else await network.revokeInboxes(await socialMember(request, 'inbox-key', 10));
+    return { revoked: true };
+  });
 
   app.post('/v1/social/reports', async (request) => {
     const user = await socialMember(request, 'report', 20);

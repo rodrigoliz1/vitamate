@@ -1,0 +1,81 @@
+import { useSyncExternalStore } from 'react';
+import type { ChatMessage } from '@vitamate/domain';
+import { networkApi, type NewChatMessage } from '../services/network';
+
+export interface Outgoing { message: ChatMessage; draft: NewChatMessage; preview: string | null; state: 'sending' | 'failed' | 'sent' }
+
+/** Los mensajes por enviar viven fuera de la pantalla: salir del chat no los pierde. */
+const STORE_KEY = 'vitamate.outbox.v1';
+const NONE: Outgoing[] = [];
+let boxes = new Map<string, Outgoing[]>();
+const lines = new Map<string, Promise<unknown>>();
+const listeners = new Set<() => void>();
+const keyOf = (me: string, other: string) => `${me}:${other}`;
+
+function stored(): Record<string, Outgoing[]> {
+  try { return JSON.parse(window.localStorage.getItem(STORE_KEY) ?? '{}') as Record<string, Outgoing[]>; } catch { return {}; }
+}
+function read(key: string): Outgoing[] {
+  const known = boxes.get(key);
+  if (known) return known;
+  // Lo que quedó de otra sesión espera a que la persona decida reintentar.
+  const items = (stored()[key] ?? NONE).map((item) => ({ ...item, state: 'failed' as const }));
+  boxes.set(key, items.length ? items : NONE);
+  return boxes.get(key)!;
+}
+function write(key: string, change: (items: Outgoing[]) => Outgoing[]): void {
+  const next = change(read(key));
+  boxes.set(key, next.length ? next : NONE);
+  // Las fotos pesan demasiado para guardarlas aquí: ésas duran mientras la app esté abierta.
+  const saved = stored();
+  const texts = next.filter(({ state, preview }) => state !== 'sent' && !preview);
+  if (texts.length) saved[key] = texts; else delete saved[key];
+  try { window.localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch { /* Sin espacio, siguen en memoria. */ }
+  listeners.forEach((listener) => listener());
+}
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+
+export const useOutbox = (me: string, other: string): Outgoing[] => useSyncExternalStore(subscribe, () => read(keyOf(me, other)));
+
+/** Manda en el orden en que se escribió. Devuelve el error, si hubo. */
+export function sendOutgoing(me: string, other: string, item: Outgoing): Promise<unknown> {
+  const key = keyOf(me, other);
+  const id = item.message.id;
+  const session = boxes;
+  const patch = (changes: Partial<Outgoing>) => { if (session === boxes) write(key, (items) => items.map((entry) => entry.message.id === id ? { ...entry, ...changes } : entry)); };
+  write(key, (items) => [...items.filter(({ message }) => message.id !== id), { ...item, state: 'sending' }]);
+  const work = async (): Promise<unknown> => {
+    // Si cambió la cuenta mientras esperaba su turno, no sale con otro nombre.
+    if (session !== boxes) return null;
+    try {
+      let { draft } = item;
+      if (item.preview && !draft.photo) {
+        draft = { ...draft, photo: await networkApi.uploadPhoto(item.preview) };
+        // Si falla el envío, no se vuelve a subir la foto.
+        patch({ draft });
+        if (session !== boxes) return null;
+      }
+      const message = await networkApi.sendMessage(other, draft);
+      patch({ message, state: 'sent' });
+      return null;
+    } catch (reason) {
+      patch({ state: 'failed' });
+      return session === boxes ? reason : null;
+    }
+  };
+  const turn = (lines.get(key) ?? Promise.resolve()).then(work);
+  lines.set(key, turn);
+  return turn;
+}
+
+export const dropOutgoing = (me: string, other: string, ids: string[]): void => {
+  const key = keyOf(me, other);
+  if (read(key).some(({ message }) => ids.includes(message.id))) write(key, (items) => items.filter(({ message }) => !ids.includes(message.id)));
+};
+
+/** Al cambiar de cuenta se suelta la memoria; al cerrar sesión, también lo guardado. */
+export function forgetOutbox(erase = false): void {
+  boxes = new Map();
+  lines.clear();
+  if (erase) window.localStorage.removeItem(STORE_KEY);
+}

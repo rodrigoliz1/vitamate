@@ -6,10 +6,11 @@ import { localDateKey, mergeMessages, translate, uiLocale, type Chat, type ChatM
 import { setBadge } from '../services/inbox';
 import { connectTyping, isLive, listenLive } from '../services/live';
 import { setKeyboardAccessory } from '../services/nativePlatform';
-import { networkApi, type NewChatMessage } from '../services/network';
+import { networkApi } from '../services/network';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { SocialState } from '../state/useSocial';
-import { pickPhoto, stableUrl, uploadPhoto, useRemote } from './data';
+import { pickPhoto, stableUrl, useRemote } from './data';
+import { dropOutgoing, sendOutgoing, useOutbox } from './outbox';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { ago, CardArt, ReportSheet } from './PostCard';
 import { errorText, Sheet } from './Sheets';
@@ -50,7 +51,6 @@ function ChatRow({ chat, onOpen }: { chat: ChatSummary; onOpen(): void }) {
     <span className="chat-row-side"><time>{ago(last.createdAt)}</time>{chat.unread > 0 ? <b>{chat.unread > 99 ? '99+' : chat.unread}</b> : chat.muted ? <IonIcon icon={notificationsOffOutline} aria-label="Silenciado" /> : null}</span></button>;
 }
 
-type Pending = { message: ChatMessage; draft: NewChatMessage; preview: string | null; failed: boolean };
 const LIVE_MS = 25_000;
 const POLL_MS = 4_000;
 const TYPING_MS = 4_000;
@@ -69,7 +69,7 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   const { data: chat, error, refresh, update } = useRemote<Chat>(`chat:${me}:${id}`, () => networkApi.chat(id));
   const [older, setOlder] = useState<ChatMessage[]>([]);
   const [ended, setEnded] = useState(false);
-  const [pending, setPending] = useState<Pending[]>([]);
+  const pending = useOutbox(me, id);
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const [typing, setTyping] = useState(false);
@@ -110,8 +110,22 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
 
   const messages = useMemo(() => mergeMessages(mergeMessages(older, chat?.messages ?? []), pending.filter(({ message }) => !chat?.messages.some((item) => item.id === message.id)).map(({ message }) => message)), [older, chat, pending]);
   // Conserva las páginas viejas aunque la primera página avance.
-  useEffect(() => { if (chat) setOlder((current) => mergeMessages(current, chat.messages)); }, [chat]);
-  useEffect(() => { if (chat) setPending((current) => { const next = current.filter(({ message }) => !chat.messages.some((item) => item.id === message.id)); return next.length === current.length ? current : next; }); }, [chat]);
+  // Si llegó más de una página de golpe, unirlas dejaría un hueco: se empieza de nuevo.
+  useEffect(() => {
+    if (!chat) return;
+    const ids = new Set(chat.messages.map((message) => message.id));
+    const gap = chat.messages.length >= PAGE && older.length > 0 && !older.some((message) => ids.has(message.id));
+    if (gap) setEnded(false);
+    setOlder((current) => gap ? chat.messages : mergeMessages(current, chat.messages));
+  // Sólo al llegar una respuesta nueva.
+  }, [chat]);
+  useEffect(() => {
+    if (!chat) return;
+    const sent = pending.filter(({ state }) => state === 'sent').map(({ message }) => message);
+    if (sent.length) update((current) => ({ ...current, messages: mergeMessages(sent, current.messages) }));
+    const arrived = pending.filter(({ state, message }) => state === 'sent' || chat.messages.some((item) => item.id === message.id)).map(({ message }) => message.id);
+    if (arrived.length) dropOutgoing(me, id, arrived);
+  }, [chat, pending, update, me, id]);
   const received = [...(chat?.messages ?? [])].reverse().find(({ mine }) => !mine);
   useEffect(() => {
     if (!received || !visible || document.hidden || read.current === received.id) return;
@@ -131,32 +145,15 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
     if (ended || loadingOlder.current || !messages.length || (chat?.messages.length ?? 0) < PAGE) return;
     if (element.scrollHeight + element.scrollTop - element.clientHeight > 500) return;
     loadingOlder.current = true;
-    networkApi.chat(id, messages[0].createdAt).then((next) => { if (next.messages.length < PAGE) setEnded(true); setOlder((current) => mergeMessages(next.messages, current)); }, () => setEnded(true)).finally(() => { loadingOlder.current = false; });
+    networkApi.chat(id, messages[0].createdAt).then((next) => { if (next.messages.length < PAGE) setEnded(true); setOlder((current) => mergeMessages(next.messages, current)); loadingOlder.current = false; }, () => window.setTimeout(() => { loadingOlder.current = false; }, 3_000));
   };
 
-  const deliver = async (item: Pending) => {
-    const key = item.message.id;
-    setPending((current) => [...current.filter(({ message }) => message.id !== key), { ...item, failed: false }]);
-    try {
-      let { draft } = item;
-      if (item.preview && !draft.photo) {
-        draft = { ...draft, photo: await uploadPhoto(item.preview) };
-        // Si falla el envío, no se vuelve a subir la foto.
-        setPending((current) => current.map((other) => other.message.id === key ? { ...other, draft } : other));
-        item = { ...item, draft };
-      }
-      const sent = await networkApi.sendMessage(id, draft);
-      update((current) => ({ ...current, messages: mergeMessages(current.messages, [sent]) }));
-    } catch (reason) {
-      setPending((current) => current.map((other) => other.message.id === key ? { ...other, failed: true } : other));
-      say(errorText(reason));
-    }
-  };
+  const deliver = async (item: (typeof pending)[number]) => { const reason = await sendOutgoing(me, id, item); if (reason) say(errorText(reason)); };
   const compose = (body: string, image: string | null) => {
     const key = crypto.randomUUID();
     const message: ChatMessage = { id: key, mine: true, createdAt: new Date(Math.max(Date.now(), newest ? Date.parse(newest.createdAt) + 1 : 0)).toISOString(), deleted: false, body, photo: image, ref: null, reactions: [], replyTo: reply ? { id: reply.id, mine: reply.mine, body: reply.body ?? '', hasPhoto: Boolean(reply.photo), deleted: reply.deleted } : null };
     setReply(null);
-    void deliver({ message, preview: image, failed: false, draft: { id: key, body, photo: null, replyTo: reply?.id ?? null, ref: null } });
+    void deliver({ message, preview: image, state: 'sending', draft: { id: key, body, photo: null, replyTo: reply?.id ?? null, ref: null } });
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -197,7 +194,7 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
         const joins = (other?: ChatMessage) => Boolean(other && other.mine === message.mine && Math.abs(Date.parse(other.createdAt) - Date.parse(message.createdAt)) < 120_000);
         const waiting = pending.find((item) => item.message.id === message.id);
         return <div key={message.id} className="chat-item">{newDay && <p className="chat-day">{dayLabel(day)}</p>}
-          <Bubble message={message} name={person?.name ?? ''} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} state={waiting ? waiting.failed ? 'failed' : 'sending' : 'sent'} hidden={menu?.message.id === message.id}
+          <Bubble message={message} name={person?.name ?? ''} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} state={waiting ? waiting.state : 'sent'} hidden={menu?.message.id === message.id}
             onMenu={(box) => { workoutHaptics.tap(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setMenu({ message, box }); }} onReply={() => { setReply(message); field.current?.focus(); }} onHeart={(origin) => { if (!message.reactions?.some((item) => item.mine && item.kind === 'heart')) burst(origin, heart); void react(message, 'heart'); }} onRetry={() => { if (waiting) void deliver(waiting); }} onPhoto={setPhoto} onPost={(post) => router.push(`/social/publicacion/${post}`)} /></div>;
       })}
       {typing && <div className="bubble-row"><div className="bubble typing" aria-label="Escribiendo…"><i /><i /><i /></div></div>}

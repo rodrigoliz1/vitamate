@@ -11,7 +11,7 @@ import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
 import { useCardChoices } from '../social/cards';
 import { useRemote } from '../social/data';
-import { EmptyFeed, Feed } from '../social/Feed';
+import { EmptyFeed, Feed, joinPosts } from '../social/Feed';
 import { LoadError, Skeleton, useToast } from '../social/page';
 import { PostComposer } from '../social/PostCard';
 import { Retos } from '../social/Retos';
@@ -36,15 +36,16 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const [say, toast] = useToast();
   const me = overview?.me ?? null;
   const key = me?.id ?? 'none';
-  const feed = useRemote(`feed:${key}`, async () => me ? networkApi.posts() : []);
+  const feed = useRemote(`feed:${key}`, async () => me ? networkApi.posts() : [], joinPosts);
   const stories = useRemote(`stories:${key}`, async () => me ? networkApi.stories() : []);
   const own = useRemote(`profile:${key}`, async () => me ? networkApi.profile(me.id) : null);
   const choices = useCardChoices(snapshot);
   const groups = stories.data ?? [];
   const reloadFeed = feed.refresh;
   const reloadStories = stories.refresh;
+  const reloadOwn = own.refresh;
 
-  useIonViewDidEnter(() => { setVisible(true); void refresh(); void reloadFeed(); void reloadStories(); });
+  useIonViewDidEnter(() => { setVisible(true); void refresh(); void reloadFeed(); void reloadStories(); void reloadOwn(); });
   useIonViewDidLeave(() => setVisible(false));
   useEffect(() => {
     if (location.pathname === '/social' && new URLSearchParams(location.search).get('ver') === 'retos') setTab('challenges');
@@ -85,7 +86,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
 
   {me && <>
     <Sheet open={adding} onClose={() => setAdding(false)}><AddFriend me={me} social={social} onOpen={openPerson} onMessage={say} onClose={() => setAdding(false)} /></Sheet>
-    <Sheet open={composing} onClose={() => setComposing(false)}><PostComposer me={me} isOpen={Boolean(own.data?.isOpen)} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
+    <Sheet open={composing} onClose={() => setComposing(false)}><PostComposer me={me} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
     <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => setStorying(false)}>{storying && <StoryComposer onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
     <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
     <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {

@@ -10,7 +10,7 @@ import { loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, 
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
 import type { WellnessReminder } from '../models/reminders';
 import { syncReminderNotifications } from '../services/reminders';
-import { clearInbox } from '../services/inbox';
+import { clearInbox, closeInbox } from '../services/inbox';
 import { syncEngagementNotices } from '../services/engagementNotices';
 import { enableRemoteNotifications } from '../services/pushNotifications';
 
@@ -164,7 +164,9 @@ export function useVitamate() {
         if (!cancelled) setCloudMessage('No fue posible recuperar tu sesión. Vuelve a iniciar sesión.');
       })
       .finally(() => { if (!cancelled) setSessionReady(true); });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // También cuando la sesión se cierra desde otro teléfono.
+      if (event === 'SIGNED_OUT') void clearInbox();
       void applySession(session);
     });
     return () => {
@@ -1217,7 +1219,7 @@ export function useVitamate() {
     if (!supabase) return;
     setCloudBusy(true);
     try {
-      await clearInbox();
+      await closeInbox();
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       activeWorkoutRepository.clear();

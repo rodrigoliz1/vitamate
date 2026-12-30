@@ -9,9 +9,9 @@ struct WorkoutWidgetBundle: WidgetBundle {
 }
 
 private extension Color {
-    static let forest = Color(red: 0.122, green: 0.231, blue: 0.153)
-    static let leaf = Color(red: 0.66, green: 0.82, blue: 0.69)
-    static let peach = Color(red: 0.902, green: 0.780, blue: 0.698)
+    static let forest = Color(red: 0.063, green: 0.071, blue: 0.078)
+    static let leaf = Color(red: 0.776, green: 0.890, blue: 0.447)
+    static let peach = Color(red: 0.686, green: 0.847, blue: 0.227)
 }
 
 private typealias Context = ActivityViewContext<WorkoutAttributes>
