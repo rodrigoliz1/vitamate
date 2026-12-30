@@ -46,8 +46,10 @@ export function SignupJourney(props: SignupJourneyProps) {
 
   useEffect(() => {
     if (!isNativeIos || props.pendingProfile || props.pendingRegistrationEmail) return;
+    // `login` se conserva: incluye la recuperación de contraseña, donde la
+    // persona sale a su correo por el código y debe volver al mismo paso.
     const showWelcomeAfterResume = () => setStage((current) => {
-      if (current !== 'auth' && current !== 'login') return current;
+      if (current !== 'auth') return current;
       dismissNativeKeyboard();
       return 'intro';
     });
