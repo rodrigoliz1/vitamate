@@ -6,7 +6,7 @@ import { convertText, ingredientLine, t, translate, type MealPlanOption } from '
 import { mealImageFor } from '../data/staticMedia';
 import { useUnits } from '../state/units';
 
-const LEVEL = { basic: 'Básica', intermediate: 'Intermedia', advanced: 'Avanzada' };
+export const RECIPE_LEVEL = { none: 'muy fácil', basic: 'fácil', intermediate: 'media', advanced: 'avanzada' } as const;
 
 export function MealPhoto({ option }: { option: MealPlanOption }) {
   const url = mealImageFor(option);
@@ -30,7 +30,7 @@ export function RecipeContent({ option }: { option: MealPlanOption }) {
 }
 
 export function RecipeFacts({ option }: { option: MealPlanOption }) {
-  return <p className="recipe-facts"><span><IonIcon icon={timeOutline} /> {option.prepMinutes} min · {LEVEL[option.difficulty]}</span>{Boolean(option.costMxn) && <span><IonIcon icon={walletOutline} /> ≈ ${option.costMxn} por porción</span>}</p>;
+  return <p className="recipe-facts"><span><IonIcon icon={timeOutline} /> {option.prepMinutes} min · {RECIPE_LEVEL[option.difficulty]}</span>{Boolean(option.costMxn) && <span><IonIcon icon={walletOutline} /> ≈ ${option.costMxn} por porción</span>}</p>;
 }
 
 export function RecipeSheet({ option, label, onClose }: { option: MealPlanOption | null; label: string; onClose(): void }) {

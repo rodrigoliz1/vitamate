@@ -5,7 +5,12 @@ import WidgetKit
 
 @main
 struct WorkoutWidgetBundle: WidgetBundle {
-    var body: some Widget { WorkoutLiveActivity() }
+    var body: some Widget {
+        NutritionWidget()
+        MealWidget()
+        TrainingWidget()
+        WorkoutLiveActivity()
+    }
 }
 
 private extension Color {

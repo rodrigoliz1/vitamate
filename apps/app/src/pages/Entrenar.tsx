@@ -267,7 +267,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                 <h2>
                   {balance.caloriesBurned} / {balance.targetCalories} kcal
                 </h2>
-                <p>{balance.remainingCalories ? t`Te faltan unas ${balance.remainingCalories} kcal de actividad esta semana. Repártelas como mejor te quede.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
+                <p>{balance.remainingCalories >= 10 ? t`Te faltan unas ${balance.remainingCalories} kcal de actividad esta semana. Repártelas como mejor te quede.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
               </div>
               <span>
                 <IonIcon icon={flameOutline} />

@@ -13,6 +13,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ShareSheetPlugin())
         bridge?.registerPluginInstance(SocialInboxPlugin())
         bridge?.registerPluginInstance(VideoToolsPlugin())
+        bridge?.registerPluginInstance(WidgetBridgePlugin())
 
         // La app dibuja su propia barra superior; el difuminado de iOS 26 usaría
         // el fondo claro de la vista web y dejaría una franja gris en modo oscuro.

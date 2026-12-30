@@ -2461,4 +2461,5 @@ export const english: Dictionary = {
   'Ni una sesión se quedó pendiente. Hoy toca descansar con orgullo.': 'Not one session left undone. Today you rest with pride.',
   'Una semana entera a tu ritmo, de principio a fin. Bien hecho.': 'A whole week at your own pace, start to finish. Well done.',
   'Dijiste que lo harías y lo hiciste. Recupérate bien para la que sigue.': 'You said you would and you did. Recover well for the next one.',
+  '{0} kcal · {1} g de proteína': '{0} kcal · {1} g protein',
 };

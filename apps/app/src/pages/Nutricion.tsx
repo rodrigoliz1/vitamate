@@ -5,7 +5,7 @@ import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline
 import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, uiLocale, translate } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
-import { MealPhoto, RecipeContent } from '../components/RecipeSheet';
+import { MealPhoto, RecipeContent, RECIPE_LEVEL } from '../components/RecipeSheet';
 import { QuantityField } from '../components/MeasureInputs';
 import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
@@ -47,7 +47,6 @@ interface PendingMeal {
   quantityGrams?: number;
   catalogFood?: FoodCatalogItem;
 }
-const RECIPE_LEVEL = { none: 'muy fácil', basic: 'fácil', intermediate: 'media', advanced: 'avanzada' } as const;
 const TYPES: Record<MealType, string> = {
   breakfast: 'Desayuno',
   lunch: 'Comida',

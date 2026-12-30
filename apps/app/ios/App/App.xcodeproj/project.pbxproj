@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B22E00000000000000000081 /* WidgetBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000080 /* WidgetBridgePlugin.swift */; };
+		B22E00000000000000000083 /* VitaWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000082 /* VitaWidgets.swift */; };
 		B22E00000000000000000011 /* WorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000001 /* WorkoutAttributes.swift */; };
 		B22E00000000000000000031 /* WorkoutRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000021 /* WorkoutRemote.swift */; };
 		B22E00000000000000000032 /* WorkoutRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000021 /* WorkoutRemote.swift */; };
@@ -55,6 +57,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		B22E00000000000000000080 /* WidgetBridgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridgePlugin.swift; sourceTree = "<group>"; };
+		B22E00000000000000000082 /* VitaWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VitaWidgets.swift; sourceTree = "<group>"; };
+		B22E00000000000000000084 /* WorkoutWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WorkoutWidget.entitlements; sourceTree = "<group>"; };
 		B22E00000000000000000001 /* WorkoutAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutAttributes.swift; sourceTree = "<group>"; };
 		B22E00000000000000000021 /* WorkoutRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutRemote.swift; sourceTree = "<group>"; };
 		B22E00000000000000000022 /* ShareSheetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheetPlugin.swift; sourceTree = "<group>"; };
@@ -128,6 +133,7 @@
 				B22E00000000000000000021 /* WorkoutRemote.swift */,
 				B22E00000000000000000022 /* ShareSheetPlugin.swift */,
 				B22E00000000000000000072 /* VideoToolsPlugin.swift */,
+				B22E00000000000000000080 /* WidgetBridgePlugin.swift */,
 				B22E00000000000000000042 /* SocialInboxPlugin.swift */,
 				B22E00000000000000000002 /* WorkoutActivityPlugin.swift */,
 				B22E00000000000000000003 /* MainViewController.swift */,
@@ -148,6 +154,8 @@
 			isa = PBXGroup;
 			children = (
 				B22E00000000000000000004 /* WorkoutWidget.swift */,
+				B22E00000000000000000082 /* VitaWidgets.swift */,
+				B22E00000000000000000084 /* WorkoutWidget.entitlements */,
 				B22E00000000000000000005 /* Info.plist */,
 			);
 			path = WorkoutWidget;
@@ -273,6 +281,7 @@
 				B22E00000000000000000031 /* WorkoutRemote.swift in Sources */,
 				B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */,
 				B22E00000000000000000073 /* VideoToolsPlugin.swift in Sources */,
+				B22E00000000000000000081 /* WidgetBridgePlugin.swift in Sources */,
 				B22E00000000000000000043 /* SocialInboxPlugin.swift in Sources */,
 				B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */,
 				B22E00000000000000000013 /* MainViewController.swift in Sources */,
@@ -286,6 +295,7 @@
 				B22E00000000000000000014 /* WorkoutAttributes.swift in Sources */,
 				B22E00000000000000000032 /* WorkoutRemote.swift in Sources */,
 				B22E00000000000000000015 /* WorkoutWidget.swift in Sources */,
+				B22E00000000000000000083 /* VitaWidgets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -493,6 +503,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = L297395L2V;
@@ -517,6 +528,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = L297395L2V;

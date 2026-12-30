@@ -29,6 +29,7 @@ import { Celebration } from './components/Celebration';
 import { Flame } from './components/Medal';
 import { UnitsProvider } from './state/units';
 import { useAchievements } from './state/useAchievements';
+import { useWidgets } from './state/useWidgets';
 import { useThemePreference } from './state/theme';
 import Ajustes from './pages/Ajustes';
 import Logros from './pages/Logros';
@@ -242,6 +243,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   const social = useSocial(actions.cloud.userId, actions.cloud.email, snapshot, Boolean(actions.cloud.snapshotReady && snapshot.profile));
   const units = snapshot.profile?.measurement ?? METRIC_UNITS;
   const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice && !social.needsUsername && splashGone);
+  useWidgets(snapshot, actions.cloud.sessionReady, Boolean(actions.cloud.email && snapshot.profile), actions.health.summary?.activeCaloriesToday);
   const achievements = useAchievements(snapshot, ready, units, actions.recordAchievements);
   // BrandSplash cubre la pantalla mientras no se sabe a dónde ir.
   const loaded = actions.cloud.sessionReady && (!actions.cloud.email || actions.cloud.snapshotReady || actions.cloud.failed);
