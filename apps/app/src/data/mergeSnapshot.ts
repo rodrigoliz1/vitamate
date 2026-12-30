@@ -102,7 +102,7 @@ export function mergeSnapshots(base: SnapshotBase, local: VitamateSnapshot, remo
     const [field, direction] = ORDER[name] ?? [];
     if (field) list.sort((left, right) => direction! * String(left[field]).localeCompare(String(right[field])));
     const limit = LIMIT[name];
-    const kept = name === 'coachMessages' ? list.slice(-200) : name === 'mealPlans' ? list.slice(-8) : limit ? list.slice(0, limit) : list;
+    const kept = name === 'coachMessages' ? list.slice(-200) : name === 'mealPlans' ? list.slice(-3) : limit ? list.slice(0, limit) : list;
     (merged as unknown as Record<string, unknown>)[name] = kept;
   }
   for (const name of FIELDS) {

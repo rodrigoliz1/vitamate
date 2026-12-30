@@ -1,5 +1,5 @@
 import { t } from '../i18n.js';
-import { localDateKey, sessionsThisWeek, type EngagementHistory } from '../index.js';
+import { getLocalWeekKey, localDateKey, sessionsThisWeek, type EngagementHistory } from '../index.js';
 import { assessFollowUp, pendingMeals, trainingPending } from './followUp.js';
 import { phraseOfDay, pick } from './phrases.js';
 import { activeDayKeys, computeStreak } from './progress.js';
@@ -61,7 +61,9 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
         add('meal', meal.id, atTime(day, meal.time), t`Hora de tu ${label.toLocaleLowerCase('es-MX')}`, pick(MEAL_BODIES, `${key}${meal.id}`), '/nutricion');
       });
     }
-    if (enabled.training && trainingPending(history, routine, day)) {
+    // Con la semana cumplida ya no se pide entrenar hasta el lunes.
+    const weekDone = getLocalWeekKey(day) === getLocalWeekKey(now) && sessionsThisWeek(history.workoutSessions, now).length >= Math.max(1, profile.weeklyTrainingDays);
+    if (enabled.training && !weekDone && trainingPending(history, routine, day)) {
       const at = atTime(day, routine.trainingTime);
       add('training', 'start', at, t`${profile.preferredName}, toca entrenar`, pick(TRAINING_BODIES, key), '/entrenar');
       const nudge = new Date(at.getTime() + 75 * 60_000);

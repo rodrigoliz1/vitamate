@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { setUiLanguage, type UiLanguage } from '@vitamate/domain';
+import { FOOD_ENGLISH, RECIPE_ENGLISH, setUiLanguage, type UiLanguage } from '@vitamate/domain';
 import { english } from '../i18n/en';
 
 export type LanguagePreference = 'system' | UiLanguage;
+const DICTIONARY = { ...FOOD_ENGLISH, ...RECIPE_ENGLISH, ...english };
 const KEY = 'vitamate.language.v1';
 
 function load(): LanguagePreference {
@@ -19,7 +20,7 @@ function resolve(preference: LanguagePreference): UiLanguage {
 
 function apply(preference: LanguagePreference): UiLanguage {
   const language = resolve(preference);
-  setUiLanguage(language, english);
+  setUiLanguage(language, DICTIONARY);
   document.documentElement.lang = language === 'en' ? 'en-US' : 'es-MX';
   return language;
 }

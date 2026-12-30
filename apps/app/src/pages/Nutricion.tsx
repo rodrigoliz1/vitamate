@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { atTime, convertText, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, uiLocale, translate } from '@vitamate/domain';
+import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, uiLocale, translate } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
+import { MealPhoto, RecipeContent } from '../components/RecipeSheet';
 import { QuantityField } from '../components/MeasureInputs';
 import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
 import { localFoodCatalog } from '../data/foodCatalog';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { mealImageUrls } from '../data/staticMedia';
 import { analyzeFoodPhoto, findFoodByBarcode, searchFoods } from '../services/api';
 import { prepareFoodPhoto } from '../services/imageCompression';
 import { pickNativePhoto } from '../services/nativeCamera';
@@ -83,7 +83,6 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   const [personal, setPersonal] = useState(EMPTY_PERSONAL);
   const [editingId, setEditingId] = useState<string | undefined>();
   const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
-  const mealImages = mealImageUrls;
   const [periodMode, setPeriodMode] = useState<PeriodMode>('day');
   const [anchorDate, setAnchorDate] = useState(() => new Date());
   const today = useToday();
@@ -481,7 +480,6 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                     <MealPlanSlotCard
                       key={slot.id}
                       slot={slot}
-                      imageUrls={mealImages}
                       selected={meals.find((meal) => meal.planSlotId === slot.id)}
                       onChoose={(index) => {
                         const option = slot.options[index];
@@ -875,10 +873,9 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   );
 };
 
-function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slot: DailyMealPlanSlot; selected?: MealEntry; imageUrls: Record<string, string>; onChoose(index: 0 | 1): void; onUndo(id: string): void }) {
-  const units = useUnits();
+function MealPlanSlotCard({ slot, selected, onChoose, onUndo }: { slot: DailyMealPlanSlot; selected?: MealEntry; onChoose(index: 0 | 1): void; onUndo(id: string): void }) {
   const selectedOption = selected ? slot.options.find((option) => option.id === selected.planOptionId) : undefined;
-  const selectedImage = selectedOption ? (imageUrls[selectedOption.id] ?? selectedOption.imageUrl) : null;
+  const options = slot.options.filter((option, index) => index === 0 || option.id !== slot.options[0].id);
   return (
     <article className={`meal-plan-slot${selected ? ' meal-plan-slot--completed' : ''}`}>
       <header>
@@ -892,7 +889,7 @@ function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slo
       </header>
       {selected ? (
         <div className="completed-meal-card">
-          <span className="meal-option-image">{selectedImage ? <img src={selectedImage} alt={selected.name} /> : <IonIcon icon={checkmarkCircleOutline} />}</span>
+          <span className="meal-option-image">{selectedOption ? <MealPhoto option={selectedOption} /> : <IonIcon icon={checkmarkCircleOutline} />}</span>
           <div>
             <small>
               <IonIcon icon={checkmarkCircleOutline} /> Comida realizada
@@ -906,20 +903,12 @@ function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slo
         </div>
       ) : (
         <div className="meal-option-grid">
-          {slot.options.map((option, index) => {
-            const imageUrl = imageUrls[option.id] ?? option.imageUrl;
+          {options.map((option, index) => {
             return (
               <details className={`meal-option${slot.selectedOptionIndex === index ? ' is-selected' : ''}`} key={`${slot.id}-${option.id}-${index}`}>
                 <summary>
                   <span className="meal-option-image">
-                    {imageUrl ? (
-                      <img src={imageUrl} alt={option.name} />
-                    ) : (
-                      <>
-                        <IonIcon icon={restaurantOutline} />
-                        <small>Imagen pendiente</small>
-                      </>
-                    )}
+                    <MealPhoto option={option} />
                   </span>
                   <span>
                     <b>
@@ -928,27 +917,15 @@ function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slo
                     </b>
                     <strong>{option.name}</strong>
                     <small>
+                      {option.calories} kcal · {option.proteinG} g P
+                    </small>
+                    <small>
                       <IonIcon icon={timeOutline} /> {option.prepMinutes} min · {RECIPE_LEVEL[option.difficulty]}
                     </small>
                   </span>
                 </summary>
                 <div className="meal-option-details">
-                  <div>
-                    <h4>Ingredientes</h4>
-                    <ul>
-                      {option.ingredients.map((ingredient) => (
-                        <li key={ingredient}>{convertText(ingredient, units)}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div>
-                    <h4>Preparación</h4>
-                    <ol>
-                      {option.steps.map((step) => (
-                        <li key={step}>{convertText(step, units)}</li>
-                      ))}
-                    </ol>
-                  </div>
+                  <RecipeContent option={option} />
                   <IonButton fill="outline" expand="block" onClick={() => onChoose(index as 0 | 1)}>
                     <IonIcon slot="start" icon={checkmarkCircleOutline} />
                     Elegir y registrar

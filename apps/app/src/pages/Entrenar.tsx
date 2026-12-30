@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
+import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
-import { barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { buildWeeklyWorkoutBalance, convertText, generateStarterWorkoutPlan, getProgressivePrescription, sessionsThisWeek, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
+import { barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, shareOutline, timeOutline, trashOutline } from 'ionicons/icons';
+import { buildWeeklyWorkoutBalance, convertText, formatLoad, generateStarterWorkoutPlan, getLocalWeekKey, getProgressivePrescription, sessionsThisWeek, trainingDayKey, trainingWeek, weekMessage, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { ExerciseGuide } from '../components/ExerciseGuide';
 import { GuidedWorkout, GuidedWorkoutBoundary } from '../components/GuidedWorkout';
@@ -10,7 +10,11 @@ import type { VitamateSnapshot } from '../data/localRepository';
 import { exerciseGuideUrls } from '../data/staticMedia';
 import { activeWorkoutRepository, createActiveWorkout, elapsedSecondsAt, formatClock, resumeWorkout, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
 import { requestWorkoutNotifications } from '../services/workoutActivity';
+import { Medal } from '../components/Medal';
+import { shareCard } from '../services/share';
+import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
+import { weekShareCard } from '../state/useAchievements';
 
 interface Props {
   snapshot: VitamateSnapshot;
@@ -27,9 +31,10 @@ interface Props {
     },
   ): void;
   onDeleteWorkout(id: string): void;
+  onAddManualWorkout(workout: { workoutDayId: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }): unknown;
 }
 
-const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout }: Props) => {
+const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout, onAddManualWorkout }: Props) => {
   const units = useUnits();
   const profile = snapshot.profile;
   const location = useLocation();
@@ -40,6 +45,9 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
   const [activeDay, setActiveDay] = useState<WorkoutDay | null>(null);
   const [replacement, setReplacement] = useState<WorkoutDay | null>(null);
   const guides = exerciseGuideUrls;
+  const today = useToday();
+  const [message, setMessage] = useState('');
+  const [marking, setMarking] = useState<WorkoutDay | null>(null);
   const [editing, setEditing] = useState<WorkoutSession | null>(null);
   const [environment, setEnvironment] = useState<TrainingEnvironment>(() => (profile?.trainingPreference === 'home' ? 'home' : 'gym'));
   const plan = useMemo(() => (profile ? generateStarterWorkoutPlan(profile, new Date(), environment) : snapshot.workoutPlan), [profile, environment, snapshot.workoutPlan]);
@@ -60,6 +68,23 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
       })) ?? [],
     [plan, guides],
   );
+
+  // `today` vuelve a calcular la semana a medianoche: el lunes regresan todos.
+  const week = useMemo(() => trainingWeek(days, snapshot.workoutSessions, new Date(`${today}T12:00:00`)), [days, snapshot.workoutSessions, today]);
+  // Al volver de una sesión, su tarjeta se despide antes de salir de la lista.
+  const pendingKeys = week.pending.map(({ id }) => trainingDayKey(id)).join();
+  const [shownKeys, setShownKeys] = useState(pendingKeys);
+  useEffect(() => {
+    if (activeDay || shownKeys === pendingKeys) return undefined;
+    const kept = new Set(pendingKeys.split(','));
+    const leaving = shownKeys.split(',').some((key) => key && !kept.has(key));
+    const timer = window.setTimeout(() => setShownKeys(pendingKeys), leaving ? 1100 : 0);
+    return () => window.clearTimeout(timer);
+  }, [activeDay, pendingKeys, shownKeys]);
+  const pendingSet = new Set(pendingKeys.split(','));
+  const shownSet = new Set([...shownKeys.split(','), ...pendingSet]);
+  const cards = days.filter(({ id }) => shownSet.has(trainingDayKey(id)));
+  const nextKey = week.pending[0] && trainingDayKey(week.pending[0].id);
 
   useEffect(() => activeWorkoutRepository.subscribe(() => setSaved(activeWorkoutRepository.load(profileKey))), [profileKey]);
 
@@ -148,38 +173,43 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
               </button>
             </div>
           </section>
-          {balance && (
-            <section className="training-requirement-card">
-              <div>
-                <p className="eyebrow">Meta semanal flexible</p>
-                <h2>
-                  {balance.caloriesBurned} / {balance.targetCalories} kcal
-                </h2>
-                <p>{balance.remainingCalories ? t`Te faltan unas ${balance.remainingCalories} kcal de actividad esta semana. Repártelas como mejor te quede.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
-              </div>
-              <span>
-                <IonIcon icon={flameOutline} />
-                <strong>{Math.min(100, Math.round((balance.caloriesBurned / balance.targetCalories) * 100))}%</strong>
-                <small>
-                  {balance.sessions} / {balance.targetSessions} sesiones
-                </small>
-              </span>
-              <Link to={`/coach?draft=${encodeURIComponent(translate('Registra mi actividad física:') + ' ')}`}>
-                <IonIcon icon={chatbubbleEllipsesOutline} /> Registrar otro entrenamiento
-              </Link>
-            </section>
-          )}
           {plan?.status === 'needs_professional_review' ? (
             <section className="safety-notice">
               <strong>Plan pendiente de revisión</strong>
               <p>Por tus respuestas de seguridad, consulta a un profesional antes de iniciar un programa personalizado.</p>
             </section>
-          ) : (
-            <section className="workout-grid">
-              {days.map((day, index) => (
-                <article className="workout-card workout-card--guided" key={day.id}>
+          ) : days.length > 0 && (
+            <>
+              {week.complete && cards.length === 0 ? (
+                <section className="week-done" aria-labelledby="week-done-title">
+                  <Medal icon="weeks" tier={5} size={112} />
+                  <p className="week-done-label"><IonIcon icon={checkmarkCircle} /> Semana completada</p>
+                  <h2 id="week-done-title">¡Bien hecho, {profile?.preferredName}!</h2>
+                  <p>{weekMessage(getLocalWeekKey(new Date(`${today}T12:00:00`)))}</p>
+                  <dl>
+                    <div><dt>{week.totals.sessions === 1 ? 'sesión' : 'sesiones'}</dt><dd>{week.totals.sessions}</dd></div>
+                    <div><dt>minutos</dt><dd>{week.totals.minutes}</dd></div>
+                    {week.totals.volumeKg > 0 ? <div><dt>levantados</dt><dd>{formatLoad(week.totals.volumeKg, units.weight)}</dd></div> : week.totals.calories > 0 && <div><dt>kcal</dt><dd>{week.totals.calories}</dd></div>}
+                  </dl>
+                  <button type="button" onClick={() => void shareCard(weekShareCard(week, units)).catch(() => setMessage('No pudimos abrir el menú para compartir.'))}><IonIcon icon={shareOutline} /> Compartir</button>
+                  <small>El lunes vuelven tus {days.length} entrenamientos. Mientras, camina, estira y duerme bien.</small>
+                </section>
+              ) : (
+                <section className="week-progress" aria-label={t`${week.done.length} de ${days.length} entrenamientos completados`}>
+                  <header><h2>Tu semana</h2><strong>{week.done.length} de {days.length}</strong></header>
+                  <div className="week-progress-track" aria-hidden="true">{days.map((day, index) => <i key={day.id} className={index < week.done.length ? 'is-done' : ''} />)}</div>
+                  <p>{week.done.length === 0 ? 'Cada entrenamiento que termines sale de esta lista.' : week.pending.length === 1 ? 'Uno más y completas tu semana.' : t`Te faltan ${week.pending.length} para completar tu semana.`}</p>
+                </section>
+              )}
+              <section className="workout-grid">
+              {cards.map((day) => {
+                const key = trainingDayKey(day.id);
+                const leaving = !pendingSet.has(key);
+                return <div className={`workout-slot${leaving ? ' is-leaving' : ''}`} key={key}>
+                <article className="workout-card workout-card--guided">
+                  {leaving && <div className="workout-card-check" role="status"><IonIcon icon={checkmarkCircle} /><strong>Completado</strong></div>}
                   <header>
-                    <span>Día {index + 1}</span>
+                    <span className={key === nextKey ? 'is-next' : ''}>{key === nextKey ? 'Sigue' : t`Día ${days.indexOf(day) + 1}`}</span>
                     <small>
                       <IonIcon icon={timeOutline} /> {day.durationMinutes} min
                     </small>
@@ -207,12 +237,48 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                       </li>
                     ))}
                   </ol>
-                  <IonButton expand="block" className="primary-button" onClick={() => startWorkout(day)}>
+                  <IonButton expand="block" className="primary-button" disabled={leaving} onClick={() => startWorkout(day)}>
                     <IonIcon slot="start" icon={playCircleOutline} />
                     {saved?.day.id === day.id ? 'Continuar entrenamiento' : 'Iniciar entrenamiento'}
                   </IonButton>
+                  <button type="button" className="workout-mark" disabled={leaving} onClick={() => setMarking(day)}>Ya lo hice por mi cuenta</button>
                 </article>
-              ))}
+                </div>;
+              })}
+              </section>
+              {week.done.length > 0 && (
+                <details className="week-completed" key={week.complete ? 'todo' : 'parcial'}>
+                  <summary>Completados esta semana <b>{week.done.length}</b></summary>
+                  {week.done.map(({ day, session }) => (
+                    <div key={day.id}>
+                      <IonIcon icon={checkmarkCircle} />
+                      <span><strong>{day.title}</strong><small>{new Intl.DateTimeFormat(uiLocale(), { weekday: 'long' }).format(new Date(session.completedAt))} · {session.durationMinutes} min</small></span>
+                      <button type="button" onClick={() => startWorkout(day)}>Repetir</button>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </>
+          )}
+          {balance && (
+            <section className="training-requirement-card">
+              <div>
+                <p className="eyebrow">Meta semanal flexible</p>
+                <h2>
+                  {balance.caloriesBurned} / {balance.targetCalories} kcal
+                </h2>
+                <p>{balance.remainingCalories ? t`Te faltan unas ${balance.remainingCalories} kcal de actividad esta semana. Repártelas como mejor te quede.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
+              </div>
+              <span>
+                <IonIcon icon={flameOutline} />
+                <strong>{Math.min(100, Math.round((balance.caloriesBurned / balance.targetCalories) * 100))}%</strong>
+                <small>
+                  {balance.sessions} / {balance.targetSessions} sesiones
+                </small>
+              </span>
+              <Link to={`/coach?draft=${encodeURIComponent(translate('Registra mi actividad física:') + ' ')}`}>
+                <IonIcon icon={chatbubbleEllipsesOutline} /> Registrar otro entrenamiento
+              </Link>
             </section>
           )}
           {snapshot.workoutSessions.length > 0 && (
@@ -264,6 +330,17 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
           </GuidedWorkoutBoundary>
         </section>
       )}
+      <IonToast isOpen={Boolean(message)} message={message} duration={2600} onDidDismiss={() => setMessage('')} />
+      <IonAlert
+        isOpen={Boolean(marking)}
+        onDidDismiss={() => setMarking(null)}
+        header="¿Marcar como hecho?"
+        message={marking ? t`Guardamos ${marking.title} con ${marking.durationMinutes} min de hoy. Puedes corregirlo o borrarlo en Sesiones recientes.` : ''}
+        buttons={[
+          { text: 'Cancelar', role: 'cancel' },
+          { text: 'Marcar como hecho', handler: () => { if (marking && profile) onAddManualWorkout({ workoutDayId: marking.id, title: marking.title, activityType: 'strength', completedAt: new Date().toISOString(), durationMinutes: marking.durationMinutes, caloriesBurned: Math.round(marking.durationMinutes * Math.max(4, profile.weightKg * 0.075)), perceivedEffort: 6 }); } },
+        ]}
+      />
       <IonAlert
         isOpen={Boolean(replacement)}
         onDidDismiss={() => setReplacement(null)}

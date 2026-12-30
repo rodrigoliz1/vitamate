@@ -8,11 +8,17 @@ export * from './units.js';
 export * from './activity.js';
 export * from './engagement/routine.js';
 export * from './engagement/progress.js';
+export * from './engagement/trainingWeek.js';
 export * from './engagement/phrases.js';
 export * from './engagement/followUp.js';
 export * from './engagement/notices.js';
 export * from './social.js';
 export * from './network.js';
+export * from './meals/foods.js';
+export * from './meals/recipes.js';
+export * from './meals/portions.js';
+export * from './meals/planner.js';
+export * from './meals/grocery.js';
 
 export type BiologicalSexForCalculation = 'female' | 'male' | 'not_provided';
 export type PrimaryGoal =
@@ -334,11 +340,19 @@ export interface MealPlanOption {
   carbohydratesG: number;
   fatG: number;
   ingredients: string[];
+  /** Misma posición que `ingredients`; null para sazonadores o un cambio escrito a mano. */
+  items?: Array<PlannedIngredient | null>;
+  seasonings?: string | null;
   steps: string[];
   prepMinutes: number;
   difficulty: UserProfile['cookingLevel'];
+  keepsDays?: number;
+  /** Costo aproximado de la porción, por persona. */
+  costMxn?: number;
   imageUrl: string | null;
 }
+
+export interface PlannedIngredient { foodId: string; amount: number }
 
 export interface DailyMealPlanSlot {
   id: string;
@@ -367,6 +381,7 @@ export interface WeeklyMealPlanDay {
 export interface WeeklyMealPlan {
   id: string;
   weekStart: string;
+  version?: string;
   days: WeeklyMealPlanDay[];
 }
 
@@ -395,7 +410,9 @@ export interface GroceryIngredientEstimate extends GroceryItem {
   sampleSize: number;
   latestObservedAt: string | null;
   geographicScope: 'city' | 'state' | 'national' | null;
-  source: 'PROFECO QQP' | 'Estimación VITAMATE · PROFECO' | null;
+  source: 'PROFECO QQP' | 'Estimación VITAMATE · PROFECO' | 'Referencia VITAMATE' | null;
+  /** Dura varias semanas (aceite, avena, miel). */
+  pantry?: boolean;
   usedInpc: boolean;
   confidence: GroceryEstimateConfidence;
   estimationBasis?: string;
@@ -411,6 +428,8 @@ export interface GroceryEstimate {
   medianTotalMxn: number | null;
   highTotalMxn: number | null;
   consumedTotalMxn: number | null;
+  /** Lo que cuesta la semana: paquetes completos y, de la despensa, solo lo usado. */
+  weekTotalMxn?: number | null;
   pricedItems: number;
   unpricedItems: number;
   categories: Array<{ category: string; medianCostMxn: number }>;
@@ -671,137 +690,6 @@ export function generateStarterWorkoutPlan(profile: UserProfile, now = new Date(
   };
 }
 
-type RecipeTemplate = {
-  id: string;
-  name: string;
-  mealTypes: MealType[];
-  patterns: DietaryPattern[];
-  tags: string[];
-  baseCalories: number;
-  prepMinutes: number;
-  difficulty: UserProfile['cookingLevel'];
-  ingredients: string[];
-  steps: string[];
-};
-
-const RECIPE_TEMPLATES: RecipeTemplate[] = [
-  { id: 'oats-berries-yogurt', name: 'Avena cremosa con frutos rojos', mealTypes: ['breakfast', 'snack'], patterns: ['omnivore', 'vegetarian', 'pescatarian', 'other'], tags: ['avena', 'yogurt', 'fruta', 'dulce'], baseCalories: 430, prepMinutes: 8, difficulty: 'basic', ingredients: ['60 g de avena', '200 g de yogurt griego natural', '120 g de frutos rojos', '15 g de nuez o almendra', 'Canela al gusto'], steps: ['Cocina la avena con agua hasta que quede cremosa.', 'Sirve con el yogurt, la fruta y las nueces.', 'Termina con canela; no requiere azúcar añadida.'] },
-  { id: 'tofu-oats-berries', name: 'Avena proteica vegetal con frutos rojos', mealTypes: ['breakfast', 'snack'], patterns: ['vegan'], tags: ['avena', 'fruta', 'vegano', 'dulce'], baseCalories: 430, prepMinutes: 8, difficulty: 'basic', ingredients: ['60 g de avena', '220 ml de bebida de soya sin azúcar', '120 g de frutos rojos', '20 g de crema de cacahuate', 'Canela al gusto'], steps: ['Cocina la avena con la bebida de soya.', 'Agrega fruta y crema de cacahuate.', 'Mezcla y termina con canela.'] },
-  { id: 'eggs-beans-tortilla', name: 'Huevos con frijoles y tortilla', mealTypes: ['breakfast', 'lunch'], patterns: ['omnivore', 'vegetarian', 'pescatarian', 'other'], tags: ['huevo', 'frijoles', 'mexicana', 'salado'], baseCalories: 510, prepMinutes: 15, difficulty: 'basic', ingredients: ['2 huevos y 150 g de claras', '120 g de frijoles de la olla', '3 tortillas de maíz', 'Pico de gallo', '30 g de aguacate'], steps: ['Cocina los huevos y claras en sartén antiadherente.', 'Calienta frijoles y tortillas.', 'Sirve con pico de gallo y aguacate.'] },
-  { id: 'chicken-rice-bowl', name: 'Bowl de pollo, arroz y verduras', mealTypes: ['lunch', 'dinner'], patterns: ['omnivore', 'other'], tags: ['pollo', 'arroz', 'verduras', 'mexicana'], baseCalories: 650, prepMinutes: 25, difficulty: 'basic', ingredients: ['170 g de pechuga de pollo', '180 g de arroz cocido', '200 g de verduras mixtas', '10 ml de aceite de oliva', 'Limón, ajo y especias'], steps: ['Sazona y cocina el pollo hasta alcanzar cocción completa.', 'Saltea las verduras con la mitad del aceite.', 'Sirve sobre el arroz y termina con limón.'] },
-  { id: 'salmon-potato-salad', name: 'Salmón con papa y ensalada fresca', mealTypes: ['lunch', 'dinner'], patterns: ['omnivore', 'pescatarian', 'other'], tags: ['salmón', 'pescado', 'papa', 'ensalada'], baseCalories: 640, prepMinutes: 30, difficulty: 'intermediate', ingredients: ['170 g de salmón', '280 g de papa', 'Ensalada de hojas, jitomate y pepino', '8 ml de aceite de oliva', 'Limón, pimienta y hierbas'], steps: ['Hornea o cocina el salmón hasta que esté bien cocido.', 'Cuece la papa y sazona con hierbas.', 'Mezcla la ensalada y sirve todo con limón.'] },
-  { id: 'turkey-pasta', name: 'Pasta integral con pavo y tomate', mealTypes: ['lunch', 'dinner'], patterns: ['omnivore', 'other'], tags: ['pasta', 'pavo', 'italiana', 'tomate'], baseCalories: 680, prepMinutes: 28, difficulty: 'intermediate', ingredients: ['90 g de pasta integral seca', '170 g de pavo molido magro', '180 g de salsa de tomate natural', '150 g de calabacita y champiñón', '10 g de queso parmesano'], steps: ['Cuece la pasta al dente.', 'Cocina el pavo por completo y agrega verduras.', 'Incorpora tomate, mezcla con la pasta y termina con queso.'] },
-  { id: 'tofu-quinoa-bowl', name: 'Bowl de tofu, quinoa y verduras', mealTypes: ['lunch', 'dinner'], patterns: ['vegan', 'vegetarian'], tags: ['tofu', 'quinoa', 'verduras', 'vegano'], baseCalories: 620, prepMinutes: 25, difficulty: 'basic', ingredients: ['200 g de tofu firme', '180 g de quinoa cocida', '220 g de verduras mixtas', '12 ml de aceite de oliva', 'Limón, paprika y salsa de soya baja en sodio'], steps: ['Dora el tofu con paprika.', 'Saltea las verduras manteniendo textura.', 'Sirve con quinoa y aderezo de limón.'] },
-  { id: 'lentil-tacos', name: 'Tacos de lenteja con aguacate', mealTypes: ['lunch', 'dinner'], patterns: ['vegan', 'vegetarian'], tags: ['lentejas', 'tacos', 'mexicana', 'vegano'], baseCalories: 590, prepMinutes: 22, difficulty: 'basic', ingredients: ['220 g de lentejas cocidas', '4 tortillas de maíz', '60 g de aguacate', 'Col morada y pico de gallo', 'Limón, comino y paprika'], steps: ['Calienta las lentejas con comino y paprika.', 'Calienta las tortillas sin aceite.', 'Arma los tacos con col, pico de gallo y aguacate.'] },
-  { id: 'greek-yogurt-fruit', name: 'Yogurt griego con fruta y semillas', mealTypes: ['snack', 'breakfast'], patterns: ['omnivore', 'vegetarian', 'pescatarian', 'other'], tags: ['yogurt', 'fruta', 'rápido'], baseCalories: 300, prepMinutes: 4, difficulty: 'basic', ingredients: ['220 g de yogurt griego natural', '1 porción de fruta', '15 g de semillas', '10 g de miel opcional'], steps: ['Sirve el yogurt en un tazón.', 'Agrega fruta y semillas.', 'Añade miel solo si forma parte de tu objetivo.'] },
-  { id: 'hummus-toast', name: 'Tostadas de hummus y vegetales', mealTypes: ['snack', 'breakfast'], patterns: ['vegan', 'vegetarian', 'omnivore', 'pescatarian', 'other'], tags: ['hummus', 'pan', 'vegano', 'rápido'], baseCalories: 320, prepMinutes: 7, difficulty: 'basic', ingredients: ['2 rebanadas de pan integral', '80 g de hummus', 'Jitomate y pepino', 'Limón y paprika'], steps: ['Tuesta el pan.', 'Unta el hummus.', 'Agrega vegetales, limón y paprika.'] },
-  { id: 'tuna-tostadas', name: 'Tostadas de atún con aguacate', mealTypes: ['lunch', 'dinner', 'snack'], patterns: ['omnivore', 'pescatarian', 'other'], tags: ['atún', 'tostadas', 'mexicana', 'rápido'], baseCalories: 500, prepMinutes: 12, difficulty: 'basic', ingredients: ['150 g de atún en agua drenado', '4 tostadas horneadas', '50 g de aguacate', 'Jitomate, cebolla y cilantro', 'Limón'], steps: ['Mezcla el atún con los vegetales y limón.', 'Distribuye sobre las tostadas.', 'Termina con aguacate.'] },
-  { id: 'chickpea-curry', name: 'Curry suave de garbanzo con arroz', mealTypes: ['lunch', 'dinner'], patterns: ['vegan', 'vegetarian'], tags: ['garbanzo', 'arroz', 'india', 'vegano'], baseCalories: 640, prepMinutes: 30, difficulty: 'intermediate', ingredients: ['220 g de garbanzo cocido', '170 g de arroz cocido', '160 g de tomate triturado', '80 ml de leche de coco ligera', 'Espinaca, curry y ajo'], steps: ['Sofríe ajo y especias brevemente.', 'Agrega tomate, garbanzo y leche de coco; cocina 12 minutos.', 'Incorpora espinaca y sirve con arroz.'] },
-];
-
-const RECIPE_MACROS: Record<string, { proteinG: number; carbohydratesG: number; fatG: number }> = {
-  'oats-berries-yogurt': { proteinG: 30, carbohydratesG: 55, fatG: 10 },
-  'tofu-oats-berries': { proteinG: 22, carbohydratesG: 58, fatG: 12 },
-  'eggs-beans-tortilla': { proteinG: 38, carbohydratesG: 55, fatG: 15 },
-  'chicken-rice-bowl': { proteinG: 55, carbohydratesG: 75, fatG: 14 },
-  'salmon-potato-salad': { proteinG: 42, carbohydratesG: 65, fatG: 23 },
-  'turkey-pasta': { proteinG: 52, carbohydratesG: 80, fatG: 17 },
-  'tofu-quinoa-bowl': { proteinG: 33, carbohydratesG: 70, fatG: 23 },
-  'lentil-tacos': { proteinG: 27, carbohydratesG: 87, fatG: 15 },
-  'greek-yogurt-fruit': { proteinG: 25, carbohydratesG: 35, fatG: 7 },
-  'hummus-toast': { proteinG: 12, carbohydratesG: 45, fatG: 10 },
-  'tuna-tostadas': { proteinG: 40, carbohydratesG: 50, fatG: 15 },
-  'chickpea-curry': { proteinG: 23, carbohydratesG: 95, fatG: 18 },
-};
-
-const RECIPE_COST_TIER: Record<string, 1 | 2 | 3> = {
-  'oats-berries-yogurt': 2, 'tofu-oats-berries': 2, 'eggs-beans-tortilla': 1,
-  'chicken-rice-bowl': 2, 'salmon-potato-salad': 3, 'turkey-pasta': 2,
-  'tofu-quinoa-bowl': 2, 'lentil-tacos': 1, 'greek-yogurt-fruit': 2,
-  'hummus-toast': 1, 'tuna-tostadas': 2, 'chickpea-curry': 1,
-};
-
-const MEAL_DISTRIBUTIONS: Record<number, number[]> = {
-  2: [0.45, 0.55], 3: [0.3, 0.4, 0.3], 4: [0.25, 0.35, 0.15, 0.25],
-  5: [0.22, 0.28, 0.12, 0.25, 0.13], 6: [0.2, 0.22, 0.1, 0.22, 0.1, 0.16],
-};
-
-function mealTypesForCount(count: number): MealType[] {
-  if (count === 2) return ['breakfast', 'dinner'];
-  if (count === 3) return ['breakfast', 'lunch', 'dinner'];
-  if (count === 4) return ['breakfast', 'lunch', 'snack', 'dinner'];
-  if (count === 5) return ['breakfast', 'lunch', 'snack', 'dinner', 'snack'];
-  return ['breakfast', 'snack', 'lunch', 'snack', 'dinner', 'snack'];
-}
-
-function hash(value: string): number {
-  let result = 0;
-  for (let index = 0; index < value.length; index += 1) result = ((result << 5) - result + value.charCodeAt(index)) | 0;
-  return Math.abs(result);
-}
-
-function scaleIngredient(value: string, factor: number): string {
-  return value.replace(/^(\d+(?:\.\d+)?)\s*(g|ml)\b/, (_match, amount: string, unit: string) => `${Math.max(1, Math.round(Number(amount) * factor / 5) * 5)} ${unit}`);
-}
-
-function optionFromTemplate(template: RecipeTemplate, target: DailyNutritionSummary, profile: UserProfile): MealPlanOption {
-  const factor = Math.max(0.65, Math.min(1.55, target.calories / template.baseCalories));
-  const macros = RECIPE_MACROS[template.id];
-  const maxDifficulty = profile.cookingLevel === 'basic' ? 'basic' : template.difficulty;
-  return {
-    id: template.id, name: template.name, mealType: template.mealTypes[0],
-    calories: Math.round(template.baseCalories * factor), proteinG: Math.round(macros.proteinG * factor), carbohydratesG: Math.round(macros.carbohydratesG * factor), fatG: Math.round(macros.fatG * factor),
-    ingredients: template.ingredients.map((item) => scaleIngredient(item, factor)), steps: template.steps,
-    prepMinutes: Math.min(profile.availableCookingMinutes ?? 30, Math.max(4, Math.round(template.prepMinutes * factor))), difficulty: maxDifficulty, imageUrl: null,
-  };
-}
-
-export function generateDailyMealPlan(profile: UserProfile, target: NutritionTarget | null, now = new Date(), imageUrls: Record<string, string> = {}): DailyMealPlan {
-  const dateKey = localDateKey(now);
-  if (!target || target.status !== 'calculated' || target.calories === null || target.proteinG === null || target.carbohydratesG === null || target.fatG === null) {
-    return { id: `meal-plan-${dateKey}`, dateKey, status: 'needs_professional_review', target: null, meals: [], note: 'Se requiere completar o revisar profesionalmente el perfil antes de crear un plan alimenticio personalizado.' };
-  }
-  const count = Math.max(2, Math.min(6, profile.mealsPerDay));
-  const distributions = MEAL_DISTRIBUTIONS[count];
-  const mealTypes = mealTypesForCount(count);
-  const dislikes = [...(profile.dislikedFoods ?? []), ...(profile.allergies ?? [])].map((item) => item.toLocaleLowerCase('es-MX'));
-  const likes = [...(profile.favoriteFoods ?? []), ...(profile.preferredCuisines ?? [])].map((item) => item.toLocaleLowerCase('es-MX'));
-  const meals = mealTypes.map((mealType, index): DailyMealPlanSlot => {
-    const ratio = distributions[index];
-    const slotTarget = {
-      calories: Math.round(target.calories! * ratio), proteinG: Math.round(target.proteinG! * ratio),
-      carbohydratesG: Math.round(target.carbohydratesG! * ratio), fatG: Math.round(target.fatG! * ratio),
-    };
-    const candidates = RECIPE_TEMPLATES.filter((recipe) => recipe.mealTypes.includes(mealType) && recipe.patterns.includes(profile.dietaryPattern) && recipe.prepMinutes <= Math.max(10, (profile.availableCookingMinutes ?? 30) + 10) && !recipe.tags.some((tag) => dislikes.some((item) => item && tag.includes(item))));
-    const ranked = (candidates.length >= 2 ? candidates : RECIPE_TEMPLATES.filter((recipe) => recipe.mealTypes.includes(mealType) && recipe.patterns.includes(profile.dietaryPattern))).sort((a, b) => {
-      const score = (recipe: RecipeTemplate) => {
-        const macros = RECIPE_MACROS[recipe.id];
-        const proteinFit = Math.abs((macros.proteinG * 4) / recipe.baseCalories - (slotTarget.proteinG * 4) / slotTarget.calories);
-        const fatFit = Math.abs((macros.fatG * 9) / recipe.baseCalories - (slotTarget.fatG * 9) / slotTarget.calories);
-        const budgetPressure = profile.foodBudget === 'economy' || profile.weeklyFoodBudgetMxn < 1100 ? 90 : profile.weeklyFoodBudgetMxn < 1600 ? 35 : 0;
-        return recipe.tags.filter((tag) => likes.some((item) => item && tag.includes(item))).length * 100
-          - (proteinFit + fatFit) * 120
-          - Math.abs(recipe.prepMinutes - (profile.availableCookingMinutes ?? 30))
-          - (RECIPE_COST_TIER[recipe.id] - 1) * budgetPressure;
-      };
-      return score(b) - score(a) || a.id.localeCompare(b.id);
-    });
-    const firstIndex = hash(`${dateKey}-${profile.preferredName}-${mealType}-${index}`) % Math.max(1, ranked.length);
-    const first = ranked[firstIndex] ?? RECIPE_TEMPLATES[0];
-    const second = ranked[(firstIndex + 1) % Math.max(1, ranked.length)] ?? RECIPE_TEMPLATES[1];
-    const options = [first, second].map((recipe) => ({ ...optionFromTemplate(recipe, slotTarget, profile), mealType, imageUrl: imageUrls[recipe.id] ?? null })) as [MealPlanOption, MealPlanOption];
-    const labels: Record<MealType, string> = { breakfast: 'Desayuno', lunch: 'Comida', dinner: 'Cena', snack: index < 3 ? 'Colación' : 'Colación tarde' };
-    return { id: `${dateKey}-${mealType}-${index}`, label: labels[mealType], mealType, target: slotTarget, options, selectedOptionIndex: 0 };
-  });
-  const summed = meals.reduce<DailyNutritionSummary>((total, meal) => ({ calories: total.calories + meal.target.calories, proteinG: total.proteinG + meal.target.proteinG, carbohydratesG: total.carbohydratesG + meal.target.carbohydratesG, fatG: total.fatG + meal.target.fatG }), { calories: 0, proteinG: 0, carbohydratesG: 0, fatG: 0 });
-  const last = meals.at(-1);
-  if (last) {
-    const corrections = { calories: target.calories - summed.calories, proteinG: target.proteinG - summed.proteinG, carbohydratesG: target.carbohydratesG - summed.carbohydratesG, fatG: target.fatG - summed.fatG };
-    last.target = { calories: last.target.calories + corrections.calories, proteinG: last.target.proteinG + corrections.proteinG, carbohydratesG: last.target.carbohydratesG + corrections.carbohydratesG, fatG: last.target.fatG + corrections.fatG };
-  }
-  return { id: `meal-plan-${dateKey}`, dateKey, status: 'ready', target: { calories: target.calories, proteinG: target.proteinG, carbohydratesG: target.carbohydratesG, fatG: target.fatG }, meals, note: 'Las cantidades son un punto de partida calculado. Ajusta por hambre, tolerancia y progreso; verifica etiquetas y alérgenos.' };
-}
-
 export function localDateKey(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -881,36 +769,8 @@ export function buildWeeklyWorkoutBalance(profile: UserProfile, sessions: Workou
   return { sessions: weekly.filter(isTrainingSession).length, targetSessions, minutes, targetMinutes, caloriesBurned, targetCalories, remainingMinutes: Math.max(0, targetMinutes - minutes), remainingCalories: Math.max(0, targetCalories - caloriesBurned) };
 }
 
-const WEEKDAY_LABELS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-
-export function generateWeeklyMealPlan(profile: UserProfile, target: NutritionTarget | null, now = new Date(), imageUrls: Record<string, string> = {}): WeeklyMealPlan {
-  const start = startOfLocalWeek(now);
-  const days = WEEKDAY_LABELS.map((label, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const rotationDays = Math.max(1, Math.min(7, profile.mealPrepRotationDays ?? 3));
-    const sourceDate = new Date(start);
-    if (profile.mealPreparationPreference === 'meal_prep') {
-      sourceDate.setDate(start.getDate() + (profile.mealPrepStructure === 'same_by_meal' ? 0 : Math.floor(index / rotationDays) * rotationDays));
-    } else sourceDate.setDate(start.getDate() + index);
-    const sourcePlan = generateDailyMealPlan(profile, target, sourceDate, imageUrls);
-    const dateKey = localDateKey(date);
-    const plan = profile.mealPreparationPreference === 'meal_prep' ? {
-      ...sourcePlan,
-      id: `meal-plan-${dateKey}`,
-      dateKey,
-      meals: sourcePlan.meals.map((slot, slotIndex) => ({ ...slot, id: `${dateKey}-${slot.mealType}-${slotIndex}` })),
-      note: profile.mealPrepStructure === 'same_by_meal'
-        ? 'Meal prep: cada tipo de comida se repite durante la semana para cocinar por lotes.'
-        : `Meal prep: el menú completo rota cada ${rotationDays} días para reducir tiempo de cocina.`,
-    } : sourcePlan;
-    return { dateKey, label, plan };
-  });
-  return { id: `weekly-meal-plan-${localDateKey(start)}`, weekStart: localDateKey(start), days };
-}
-
 /** Rehace el menú a media semana sin tocar los días que ya pasaron ni lo que se eligió y sigue disponible. */
-export function refreshWeeklyMealPlan(previous: WeeklyMealPlan | null, next: WeeklyMealPlan, now = new Date()): WeeklyMealPlan {
+export function refreshWeeklyMealPlan(previous: WeeklyMealPlan | null, next: WeeklyMealPlan, now = new Date(), keep: ReadonlySet<string> = new Set()): WeeklyMealPlan {
   if (!previous || previous.weekStart !== next.weekStart) return next;
   const today = localDateKey(now);
   return { ...next, days: next.days.map((day) => {
@@ -919,6 +779,7 @@ export function refreshWeeklyMealPlan(previous: WeeklyMealPlan | null, next: Wee
     if (day.dateKey < today) return before;
     return { ...day, plan: { ...day.plan, meals: day.plan.meals.map((slot) => {
       const old = before.plan.meals.find(({ id }) => id === slot.id);
+      if (old && keep.has(slot.id)) return old;
       const chosen = old?.options[old.selectedOptionIndex ?? 0]?.id;
       const index = slot.options.findIndex(({ id }) => id === chosen);
       return index < 0 ? slot : { ...slot, selectedOptionIndex: index as 0 | 1 };
@@ -984,40 +845,14 @@ export function replaceWeeklyMealPlanIngredient(plan: WeeklyMealPlan, ingredient
           const ingredients = selected.ingredients.map((ingredient) => [ingredient, translate(ingredient)].some((name) => name.toLocaleLowerCase('es-MX').includes(needle)) ? replacementIngredient.trim() : ingredient);
           if (ingredients.every((ingredient, index) => ingredient === selected.ingredients[index])) return slot;
           const options = [...slot.options] as [MealPlanOption, MealPlanOption];
-          options[optionIndex] = { ...selected, ingredients };
+          // Lo escrito a mano ya no corresponde a un ingrediente con precio conocido.
+          const items = selected.items?.map((item, index) => (ingredients[index] === selected.ingredients[index] ? item : null));
+          options[optionIndex] = { ...selected, ingredients, items };
           return { ...slot, options };
         }),
       },
     })),
   };
-}
-
-function normalizeIngredientName(value: string): string {
-  return value.trim().replace(/^(de|del)\s+/i, '').replace(/\s+/g, ' ');
-}
-
-export function buildWeeklyGroceryList(plan: WeeklyMealPlan, choices: Record<string, 0 | 1> = {}): { items: GroceryItem[] } {
-  const aggregated = new Map<string, { name: string; quantity: number; unit: GroceryItem['unit'] }>();
-  const add = (nameValue: string, quantity: number, unit: GroceryItem['unit']) => {
-    const name = normalizeIngredientName(nameValue);
-    const key = `${name.toLocaleLowerCase('es-MX')}|${unit}`;
-    const current = aggregated.get(key);
-    aggregated.set(key, { name, unit, quantity: (current?.quantity ?? 0) + quantity });
-  };
-  for (const day of plan.days) for (const slot of day.plan.meals) {
-    const option = slot.options[choices[slot.id] ?? slot.selectedOptionIndex ?? 0];
-    for (const ingredient of option.ingredients) {
-      const match = ingredient.match(/^(\d+(?:\.\d+)?)\s*(g|ml)\s+(?:de\s+)?(.+)$/i);
-      if (match) { add(match[3], Number(match[1]), match[2].toLowerCase() as 'g' | 'ml'); continue; }
-      const composite = ingredient.match(/^(\d+(?:\.\d+)?)\s+(.+?)\s+y\s+(\d+(?:\.\d+)?)\s*(g|ml)\s+(?:de\s+)?(.+)$/i);
-      if (composite) { add(composite[2], Number(composite[1]), 'pieza'); add(composite[5], Number(composite[3]), composite[4].toLowerCase() as 'g' | 'ml'); continue; }
-      const pieces = ingredient.match(/^(\d+(?:\.\d+)?)\s+(?:porci[oó]n(?:es)?\s+de\s+|rebanadas?\s+de\s+)?(.+)$/i);
-      if (pieces) { add(pieces[2], Number(pieces[1]), 'pieza'); continue; }
-      add(ingredient, 1, 'pieza');
-    }
-  }
-  const items = [...aggregated.entries()].map(([id, item]) => ({ ...item, id, quantity: Math.round(item.quantity * 10) / 10 })).sort((a, b) => a.name.localeCompare(b.name, 'es-MX'));
-  return { items };
 }
 
 /** Lunes de la semana, como clave estable para agrupar. */

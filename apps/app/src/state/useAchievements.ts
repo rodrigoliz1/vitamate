@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { activeDayKeys, computeLevel, computeStreak, earnedTrophies, formatLoad, goalProgress, localDateKey, trophySeries, type EngagementHistory, type Level, type MeasurementUnits, type PersonalGoal, type Trophy, t } from '@vitamate/domain';
+import { activeDayKeys, computeLevel, computeStreak, earnedTrophies, formatLoad, getLocalWeekKey, goalProgress, localDateKey, trainingWeek, trophySeries, weekMessage, type TrainingWeek, type EngagementHistory, type Level, type MeasurementUnits, type PersonalGoal, type Trophy, t } from '@vitamate/domain';
 import type { CelebrationItem } from '../components/Celebration';
+import type { ShareCard } from '../services/share';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { goalTitle } from '../components/goalText';
 
+const WEEK_SHOWN_KEY = 'vitamate.week-done.shown.v1';
 const STREAK_SHOWN_KEY = 'vitamate.streak.shown.v1';
 
 /** Recalcula rachas y trofeos solo cuando cambian los registros. */
@@ -36,6 +38,14 @@ const goalItem = (goal: PersonalGoal, units: MeasurementUnits): CelebrationItem 
   share: { art: { icon: 'goal', tier: 4 }, value: 'Meta cumplida', title: goal.kind === 'weight' ? 'Llegué al objetivo que me propuse' : goalTitle(goal, units) },
 });
 
+/** Reconocimiento por terminar todos los entrenamientos de la semana; también se comparte desde Entrenar. */
+export function weekShareCard(week: TrainingWeek, units: MeasurementUnits): ShareCard {
+  const { sessions, minutes, volumeKg } = week.totals;
+  return { art: { icon: 'weeks', tier: 5 }, value: 'Semana completa', title: week.done.length === 1 ? 'Terminé mi entrenamiento de la semana' : t`Terminé mis ${week.done.length} entrenamientos`,
+    stats: [{ value: String(sessions), label: sessions === 1 ? 'sesión' : 'sesiones' }, { value: String(minutes), label: 'minutos' }, ...(volumeKg ? [{ value: formatLoad(volumeKg, units.weight), label: 'levantados' }] : [])] };
+}
+const weekItem = (week: TrainingWeek, units: MeasurementUnits, name: string): CelebrationItem => ({ id: `week-${getLocalWeekKey()}`, eyebrow: 'Semana completada', title: t`¡Lo lograste, ${name}!`, detail: weekMessage(getLocalWeekKey()), art: { icon: 'weeks', tier: 5 }, share: weekShareCard(week, units) });
+
 /**
  * Detecta lo nuevo, lo guarda y lo entrega para celebrarlo. Espera a que no haya
  * un entrenamiento o una hoja abierta: el festejo nunca interrumpe.
@@ -51,23 +61,27 @@ export function useAchievements(snapshot: VitamateSnapshot, ready: boolean, unit
     const trophies = earnedTrophies(series).filter(({ id }) => !engagement.trophies[id]);
     const goals = engagement.goals.filter((goal) => !goal.completedAt && goalProgress(goal, history, streak).done);
     const leveled = level.number > engagement.level;
+    // Solo el día en que se termina: abrir otro teléfono después no lo repite.
+    const week = trainingWeek(snapshot.workoutPlan?.days ?? [], snapshot.workoutSessions);
+    const weekIsNew = week.completedAt !== null && localDateKey(new Date(week.completedAt)) === localDateKey() && window.localStorage.getItem(WEEK_SHOWN_KEY) !== getLocalWeekKey();
     const streakIsNew = streak.activeToday && window.localStorage.getItem(STREAK_SHOWN_KEY) !== localDateKey();
-    if (!trophies.length && !goals.length && !leveled && !streakIsNew) return undefined;
+    if (!trophies.length && !goals.length && !leveled && !weekIsNew && !streakIsNew) return undefined;
 
     const busy = () => document.body.classList.contains('guided-workout-active') || document.querySelector('ion-modal:not(.overlay-hidden), ion-alert:not(.overlay-hidden), ion-action-sheet:not(.overlay-hidden)') !== null;
     const timer = window.setInterval(() => {
       if (busy() || document.hidden) return;
       window.clearInterval(timer);
       window.localStorage.setItem(STREAK_SHOWN_KEY, localDateKey());
-      if (trophies.length || goals.length || leveled) {
-        record({ trophyIds: trophies.map(({ id }) => id), goalIds: goals.map(({ id }) => id), level: level.number });
+      if (weekIsNew) window.localStorage.setItem(WEEK_SHOWN_KEY, getLocalWeekKey());
+      if (trophies.length || goals.length || leveled || weekIsNew) {
+        if (trophies.length || goals.length || leveled) record({ trophyIds: trophies.map(({ id }) => id), goalIds: goals.map(({ id }) => id), level: level.number });
         // De cada serie solo se festeja el escalón más alto.
         const top = [...new Map(trophies.map((trophy) => [trophy.seriesId, trophy])).values()];
-        setItems((current) => [...current, ...goals.map((goal) => goalItem(goal, units)), ...top.map((trophy) => trophyItem(trophy, units)), ...(leveled ? [levelItem(level)] : [])]);
+        setItems((current) => [...current, ...(weekIsNew ? [weekItem(week, units, snapshot.profile?.preferredName ?? '')] : []), ...goals.map((goal) => goalItem(goal, units)), ...top.map((trophy) => trophyItem(trophy, units)), ...(leveled ? [levelItem(level)] : [])]);
       } else setStreakNotice(streak.current);
     }, 700);
     return () => window.clearInterval(timer);
-  }, [ready, level, series, engagement, history, streak, units, record]);
+  }, [ready, level, series, engagement, history, streak, units, record, snapshot.workoutPlan, snapshot.workoutSessions, snapshot.profile?.preferredName]);
 
   const clear = useCallback(() => setItems([]), []);
   const clearStreak = useCallback(() => setStreakNotice(null), []);

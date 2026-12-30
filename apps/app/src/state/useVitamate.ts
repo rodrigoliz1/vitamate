@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, mergeHealthWorkouts, routineFor, refreshWeeklyMealPlan, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, reconcileCloudSnapshot } from '../services/cloudRepository';
@@ -11,6 +11,7 @@ import { isCancelled, loadBillingOffers, loadVoiceOffers, manageSubscription, na
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
 import type { WellnessReminder } from '../models/reminders';
 import { useToday } from './today';
+import { buildMenu, needsMenu, withMenu } from './menu';
 import { syncReminderNotifications } from '../services/reminders';
 import { clearInbox, closeInbox } from '../services/inbox';
 import { syncEngagementNotices } from '../services/engagementNotices';
@@ -298,8 +299,8 @@ export function useVitamate() {
   // El lunes empieza otra semana aunque la app siga abierta.
   const today = useToday();
   useEffect(() => {
-    if (cloudSnapshotReady && snapshot.profile && snapshot.nutritionTarget && !weeklyMealPlanForDate(snapshot.mealPlans)) {
-      update((current) => current.profile && !weeklyMealPlanForDate(current.mealPlans) ? { ...current, mealPlans: [...current.mealPlans, generateWeeklyMealPlan(current.profile, current.nutritionTarget)].slice(-8) } : current);
+    if (cloudSnapshotReady && snapshot.profile && snapshot.nutritionTarget && needsMenu(snapshot.mealPlans)) {
+      update((current) => current.profile && needsMenu(current.mealPlans) ? { ...current, mealPlans: withMenu(current.mealPlans, buildMenu(current.profile, current.nutritionTarget, current.mealPlans, current.meals)) } : current);
     }
   }, [cloudSnapshotReady, snapshot.mealPlans, snapshot.nutritionTarget, snapshot.profile, today, update]);
 
@@ -386,7 +387,7 @@ export function useVitamate() {
         profile,
         nutritionTarget,
         workoutPlan: generateStarterWorkoutPlan(profile),
-        mealPlans: [generateWeeklyMealPlan(profile, nutritionTarget)],
+        mealPlans: [buildMenu(profile, nutritionTarget)],
         planSelectionCompleted: false,
         preferences: { ...current.preferences, routineReviewed: Boolean(profile.routine) },
         weightEntries: current.weightEntries.length
@@ -492,11 +493,11 @@ export function useVitamate() {
   );
 
   const addManualWorkout = useCallback(
-    (workout: { id?: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }) => {
+    (workout: { id?: string; workoutDayId?: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }) => {
       const id = workout.id ?? createId();
       const session: WorkoutSession = {
         id,
-        workoutDayId: 'manual',
+        workoutDayId: workout.workoutDayId ?? 'manual',
         workoutTitle: workout.title,
         completedAt: workout.completedAt,
         startedAt: new Date(new Date(workout.completedAt).getTime() - workout.durationMinutes * 60_000).toISOString(),
@@ -506,7 +507,7 @@ export function useVitamate() {
         activityType: workout.activityType,
         caloriesBurned: workout.caloriesBurned,
         requirementCreditMinutes: workout.durationMinutes,
-        feedback: t`Actividad registrada por VITACOACH: ${workout.durationMinutes} min y ${workout.caloriesBurned} kcal estimadas.`,
+        feedback: workout.workoutDayId ? undefined : t`Actividad registrada por VITACOACH: ${workout.durationMinutes} min y ${workout.caloriesBurned} kcal estimadas.`,
       };
       update((current) => ({
         ...current,
@@ -602,13 +603,13 @@ export function useVitamate() {
     (input: UserProfile) => {
       const profile = matchRoutine(input, latestSnapshot.current.profile);
       const nutritionTarget = calculateNutritionTarget(profile);
-      const newPlan = refreshWeeklyMealPlan(weeklyMealPlanForDate(latestSnapshot.current.mealPlans), generateWeeklyMealPlan(profile, nutritionTarget));
+      const newPlan = buildMenu(profile, nutritionTarget, latestSnapshot.current.mealPlans, latestSnapshot.current.meals);
       update((current) => ({
         ...current,
         profile,
         nutritionTarget,
         workoutPlan: generateStarterWorkoutPlan(profile),
-        mealPlans: [...current.mealPlans.filter((plan) => plan.weekStart !== newPlan.weekStart), newPlan].slice(-8),
+        mealPlans: withMenu(current.mealPlans, newPlan),
       }));
     },
     [update],
@@ -628,11 +629,11 @@ export function useVitamate() {
         }
         const profile = matchRoutine(merged, current.profile);
         const nutritionTarget = calculateNutritionTarget(profile);
-        const menu = touched(MENU_CHANGES) ? refreshWeeklyMealPlan(weeklyMealPlanForDate(current.mealPlans), generateWeeklyMealPlan(profile, nutritionTarget)) : null;
+        const menu = touched(MENU_CHANGES) ? buildMenu(profile, nutritionTarget, current.mealPlans, current.meals) : null;
         return {
           ...current, profile, nutritionTarget,
           workoutPlan: touched(WORKOUT_CHANGES) ? generateStarterWorkoutPlan(profile) : current.workoutPlan,
-          mealPlans: menu ? [...current.mealPlans.filter((plan) => plan.weekStart !== menu.weekStart), menu].slice(-8) : current.mealPlans,
+          mealPlans: menu ? withMenu(current.mealPlans, menu) : current.mealPlans,
         };
       });
     },

@@ -1,4 +1,4 @@
-import { generateStarterWorkoutPlan, generateWeeklyMealPlan, weeklyMealPlanForDate, type
+import { generateStarterWorkoutPlan, type
   CoachChatMessage,
   CoachMemory,
   HealthDocumentSummary,
@@ -13,6 +13,7 @@ import { generateStarterWorkoutPlan, generateWeeklyMealPlan, weeklyMealPlanForDa
   WorkoutSession,
   WeeklyMealPlan,
 } from '@vitamate/domain';
+import { buildMenu, KEPT_MENUS, needsMenu, withMenu } from '../state/menu';
 import type { ReminderLog, WellnessReminder } from '../models/reminders';
 
 export interface EngagementState {
@@ -108,8 +109,8 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
   } : null;
   const legacyPlan = !value.workoutPlan || value.workoutPlan.version !== 'progressive-1.2.0' || value.workoutPlan.days.some((day) => day.exercises.some((exercise) => !exercise.slug || !Array.isArray(exercise.instructions)));
   let mealPlans = normalizeMealPlans(value.mealPlans);
-  if (profile && value.nutritionTarget && !weeklyMealPlanForDate(mealPlans)) {
-    mealPlans = [...mealPlans, generateWeeklyMealPlan(profile, value.nutritionTarget)];
+  if (profile && value.nutritionTarget && needsMenu(mealPlans)) {
+    mealPlans = withMenu(mealPlans, buildMenu(profile, value.nutritionTarget, mealPlans, value.meals));
   }
   return {
     ...EMPTY,
@@ -127,7 +128,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
     healthDocuments: value.healthDocuments ?? [],
     reminders: value.reminders ?? [],
     reminderLogs: value.reminderLogs ?? [],
-    mealPlans: mealPlans.slice(-8),
+    mealPlans: mealPlans.slice(-KEPT_MENUS),
     engagement: { ...EMPTY.engagement, ...value.engagement },
     preferences: { ...EMPTY.preferences, ...value.preferences },
     planSelectionCompleted: value.planSelectionCompleted ?? (Boolean(value.profile) && (value.schemaVersion ?? 0) < 5),

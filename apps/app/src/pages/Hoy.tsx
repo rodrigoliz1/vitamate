@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { alarmOutline, barbellOutline, settingsOutline, chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline } from 'ionicons/icons';
-import { localDateKey, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, sessionsThisWeek, summarizeNutritionDay, t, uiLocale } from '@vitamate/domain';
+import { localDateKey, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, sessionsThisWeek, summarizeNutritionDay, trainingWeek, type TrainingWeek, t, uiLocale } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { Flame } from '../components/Medal';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
@@ -22,7 +22,10 @@ const Hoy = ({ snapshot, isPremium, health }: { snapshot: VitamateSnapshot; isPr
   if (!profile) return null;
   const totals = summarizeNutritionDay(meals);
   const sessions = sessionsThisWeek(snapshot.workoutSessions);
-  const targetSessions = snapshot.workoutPlan?.days.length ?? profile.weeklyTrainingDays;
+  const week = trainingWeek(snapshot.workoutPlan?.days ?? [], snapshot.workoutSessions);
+  const planned = week.done.length + week.pending.length;
+  const doneSessions = planned ? week.done.length : sessions.length;
+  const targetSessions = planned || profile.weeklyTrainingDays;
   const hasTarget = target?.status === 'calculated' && target.calories !== null;
   const allowance = movementAllowance(profile, target, health.summary?.activeCaloriesToday);
   const dayCalories = hasTarget ? target.calories! + allowance : null;
@@ -35,7 +38,7 @@ const Hoy = ({ snapshot, isPremium, health }: { snapshot: VitamateSnapshot; isPr
   const date = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   // Con una sesión abierta, la barra inferior ya es el siguiente paso.
-  const nextStep = training ? null : findNextStep(snapshot, history, sessions.filter((session) => session.source !== 'apple_health').length);
+  const nextStep = training ? null : findNextStep(snapshot, history, week);
 
   return <IonPage className="app-page"><IonContent fullscreen>
     <main className="page-shell dashboard-shell">
@@ -50,11 +53,11 @@ const Hoy = ({ snapshot, isPremium, health }: { snapshot: VitamateSnapshot; isPr
           <div className="energy-card__heading"><div className="calorie-value"><strong>{(hasTarget ? exceeded ? totals.calories - dayCalories! : remaining! : totals.calories).toLocaleString(uiLocale())}</strong><span>{hasTarget ? exceeded ? 'kcal de más' : 'kcal disponibles' : 'kcal consumidas'}</span>{hasTarget && <small>{totals.calories.toLocaleString(uiLocale())} de {dayCalories!.toLocaleString(uiLocale())} kcal{allowance > 0 && t` (+${allowance} por moverte)`}</small>}</div>{hasTarget && <div className="energy-ring" role="img" aria-label={t`${rawProgress}% de tu meta`} style={{ '--progress': `${progress * 3.6}deg` } as CSSProperties}><span>{rawProgress}%</span></div>}</div>
           <div className="macro-grid"><Macro label="Proteína" value={totals.proteinG} target={target?.proteinG ?? null} /><Macro label="Carbos" value={totals.carbohydratesG} target={target?.carbohydratesG ?? null} tone="peach" /><Macro label="Grasa" value={totals.fatG} target={target?.fatG ?? null} tone="navy" /></div>
         </section>
-        <Link to="/entrenar" className="week-card">
-          <header className="card-head"><h2>Entrenamiento semanal</h2><span>Ver plan <IonIcon icon={chevronForward} /></span></header>
-          <strong>{sessions.length}<small> de {targetSessions} sesiones</small></strong>
-          <div className="week-dots" aria-hidden="true">{Array.from({ length: Math.max(1, targetSessions) }, (_, index) => <i key={index} className={index < sessions.length ? 'is-done' : ''} />)}</div>
-          <p>{weeklyWorkout.remainingMinutes ? t`Llevas ${weeklyWorkout.minutes} min. Te faltan ${weeklyWorkout.remainingMinutes} min esta semana.` : 'Cumpliste tu meta semanal. Lo que sigue es recuperarte bien.'}</p>
+        <Link to="/entrenar" className={`week-card${week.complete ? ' week-card--done' : ''}`}>
+          <header className="card-head"><h2>{week.complete ? 'Semana completada' : 'Entrenamiento semanal'}</h2><span>Ver plan <IonIcon icon={chevronForward} /></span></header>
+          <strong>{doneSessions}<small> de {targetSessions} sesiones</small></strong>
+          <div className="week-dots" aria-hidden="true">{Array.from({ length: Math.max(1, targetSessions) }, (_, index) => <i key={index} className={index < doneSessions ? 'is-done' : ''} />)}</div>
+          <p>{week.complete ? 'Completaste todos tus entrenamientos. Lo que sigue es recuperarte bien.' : week.done.length > 0 ? week.pending.length === 1 ? t`Solo falta ${week.pending[0].title} para completar tu semana.` : t`Sigue ${week.pending[0].title}. Te faltan ${week.pending.length} para completar tu semana.` : weeklyWorkout.remainingMinutes ? t`Llevas ${weeklyWorkout.minutes} min. Te faltan ${weeklyWorkout.remainingMinutes} min esta semana.` : 'Cumpliste tu meta semanal. Lo que sigue es recuperarte bien.'}</p>
         </Link>
       </div>
       {health.summary && <MovementCard summary={health.summary} sessions={snapshot.workoutSessions} allowance={allowance} busy={health.busy} onEnableWorkouts={health.connect} />}
@@ -83,17 +86,16 @@ function MovementCard({ summary, sessions, allowance, busy, onEnableWorkouts }: 
 interface NextStep { title: string; body: string; action: string; path: string; tone: 'setup' | 'care' | 'plan' }
 
 /** Una sola tarjeta: lo más útil en este momento, nunca una lista de pendientes. */
-function findNextStep(snapshot: VitamateSnapshot, history: ReturnType<typeof useEngagement>['history'], sessionsDone: number, now = new Date()): NextStep | null {
+function findNextStep(snapshot: VitamateSnapshot, history: ReturnType<typeof useEngagement>['history'], week: TrainingWeek, now = new Date()): NextStep | null {
   const { profile } = snapshot;
   if (!profile) return null;
   if (!snapshot.preferences.routineReviewed) return { title: '¿A qué hora comes y entrenas?', body: 'Dinos tus horarios y te acompañamos a esas horas.', action: 'Elegir', path: '/ajustes', tone: 'setup' };
   const routine = routineFor(profile);
   const followUp = assessFollowUp(history, routine, now);
   if (followUp) return { title: followUp.title, body: followUp.body, action: followUp.action, path: followUp.path, tone: 'care' };
-  const days = snapshot.workoutPlan?.status === 'needs_professional_review' ? [] : snapshot.workoutPlan?.days ?? [];
+  const day = snapshot.workoutPlan?.status === 'needs_professional_review' ? undefined : week.pending[0];
   const trainingAt = atTime(now, routine.trainingTime);
-  if (days.length && trainingPending(history, routine, now) && now.getTime() >= trainingAt.getTime() - 2 * 3_600_000) {
-    const day = days[sessionsDone % days.length];
+  if (day && trainingPending(history, routine, now) && now.getTime() >= trainingAt.getTime() - 2 * 3_600_000) {
     return { title: t`Hoy toca ${day.title}`, body: t`${day.durationMinutes} min · ${day.exercises.length} ejercicios · ${routine.trainingTime}`, action: 'Empezar', path: `/entrenar?empezar=${encodeURIComponent(day.id)}`, tone: 'plan' };
   }
   const meal = nextMeal(history, routine, now);

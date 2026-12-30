@@ -930,3 +930,119 @@ ion-action-sheet .action-sheet-group-cancel.sc-ion-action-sheet-ios .action-shee
 /* Los avisos breves salen arriba de la barra, no encima. */
 @media (max-width: 1023px) { ion-toast.toast-position-bottom, ion-toast { --ion-safe-area-bottom: var(--chrome-bottom); } }
 .coach-conversation .coach-message--user:not(.coach-message--call) > div p, :root[data-theme='dark'] .coach-conversation .coach-message--user:not(.coach-message--call) > div p { color: var(--on-action) !important; }
+
+/* ---------- Menú semanal, recetas y presupuesto ---------- */
+.weekly-plan-hero .weekly-budget-button > i { grid-column: 1 / -1; }
+.budget-meter { width: 100%; height: 6px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: rgba(255, 255, 255, .18); }
+.budget-meter > i { display: block; height: 100%; border-radius: inherit; background: var(--vita-lime, #afd83a); transform-origin: left; transition: transform .5s var(--glide); }
+.budget-meter.is-over > i { background: #ffb020; }
+.weekly-plan-hero .budget-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: none; margin: 0; font-size: .875rem; }
+.budget-status button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 99px; color: var(--on-action); background: var(--vita-action); font-size: .875rem; font-weight: 650; }
+.weekly-meal-card > button.weekly-meal-image { width: 100%; padding: 0; border: 0; }
+.weekly-meal-card { align-items: start; }
+.weekly-meal-card > div:nth-child(2) strong { line-height: 1.25; text-wrap: balance; }
+.weekly-day-plan > header { align-items: baseline; }
+.recipe-sheet { padding-top: 0; }
+.recipe-photo { position: relative; display: grid; place-items: center; height: clamp(200px, 32vh, 300px); margin: 0 -22px 16px; overflow: hidden; color: var(--vita-muted); background: var(--fill); font-size: 2.2rem; }
+.recipe-photo img { width: 100%; height: 100%; object-fit: cover; }
+.recipe-photo > button { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; color: white; background: rgba(16, 18, 20, .55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-size: 1.25rem; }
+.recipe-sheet > small { color: var(--accent-text); font-size: .875rem; font-weight: 600; }
+.recipe-sheet > h2 { margin: 2px 0 6px; text-wrap: balance; }
+.recipe-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 14px; color: var(--vita-muted); font-size: .9375rem; }
+.recipe-facts span { display: inline-flex; align-items: center; gap: 5px; }
+.recipe-macros { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin: 0 0 20px; }
+.recipe-macros div { display: grid; gap: 2px; padding: 11px 6px; border-radius: 14px; background: var(--fill); text-align: center; }
+.recipe-macros dt { color: var(--vita-muted); font-size: .75rem; }
+.recipe-macros dd { margin: 0; font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.recipe-content { display: grid; gap: 18px; }
+.recipe-content h3 { margin: 0 0 8px; font-size: 1.0625rem; font-weight: 650; }
+.recipe-content ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.recipe-content li { font-size: 1rem; line-height: 1.4; }
+.recipe-content ul li { padding: 9px 0; border-bottom: 1px solid var(--card-line); }
+.recipe-content ol { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.recipe-content ol li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; counter-increment: step; }
+.recipe-content ol li::before { content: counter(step); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--on-action); background: var(--vita-action); font-size: .875rem; font-weight: 700; }
+.recipe-seasonings { margin: 10px 0 0; color: var(--vita-muted); font-size: .9375rem; line-height: 1.45; }
+.recipe-keeps { display: flex; align-items: center; gap: 9px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--fill); font-size: .9375rem; }
+.meal-option-details .recipe-content { font-size: 1rem; }
+.meal-option-details :is(ul, ol) { padding: 0; color: var(--vita-ink); }
+.meal-option-details .recipe-content li { font-size: .9375rem; }
+.swap-intro { margin: 0 0 12px; color: var(--vita-muted); font-size: .9375rem; line-height: 1.45; }
+.swap-list { display: grid; margin-bottom: 14px; }
+.swap-list > button { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 13px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--card-line); color: var(--vita-ink); background: none; text-align: left; transition: opacity .15s; }
+.swap-list > button:active { opacity: .55; }
+.swap-list .weekly-meal-image { height: 72px; }
+.swap-list > button > span:nth-child(2) { display: grid; gap: 3px; }
+.swap-list strong { font-size: 1rem; font-weight: 600; line-height: 1.25; }
+.swap-list small { color: var(--vita-muted); font-size: .8125rem; }
+.swap-list em { color: var(--vita-muted); font-size: .8125rem; font-style: normal; font-weight: 600; }
+.swap-list em.is-cheaper { color: var(--accent-text); }
+.swap-list > button > ion-icon { color: var(--vita-muted); }
+.budget-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.budget-chips button { min-height: 44px; border: 0; border-radius: 13px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.budget-chips button.is-active { color: var(--on-action); background: var(--vita-action); }
+.budget-comparison { min-height: 104px; align-content: center; }
+.nutrition-period-tabs.grocery-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; margin-bottom: 12px; }
+:root[data-theme='dark'] .market-partial { color: #f3d58a; background: rgba(255, 196, 61, .12); }
+@media (prefers-reduced-motion: reduce) { .budget-meter > i { transition: none; } }
+
+.grocery-aisle > h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 2px; font-size: 1.0625rem; font-weight: 650; }
+.grocery-aisle > h3 small { color: var(--vita-muted); font-size: .8125rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.market-grocery-list article { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 0; }
+.market-grocery-list article > label { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 0; cursor: pointer; }
+.market-grocery-list article > label > span { display: grid; gap: 2px; }
+.market-grocery-list article > a { grid-column: auto; }
+.market-grocery-list input[type='checkbox'] { flex: 0 0 auto; -webkit-appearance: none; appearance: none; display: grid; place-items: center; width: 26px; height: 26px; margin: 0; border: 2px solid var(--fill-strong); border-radius: 50%; background: transparent; transition: background .15s, border-color .15s; }
+.market-grocery-list input[type='checkbox']:checked { border-color: var(--vita-action); background: var(--vita-action); }
+.market-grocery-list input[type='checkbox']:checked::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid var(--on-action); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+
+/* ---------- Semana de entrenamiento ---------- */
+.week-progress { margin: 0 0 14px; padding: 16px 18px; border: 1px solid var(--card-line); border-radius: 20px; background: var(--card); }
+.week-progress header { display: flex; align-items: baseline; justify-content: space-between; }
+.week-progress h2 { margin: 0; font-size: 1.1875rem; font-weight: 650; }
+.week-progress header strong { font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.week-progress p { margin: 10px 0 0; color: var(--vita-muted); font-size: .9375rem; }
+.week-progress-track { display: flex; gap: 6px; margin-top: 12px; }
+.week-progress-track i { position: relative; flex: 1; height: 8px; overflow: hidden; border-radius: 8px; background: var(--fill-strong); }
+.week-progress-track i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--vita-action); transform: scaleX(0); transform-origin: left; transition: transform .6s var(--glide); }
+.week-progress-track i.is-done::after { transform: none; }
+.workout-grid .workout-slot { display: grid; grid-template-rows: 1fr; min-width: 0; }
+.workout-slot > .workout-card { position: relative; min-height: 0; overflow: hidden; }
+.workout-slot.is-leaving { animation: slot-collapse .42s var(--glide) .66s both; }
+.workout-slot.is-leaving > .workout-card { animation: slot-fade .3s ease-out .6s both; }
+@keyframes slot-collapse { from { grid-template-rows: 1fr; margin-bottom: 0; } to { grid-template-rows: 0fr; margin-bottom: -14px; } }
+@keyframes slot-fade { to { opacity: 0; transform: scale(.97); padding-block: 0; } }
+.workout-card-check { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--accent-text); background: var(--card); animation: check-in .25s ease-out both; }
+.workout-card-check ion-icon { font-size: 4rem; animation: check-pop .45s var(--spring) both; }
+.workout-card-check strong { font-size: 1.25rem; }
+@keyframes check-in { from { opacity: 0; } }
+@keyframes check-pop { from { transform: scale(.7); } }
+.workout-card header .is-next { color: var(--accent-text); font-weight: 650; }
+.workout-mark { width: 100%; min-height: 44px; margin-top: 4px; border: 0; color: var(--vita-muted); background: none; font-size: .9375rem; font-weight: 550; }
+.workout-mark:active { opacity: .5; }
+.week-done { display: grid; justify-items: center; margin: 0 0 14px; padding: 26px 20px 20px; border-radius: 24px; color: white; background: var(--hero); text-align: center; animation: week-done-in .5s var(--glide) both; }
+@keyframes week-done-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+.week-done-label { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 0; color: #c6e372; font-size: .9375rem; font-weight: 650; }
+.week-done h2 { margin: 4px 0 6px; color: white; font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.week-done > p:not(.week-done-label) { max-width: 34ch; margin: 0; color: rgba(255, 255, 255, .84); font-size: 1rem; line-height: 1.45; text-wrap: pretty; }
+.week-done dl { display: flex; justify-content: center; gap: 26px; margin: 20px 0; }
+.week-done dl div { display: flex; flex-direction: column-reverse; }
+.week-done dt { color: rgba(255, 255, 255, .7); font-size: .8125rem; }
+.week-done dd { margin: 0; font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.week-done button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 26px; border: 0; border-radius: 99px; color: #101214; background: #afd83a; font-size: 1rem; font-weight: 650; transition: transform .12s ease-out; }
+.week-done button:active { transform: scale(.97); }
+.week-done > small { margin-top: 16px; color: rgba(255, 255, 255, .7); font-size: .875rem; line-height: 1.4; }
+.week-completed { margin: 14px 0; padding: 0 18px; border: 1px solid var(--card-line); border-radius: 20px; background: var(--card); }
+.week-completed summary { display: flex; align-items: center; justify-content: space-between; min-height: 54px; font-size: 1rem; font-weight: 600; list-style: none; cursor: pointer; }
+.week-completed summary::-webkit-details-marker { display: none; }
+.week-completed summary b { display: grid; place-items: center; min-width: 26px; height: 26px; border-radius: 13px; color: var(--on-action); background: var(--vita-action); font-size: .875rem; }
+.week-completed > div { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--card-line); }
+.week-completed > div > ion-icon { flex: 0 0 auto; color: var(--accent-text); font-size: 1.5rem; }
+.week-completed span { display: grid; flex: 1; gap: 1px; }
+.week-completed small { color: var(--vita-muted); font-size: .875rem; }
+.week-completed button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; color: var(--accent-text); background: var(--fill); font-size: .9375rem; font-weight: 600; }
+.week-card--done .card-head h2 { color: #c6e372; }
+@media (prefers-reduced-motion: reduce) {
+  .workout-slot.is-leaving, .workout-slot.is-leaving > .workout-card, .workout-card-check, .workout-card-check ion-icon, .week-done { animation: none; }
+  .week-progress-track i::after { transition: none; }
+}

@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { GroceryEstimate, GroceryEstimateRequest, GroceryIngredientEstimate, GroceryEstimateConfidence } from '@vitamate/domain';
+import { foodForItem, GROCERY_METHOD, GROCERY_WARNING, referenceGroceryItem, summarizeGrocery, unavailableGroceryItem, unitPrice, type GroceryEstimate, type GroceryEstimateConfidence, type GroceryEstimateRequest, type GroceryIngredientEstimate, type GroceryItem } from '@vitamate/domain';
 import { MarketPriceRepository, type MarketObservationRow } from '../repositories/marketPriceRepository.js';
 
-const WARNING = 'Los precios son aproximados y pueden variar según la tienda, marca, presentación, disponibilidad, ciudad y fecha de compra.';
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const normalizedText = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-MX').trim();
 const median = (values: number[]) => {
@@ -74,7 +73,7 @@ export class GroceryEstimator {
 
   async estimate(input: GroceryEstimateRequest): Promise<GroceryEstimate> {
     const canonicalRequest = {
-      estimatorVersion: 'grocery-v3',
+      estimatorVersion: 'grocery-v4',
       city: input.city.trim(), state: input.state.trim(), periodDays: input.periodDays, people: input.people,
       weekStart: input.weekStart ?? null, weeklyBudgetMxn: input.weeklyBudgetMxn ?? null,
       items: [...input.items].map((item) => ({ ...item, name: item.name.trim() })).sort((a, b) => a.id.localeCompare(b.id)),
@@ -84,8 +83,7 @@ export class GroceryEstimator {
     if (cached) return { ...(cached as unknown as GroceryEstimate), cached: true };
 
     const scale = input.people * (input.periodDays / 7);
-    const items: GroceryIngredientEstimate[] = [];
-    for (const requested of canonicalRequest.items) {
+    const price = async (requested: GroceryItem): Promise<GroceryIngredientEstimate> => {
       const requiredQuantity = Math.round(requested.quantity * scale * 10) / 10;
       const ingredient = await this.repository.findIngredient(requested.name);
       const category = ingredient?.category ?? inferredCategory(requested.name);
@@ -97,6 +95,13 @@ export class GroceryEstimator {
         : [];
       let modeledFallback = false;
       let estimationBasis: string | undefined;
+      const known = foodForItem(requested);
+      if (known) {
+        // Un precio muy lejos de lo razonable es otra presentación o un producto mal emparejado.
+        const expected = unitPrice(known.id);
+        observations = observations.filter((row) => { const ratio = row.priceMxn / row.packageQuantity / expected; return ratio > 0.3 && ratio < 3.5; });
+        if (!observations.length) return referenceGroceryItem(requested, scale)!;
+      }
       if (!observations.length) {
         const reference = await this.repository.referenceObservations(requested.unit, category, since);
         observations = reference.observations;
@@ -109,8 +114,7 @@ export class GroceryEstimator {
       const geographic = selectGeography(observations, input.city, input.state);
       const filtered = withoutOutliers(geographic.observations);
       if (!filtered.length) {
-        items.push(this.unavailable(requested, requiredQuantity, 'No hay observaciones PROFECO importadas con una unidad compatible.', canonicalName, category));
-        continue;
+        return unavailableGroceryItem(requested, requiredQuantity, 'No hay observaciones PROFECO importadas con una unidad compatible.', canonicalName, category);
       }
 
       const latestObservedAt = filtered.map((row) => row.observedAt).sort().at(-1)!;
@@ -133,7 +137,7 @@ export class GroceryEstimator {
       const medianCost = modeledFallback ? purchaseQuantity * medianUnitPrice : median(purchaseCosts);
       const highCost = modeledFallback ? purchaseQuantity * quantile(unitPrices, 0.9) : Math.max(...purchaseCosts);
       const averageMatch = adjusted.reduce((sum, row) => sum + row.matchConfidence, 0) / adjusted.length;
-      items.push({
+      return {
         ...requested, canonicalName, category, requiredQuantity,
         purchaseQuantity: roundMoney(purchaseQuantity), purchaseUnit: requested.unit,
         packageDescription: modeledFallback
@@ -145,30 +149,18 @@ export class GroceryEstimator {
         latestObservedAt, geographicScope: geographic.scope,
         source: modeledFallback ? 'Estimación VITAMATE · PROFECO' : 'PROFECO QQP', usedInpc: Boolean(inpcFactor),
         confidence: modeledFallback ? 'low' : confidenceFor(adjusted.length, ageDays, geographic.scope, averageMatch, Boolean(inpcFactor)),
-        estimationBasis,
-      });
-    }
+        estimationBasis, pantry: known?.food.pantry,
+      };
+    };
+    // Una semana lleva unos 45 productos: se consultan de a ocho para no hacer esperar ni saturar la base.
+    const items: GroceryIngredientEstimate[] = [];
+    for (let index = 0; index < canonicalRequest.items.length; index += 8) items.push(...await Promise.all(canonicalRequest.items.slice(index, index + 8).map(price)));
 
-    const priced = items.filter((item) => item.medianCostMxn !== null);
-    const total = (key: 'economicCostMxn' | 'medianCostMxn' | 'highCostMxn' | 'consumedCostMxn') => priced.length ? roundMoney(priced.reduce((sum, item) => sum + (item[key] ?? 0), 0)) : null;
-    const categories = new Map<string, number>();
-    for (const item of priced) categories.set(item.category, (categories.get(item.category) ?? 0) + (item.medianCostMxn ?? 0));
-    const weakest = items.some((item) => item.confidence === 'unavailable' || item.confidence === 'low') ? 'low' : items.some((item) => item.confidence === 'medium') ? 'medium' : priced.length ? 'high' : 'unavailable';
     const response: GroceryEstimate = {
-      city: input.city, state: input.state, periodDays: input.periodDays, people: input.people,
-      economicTotalMxn: total('economicCostMxn'), medianTotalMxn: total('medianCostMxn'), highTotalMxn: total('highCostMxn'), consumedTotalMxn: total('consumedCostMxn'),
-      pricedItems: priced.length, unpricedItems: items.length - priced.length,
-      categories: [...categories].map(([categoryName, medianCostMxn]) => ({ category: categoryName, medianCostMxn: roundMoney(medianCostMxn) })).sort((a, b) => b.medianCostMxn - a.medianCostMxn),
-      items, calculatedAt: new Date().toISOString(), latestObservedAt: priced.map((item) => item.latestObservedAt!).sort().at(-1) ?? null,
-      confidence: weakest, cached: false,
-      methodology: 'Primero usa coincidencias directas de PROFECO. Si faltan, calcula una referencia fundada con productos PROFECO de la misma categoría y unidad, o de la misma unidad a nivel nacional; estas aproximaciones se marcan con confianza baja. Excluye atípicos con cercas de Tukey (1.5×IQR) e INPC sólo actualiza observaciones antiguas.',
-      warning: WARNING,
+      city: input.city, state: input.state, periodDays: input.periodDays, people: input.people, ...summarizeGrocery(items),
+      items, calculatedAt: new Date().toISOString(), cached: false, methodology: GROCERY_METHOD, warning: GROCERY_WARNING,
     };
     await this.repository.setCached(requestHash, canonicalRequest, response, { city: input.city, state: input.state }, input.periodDays, input.people, weeklyExpiry(input.weekStart));
     return response;
-  }
-
-  private unavailable(requested: GroceryEstimateRequest['items'][number], requiredQuantity: number, reasonUnavailable: string, canonicalName: string | null = null, category = 'Sin clasificar'): GroceryIngredientEstimate {
-    return { ...requested, canonicalName, category, requiredQuantity, purchaseQuantity: null, purchaseUnit: null, packageDescription: null, packagesToBuy: null, leftoverQuantity: null, consumedCostMxn: null, economicCostMxn: null, medianCostMxn: null, highCostMxn: null, sampleSize: 0, latestObservedAt: null, geographicScope: null, source: null, usedInpc: false, confidence: 'unavailable', reasonUnavailable };
   }
 }

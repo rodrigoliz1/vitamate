@@ -13,6 +13,7 @@
     "import:off": "node scripts/import-open-food-facts.mjs",
     "import:profeco": "node scripts/import-profeco-prices.mjs",
     "import:inpc": "node scripts/import-inegi-inpc.mjs",
+    "images:meals": "tsx scripts/generate-meal-images.ts",
     "sync:static-media": "node scripts/sync-static-media.mjs"
   },
   "dependencies": {
