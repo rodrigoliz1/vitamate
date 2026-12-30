@@ -9,7 +9,7 @@ import type { VitamateSnapshot } from '../data/localRepository';
 import { clearCoachMessages, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
 import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
-import { coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
+import { careContext, coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
 import { confirmsDraft } from '../services/confirmsDraft';
 import { goalTitle } from '../components/goalText';
 import type { ProfileChanges } from '../services/api';
@@ -271,6 +271,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           source,
         })),
       },
+      care: careContext(snapshot),
       ...coachAssistantContext(snapshot, engagement, streak),
       pendingDrafts: pendingQueue.slice(0, 10).map((record) => ({ id: record.id, kind: record.kind, name: record.kind === 'meal' ? record.meal.name : record.kind === 'workout' ? record.workout.title : describeChanges(record.changes).map(({ label, value }) => `${label}: ${value}`).join('; ').slice(0, 200) })),
       planChangeTarget,

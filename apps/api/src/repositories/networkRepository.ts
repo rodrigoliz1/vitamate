@@ -1,7 +1,7 @@
 import type { Chat, ChatMessage, ChatSummary, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
-export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; quiet?: QuietGroup[] }
+export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[] }
 export interface NewMessage { id: string; body: string; photo: string | null; replyTo: string | null; ref: { type: 'post'; id: string } | { type: 'story'; id: string } | null }
 type Paths = string[];
 
@@ -14,6 +14,10 @@ export const networkRepository = {
   connections: (user: string, other: string, kind: 'followers' | 'following', offset: number) => call<SocialConnection[]>('social_connections', { p_user: user, p_other: other, p_kind: kind, p_offset: offset }),
   search: (user: string, query: string) => call<SocialConnection[]>('social_search', { p_user: user, p_query: query }),
   suggestions: (user: string) => call<SocialConnection[]>('social_suggestions', { p_user: user }),
+  people: (user: string, ids: string[]) => call<SocialConnection[]>('social_people', { p_user: user, p_ids: ids }),
+  closeFriends: (user: string) => call<string[]>('social_close_list', { p_user: user }),
+  setCloseFriends: (user: string, ids: string[]) => call('social_set_close', { p_user: user, p_people: ids }),
+  requestVerification: (user: string, reason: string, link: string | null) => call('social_request_verification', { p_user: user, p_reason: reason, p_link: link }),
   feed: (user: string, author: string | null, before: string | null) => call<SocialPost[]>('social_feed', { p_user: user, p_author: author, p_before: before }),
   post: (user: string, post: string) => call<SocialThread>('social_open_post', { p_user: user, p_post: post }),
   createPost: (user: string, post: NewPost) => call<SocialPost>('social_create_post', { p_user: user, p_post: post }),

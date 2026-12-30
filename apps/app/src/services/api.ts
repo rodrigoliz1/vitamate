@@ -297,6 +297,8 @@ export async function estimateGroceryCost(input: GroceryEstimateRequest): Promis
 }
 
 export interface CoachChatContext {
+  /** Hábitos y, sólo con permiso, lo que quiere dejar. */
+  care?: string[];
   locale: AppLocale;
   currentDateTime: string;
   timezone: string;

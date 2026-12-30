@@ -8,6 +8,7 @@ import { setNativeTheme } from '../services/nativePlatform';
 import { grabFrames, readClip, uploadVideo, type VideoClip } from '../services/video';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { CardChoice } from '../social/PostCard';
+import { CloseFriends, useCloseFriends } from '../social/CloseFriends';
 import { Avatar, SheetFrame } from '../social/ui';
 import { useGesture } from './gesture';
 import { cssFilter, FILTERS, paintLook, PLAIN, type FilterId } from './look';
@@ -28,7 +29,7 @@ export function StoryStudio({ friends, choices, onDone, onClose }: { friends: So
   const [error, setError] = useState('');
   useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
   const openPhoto = (full: HTMLCanvasElement) => { setError(''); setMedia({ kind: 'photo', full, small: shrink(full, full.width, full.height, 1_200) }); };
-  const openClip = async (source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip'>) => {
+  const openClip = async (source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'>) => {
     setOpening(true);
     try { const clip = await readClip(source); setError(''); setMedia({ kind: 'video', clip }); } catch (reason) { setError(errorOf(reason)); } finally { setOpening(false); }
   };
@@ -40,7 +41,7 @@ export function StoryStudio({ friends, choices, onDone, onClose }: { friends: So
     } catch (reason) { setError(errorOf(reason)); }
   };
   if (opening) return <div className="studio is-opening"><IonSpinner /><p>Preparando video…</p></div>;
-  if (!media) return <StoryCamera error={error} onClose={onClose} onPick={(from) => void pick(from)} onText={() => setMedia({ kind: 'text' })} onPhoto={openPhoto} onVideo={(file, flip) => void openClip({ url: URL.createObjectURL(file), file, flip })} />;
+  if (!media) return <StoryCamera error={error} onClose={onClose} onPick={(from) => void pick(from)} onText={() => setMedia({ kind: 'text' })} onPhoto={openPhoto} onVideo={(file, flip, zoom) => void openClip({ url: URL.createObjectURL(file), file, flip, zoom })} />;
   return <Editor media={media} friends={friends} choices={choices} onBack={() => setMedia(null)} onDone={onDone} />;
 }
 
@@ -48,7 +49,7 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
   const video = media.kind === 'video' ? media.clip : null;
   const natural = useMemo(() => media.kind === 'photo' ? { width: media.full.width, height: media.full.height } : video ?? { width: WIDTH, height: HEIGHT }, [media, video]);
   const [mode, setMode] = useState<Mode>(media.kind === 'text' ? 'text' : 'move');
-  const [frame, setFrame] = useState<Placement>(() => media.kind === 'text' ? HOME : startFrame(natural));
+  const [frame, setFrame] = useState<Placement>(() => media.kind === 'text' ? HOME : { ...startFrame(natural), scale: startFrame(natural).scale * (video?.zoom ?? 1) });
   const [colors, setColors] = useState<[string, string]>(() => media.kind === 'photo' ? edgeColors(media.small) : media.kind === 'text' ? TONES[0] : ['#23282c', '#101214']);
   const [filter, setFilter] = useState<FilterId>('normal');
   const [layers, setLayers] = useState<Layer[]>([]);
@@ -64,6 +65,8 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [leaving, setLeaving] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const close = useCloseFriends();
   const holder = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const player = useRef<HTMLVideoElement>(null);
@@ -216,7 +219,8 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
     {mode === 'text' && <TextEditor initial={editing?.kind === 'text' ? editing.style : NEW_TEXT} unit={unit} onDone={saveText} />}
     {mode === 'filter' && <div className="studio-panel"><div className="editor-strip">{FILTERS.map(({ id, name }) => <button type="button" key={id} aria-pressed={filter === id} onClick={() => { workoutHaptics.tap(); setFilter(id); }}><FilterFace source={media.kind === 'photo' ? media.small : thumbs[0]} id={id} />{name}</button>)}</div><button type="button" className="pill-button is-primary" onClick={() => setMode('move')}>Listo</button></div>}
     {mode === 'trim' && video && <div className="studio-panel"><Trim duration={video.duration} thumbs={thumbs} value={clip} onChange={setClip} onSeek={(time) => { if (player.current) player.current.currentTime = time; }} />{!Capacitor.isNativePlatform() && <p className="editor-hint">Desde la web se sube el video completo; sólo se muestra esta parte.</p>}<button type="button" className="pill-button is-primary" onClick={() => setMode('move')}>Listo</button></div>}
-    {tools && <footer className="studio-send"><button type="button" disabled={empty} onClick={() => void publish('followers')}><IonIcon icon={people} />Tu historia</button><button type="button" disabled={empty} onClick={() => void publish('friends')}><IonIcon icon={star} />Sólo amigos</button></footer>}
+    {tools && <footer className="studio-send"><button type="button" disabled={empty} onClick={() => void publish('followers')}><IonIcon icon={people} />Tu historia</button><button type="button" disabled={empty} onClick={() => { if (close.data?.length) void publish('close'); else setChoosing(true); }}><IonIcon icon={star} />Mejores amigos</button></footer>}
+    <IonModal isOpen={choosing} onDidDismiss={() => setChoosing(false)}>{choosing && <CloseFriends action="Guardar y publicar" onClose={() => setChoosing(false)} onSaved={(ids) => { setChoosing(false); void close.refresh(); if (ids.length) void publish('close'); }} />}</IonModal>
 
     <StickerTray open={tray} friends={friends} choices={choices} onClose={() => setTray(false)} onAdd={async (layer) => { setTray(false); if (layer.kind === 'card') await loadCardArt(layer.card); add(layer); }} />
     {leaving && <div className="studio-ask" role="alertdialog" aria-label="¿Descartar la historia?"><div><h2>¿Descartar la historia?</h2><p>Perderás lo que agregaste.</p><button type="button" className="is-danger" onClick={onBack}>Descartar</button><button type="button" onClick={() => setLeaving(false)}>Seguir editando</button></div></div>}
@@ -318,7 +322,7 @@ function TextEditor({ initial, unit, onDone }: { initial: TextStyle; unit: numbe
   </div>;
 }
 
-function Trim({ duration, thumbs, value, onChange, onSeek }: { duration: number; thumbs: HTMLCanvasElement[]; value: { start: number; length: number }; onChange(value: { start: number; length: number }): void; onSeek(time: number): void }) {
+export function Trim({ duration, thumbs, value, onChange, onSeek }: { duration: number; thumbs: HTMLCanvasElement[]; value: { start: number; length: number }; onChange(value: { start: number; length: number }): void; onSeek(time: number): void }) {
   const track = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLSpanElement>(null);
   const held = useRef<{ part: 'start' | 'end' | 'all'; offset: number } | null>(null);

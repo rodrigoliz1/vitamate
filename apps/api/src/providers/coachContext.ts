@@ -109,6 +109,7 @@ function dailyContext(context: CoachContext, at: (iso: string) => string): Recor
     weightTrend: context.weightTrend,
     activity: context.healthSummary,
     sleep: context.sleepSummary && { latestMinutes: context.sleepSummary.latestMinutes, averageMinutes7Days: context.sleepSummary.averageMinutes7Days },
+    ...(context.care?.length ? { care: context.care } : {}),
     streak: context.streak, goals: context.goals, minimumGoalWeightKg: context.minimumGoalWeightKg, pendingDrafts: context.pendingDrafts, reminders: context.reminders, routine: context.routine,
     records: context.records && {
       meals: context.records.meals.map((item) => ({ ...item, occurredAt: at(item.occurredAt) })),

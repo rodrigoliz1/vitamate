@@ -1,16 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { IonButton, IonIcon, IonModal, IonSpinner } from '@ionic/react';
-import { barbell, flame, moon, ribbon, shareOutline, thumbsUp, trophy } from 'ionicons/icons';
-import { CHALLENGE_DAYS, CHALLENGE_METRICS, CHEERS, isUsername, normalizeUsername, suggestedTarget, t, translate, uiLocale, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type QuietGroup, type SocialConnection, type SocialFriend, type SocialOverview, type SocialPerson, type SocialProfile, type SocialRequestCard } from '@vitamate/domain';
+import { barbell, flame, moon, ribbon, thumbsUp, trophy } from 'ionicons/icons';
+import { CHALLENGE_DAYS, CHALLENGE_METRICS, CHEERS, safeLink, suggestedTarget, t, translate, uiLocale, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type QuietGroup, type SocialFriend, type SocialOverview, type SocialPerson, type SocialProfile, type SocialRequestCard } from '@vitamate/domain';
 import { UsernameForm } from '../components/UsernameGate';
 import { networkApi } from '../services/network';
-import { shareInvite } from '../services/share';
 import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { InviteResult, SocialState } from '../state/useSocial';
 import { PhotoFlow } from '../media/PhotoFlow';
+import { CloseFriends } from './CloseFriends';
 import { uploadPhoto } from './data';
-import { Avatar, burst, centerOf, Name, SheetFrame, useSubmit } from './ui';
+import { Avatar, burst, centerOf, Name, SheetFrame, useSubmit, Verified } from './ui';
 
 export type Me = NonNullable<SocialOverview['me']>;
 export const errorText = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
@@ -27,40 +27,6 @@ export function CheerGrid({ person, onSent }: { person: SocialPerson; onSent(tex
     const origin = centerOf(event.currentTarget);
     void submit(async () => { await socialApi.cheer(person.id, kind); burst(origin, CHEER_ART[kind].icon, CHEER_ART[kind].tone); workoutHaptics.done(); setSent(kind); onSent(t`Le mandaste ánimo a ${person.name}.`); });
   }}><IonIcon icon={CHEER_ART[kind].icon} />{CHEERS[kind]}</button>)}</div>{error && <p className="form-error" role="alert">{error}</p>}</>;
-}
-
-/** Buscar por username, sugerencias y el enlace propio. */
-export function AddFriend({ me, social, onOpen, onMessage, onClose }: { me: Me; social: SocialState; onOpen(id: string): void; onMessage(text: string): void; onClose(): void }) {
-  const [value, setValue] = useState('');
-  const [found, setFound] = useState<{ query: string; people: SocialConnection[] } | null>(null);
-  const [asked, setAsked] = useState<string[]>([]);
-  const { busy, error, setError, submit } = useSubmit();
-  const outgoing = social.overview?.outgoing ?? [];
-  const query = value.length >= 3 ? value : '';
-  useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(() => { networkApi.search(query).then((people) => { if (active) setFound({ query, people }); }, (reason) => { if (active) { setFound({ query, people: [] }); setError(errorText(reason)); } }); }, query ? 300 : 0);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [query, setError]);
-  const add = (person: SocialPerson) => void submit(async () => {
-    const { status } = await social.run(() => socialApi.requestFriend(person.username));
-    setAsked((current) => [...current, person.id]);
-    workoutHaptics.done();
-    onMessage(status === 'accepted' ? 'Ya son amigos.' : t`Enviamos tu solicitud a @${person.username}.`);
-  });
-  const people = found?.query === query ? found.people : null;
-  return <SheetFrame title="Buscar personas" onClose={onClose}>
-    <label className="field username-field"><span>Username</span><div><b aria-hidden="true">@</b><input type="search" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="search" maxLength={24} value={value} onChange={(event) => { setValue(normalizeUsername(event.target.value)); setError(''); }} placeholder="su_username" /></div></label>
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {!people ? <div className="request-loading"><IonSpinner aria-label="Cargando" /></div> : <>
-      {!query && people.length > 0 && <h3>Quizá conoces</h3>}
-      {people.length > 0 && <div className="settings-group">{people.map((person) => { const waiting = asked.includes(person.id) || person.relation === 'requested'; return <div className="settings-row social-row" key={person.id}>
-        <button type="button" className="social-open" onClick={() => onOpen(person.id)}><Avatar person={person} /><Name person={person}>{person.mutual ? <><span translate="no">{`@${person.username}`}</span> · {person.mutual === 1 ? '1 en común' : t`${person.mutual} en común`}</> : undefined}</Name></button>
-        {person.relation === 'self' ? null : person.relation === 'friend' ? <small>Amistad</small> : <button type="button" className={`pill-button${waiting ? '' : ' is-primary'}`} disabled={busy || waiting} onClick={() => add(person)}>{waiting ? 'Enviada' : person.relation === 'incoming' ? 'Aceptar' : 'Agregar'}</button>}</div>; })}</div>}
-      {query && !people.length && !error && <p className="social-note">{isUsername(query) ? 'Nadie tiene ese username. Revisa cómo se escribe.' : 'Un username empieza con letra.'}</p>}</>}
-    <button type="button" className="social-share-row" onClick={() => void shareInvite(me.username).then((copied) => { if (copied) onMessage('Copiamos tu enlace.'); }).catch(() => onMessage('No pudimos abrir el menú para compartir.'))}><span><strong translate="no">{`@${me.username}`}</strong><small>Comparte tu enlace: al abrirlo te llega su solicitud.</small></span><IonIcon icon={shareOutline} /></button>
-    {outgoing.length > 0 && <><h3>Esperando respuesta</h3><div className="settings-group">{outgoing.map((person) => <div className="settings-row social-row" key={person.id}><button type="button" className="social-open" onClick={() => onOpen(person.id)}><Avatar person={person} /><Name person={person} /></button><button type="button" className="pill-button" disabled={busy} onClick={() => void submit(async () => { await social.run(() => socialApi.removeFriend(person.id)); setAsked((current) => current.filter((id) => id !== person.id)); })}>Cancelar</button></div>)}</div></>}
-  </SheetFrame>;
 }
 
 export type BlockReason = 'username' | 'harassment' | null;
@@ -86,7 +52,7 @@ export function RequestSheet({ person, onAccept, onReject, onBlocked, onClose }:
   if (blocking) return <BlockSheet person={person} onBlocked={onBlocked} onClose={onClose} onBack={() => setBlocking(false)} />;
   const others = card ? card.mutualCount - card.mutual.length : 0;
   return <SheetFrame title="Solicitud de amistad" onClose={onClose}>
-    <div className="request-person"><Avatar person={person} size={76} /><strong translate="no">{person.name}</strong><small translate="no">{`@${person.username}`}</small></div>
+    <div className="request-person"><Avatar person={person} size={76} /><strong translate="no">{person.name}<Verified person={person} /></strong><small translate="no">{`@${person.username}`}</small></div>
     {card ? <dl className="request-facts">
       <div><dt>En VITAMATE desde</dt><dd>{new Date(card.memberSince).toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' })}</dd></div>
       <div><dt>Amistades en común</dt><dd>{card.mutualCount ? <span translate="no">{`${card.mutual.join(', ')}${others > 0 ? ` +${others}` : ''}`}</span> : 'Ninguna'}</dd></div>
@@ -170,6 +136,7 @@ const QUIET: Array<{ group: QuietGroup; label: string; hint: string }> = [
 export function SocialSettings({ social, onMessage, onClose }: { social: SocialState; onMessage(text: string): void; onClose(): void }) {
   const [profile, setProfile] = useState<SocialProfile | null>(null);
   const [naming, setNaming] = useState(false);
+  const [panel, setPanel] = useState<'close' | 'verify' | null>(null);
   const { busy, error, setError, submit } = useSubmit();
   const { overview } = social;
   const me = overview?.me;
@@ -181,14 +148,19 @@ export function SocialSettings({ social, onMessage, onClose }: { social: SocialS
   }, [id, setError]);
   if (!overview || !me) return null;
   if (naming) return <UsernameForm title="Cambiar username" initial={me.username} current={me.username} onSave={async (username) => { await social.run(() => socialApi.setUsername(username)); onMessage('Username actualizado.'); onClose(); }}><p>Puedes cambiarlo una vez cada 14 días. El anterior quedará libre.</p></UsernameForm>;
+  if (panel === 'close') return <CloseFriends onClose={() => setPanel(null)} onSaved={() => { setPanel(null); onMessage('Lista guardada.'); }} />;
+  if (panel === 'verify') return <VerifyForm onClose={() => setPanel(null)} onSent={() => { setPanel(null); setProfile((current) => current && { ...current, canVerify: false }); onMessage('Recibimos tu solicitud. La revisa una persona de VITAMATE.'); }} />;
   const quiet = profile?.quiet ?? [];
-  const change = (changes: { isOpen?: boolean; quiet?: QuietGroup[] }) => void submit(async () => { await networkApi.updateProfile(changes); setProfile((current) => current ? { ...current, ...changes } : current); });
+  const change = (changes: { isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[] }) => void submit(async () => { await networkApi.updateProfile(changes); setProfile((current) => current ? { ...current, ...changes } : current); });
   const toggle = (label: string, hint: string, on: boolean, onClick: () => void, disabled = busy) => <div className="settings-row" key={label}><span className="social-setting"><strong>{label}</strong><small>{hint}</small></span><button type="button" role="switch" className="switch" aria-label={label} aria-checked={on} disabled={disabled} onClick={onClick}><i /></button></div>;
   return <SheetFrame title="Ajustes de amigos" onClose={onClose}>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="settings-group"><button type="button" className="settings-row settings-row--action" onClick={() => setNaming(true)}><span className="social-setting"><strong>Cambiar username</strong><small translate="no">{`@${me.username}`}</small></span></button>
       {toggle('Perfil abierto', 'Cualquiera puede seguirte y ver lo que publicas para seguidores.', Boolean(profile?.isOpen), () => change({ isOpen: !profile?.isOpen }), busy || !profile)}
+      {toggle('Aparecer en el buscador', 'Si lo apagas, sólo te encuentra quien escriba tu username completo.', profile?.searchable !== false, () => change({ searchable: profile?.searchable === false }), busy || !profile)}
       {toggle('Compartir mi semana', 'Racha, nivel, días activos y entrenamientos cumplidos.', me.sharing, () => void submit(() => social.run(() => socialApi.setSharing(!me.sharing))))}</div>
+    <div className="settings-group"><button type="button" className="settings-row settings-row--action" onClick={() => setPanel('close')}><span className="social-setting"><strong>Mejores amigos</strong><small>Elige quién ve lo que marcas con la estrella.</small></span></button>
+      {profile?.canVerify && <button type="button" className="settings-row settings-row--action" onClick={() => setPanel('verify')}><span className="social-setting"><strong>Solicitar verificación</strong><small>Tu cuenta ya puede pedir el sello de VITAMATE.</small></span></button>}</div>
     <h3>Avisarme de</h3>
     <div className="settings-group">{QUIET.map(({ group, label, hint }) => toggle(label, hint, !quiet.includes(group), () => change({ quiet: quiet.includes(group) ? quiet.filter((item) => item !== group) : [...quiet, group] }), busy || !profile))}
       {me.emailNotices !== undefined && toggle('Por correo', 'Cuando alguien te mande una solicitud.', me.emailNotices, () => void submit(() => social.run(() => socialApi.setEmailNotices(!me.emailNotices))))}</div>
@@ -196,6 +168,25 @@ export function SocialSettings({ social, onMessage, onClose }: { social: SocialS
     <p className="social-privacy">Sólo tus amigos ven tu semana y pueden escribirte. Tu correo, peso, comidas, calorías y datos de salud nunca se comparten, salvo lo que tú mismo publiques. Las fotos y publicaciones pasan por una revisión automática contra contenido dañino. Los mensajes viajan cifrados y se guardan en nuestros servidores, pero no llevan cifrado de extremo a extremo. En un reto, quienes participan ven tu avance de ese reto.</p>
     {overview.blocked.length > 0 && <><h3>Personas bloqueadas</h3><div className="settings-group">{overview.blocked.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person} /><button type="button" className="pill-button" disabled={busy} onClick={() => void submit(() => social.run(() => socialApi.unblock(person.id)))}>Desbloquear</button></div>)}</div></>}
   </SheetFrame>;
+}
+
+function VerifyForm({ onSent, onClose }: { onSent(): void; onClose(): void }) {
+  const [reason, setReason] = useState('');
+  const [link, setLink] = useState('');
+  const { busy, error, setError, submit } = useSubmit();
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    const url = link.trim() ? safeLink(link.trim()) : null;
+    if (reason.trim().length < 20) return setError('Cuéntanos un poco más.');
+    if (link.trim() && !url) return setError('Revisa el enlace. Debe verse como https://sitio.com');
+    return void submit(async () => { await networkApi.requestVerification(reason.trim(), url?.href ?? null); onSent(); });
+  };
+  return <SheetFrame title="Solicitar verificación" onClose={onClose}><form onSubmit={send}>
+    <p>El sello confirma que la cuenta es de quien dice ser y que aporta a la comunidad. Lo damos a muy pocas cuentas.</p>
+    <label className="field"><span>¿Quién eres y qué compartes?</span><textarea rows={4} maxLength={500} value={reason} onChange={(event) => { setReason(event.target.value); setError(''); }} /></label>
+    <label className="field"><span>Un enlace que lo confirme (opcional)</span><input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" value={link} placeholder="https://" onChange={(event) => { setLink(event.target.value); setError(''); }} /></label>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <button type="submit" className="pill-button is-primary is-wide" disabled={busy}>{busy ? <IonSpinner /> : 'Enviar'}</button></form></SheetFrame>;
 }
 
 /** Hoja con sus propias transiciones; se desmonta al cerrar. */

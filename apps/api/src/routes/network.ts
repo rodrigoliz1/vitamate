@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { isUsername, normalizeUsername, STORY_SECONDS } from '@vitamate/domain';
+import { POST_VIDEO_SECONDS, STORY_SECONDS } from '@vitamate/domain';
 import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
@@ -9,7 +9,7 @@ import { phoneNotice, pushPending } from '../services/socialNotices.js';
 import { id, socialMember, today, tooMany } from './social.js';
 
 const text = (max: number) => z.string().transform((value) => value.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).pipe(z.string().max(max));
-const audience = z.enum(['followers', 'friends']);
+const audience = z.enum(['followers', 'friends', 'close']);
 const moment = z.string().datetime({ offset: true }).nullable().default(null);
 const small = (max: number) => z.number().int().min(0).max(max);
 
@@ -42,6 +42,8 @@ export async function networkRoutes(app: FastifyInstance) {
   /** Sólo se pueden usar fotos que subió la misma persona. */
   const own = (user: string) => z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/).refine((path) => path.startsWith(`${user}/`));
 
+  const ownVideo = (user: string) => z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.mp4$/).refine((path) => path.startsWith(`${user}/`));
+
   app.post('/v1/social/media', { bodyLimit: 5_000_000 }, async (request) => {
     const user = await socialMember(request, 'media', 20);
     const { photo } = z.object({ photo: z.string().max(4_800_000) }).parse(request.body);
@@ -50,7 +52,7 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/media/video', { bodyLimit: 4_000_000 }, async (request) => {
     const user = await socialMember(request, 'video', 6);
     if (!await allowPersistentRequest(`social:video-day:${user}`, 30, 86_400_000)) throw Object.assign(new Error('Ya subiste muchos videos hoy. Inténtalo mañana.'), { statusCode: 429, code: 'RATE_LIMITED' });
-    const { frames } = z.object({ frames: z.array(z.string().max(1_200_000)).min(1).max(3) }).parse(request.body);
+    const { frames } = z.object({ frames: z.array(z.string().max(1_200_000)).min(1).max(8) }).parse(request.body);
     return videoTicket(user, frames);
   });
 
@@ -61,7 +63,7 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.put('/v1/social/profile', async (request) => {
     const user = await socialMember(request, 'profile', 20);
-    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people'])).max(4) }).partial().parse(request.body);
+    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people'])).max(4) }).partial().parse(request.body);
     if (changes.bio) await checkContent({ text: changes.bio });
     await removePhotos([await network.updateProfile(user, changes)]);
     return { saved: true };
@@ -88,9 +90,28 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.get('/v1/social/search', async (request) => {
     const user = await socialMember(request, 'search', 40);
-    const query = normalizeUsername((request.query as { q?: string }).q ?? '');
+    const query = z.string().max(60).parse((request.query as { q?: string }).q ?? '').normalize('NFC').replace(/^@/, '').replace(/\s+/g, ' ').trim();
     if (!query) return { people: await withPhotos(await network.suggestions(user)) };
-    return { people: isUsername(query) ? await withPhotos(await network.search(user, query)) : [] };
+    return { people: query.length > 1 ? await withPhotos(await network.search(user, query)) : [] };
+  });
+  // Perfiles ya vistos, con sus datos de hoy.
+  app.post('/v1/social/people', async (request) => {
+    const user = await socialMember(request, 'search', 40);
+    const { ids } = z.object({ ids: z.array(id).max(30) }).parse(request.body);
+    return { people: ids.length ? await withPhotos(await network.people(user, ids)) : [] };
+  });
+  app.get('/v1/social/close', async (request) => ({ ids: await network.closeFriends(await socialMember(request, 'read')) }));
+  app.put('/v1/social/close', async (request) => {
+    const user = await socialMember(request, 'profile', 20);
+    const { ids } = z.object({ ids: z.array(id).max(100) }).parse(request.body);
+    await network.setCloseFriends(user, ids);
+    return { saved: true };
+  });
+  app.post('/v1/social/verification', async (request) => {
+    const user = await socialMember(request, 'verification', 5);
+    const { reason, link } = z.object({ reason: text(500).refine((value) => value.length >= 20), link: z.string().url().max(300).regex(/^https?:/).nullable().default(null) }).parse(request.body);
+    await network.requestVerification(user, reason, link);
+    return { requested: true };
   });
 
   // Publicaciones
@@ -101,8 +122,11 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/posts', async (request) => {
     const user = await socialMember(request, 'post', 10);
-    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience, ratio: z.number().min(.5).max(2).nullable().default(null) })
-      .refine(({ body, photos, card }) => body || photos.length || card).parse(request.body);
+    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional() })
+      .refine(({ body, photos, card }) => body || photos.length || card)
+      // El video siempre trae su portada y su duración, y nada más.
+      .refine(({ video, photos, videoSeconds }) => !video || (photos.length === 1 && videoSeconds)).parse(request.body);
+    if (post.video) await confirmVideo(post.video);
     await checkContent({ text: [post.body, post.card && 'title' in post.card ? post.card.title : ''].join('\n') });
     const created = await network.createPost(user, post);
     await sweepUnused(user).catch(() => undefined);

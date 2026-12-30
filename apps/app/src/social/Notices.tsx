@@ -12,7 +12,7 @@ import { useRemote } from './data';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { ago } from './PostCard';
 import { errorText, RequestSheet, Sheet, SocialSettings } from './Sheets';
-import { Avatar, burst, centerOf, Name } from './ui';
+import { Avatar, burst, centerOf, Name, Verified } from './ui';
 
 const ART: Record<SocialNoticeKind, { icon: string; tone: string }> = {
   request: { icon: personAdd, tone: '#45729c' }, accepted: { icon: people, tone: '#5a7a16' }, follow: { icon: personAdd, tone: '#8a5a86' },
@@ -48,7 +48,7 @@ export function NoticesPage({ social }: { social: SocialState }) {
   useEffect(() => visible ? listenLive(({ event }) => { if (event === 'poll') void refresh(); }) : undefined, [visible, refresh]);
   const incoming = social.overview?.incoming ?? [];
   const list = data?.filter((notice) => !(notice.kind === 'request' && incoming.some(({ id }) => id === notice.actor.id))) ?? [];
-  const row = (notice: SocialNotice) => <button type="button" key={notice.id} className={`notice-row${notice.read ? '' : ' is-new'}`} onClick={() => router.push(noticePath(notice))}><span className="notice-face"><Avatar person={notice.actor} size={46} /><i style={{ background: ART[notice.kind].tone }}><IonIcon icon={ART[notice.kind].icon} /></i></span><span><strong translate="no">{notice.actor.name}</strong><small translate="no">{noticeText(notice, uiLocale() === 'en-US')}</small></span><time>{ago(notice.createdAt)}</time></button>;
+  const row = (notice: SocialNotice) => <button type="button" key={notice.id} className={`notice-row${notice.read ? '' : ' is-new'}`} onClick={() => router.push(noticePath(notice))}><span className="notice-face"><Avatar person={notice.actor} size={46} /><i style={{ background: ART[notice.kind].tone }}><IonIcon icon={ART[notice.kind].icon} /></i></span><span><strong translate="no">{notice.actor.name}<Verified person={notice.actor} /></strong><small translate="no">{noticeText(notice, uiLocale() === 'en-US')}</small></span><time>{ago(notice.createdAt)}</time></button>;
   const fresh = list.filter(({ read }) => !read);
   const old = list.filter(({ read }) => read);
   return <IonPage className="app-page"><IonContent fullscreen>
@@ -70,5 +70,5 @@ export function NoticeBanner() {
   useEffect(() => { if (!notice) return undefined; const timer = window.setTimeout(() => setLeaving(true), 4_500); return () => window.clearTimeout(timer); }, [notice]);
   useEffect(() => { if (!leaving) return undefined; const timer = window.setTimeout(() => { setNotice(null); setLeaving(false); }, 220); return () => window.clearTimeout(timer); }, [leaving]);
   if (!notice) return null;
-  return <button type="button" key={notice.id} className={`notice-banner${leaving ? ' is-leaving' : ''}`} role="status" onPointerMove={(event) => { if (event.movementY < -4) setLeaving(true); }} onClick={() => { setLeaving(true); router.push(noticePath(notice)); }}><Avatar person={notice.actor} /><span><strong translate="no">{notice.actor.name}</strong><small translate="no">{noticeText(notice, uiLocale() === 'en-US')}</small></span></button>;
+  return <button type="button" key={notice.id} className={`notice-banner${leaving ? ' is-leaving' : ''}`} role="status" onPointerMove={(event) => { if (event.movementY < -4) setLeaving(true); }} onClick={() => { setLeaving(true); router.push(noticePath(notice)); }}><Avatar person={notice.actor} /><span><strong translate="no">{notice.actor.name}<Verified person={notice.actor} /></strong><small translate="no">{noticeText(notice, uiLocale() === 'en-US')}</small></span></button>;
 }

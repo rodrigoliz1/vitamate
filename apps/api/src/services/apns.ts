@@ -75,6 +75,6 @@ export async function sendApplePush(input: {
       resolve({ status, reason: parsed.reason });
     });
     request.on('error', fail);
-    request.end(JSON.stringify({ aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-brinco.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy' }));
+    request.end(JSON.stringify({ aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-vita.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy' }));
   });
 }

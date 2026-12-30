@@ -128,7 +128,12 @@
 .camera-live.is-on { opacity: 1; }
 .camera-live.is-mirrored { transform: scaleX(-1); }
 .is-camera ion-spinner { position: absolute; top: calc(50% - 14px); left: calc(50% - 14px); color: white; }
-.camera-hint { position: absolute; right: 16px; bottom: 18px; left: 16px; margin: 0; font-size: .9375rem; font-weight: 600; text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, .6); pointer-events: none; animation: hint 4.5s ease-out forwards; }
+.stage.is-zoomable { touch-action: none; }
+.camera-zoom { position: absolute; bottom: 14px; left: 50%; display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(0, 0, 0, .38); transform: translateX(-50%); }
+.camera-zoom button { min-width: 36px; height: 36px; padding: 0 6px; border: 0; border-radius: 18px; color: white; background: none; font-size: .8125rem; font-weight: 650; font-variant-numeric: tabular-nums; transition: color 140ms, background-color 140ms, transform var(--press); }
+.camera-zoom button[aria-pressed='true'] { min-width: 44px; color: var(--brand-lime); background: rgba(0, 0, 0, .5); }
+.camera-zoom button:active { transform: scale(.94); }
+.camera-hint { position: absolute; right: 16px; bottom: 74px; left: 16px; margin: 0; font-size: .9375rem; font-weight: 600; text-align: center; text-shadow: 0 1px 6px rgba(0, 0, 0, .6); pointer-events: none; animation: hint 4.5s ease-out forwards; }
 @keyframes hint { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .camera-start { position: absolute; inset: 0; display: grid; align-content: center; justify-items: stretch; gap: 12px; padding: 32px; background: linear-gradient(165deg, #3d5410, #101214 70%); text-align: center; }
 .camera-start h2 { margin: 0; font-size: 1.75rem; letter-spacing: -.02em; }
@@ -237,8 +242,9 @@
 .story-viewer > footer form { display: flex; align-items: center; gap: 8px; }
 .story-viewer > footer input { flex: 1; min-width: 0; min-height: 46px; padding: 0 18px; border: 1px solid rgba(255, 255, 255, .45); border-radius: 23px; outline: 0; color: white; background: none; }
 .story-viewer > footer input::placeholder { color: rgba(255, 255, 255, .78); }
-.story-viewer > footer form button { display: grid; place-items: center; width: 46px; height: 46px; border: 0; color: white; background: none; font-size: 1.625rem; transition: transform var(--press); }
-.story-viewer > footer form button:active { transform: scale(.85); }
+.story-only-like { display: flex; justify-content: flex-end; }
+.story-viewer > footer :is(form, .story-only-like) button { display: grid; place-items: center; width: 46px; height: 46px; border: 0; color: white; background: none; font-size: 1.625rem; transition: transform var(--press); }
+.story-viewer > footer :is(form, .story-only-like) button:active { transform: scale(.85); }
 .story-viewer .is-liked ion-icon { color: #ff6b61; animation: pop 420ms var(--spring); }
 .story-arrow { display: none; }
 @media (hover: hover) and (pointer: fine) {

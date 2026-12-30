@@ -26,8 +26,13 @@ export function Avatar({ person, size, ring }: { person: Pick<SocialPerson, 'id'
   return ring ? <span className={`story-ring is-${ring}`}>{face}</span> : face;
 }
 
+/** Sello de VITAMATE para cuentas verificadas. */
+export function Verified({ person }: { person: Pick<SocialPerson, 'verified'> | undefined }) {
+  return person?.verified ? <svg className="verified" viewBox="0 0 24 24" role="img" aria-label="Cuenta verificada"><path className="verified-seal" d="M12 1.2l2.7 2 3.3-.3 1.3 3 3 1.4-.4 3.3L24 12l-2.100 2.700.3 3.300-3 1.300-1.400 3-3.300-.4L12 23.900l-2.500-2-3.300.4-1.400-3-3-1.300.3-3.300L0 12l2.100-1.400-.4-3.300 3-1.400 1.300-3 3.300.3z" /><path className="verified-check" d="M7.200 12.300l3.300 3.300 6.300-6.800" /></svg> : null;
+}
+
 export function Name({ person, children }: { person: SocialPerson; children?: ReactNode }) {
-  return <span><strong translate="no">{person.name}</strong><small>{children ?? <span translate="no">{`@${person.username}`}</span>}</small></span>;
+  return <span><strong translate="no">{person.name}<Verified person={person} /></strong><small>{children ?? <span translate="no">{`@${person.username}`}</span>}</small></span>;
 }
 
 export function Bar({ ratio }: { ratio: number }) {

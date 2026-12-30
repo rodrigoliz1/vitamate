@@ -10,16 +10,16 @@ const STREAK_SHOWN_KEY = 'vitamate.streak.shown.v1';
 
 /** Recalcula rachas y trofeos solo cuando cambian los registros. */
 export function useEngagement(snapshot: VitamateSnapshot) {
-  const { profile, nutritionTarget, meals, workoutSessions, weightEntries, sleepEntries } = snapshot;
+  const { profile, nutritionTarget, meals, workoutSessions, weightEntries, sleepEntries, habitLogs, quitEvents } = snapshot;
   const today = localDateKey();
   return useMemo(() => {
-    const history: EngagementHistory = { profile: profile!, nutritionTarget, meals, workoutSessions, weightEntries, sleepEntries };
+    const history: EngagementHistory = { profile: profile!, nutritionTarget, meals, workoutSessions, weightEntries, sleepEntries, habitLogs, quitEvents };
     const active = profile ? activeDayKeys(history) : new Set<string>();
     const streak = computeStreak(active);
     const series = profile ? trophySeries(history, streak) : [];
     return { history, active, streak, series, level: profile ? computeLevel(history) : null };
     // `today` invalida el cálculo al cambiar de día.
-  }, [profile, nutritionTarget, meals, workoutSessions, weightEntries, sleepEntries, today]);
+  }, [profile, nutritionTarget, meals, workoutSessions, weightEntries, sleepEntries, habitLogs, quitEvents, today]);
 }
 
 /** El volumen se guarda en kilos; el resto son conteos. */

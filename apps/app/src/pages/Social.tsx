@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, personAddOutline } from 'ionicons/icons';
+import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, searchOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
 import { t } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -15,7 +15,7 @@ import { EmptyFeed, Feed, joinPosts } from '../social/Feed';
 import { LoadError, Skeleton, useToast } from '../social/page';
 import { PostComposer } from '../social/PostCard';
 import { Retos } from '../social/Retos';
-import { AddFriend, errorText, InviteSheet, Sheet } from '../social/Sheets';
+import { errorText, InviteSheet, Sheet } from '../social/Sheets';
 import { StoryStudio } from '../media/StoryStudio';
 import { StoryRail, StoryViewer } from '../social/Stories';
 import { Avatar, Segments } from '../social/ui';
@@ -30,7 +30,6 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const location = useLocation();
   const [tab, setTab] = useState<'home' | 'challenges'>('home');
   const [visible, setVisible] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [composing, setComposing] = useState(false);
   const [storying, setStorying] = useState(false);
   const [watching, setWatching] = useState<number | null>(null);
@@ -72,13 +71,14 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   }, [visible, refresh, reloadStories]);
 
   const waiting = useMemo(() => overview ? overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0, [overview]);
-  const openPerson = (id: string) => { setAdding(false); router.push(`/social/persona/${id}`); };
+  const openPerson = (id: string) => router.push(`/social/persona/${id}`);
+  const search = () => router.push('/social/buscar');
 
   return <IonPage className="app-page"><IonContent fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void Promise.all([refresh(), reloadFeed(), reloadStories()]).finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
     <main className="page-shell social-page">
       <header className="social-top"><h1>Amigos</h1>{me && <>
-        <button type="button" aria-label="Buscar personas" onClick={() => setAdding(true)}><IonIcon icon={personAddOutline} /></button>
+        <button type="button" aria-label="Buscar personas" onClick={search}><IonIcon icon={searchOutline} /></button>
         <button type="button" aria-label={counts.notices ? t`Avisos: ${counts.notices}` : 'Avisos'} onClick={() => router.push('/social/avisos')}><IonIcon icon={notificationsOutline} />{counts.notices > 0 && <b key={counts.notices}>{counts.notices > 9 ? '9+' : counts.notices}</b>}</button>
         <button type="button" aria-label={counts.chats ? t`Mensajes: ${counts.chats}` : 'Mensajes'} onClick={() => router.push('/social/mensajes')}><IonIcon icon={chatbubbleEllipsesOutline} />{counts.chats > 0 && <b key={counts.chats}>{counts.chats > 9 ? '9+' : counts.chats}</b>}</button>
         <button type="button" className="social-top-me" aria-label="Mi perfil" onClick={() => openPerson(me.id)}><Avatar person={me} size={34} /></button></>}</header>
@@ -92,14 +92,13 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
             {overview && <Requests social={social} onMessage={say} />}
             <button type="button" className="compose-row" onClick={() => setComposing(true)}><Avatar person={me} /><span>¿Qué quieres compartir?</span><IonIcon icon={imagesOutline} /></button>
             <Feed posts={feed.data} error={feed.error} author={null} myId={me.id} friends={overview?.friends ?? []} onUpdate={feed.update} onRetry={() => void reloadFeed()} onMessage={say}
-              empty={<EmptyFeed title="Todavía no hay publicaciones" text="Comparte cómo te fue hoy o busca a quien ya entrena contigo." action="Buscar personas" onAction={() => setAdding(true)} />} />
-          </> : <Retos social={social} onOpen={openPerson} onAdd={() => setAdding(true)} onMessage={say} />}
+              empty={<EmptyFeed title="Todavía no hay publicaciones" text="Comparte cómo te fue hoy o busca a quien ya entrena contigo." action="Buscar personas" onAction={search} />} />
+          </> : <Retos social={social} onOpen={openPerson} onAdd={search} onMessage={say} />}
         </div></>}
     </main>
   </IonContent>
 
   {me && <>
-    <Sheet open={adding} onClose={() => setAdding(false)}><AddFriend me={me} social={social} onOpen={openPerson} onMessage={say} onClose={() => setAdding(false)} /></Sheet>
     <Sheet open={composing} onClose={() => setComposing(false)}><PostComposer me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
     <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => setStorying(false)}>{storying && <StoryStudio friends={overview?.friends ?? []} choices={choices} onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
     <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); setTarget(undefined); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} storyId={target} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>

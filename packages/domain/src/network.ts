@@ -1,32 +1,41 @@
 import { CHEERS, type CheerKind, type SocialActivity, type SocialPerson } from './social.js';
 
 export type SocialRelation = 'self' | 'friend' | 'requested' | 'incoming' | 'none';
-export type SocialAudience = 'followers' | 'friends';
+/** `friends` ya no se ofrece: queda para lo publicado antes de que existieran los mejores amigos. */
+export type SocialAudience = 'followers' | 'friends' | 'close';
 export type QuietGroup = 'messages' | 'posts' | 'challenges' | 'people';
 
 export type SocialProfile = SocialPerson & {
   bio: string; isOpen: boolean; visible: boolean; relation: SocialRelation;
   following: boolean; followsYou: boolean; followers: number; followed: number; posts: number;
-  memberSince: string; quiet?: QuietGroup[];
+  memberSince: string; quiet?: QuietGroup[]; searchable?: boolean;
+  /** Sólo aparece cuando ya cumple todo para pedir la verificación. */
+  canVerify?: boolean; mutual?: number; mutualNames?: string[];
 } & Partial<SocialActivity>;
-export type SocialConnection = SocialPerson & { relation: SocialRelation; following?: boolean; isOpen?: boolean; mutual?: number };
+export type SocialConnection = SocialPerson & { relation: SocialRelation; following?: boolean; isOpen?: boolean; mutual?: number; mutualNames?: string[] };
 
 /** Logro que la persona decide enseñar. Nunca lleva peso, calorías ni salud. */
 export type SocialCard =
   | { kind: 'streak'; days: number }
   | { kind: 'week'; sessions: number; target: number }
   | { kind: 'workout'; title: string; minutes: number; exercises: number }
-  | { kind: 'trophy'; title: string; detail: string; icon: string; tier: number };
+  | { kind: 'trophy'; title: string; detail: string; icon: string; tier: number }
+  | GuideCard;
+/** Pieza de contenido de la cuenta oficial. Lleva su versión en inglés para que cada quien la lea en su idioma. */
+export interface GuideText { eyebrow: string; title: string; points?: string[]; note?: string; body?: string; question?: string; options?: string[] }
+export type GuideCard = { kind: 'guide'; tone: number; art: string; en?: GuideText } & GuideText;
 
 export interface SocialPost {
   id: string; author: SocialPerson; body: string; photos: string[]; card: SocialCard | null;
   audience: SocialAudience; createdAt: string; likes: number; liked: boolean; comments: number;
   /** Ancho entre alto de sus fotos. */
   ratio?: number | null; edited?: boolean; saved?: boolean;
+  /** Con video, `photos` trae sólo su portada. */
+  video?: string | null; videoSeconds?: number;
 }
 export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string; parentId?: string | null; likes?: number; liked?: boolean }
 export type SocialThread = SocialPost & { thread: SocialComment[] };
-export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null }
+export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null; video?: string | null; videoSeconds?: number }
 
 export interface SocialStory { id: string; photo: string | null; body: string; tone: number; audience: SocialAudience; createdAt: string; seen: boolean; liked: boolean; views?: number; media?: StoryMedia | null; results?: Record<string, StoryResult> }
 /** Lugar de un elemento en el lienzo 9:16: centro de 0 a 1, tamaño y giro en grados. */
@@ -37,12 +46,13 @@ export type StorySticker = Placement & (
   | { type: 'question'; question: string });
 export interface StoryMedia {
   video?: string | null; overlay?: string | null; duration?: number; start?: number; muted?: boolean; flip?: boolean;
-  filter?: string; frame?: Placement; colors?: [string, string]; stickers?: StorySticker[];
+  filter?: string; frame?: Placement; colors?: [string, string]; stickers?: StorySticker[]; guide?: GuideCard;
 }
 export interface StoryResult { choice: number | null; answered: boolean; counts: number[] | null }
 export type StoryViewerPerson = SocialPerson & { liked: boolean; answers?: string[] };
 export interface NewStory { photo: string | null; body: string; tone: number; audience: SocialAudience; media?: StoryMedia | null }
 export const STORY_SECONDS = 60;
+export const POST_VIDEO_SECONDS = 60;
 export interface StoryGroup { person: SocialPerson; seen: boolean; stories: SocialStory[] }
 
 export type ReactionKind = 'heart' | 'strong' | 'fire' | 'like' | 'happy';
@@ -130,6 +140,30 @@ export function splitMentions(text: string): Array<{ text: string; username?: st
     if (start > from) parts.push({ text: text.slice(from, start) });
     parts.push({ text: `@${match[2]}`, username: match[2].toLowerCase() });
     from = start + match[2].length + 1;
+  }
+  if (from < text.length) parts.push({ text: text.slice(from) });
+  return parts;
+}
+
+const TAIL = /[.,;:!?'")\]}»”]+$/;
+/** Dirección segura para abrir, o nulo. Sólo web, con dominio real y sin usuario escondido antes de la arroba. */
+export function safeLink(text: string): URL | null {
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password && /^[a-z0-9.-]+\.[a-z][a-z0-9-]+$/i.test(url.hostname) ? url : null;
+  } catch { return null; }
+}
+/** Separa los enlaces del texto. `hostname` viene en su forma técnica: un dominio con letras disfrazadas se nota. */
+export function splitLinks(text: string): Array<{ text: string; url?: URL }> {
+  const parts: Array<{ text: string; url?: URL }> = [];
+  let from = 0;
+  for (const match of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>]+/gi)) {
+    const word = match[0].replace(TAIL, '');
+    const url = safeLink(word);
+    if (!url || (match.index > 0 && /[A-Za-z0-9@]/.test(text[match.index - 1]))) continue;
+    if (match.index > from) parts.push({ text: text.slice(from, match.index) });
+    parts.push({ text: word, url });
+    from = match.index + word.length;
   }
   if (from < text.length) parts.push({ text: text.slice(from) });
   return parts;

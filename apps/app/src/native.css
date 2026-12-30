@@ -1046,3 +1046,4 @@ ion-action-sheet .action-sheet-group-cancel.sc-ion-action-sheet-ios .action-shee
   .workout-slot.is-leaving, .workout-slot.is-leaving > .workout-card, .workout-card-check, .workout-card-check ion-icon, .week-done { animation: none; }
   .week-progress-track i::after { transition: none; }
 }
+.history-empty { margin: 4px 0 0; color: var(--vita-muted); font-size: .9375rem; }

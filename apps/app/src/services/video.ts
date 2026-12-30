@@ -5,7 +5,7 @@ import { networkApi } from './network';
 interface VideoToolsPlugin { trim(options: { path: string; start: number; duration: number; muted: boolean }): Promise<{ path: string }>; append(options: { path?: string; data: string }): Promise<{ path: string }>; discard(options: { path: string }): Promise<void> }
 const VideoTools = registerPlugin<VideoToolsPlugin>('VideoTools');
 const MAX_BYTES = 45_000_000;
-export interface VideoClip { url: string; path?: string; file?: Blob; width: number; height: number; duration: number; flip?: boolean }
+export interface VideoClip { url: string; path?: string; file?: Blob; width: number; height: number; duration: number; flip?: boolean; /** Ampliación con la que se grabó, si la cámara no la aplicó. */ zoom?: number }
 
 const waitFor = (video: HTMLVideoElement, event: string, ms: number) => new Promise<void>((resolve, reject) => {
   const done = (action: () => void) => () => { window.clearTimeout(timer); video.removeEventListener(event, ok); video.removeEventListener('error', bad); action(); };
@@ -36,7 +36,7 @@ async function openVideo(url: string): Promise<HTMLVideoElement> {
   return video;
 }
 
-export async function readClip(source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip'>): Promise<VideoClip> {
+export async function readClip(source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'>): Promise<VideoClip> {
   const video = await openVideo(source.url);
   const { videoWidth: width, videoHeight: height, duration } = video;
   video.removeAttribute('src');

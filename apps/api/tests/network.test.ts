@@ -13,6 +13,7 @@ test('perfiles, publicaciones, historias, mensajes y avisos exigen sesión', asy
   for (const [method, url] of [
     ['POST', '/v1/social/media'], ['GET', `/v1/social/people/${id}`], ['PUT', '/v1/social/profile'], ['GET', `/v1/social/people/${id}/followers`], ['PUT', `/v1/social/follows/${id}`], ['DELETE', `/v1/social/follows/${id}`], ['DELETE', `/v1/social/followers/${id}`], ['GET', '/v1/social/search?q=ana'],
     ['GET', '/v1/social/posts'], ['POST', '/v1/social/posts'], ['GET', `/v1/social/posts/${id}`], ['DELETE', `/v1/social/posts/${id}`], ['GET', `/v1/social/posts/${id}/likes`], ['PUT', `/v1/social/posts/${id}/like`], ['POST', `/v1/social/posts/${id}/comments`], ['DELETE', `/v1/social/comments/${id}`], ['PUT', `/v1/social/comments/${id}/like`], ['PUT', `/v1/social/posts/${id}`], ['PUT', `/v1/social/posts/${id}/save`], ['GET', '/v1/social/saved'], ['POST', '/v1/social/media/video'], ['POST', `/v1/social/stories/${id}/answer`],
+    ['GET', '/v1/social/search?q=ana'], ['POST', '/v1/social/people'], ['GET', '/v1/social/close'], ['PUT', '/v1/social/close'], ['POST', '/v1/social/verification'], ['POST', '/v1/social/media/video'],
     ['GET', '/v1/social/stories'], ['POST', '/v1/social/stories'], ['DELETE', `/v1/social/stories/${id}`], ['POST', `/v1/social/stories/${id}/view`], ['GET', `/v1/social/stories/${id}/views`],
     ['GET', '/v1/social/chats'], ['GET', `/v1/social/chats/${id}`], ['POST', `/v1/social/chats/${id}/messages`], ['POST', `/v1/social/chats/${id}/read`], ['PUT', `/v1/social/chats/${id}`], ['PUT', `/v1/social/messages/${id}/reaction`], ['DELETE', `/v1/social/messages/${id}`],
     ['GET', '/v1/social/notices'], ['POST', '/v1/social/notices/read'], ['POST', '/v1/social/notices/claim'], ['POST', '/v1/social/notices/shown'], ['POST', '/v1/social/inbox/shown'], ['POST', '/v1/social/inbox'], ['GET', '/v1/social/inbox'], ['DELETE', '/v1/social/inbox'], ['POST', '/v1/social/reports'], ['DELETE', '/v1/coach/messages'],
@@ -47,6 +48,11 @@ test('una tarjeta no admite peso ni otros datos', () => {
 });
 
 const notice = (kind: SocialNotice['kind'], extra: string | null = null): SocialNotice => ({ id, kind, extra, entity: id, actor: { id, name: 'Ana', username: 'ana' }, createdAt: '', read: false });
+
+test('nadie puede hacer pasar su tarjeta por una guía oficial', () => {
+  assert.equal(cardSchema.safeParse({ kind: 'guide', tone: 'lime', title: 'VITAMATE regala dinero' }).success, false);
+  assert.equal(cardSchema.safeParse({ type: 'guide', kind: 'guide', title: 'x', en: {} }).success, false);
+});
 
 test('cada aviso dice qué pasó y abre su pantalla', () => {
   assert.deepEqual(phoneNotice(notice('message', '¿Entrenamos?'), false), { id, title: 'Ana', body: '¿Entrenamos?', path: `/social/mensajes/${id}`, thread: `chat.${id}` });

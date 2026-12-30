@@ -125,7 +125,7 @@ function cardWords(card: SocialCard): [string, string] {
   if (card.kind === 'streak') return [card.days === 1 ? '1 día' : t`${card.days} días`, 'de racha'];
   if (card.kind === 'week') return [card.sessions >= card.target ? '¡Semana cumplida!' : t`${card.sessions} de ${card.target} entrenamientos`, 'Mi semana'];
   if (card.kind === 'workout') return [card.title, card.exercises ? t`${card.minutes} min · ${card.exercises} ejercicios` : `${card.minutes} min`];
-  return [card.title, card.detail];
+  return [card.title, card.kind === 'guide' ? card.eyebrow : card.detail];
 }
 function paintCard(card: SocialCard, look: number, density: number): Painted {
   const [value, label] = cardWords(card).map(translate);

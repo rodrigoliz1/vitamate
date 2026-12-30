@@ -14,9 +14,9 @@ import { PhotoViewer } from '../media/Zoom';
 import { stableUrl, useRemote } from './data';
 import { dropOutgoing, sendOutgoing, useOutbox } from './outbox';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
-import { ago, CardArt, ReportSheet } from './PostCard';
+import { ago, CardArt, ReportSheet, Rich } from './PostCard';
 import { errorText, Sheet } from './Sheets';
-import { Avatar, burst, Name, REACTIONS, SheetFrame } from './ui';
+import { Avatar, burst, Name, REACTIONS, SheetFrame, Verified } from './ui';
 import { useHiddenTabs } from './useHiddenTabs';
 
 const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.body ? message.body : message.photo ? 'Foto' : message.ref?.type === 'post' ? 'Publicación' : 'Historia';
@@ -49,7 +49,7 @@ export function ChatsPage({ social }: { social: SocialState }) {
 function ChatRow({ chat, onOpen }: { chat: ChatSummary; onOpen(): void }) {
   const { last } = chat;
   const own = Boolean(last.body && !last.deleted);
-  return <button type="button" className={`chat-row${chat.unread ? ' is-unread' : ''}`} onClick={onOpen}><Avatar person={chat.person} size={54} /><span><strong translate="no">{chat.person.name}</strong><small>{last.mine && !last.deleted && <Ticks message={last} readAt={chat.readAt} />}{own ? <span translate="no">{preview(last)}</span> : <span>{preview(last)}</span>}</small></span>
+  return <button type="button" className={`chat-row${chat.unread ? ' is-unread' : ''}`} onClick={onOpen}><Avatar person={chat.person} size={54} /><span><strong translate="no">{chat.person.name}<Verified person={chat.person} /></strong><small>{last.mine && !last.deleted && <Ticks message={last} readAt={chat.readAt} />}{own ? <span translate="no">{preview(last)}</span> : <span>{preview(last)}</span>}</small></span>
     <span className="chat-row-side"><time>{ago(last.createdAt)}</time>{chat.unread > 0 ? <b>{chat.unread > 99 ? '99+' : chat.unread}</b> : chat.muted ? <IonIcon icon={notificationsOffOutline} aria-label="Silenciado" /> : null}</span></button>;
 }
 
@@ -184,9 +184,9 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   const canWrite = chat ? chat.open : Boolean(known);
 
   return <IonPage className="app-page chat-page"><IonContent fullscreen scrollY={false}><main className="chat-shell">
-    <NavBar back="/social/mensajes" title={person ? <button type="button" className="chat-person" onClick={() => router.push(`/social/persona/${id}`)}><Avatar person={person} size={36} /><span><strong translate="no">{person.name}</strong><small className={typing ? 'is-typing' : ''}>{typing ? 'Escribiendo…' : known?.activeToday ? 'Hoy ya tuvo actividad' : <span translate="no">{`@${person.username}`}</span>}</small></span></button> : ''}>{chat && <button type="button" aria-label="Opciones del chat" onClick={() => setOptions(true)}><IonIcon icon={ellipsisHorizontal} /></button>}</NavBar>
+    <NavBar back="/social/mensajes" title={person ? <button type="button" className="chat-person" onClick={() => router.push(`/social/persona/${id}`)}><Avatar person={person} size={36} /><span><strong translate="no">{person.name}<Verified person={person} /></strong><small className={typing ? 'is-typing' : ''}>{typing ? 'Escribiendo…' : known?.activeToday ? 'Hoy ya tuvo actividad' : <span translate="no">{`@${person.username}`}</span>}</small></span></button> : ''}>{chat && <button type="button" aria-label="Opciones del chat" onClick={() => setOptions(true)}><IonIcon icon={ellipsisHorizontal} /></button>}</NavBar>
     <div className="chat-scroll" ref={list} onScroll={scrolled}><div className="chat-messages" role="log" aria-label="Mensajes">
-      {!chat && !messages.length ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <div className="social-loading"><IonSpinner aria-label="Cargando" /></div> : !messages.length && person ? <div className="chat-empty"><Avatar person={person} size={76} /><strong translate="no">{person.name}</strong><p>Todavía no hay mensajes. Rompe el hielo.</p></div> : null}
+      {!chat && !messages.length ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <div className="social-loading"><IonSpinner aria-label="Cargando" /></div> : !messages.length && person ? <div className="chat-empty"><Avatar person={person} size={76} /><strong translate="no">{person.name}<Verified person={person} /></strong><p>Todavía no hay mensajes. Rompe el hielo.</p></div> : null}
       {messages.map((message, index) => {
         const before = messages[index - 1];
         const after = messages[index + 1];
@@ -280,9 +280,9 @@ function BubbleBody({ message, name, photo, post, onPhoto, onPost }: { message: 
   if (message.deleted) return <p>Mensaje eliminado</p>;
   return <>{message.replyTo && <span className="bubble-quote"><strong translate="no">{message.replyTo.mine ? translate('Tú') : name}</strong><small translate="no">{message.replyTo.deleted ? translate('Mensaje eliminado') : message.replyTo.body || translate(message.replyTo.hasPhoto ? 'Foto' : 'Publicación')}</small></span>}
     {message.ref?.type === 'story' && <span className="bubble-quote"><small>{message.mine ? 'Respondiste a su historia' : 'Respondió a tu historia'}</small></span>}
-    {post && (post.post ? <button type="button" className="bubble-post" onClick={() => onPost?.(post.id)}><span className="bubble-post-head"><Avatar person={post.post.author} size={24} /><strong translate="no">{post.post.author.name}</strong></span>{post.post.photo && <img src={stableUrl(post.post.photo)} alt="Foto de la publicación" draggable={false} />}{post.post.card && !post.post.photo && <CardArt card={post.post.card} small />}{post.post.body && <small translate="no">{post.post.body}</small>}</button> : <span className="bubble-quote"><small>Esta publicación ya no está disponible.</small></span>)}
+    {post && (post.post ? <button type="button" className="bubble-post" onClick={() => onPost?.(post.id)}><span className="bubble-post-head"><Avatar person={post.post.author} size={24} /><strong translate="no">{post.post.author.name}<Verified person={post.post.author} /></strong></span>{post.post.photo && <img src={stableUrl(post.post.photo)} alt="Foto de la publicación" draggable={false} />}{post.post.card && !post.post.photo && <CardArt card={post.post.card} small />}{post.post.body && <small translate="no">{post.post.body}</small>}</button> : <span className="bubble-quote"><small>Esta publicación ya no está disponible.</small></span>)}
     {photo && <button type="button" className="bubble-photo" aria-label="Ver foto" onClick={onPhoto}><img src={photo} alt="Foto del chat" draggable={false} /></button>}
-    {message.body && <p translate="no">{message.body}</p>}</>;
+    {message.body && <p translate="no"><Rich text={message.body} /></p>}</>;
 }
 
 /** El mensaje se levanta en su lugar, con reacciones arriba y acciones abajo. */

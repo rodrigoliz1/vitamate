@@ -14,10 +14,12 @@ import { useCardChoices } from './cards';
 import { PhotoViewer } from '../media/Zoom';
 import { stableUrl, useRemote } from './data';
 import { EmptyFeed, Feed, joinPosts } from './Feed';
+import { CommonLine } from './People';
+import { commonNames, rememberPerson } from './recent';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { PostComposer } from './PostCard';
 import { BlockSheet, ChallengeForm, CheerGrid, EditProfile, errorText, Sheet, SocialSettings } from './Sheets';
-import { Avatar, CountUp, Name, Ring, SheetFrame } from './ui';
+import { Avatar, CountUp, Name, Ring, SheetFrame, Verified } from './ui';
 
 type Open = 'followers' | 'following' | 'edit' | 'settings' | 'block' | 'remove' | 'cheer' | 'challenge' | 'post' | 'photo' | null;
 
@@ -36,6 +38,9 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
   const me = social.overview?.me;
   const person = profile.data;
   const mine = person?.relation === 'self';
+  const myId = me?.id;
+  const seen = person && !mine ? person.id : '';
+  useEffect(() => { if (myId && seen) rememberPerson(myId, seen); }, [myId, seen]);
   const friends = social.overview?.friends ?? [];
   const close = () => setSheet(null);
   const act = async (action: () => Promise<unknown>, done?: string) => {
@@ -52,8 +57,9 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
       {!person ? profile.error ? <LoadError text={profile.error} onRetry={() => void refresh()} /> : <Skeleton tall /> : <>
         <section className="profile-head">
           <button type="button" className="profile-face" aria-label={mine ? 'Editar perfil' : 'Ver foto'} disabled={!mine && !person.avatar} onClick={() => setSheet(mine ? 'edit' : 'photo')}>{person.sessions !== undefined ? <Ring ratio={weeklyRatio(person)} size={108} stroke={5}><Avatar person={person} size={92} /></Ring> : <Avatar person={person} size={100} />}</button>
-          <h2 translate="no">{person.name}</h2>
+          <h2 translate="no">{person.name}<Verified person={person} /></h2>
           {person.bio ? <p translate="no">{person.bio}</p> : mine && <button type="button" className="text-button" onClick={() => setSheet('edit')}>Agrega una descripción</button>}
+          {!mine && commonNames(person) && <p className="profile-common"><CommonLine person={person} /></p>}
           {!mine && person.followsYou && <em>Te sigue</em>}
           <div className="profile-counts"><span><strong>{person.posts}</strong><small>Publicaciones</small></span><button type="button" disabled={!person.visible} onClick={() => setSheet('followers')}><strong>{person.followers}</strong><small>Seguidores</small></button><button type="button" disabled={!person.visible} onClick={() => setSheet('following')}><strong>{person.followed}</strong><small>Seguidos</small></button></div>
           <ProfileActions person={person} busy={busy} onEdit={() => setSheet('edit')} onPost={() => setSheet('post')} onMessage={() => router.push(`/social/mensajes/${id}`)} onCheer={() => setSheet('cheer')} onChallenge={() => setSheet('challenge')} onFollow={(on) => void follow(on)}
@@ -62,7 +68,7 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
         {person.sessions !== undefined && <section className="profile-week"><span><Flame lit={Boolean(person.streak)} size={34} /><strong><CountUp value={person.streak ?? 0} /></strong><small>racha</small></span><span><strong>{person.sessions}/{person.weeklyTarget}</strong><small>entrenamientos</small></span><span><strong><CountUp value={person.activeDays ?? 0} /></strong><small>días activos</small></span><span><strong><CountUp value={person.level ?? 0} /></strong><small>nivel</small></span></section>}
         {person.visible ? <Feed posts={posts.data} error={posts.error} author={id} myId={me?.id ?? ''} friends={friends} onUpdate={posts.update} onRetry={() => void posts.refresh()} onMessage={say}
           empty={mine ? <EmptyFeed title="Tu primera publicación" text="Una foto, lo que lograste hoy o cómo te sientes." action="Publicar" onAction={() => setSheet('post')} /> : <EmptyFeed title="Sin publicaciones" text={t`${person.name} todavía no publica nada.`} />} />
-          : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={lockClosedOutline} /></span><h2>Perfil privado</h2><p>Cuando sean amigos verás lo que publica.</p></section>}
+          : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={lockClosedOutline} /></span><h2>Perfil privado</h2><p>Mándale una solicitud. Cuando la acepte verás lo que publica.</p></section>}
         <p className="profile-since">{t`En VITAMATE desde ${new Date(person.memberSince).toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' })}`}</p>
       </>}
     </main></IonContent>
@@ -86,6 +92,7 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
 
 function ProfileActions({ person, busy, onEdit, onPost, onMessage, onCheer, onChallenge, onFollow, onAdd, onCancel, onAccept }: { person: SocialProfile; busy: boolean; onEdit(): void; onPost(): void; onMessage(): void; onCheer(): void; onChallenge(): void; onFollow(on: boolean): void; onAdd(): void; onCancel(): void; onAccept(): void }) {
   if (person.relation === 'self') return <div className="profile-actions"><button type="button" className="pill-button is-primary" onClick={onPost}>Publicar</button><button type="button" className="pill-button" onClick={onEdit}>Editar perfil</button></div>;
+  if (person.official) return <div className="profile-actions"><button type="button" className={`pill-button${person.following ? '' : ' is-primary'}`} disabled={busy} onClick={() => onFollow(!person.following)}>{person.following ? 'Siguiendo' : 'Seguir'}</button></div>;
   if (person.relation === 'friend') return <div className="profile-actions is-three"><button type="button" className="pill-button is-primary" onClick={onMessage}><IonIcon icon={chatbubbleOutline} />Mensaje</button><button type="button" className="pill-button" onClick={onCheer}><IonIcon icon={sparklesOutline} />Animar</button><button type="button" className="pill-button" onClick={onChallenge}><IonIcon icon={flagOutline} />Retar</button></div>;
   return <div className="profile-actions">
     {person.relation === 'incoming' ? <button type="button" className="pill-button is-primary" disabled={busy} onClick={onAccept}>{busy ? <IonSpinner /> : 'Aceptar amistad'}</button>

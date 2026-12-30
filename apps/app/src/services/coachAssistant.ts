@@ -1,4 +1,4 @@
-import { goalProgress, isTrainingSession, localDateKey, minimumGoalWeightKg, routineFor, summarizeNutritionDay, translate, uiLocale, weeklyMealPlanForDate, type EngagementHistory, type Streak } from '@vitamate/domain';
+import { goalProgress, habitStatus, quitName, quitStats, isTrainingSession, localDateKey, minimumGoalWeightKg, routineFor, summarizeNutritionDay, translate, uiLocale, weeklyMealPlanForDate, type EngagementHistory, type Streak } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
 import type { CoachChatContext, ProfileChanges } from './api';
 
@@ -99,3 +99,11 @@ export function weekdaysText(days: number[]): string {
 
 
 export const savedLabel = (kind: 'meal' | 'workout' | 'sleep' | 'weight' | 'reminder' | 'goal'): string => ({ meal: 'Comida eliminada', workout: 'Actividad eliminada', sleep: 'Sueño eliminado', weight: 'Peso eliminado', reminder: 'Recordatorio eliminado', goal: 'Meta eliminada' })[kind];
+
+/** Hábitos en curso y los planes para dejar algo que la persona aceptó compartir. Los demás ni se mencionan. */
+export function careContext({ habits, habitLogs, quits, quitEvents }: VitamateSnapshot): string[] {
+  return [
+    ...habits.filter(({ archivedAt }) => !archivedAt).slice(0, 6).map((habit) => { const { size, strength, comeback, due } = habitStatus(habit, habitLogs); return `Hábito «${habit.name}» (mínimo: ${habit.tiny}). Arraigo ${strength}/100. ${size ? 'Hoy ya está marcado.' : due ? comeback ? 'Faltó la última vez y hoy toca.' : 'Hoy toca y falta.' : 'Hoy no toca.'}`.slice(0, 400); }),
+    ...quits.filter(({ endedAt, shareWithCoach }) => !endedAt && shareWithCoach).slice(0, 4).map((quit) => { const stats = quitStats(quit, quitEvents); return `Quiere ${quit.mode === 'quit' ? 'dejar' : 'reducir'}: ${quitName(quit)}. ${stats.goodDays} de ${stats.totalDays} días a favor, ${stats.days} seguidos. Razones: ${quit.reasons.join(', ') || 'sin anotar'}. Planes: ${quit.plans.map(({ trigger, action }) => `${trigger}: ${action}`).join('; ') || 'ninguno'}.${quit.medical ? ' Riesgo al suspender de golpe: requiere acompañamiento médico.' : ''}`.slice(0, 600); }),
+  ];
+}

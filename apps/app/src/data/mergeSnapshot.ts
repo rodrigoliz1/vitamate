@@ -26,6 +26,10 @@ const LISTS = {
   reminders: (item) => item.id,
   reminderLogs: (item) => item.id,
   mealPlans: (item) => item.weekStart,
+  habits: (item) => item.id,
+  habitLogs: (item) => item.id,
+  quits: (item) => item.id,
+  quitEvents: (item) => item.id,
 } satisfies { [K in keyof VitamateSnapshot]?: VitamateSnapshot[K] extends Array<infer Item> ? (item: Item) => string : never };
 export type ListName = keyof typeof LISTS;
 const FIELDS = ['profile', 'nutritionTarget', 'workoutPlan', 'preferences'] as const;
@@ -34,8 +38,9 @@ const FIELDS = ['profile', 'nutritionTarget', 'workoutPlan', 'preferences'] as c
 const ORDER: Partial<Record<ListName, [field: string, direction: 1 | -1]>> = {
   meals: ['createdAt', -1], workoutSessions: ['completedAt', -1], weightEntries: ['recordedAt', -1], sleepEntries: ['endedAt', -1],
   coachMessages: ['createdAt', 1], healthDocuments: ['uploadedAt', -1], reminders: ['createdAt', -1], reminderLogs: ['completedAt', -1], mealPlans: ['weekStart', 1],
+  habits: ['createdAt', 1], habitLogs: ['day', -1], quits: ['createdAt', 1], quitEvents: ['at', -1],
 };
-const LIMIT: Partial<Record<ListName, number>> = { sleepEntries: 180, reminderLogs: 500, coachMemories: 60, healthDocuments: 20 };
+const LIMIT: Partial<Record<ListName, number>> = { sleepEntries: 180, reminderLogs: 500, coachMemories: 60, healthDocuments: 20, habits: 40, habitLogs: 4_000, quits: 20, quitEvents: 4_000 };
 
 /** Postgres devuelve las llaves de un JSON en otro orden. */
 function canonical(value: unknown): unknown {

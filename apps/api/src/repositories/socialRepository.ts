@@ -17,6 +17,8 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   CHALLENGE_INVALID: [400, 'Elige de 1 a 9 amigos para el reto.'],
   CHALLENGE_LIMIT: [409, 'Puedes tener hasta 10 retos a la vez.'],
   PROFILE_PRIVATE: [403, 'Este perfil es privado. Mándale una solicitud de amistad.'],
+  FOLLOW_ONLY: [409, 'A esta cuenta sólo se le puede seguir.'],
+  VERIFICATION_CLOSED: [403, 'Por ahora no puedes pedir la verificación.'],
   FOLLOW_LIMIT: [409, 'Llegaste al máximo de personas que puedes seguir.'],
   POST_NOT_FOUND: [404, 'Esto ya no está disponible.'],
   COMMENT_NOT_FOUND: [404, 'Ese comentario ya no está disponible.'],

@@ -5,7 +5,7 @@ import { isSocialPath, translate } from '@vitamate/domain';
 import type { WellnessReminder } from '../models/reminders';
 
 /** Archivo dentro de la app de iPhone; Swift (WorkoutRemote) y la API (apns) usan el mismo. */
-export const NOTICE_SOUND = 'vitamate-brinco.caf';
+export const NOTICE_SOUND = 'vitamate-vita.caf';
 const storedIdsKey = 'vitamate.reminder.notification-ids.v1';
 let listenersReady = false;
 let webTimer: number | undefined;

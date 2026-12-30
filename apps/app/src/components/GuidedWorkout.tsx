@@ -298,7 +298,7 @@ export function GuidedWorkout({ day, profile, history, countEveryRep, initialSta
           </>
         : <><div className="guided-action-row">
           <button type="button" className="guided-primary" onClick={timedDone ? () => endTimedExercise() : toggleExerciseTimer}>
-            {timedDone ? 'Continuar' : state.exerciseRunningSince ? 'Pausar' : timed ? 'Seguir' : t`Iniciar ${formatClock(targetSeconds ?? 0)}`}
+            {timedDone ? 'Continuar' : state.exerciseRunningSince ? 'Pausar' : timed ? 'Continuar' : t`Iniciar ${formatClock(targetSeconds ?? 0)}`}
           </button>
           {timed > 0 && !timedDone && <button type="button" className="guided-secondary" onClick={() => endTimedExercise()}>Terminar</button>}
         </div>

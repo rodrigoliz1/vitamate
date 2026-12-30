@@ -1,11 +1,13 @@
-import { t } from '../i18n.js';
+import { habitDue, habitLogId, habitStatus } from '../habits.js';
+import { t, translate } from '../i18n.js';
 import { getLocalWeekKey, localDateKey, sessionsThisWeek, type EngagementHistory } from '../index.js';
+import { quitName, quitStats } from '../quitting.js';
 import { assessFollowUp, pendingMeals, trainingPending } from './followUp.js';
 import { phraseOfDay, pick } from './phrases.js';
 import { activeDayKeys, computeStreak } from './progress.js';
 import { addDays, atTime, MEAL_LABELS, startOfDay, type RoutineSchedule } from './routine.js';
 
-export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback';
+export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback' | 'habit' | 'quit';
 export interface PlannedNotice { key: string; kind: NoticeKind; at: Date; title: string; body: string; path: string }
 
 /** iOS conserva 64 avisos locales; 8 son de la sesión de entrenamiento. */
@@ -13,7 +15,7 @@ export const NOTICE_LIMIT = 56;
 const FULL_DAYS = 3;
 const LIGHT_DAYS = 7;
 const COMEBACK_DAYS = [3, 5, 7, 10, 14, 21, 30];
-const PRIORITY: Record<NoticeKind, number> = { training: 0, meal: 1, evening: 2, comeback: 2, motivation: 3 };
+const PRIORITY: Record<NoticeKind, number> = { training: 0, quit: 0, habit: 1, meal: 1, evening: 2, comeback: 2, motivation: 3 };
 
 const MEAL_BODIES = [
   'Come con calma y haz el registro al terminar. Toma menos de un minuto.',
@@ -34,6 +36,38 @@ const COMEBACK: Record<number, [string, string]> = {
   21: ['¿Retomamos juntos?', 'Diez minutos hoy valen más que esperar al lunes.'],
   30: ['Tu lugar sigue aquí', 'Cuando quieras volver, tu plan y tu historial están listos.'],
 };
+
+type Add = (kind: NoticeKind, id: string, at: Date, title: string, body: string, path: string) => void;
+/** Hábitos a su hora y compañía para dejar algo: antes de la hora difícil, al cerrar el día y en cada logro. */
+function planCare({ habits = [], habitLogs = [], quits = [], quitEvents = [] }: EngagementHistory, now: Date, today: Date, add: Add): void {
+  for (let offset = 0; offset < FULL_DAYS; offset += 1) {
+    const day = addDays(today, offset);
+    const key = localDateKey(day);
+    habits.filter((habit) => !habit.archivedAt && habit.time && habitDue(habit, key) && !habitLogs.some((log) => log.id === habitLogId(habit.id, key))).forEach((habit) => {
+      const { comeback } = offset ? { comeback: false } : habitStatus(habit, habitLogs, now);
+      add('habit', habit.id, atTime(day, habit.time!), habit.name, comeback ? t`Que no sean dos veces seguidas. Hoy basta con: ${habit.tiny}` : t`Si hoy es difícil, basta con: ${habit.tiny}`, '/habitos');
+    });
+    quits.filter(({ endedAt }) => !endedAt).forEach((quit) => {
+      const stats = quitStats(quit, quitEvents, now);
+      const path = `/habitos/dejar/${quit.id}`;
+      const name = translate(quitName(quit));
+      if (stats.riskHour !== null && stats.started) {
+        const at = new Date(atTime(day, `${String(stats.riskHour).padStart(2, '0')}:00`).getTime() - 30 * 60_000);
+        const plan = quit.plans[0];
+        add('quit', `${quit.id}:risk`, at, 'Un momento para ti', quit.openNotices ? plan ? t`A esta hora suelen llegar las ganas. Tu plan: ${translate(plan.action)}` : 'A esta hora suelen llegar las ganas. Decide ahora qué harás en su lugar.' : 'Respira y revisa tu plan. Toma un minuto.', path);
+      }
+      if (quit.checkInTime && !(offset === 0 && stats.checked) && localDateKey(new Date(quit.startAt)) <= key) add('quit', `${quit.id}:check`, atTime(day, quit.checkInTime), '¿Cómo te fue hoy?', quit.openNotices ? t`Cuéntanos de tu día: ${name}. Sin juicios.` : 'Marca tu día en VITAMATE. Sin juicios.', path);
+    });
+  }
+  quits.filter(({ endedAt, mode }) => !endedAt && mode === 'quit').forEach((quit) => {
+    const { since, nextMilestone } = quitStats(quit, quitEvents, now);
+    // El festejo llega cuando se cumple, pero nunca de madrugada.
+    if (!nextMilestone) return;
+    const at = new Date(since.getTime() + nextMilestone * 86_400_000);
+    if (at.getHours() < 9) at.setHours(9, 0, 0, 0);
+    if (at.getTime() - now.getTime() < LIGHT_DAYS * 86_400_000) add('quit', `${quit.id}:milestone`, at, nextMilestone === 1 ? 'Un día completo' : t`${nextMilestone} días seguidos`, 'Lo hiciste tú. Entra a ver cuánto llevas.', `/habitos/dejar/${quit.id}`);
+  });
+}
 
 /**
  * Calcula los próximos avisos a partir de lo que ya se registró. Se recalcula en
@@ -83,6 +117,8 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
       }
     }
   }
+
+  planCare(history, now, today, add);
 
   if (enabled.followUp) {
     const followUp = assessFollowUp(history, routine, now);

@@ -44,6 +44,11 @@ import Recordatorios from './pages/Recordatorios';
 import Social from './pages/Social';
 import { ChatPage, ChatsPage } from './social/Chats';
 import { NoticeBanner, NoticesPage } from './social/Notices';
+import { HabitsPage } from './care/Habits';
+import { QuitPage } from './care/QuitPage';
+import './care/care.css';
+import { LeaveSheet } from './social/Links';
+import { PeoplePage } from './social/People';
 import { ProfilePage } from './social/Profile';
 import { ThreadPage } from './social/Thread';
 import { MentionPage, SavedPage } from './social/Mentions';
@@ -305,7 +310,9 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
       <UnitsProvider units={units}><IonReactRouter>
         <IonTabs>
           <IonRouterOutlet>
-            <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} />} />
+            <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} care={actions} />} />
+            <Route exact path="/habitos" render={() => <HabitsPage snapshot={snapshot} actions={actions} />} />
+            <Route exact path="/habitos/dejar/:id" render={() => <QuitPage snapshot={snapshot} actions={actions} />} />
             <Route exact path="/nutricion" render={() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />} />
             <Route exact path="/plan-semanal" render={() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onReplaceMealPlanOption={actions.replaceMealPlanOption} />)} />
             <Route exact path="/entrenar" render={() => <Entrenar snapshot={snapshot} onCompleteWorkout={actions.completeGuidedWorkout} onAddManualWorkout={actions.addManualWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />} />
@@ -322,6 +329,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/mensajes/:id" render={() => <ChatPage social={social} />} />
             <Route exact path="/social/persona/:id" render={() => <ProfilePage social={social} snapshot={snapshot} />} />
             <Route exact path="/social/u/:username" render={() => <MentionPage social={social} />} />
+            <Route exact path="/social/buscar" render={() => <PeoplePage social={social} />} />
             <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />
             <Route exact path="/logros" render={() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />} />
@@ -396,6 +404,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
           />
         )}
         <NoticeBanner />
+        <LeaveSheet />
         <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />
         {celebration && <SubscriptionCelebration entitlement={celebration} isOpen onDismiss={() => setCelebration(null)} />}
         {achievements.streakNotice !== null && <StreakNotice days={achievements.streakNotice} onDone={achievements.clearStreak} />}

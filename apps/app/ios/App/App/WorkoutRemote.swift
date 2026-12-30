@@ -6,7 +6,7 @@ import UserNotifications
 extension UNNotificationSound {
     /// Sonido propio (scripts/generate-notification-sound.py). Si cambia, cambia también
     /// el nombre del archivo: iOS guarda el anterior en memoria.
-    static var vitamate: UNNotificationSound { UNNotificationSound(named: UNNotificationSoundName("vitamate-brinco.caf")) }
+    static var vitamate: UNNotificationSound { UNNotificationSound(named: UNNotificationSoundName("vitamate-vita.caf")) }
 }
 
 /// Lo que sigue tras marcar una serie. La app calcula la lista completa por adelantado

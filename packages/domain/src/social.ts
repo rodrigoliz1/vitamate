@@ -2,7 +2,7 @@ import { activeDayKeys, computeLevel, computeStreak, type EngagementHistory } fr
 import { addDays } from './engagement/routine.js';
 import { isTrainingSession, localDateKey } from './index.js';
 
-export interface SocialPerson { id: string; username: string; name: string; avatar?: string | null }
+export interface SocialPerson { id: string; username: string; name: string; avatar?: string | null; verified?: boolean; /** La cuenta de VITAMATE: se le sigue, no se le agrega. */ official?: boolean }
 export interface SocialActivity {
   streak: number;
   level: number;

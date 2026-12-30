@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import { barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, shareOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { buildWeeklyWorkoutBalance, convertText, formatLoad, generateStarterWorkoutPlan, getLocalWeekKey, getProgressivePrescription, sessionsThisWeek, trainingDayKey, trainingWeek, weekMessage, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
+import { buildWeeklyWorkoutBalance, convertText, formatLoad, generateStarterWorkoutPlan, getLocalWeekKey, getProgressivePrescription, recentSessions, sessionsThisWeek, trainingDayKey, trainingWeek, weekMessage, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { ExerciseGuide } from '../components/ExerciseGuide';
 import { GuidedWorkout, GuidedWorkoutBoundary } from '../components/GuidedWorkout';
@@ -37,6 +37,8 @@ interface Props {
 const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout, onAddManualWorkout }: Props) => {
   const units = useUnits();
   const profile = snapshot.profile;
+  const [fullHistory, setFullHistory] = useState(false);
+  const shownSessions = useMemo(() => fullHistory ? [...snapshot.workoutSessions].sort((left, right) => right.completedAt.localeCompare(left.completedAt)) : recentSessions(snapshot.workoutSessions).slice(0, 5), [fullHistory, snapshot.workoutSessions]);
   const location = useLocation();
   const router = useHistory();
   const profileKey = profile?.completedAt ?? '';
@@ -283,8 +285,9 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
           )}
           {snapshot.workoutSessions.length > 0 && (
             <section className="history-section">
-              <h2>Sesiones recientes</h2>
-              {snapshot.workoutSessions.slice(0, 5).map((session) => (
+              <h2>{fullHistory ? 'Todas tus sesiones' : 'Sesiones recientes'}</h2>
+              {!shownSessions.length && <p className="history-empty">Nada en las últimas cuatro semanas. La siguiente aparecerá aquí.</p>}
+              {shownSessions.map((session) => (
                 <article className="history-row" key={session.id}>
                   <span>
                     <IonIcon icon={checkmarkCircle} />
@@ -306,6 +309,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   {session.feedback && <p>{convertText(session.feedback, units)}</p>}
                 </article>
               ))}
+              {(fullHistory || snapshot.workoutSessions.length > shownSessions.length) && <button type="button" className="text-button" aria-expanded={fullHistory} onClick={() => setFullHistory((value) => !value)}>{fullHistory ? 'Ver sólo las recientes' : 'Ver todo el historial'}</button>}
             </section>
           )}
         </main>

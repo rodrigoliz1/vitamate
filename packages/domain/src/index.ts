@@ -12,6 +12,8 @@ export * from './engagement/trainingWeek.js';
 export * from './engagement/phrases.js';
 export * from './engagement/followUp.js';
 export * from './engagement/notices.js';
+export * from './habits.js';
+export * from './quitting.js';
 export * from './social.js';
 export * from './network.js';
 export * from './meals/foods.js';
@@ -867,6 +869,13 @@ function activitiesThisWeek(sessions: WorkoutSession[], now: Date): WorkoutSessi
 
 export function sessionsThisWeek(sessions: WorkoutSession[], now = new Date()): WorkoutSession[] {
   return activitiesThisWeek(sessions, now).filter(isTrainingSession);
+}
+
+/** Lo reciente es de las últimas cuatro semanas; lo anterior sigue en el historial. */
+export const RECENT_DAYS = 28;
+export function recentSessions(sessions: WorkoutSession[], now = new Date()): WorkoutSession[] {
+  const since = now.getTime() - RECENT_DAYS * 86_400_000;
+  return sessions.filter(({ completedAt }) => Date.parse(completedAt) >= since).sort((left, right) => Date.parse(right.completedAt) - Date.parse(left.completedAt));
 }
 
 export function getProgressivePrescription(exercise: WorkoutExercise, sessions: WorkoutSession[]): ProgressivePrescription {

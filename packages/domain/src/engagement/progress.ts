@@ -1,3 +1,5 @@
+import type { Habit, HabitLog } from '../habits.js';
+import type { Quit, QuitEvent } from '../quitting.js';
 import { translate, uiLocale, weekdayLetter } from '../i18n.js';
 import { isTrainingSession, getLocalWeekKey, localDateKey, summarizeNutritionDay, type MealEntry, type NutritionTarget, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutSession } from '../index.js';
 import { addDays, startOfDay } from './routine.js';
@@ -9,6 +11,7 @@ export interface EngagementHistory {
   workoutSessions: WorkoutSession[];
   weightEntries: WeightEntry[];
   sleepEntries: SleepEntry[];
+  habits?: Habit[]; habitLogs?: HabitLog[]; quits?: Quit[]; quitEvents?: QuitEvent[];
 }
 
 export type DayState = 'active' | 'protected' | 'missed' | 'pending' | 'future';
@@ -55,6 +58,8 @@ export function activeDayKeys(history: EngagementHistory, now = new Date()): Set
   history.workoutSessions.forEach((session) => add(session.completedAt));
   history.weightEntries.forEach((entry) => add(entry.recordedAt));
   history.sleepEntries.filter((entry) => entry.source !== 'apple_health').forEach((entry) => add(entry.endedAt));
+  history.habitLogs?.forEach(({ size, day }) => { if (size !== 'rest' && day <= localDateKey(now)) keys.add(day); });
+  history.quitEvents?.forEach(({ at }) => add(at));
   return keys;
 }
 

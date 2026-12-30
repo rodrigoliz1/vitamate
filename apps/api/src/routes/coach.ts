@@ -98,6 +98,7 @@ const bodySchema = z.object({
     weightKg: finiteNumber.min(20).max(500),
     measurement: z.object({ weight: z.enum(['kg', 'lb']), food: z.enum(['g', 'oz']), volume: z.enum(['ml', 'floz']), height: z.enum(['cm', 'ft']) }).optional(),
   }),
+  care: z.array(z.string().max(600)).max(10).optional(),
   nutritionTarget: z
     .object({
       status: z.string().max(80),

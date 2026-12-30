@@ -9,7 +9,7 @@ import { workoutHaptics } from '../services/workoutActivity';
 import type { SocialState } from '../state/useSocial';
 import { ago } from './PostCard';
 import { CHEER_ART, ChallengeForm, CheerGrid, errorText, Sheet } from './Sheets';
-import { Avatar, Bar, CountUp, Ring, SheetFrame, toneOf } from './ui';
+import { Avatar, Bar, CountUp, Ring, SheetFrame, toneOf, Verified } from './ui';
 
 type Open = { type: 'challenge'; friendId?: string } | { type: 'cheer'; person: SocialFriend } | { type: 'leave'; challenge: SocialChallenge } | null;
 
@@ -75,7 +75,7 @@ function PodiumSpot({ person, place, order, own, onOpen }: { person: SocialFrien
   const ratio = weeklyRatio(person);
   return <button type="button" className={`podium-spot is-${order + 1}${own ? ' is-own' : ''}`} style={{ '--i': order } as CSSProperties} onClick={onOpen} aria-label={own ? 'Tu semana' : t`Abrir a ${person.name}`}>
     <Ring ratio={ratio} size={order === 0 ? 86 : 70} stroke={6}><Avatar person={person} size={order === 0 ? 68 : 54} />{person.activeToday && <i className="today-dot"><IonIcon icon={checkmark} aria-label="Hoy" /></i>}</Ring>
-    {own ? <strong>Tú</strong> : <strong translate="no">{person.name}</strong>}
+    {own ? <strong>Tú</strong> : <strong translate="no">{person.name}<Verified person={person} /></strong>}
     <small>{person.sessions}/{person.weeklyTarget}{person.streak ? <span className="podium-streak"><IonIcon icon={flame} />{person.streak}</span> : null}</small>
     <span className="podium-step"><b>{place}</b></span>
   </button>;
@@ -84,7 +84,7 @@ function PodiumSpot({ person, place, order, own, onOpen }: { person: SocialFrien
 function WeekRow({ person, own, onOpen }: { person: SocialFriend; own: boolean; onOpen(): void }) {
   const shared = person.sessions !== undefined;
   return <button type="button" className={`week-row${own ? ' is-own' : ''}`} onClick={onOpen} aria-label={own ? 'Tu semana' : t`Abrir a ${person.name}`}><Avatar person={person} />
-    <span>{own ? <strong>Tú</strong> : <strong translate="no">{person.name}</strong>}{shared ? <small>{t`${person.sessions} de ${person.weeklyTarget} entrenamientos`}{person.streak ? <> · <IonIcon icon={flame} />{person.streak}</> : null}</small> : <small><IonIcon icon={lockClosedOutline} />Semana privada</small>}{shared && <Bar ratio={weeklyRatio(person)} />}</span>
+    <span>{own ? <strong>Tú</strong> : <strong translate="no">{person.name}<Verified person={person} /></strong>}{shared ? <small>{t`${person.sessions} de ${person.weeklyTarget} entrenamientos`}{person.streak ? <> · <IonIcon icon={flame} />{person.streak}</> : null}</small> : <small><IonIcon icon={lockClosedOutline} />Semana privada</small>}{shared && <Bar ratio={weeklyRatio(person)} />}</span>
     {!own && <IonIcon className="social-cheer-icon" icon={sparkles} />}</button>;
 }
 
@@ -136,9 +136,9 @@ function ChallengeCard({ challenge, myId, onLeave }: { challenge: SocialChalleng
     <ChallengeHead challenge={challenge} onLeave={onLeave} />
     {together ? <div className="team-goal">
       <TeamRing ratio={ratio} parts={ranking.map((member) => ({ id: member.id, share: (member.score ?? 0) / sum }))}><strong><CountUp value={total} suffix={challenge.metric === 'plan' ? '%' : ''} /></strong><small>{t`de ${goal}`}</small></TeamRing>
-      <ul>{ranking.map((member) => <li key={member.id}><i className={`tone-${toneOf(member.id)}`} /><Avatar person={member} size={30} />{member.id === myId ? <strong>Tú</strong> : <strong translate="no">{member.name}</strong>}<small>{challenge.metric === 'plan' ? `${member.score ?? 0}%` : (member.score ?? 0).toLocaleString(uiLocale())}</small></li>)}</ul></div>
+      <ul>{ranking.map((member) => <li key={member.id}><i className={`tone-${toneOf(member.id)}`} /><Avatar person={member} size={30} />{member.id === myId ? <strong>Tú</strong> : <strong translate="no">{member.name}<Verified person={member} /></strong>}<small>{challenge.metric === 'plan' ? `${member.score ?? 0}%` : (member.score ?? 0).toLocaleString(uiLocale())}</small></li>)}</ul></div>
       : <div className="race">{ranking.map((member, index) => <Lane key={member.id} ratio={(member.score ?? 0) / (challenge.metric === 'plan' ? 100 : top)} index={index} leader={member.place === 1 && (member.score ?? 0) > 0}>
-        <Avatar person={member} size={36} /><span>{member.id === myId ? <strong>Tú</strong> : <strong translate="no">{member.name}</strong>}<small>{scoreText(challenge.metric, member.score ?? 0)}</small></span></Lane>)}</div>}
+        <Avatar person={member} size={36} /><span>{member.id === myId ? <strong>Tú</strong> : <strong translate="no">{member.name}<Verified person={member} /></strong>}<small>{scoreText(challenge.metric, member.score ?? 0)}</small></span></Lane>)}</div>}
     {done && <p className="challenge-result"><IonIcon icon={trophy} />Meta cumplida entre todos</p>}
     {!done && challenge.finished && together && <p className="challenge-result">{t`Llegaron al ${Math.round(ratio * 100)}% de la meta.`}</p>}
     {challenge.finished && !together && <div className="challenge-winner">{winners.length > 0 && <Medal icon="goal" tier={4} size={64} />}<strong>{winners.length === 0 ? 'Terminó sin registros' : winners.length === 1 ? won ? 'Ganaste este reto' : t`Ganó ${winners[0].name}` : t`Empate: ${names(winners)}`}</strong></div>}

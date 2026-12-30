@@ -8,13 +8,13 @@ const MAX_SIDE = 2_160;
 const PHOTO = { quality: 92, targetWidth: MAX_SIDE, targetHeight: MAX_SIDE, correctOrientation: true };
 const cancelled = (reason: unknown) => /cancel/i.test(String((reason as Error)?.message ?? reason));
 
-export async function pickMedia({ source = 'photos', videos = false, limit = 1 }: { source?: NativePhotoSource | 'video'; videos?: boolean; limit?: number } = {}): Promise<Picked[]> {
+export async function pickMedia({ source = 'photos', videos = false, limit = 1 }: { source?: NativePhotoSource | 'video'; videos?: boolean | 'only'; limit?: number } = {}): Promise<Picked[]> {
   if (Capacitor.isNativePlatform()) {
     try {
       if (source !== 'photos' && (await Camera.requestPermissions({ permissions: ['camera'] })).camera === 'denied') throw new Error('Permite el acceso a Cámara para VITAMATE en Ajustes.');
       const results = source === 'camera' ? [await Camera.takePhoto(PHOTO)]
         : source === 'video' ? [await Camera.recordVideo({ isPersistent: false })]
-        : (await Camera.chooseFromGallery({ ...PHOTO, mediaType: videos ? MediaTypeSelection.All : MediaTypeSelection.Photo, allowMultipleSelection: limit > 1, limit })).results;
+        : (await Camera.chooseFromGallery({ ...PHOTO, mediaType: videos === 'only' ? MediaTypeSelection.Video : videos ? MediaTypeSelection.All : MediaTypeSelection.Photo, allowMultipleSelection: limit > 1, limit })).results;
       return results.flatMap((item) => item?.webPath ? [{ kind: item.type === MediaType.Video ? 'video' as const : 'photo' as const, url: item.webPath, path: item.uri }] : []);
     } catch (reason) {
       if (cancelled(reason)) return [];
@@ -24,7 +24,7 @@ export async function pickMedia({ source = 'photos', videos = false, limit = 1 }
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = source === 'video' ? 'video/*' : videos ? 'image/*,video/mp4,video/quicktime' : 'image/*';
+    input.accept = source === 'video' || videos === 'only' ? 'video/*' : videos ? 'image/*,video/mp4,video/quicktime' : 'image/*';
     input.multiple = limit > 1;
     if (source !== 'photos') input.capture = 'environment';
     // Safari no abre el selector de un campo que no está en la página.

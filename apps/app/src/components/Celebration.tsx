@@ -100,7 +100,7 @@ export function Celebration({ items, onDone }: { items: CelebrationItem[]; onDon
     {message && <p className="celebrate-message" role="status">{message}</p>}
     <footer>
       {items.length > 1 && <span className="celebrate-dots" aria-label={t`${index + 1} de ${items.length}`}>{items.map(({ id }, position) => <i key={id} className={position === index ? 'is-active' : ''} />)}</span>}
-      <button ref={next} type="button" className="celebrate-primary" onClick={() => { setMessage(''); if (last) onDone(); else setIndex(index + 1); }}>{last ? 'Seguir' : 'Ver el siguiente'}</button>
+      <button ref={next} type="button" className="celebrate-primary" onClick={() => { setMessage(''); if (last) onDone(); else setIndex(index + 1); }}>{last ? 'Continuar' : 'Ver el siguiente'}</button>
       <button type="button" className="celebrate-share" onClick={() => { setMessage(''); void shareCard(item.share).catch(() => setMessage('No pudimos abrir el menú para compartir.')); }}><IonIcon icon={shareOutline} />Compartir</button>
     </footer>
   </section>;

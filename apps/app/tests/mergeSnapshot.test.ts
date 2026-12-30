@@ -38,3 +38,12 @@ test('la huella no depende del orden de las llaves ni de campos vacíos', () => 
   assert.equal(fingerprint({ a: 1, b: { c: 2, d: undefined } }), fingerprint({ b: { c: 2 }, a: 1 }));
   assert.notEqual(fingerprint({ a: 1 }), fingerprint({ a: 2 }));
 });
+
+test('los hábitos y registros de dos teléfonos se juntan y un día no se duplica', () => {
+  const log = (day: string, size: string, id = `h:${day}`) => ({ id, habitId: 'h', day, size, at: `${day}T20:00:00.000Z` }) as unknown as VitamateSnapshot['habitLogs'][number];
+  const slip = (id: string) => ({ id, quitId: 'q', type: 'slip', at: '2026-12-29T20:00:00.000Z' }) as unknown as VitamateSnapshot['quitEvents'][number];
+  const from = snapshotBase('yo', copy('2026-12-30T00:00:00.000Z', [], { habitLogs: [log('2026-12-28', 'full')] }));
+  const merged = mergeSnapshots(from, copy('2026-12-30T01:00:00.000Z', [], { habitLogs: [log('2026-12-28', 'full'), log('2026-12-29', 'tiny')], quitEvents: [slip('a')] }), copy('2026-12-30T02:00:00.000Z', [], { habitLogs: [log('2026-12-28', 'full'), log('2026-12-29', 'full')], quitEvents: [slip('b')] }));
+  assert.deepEqual(merged.habitLogs.map(({ day }) => day).sort(), ['2026-12-28', '2026-12-29']);
+  assert.deepEqual(merged.quitEvents.map(({ id }) => id).sort(), ['a', 'b']);
+});

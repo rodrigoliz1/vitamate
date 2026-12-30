@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, reconcileCloudSnapshot } from '../services/cloudRepository';
@@ -282,7 +282,7 @@ export function useVitamate() {
       unsubscribe();
       window.removeEventListener('vitamate:native-resume', sync);
     };
-  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders]);
+  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders, snapshot.habits, snapshot.habitLogs, snapshot.quits, snapshot.quitEvents]);
 
   const update = useCallback((recipe: (current: VitamateSnapshot) => VitamateSnapshot) => {
     // Persistimos antes de que una navegación externa (Checkout, enlace mágico,
@@ -757,6 +757,19 @@ export function useVitamate() {
     },
     [update],
   );
+
+  const saveHabit = useCallback((habit: Habit) => update((current) => ({ ...current, habits: current.habits.some(({ id }) => id === habit.id) ? current.habits.map((item) => item.id === habit.id ? habit : item) : [...current.habits, habit].slice(-40) })), [update]);
+  const deleteHabit = useCallback((id: string) => update((current) => ({ ...current, habits: current.habits.filter((habit) => habit.id !== id), habitLogs: current.habitLogs.filter(({ habitId }) => habitId !== id) })), [update]);
+  /** `null` quita la marca de ese día. */
+  const logHabit = useCallback((habitId: string, day: string, size: HabitSize | null) => update((current) => {
+    const id = habitLogId(habitId, day);
+    const rest = current.habitLogs.filter((log) => log.id !== id);
+    return { ...current, habitLogs: size ? [{ id, habitId, day, size, at: new Date().toISOString() }, ...rest].slice(0, 4_000) : rest };
+  }), [update]);
+  const saveQuit = useCallback((quit: Quit) => update((current) => ({ ...current, quits: current.quits.some(({ id }) => id === quit.id) ? current.quits.map((item) => item.id === quit.id ? quit : item) : [...current.quits, quit].slice(-20) })), [update]);
+  const deleteQuit = useCallback((id: string) => update((current) => ({ ...current, quits: current.quits.filter((quit) => quit.id !== id), quitEvents: current.quitEvents.filter(({ quitId }) => quitId !== id) })), [update]);
+  const addQuitEvent = useCallback((event: QuitEvent) => update((current) => ({ ...current, quitEvents: [event, ...current.quitEvents.filter(({ id }) => id !== event.id)].slice(0, 4_000) })), [update]);
+  const deleteQuitEvent = useCallback((id: string) => update((current) => ({ ...current, quitEvents: current.quitEvents.filter((event) => event.id !== id) })), [update]);
 
   /** Devuelve a su lista algo que se acaba de borrar. */
   const restoreEntry = useCallback(
@@ -1352,6 +1365,13 @@ export function useVitamate() {
     updateWorkoutSession,
     deleteWorkoutSession,
     addWeight,
+    saveHabit,
+    deleteHabit,
+    logHabit,
+    saveQuit,
+    deleteQuit,
+    addQuitEvent,
+    deleteQuitEvent,
     deleteWeight,
     restoreEntry,
     applyProfileChanges,
