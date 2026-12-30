@@ -75,7 +75,7 @@ final class SocialInbox {
             let content = UNMutableNotificationContent()
             content.title = notice.title
             content.body = notice.body
-            content.sound = .default
+            content.sound = .vitamate
             content.threadIdentifier = notice.thread
             content.userInfo = ["cap_extra": ["path": notice.path]]
             if let badge { content.badge = NSNumber(value: badge) }

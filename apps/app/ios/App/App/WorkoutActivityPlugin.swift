@@ -208,7 +208,7 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        content.sound = .vitamate
         content.threadIdentifier = "vitamate.workout"
         // Formato que entiende el plugin de notificaciones de Capacitor al tocar el aviso.
         content.userInfo = ["cap_extra": ["path": "/entrenar?sesion=1"]]

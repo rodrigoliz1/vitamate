@@ -4,6 +4,8 @@ import { Preferences } from '@capacitor/preferences';
 import { isSocialPath, translate } from '@vitamate/domain';
 import type { WellnessReminder } from '../models/reminders';
 
+/** Archivo dentro de la app de iPhone; Swift (WorkoutRemote) y la API (apns) usan el mismo. */
+export const NOTICE_SOUND = 'vitamate-brinco.caf';
 const storedIdsKey = 'vitamate.reminder.notification-ids.v1';
 let listenersReady = false;
 let webTimer: number | undefined;
@@ -47,7 +49,7 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
     id: stableNotificationId(`${reminder.id}:${weekday ?? 'daily'}:${time}`),
     title: translate(reminder.kind === 'vitacoach' ? 'VITACOACH está contigo' : reminder.title),
     body: translate(reminderBody(reminder)),
-    sound: 'default',
+    sound: NOTICE_SOUND,
     actionTypeId: 'VITAMATE_REMINDER',
     threadIdentifier: `vitamate.${reminder.kind}`,
     schedule: { on: { ...(weekday === null ? {} : { weekday: weekdayMap[weekday] }), hour, minute }, repeats: true },

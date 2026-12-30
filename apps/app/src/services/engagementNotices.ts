@@ -4,7 +4,7 @@ import { Preferences } from '@capacitor/preferences';
 import { localDateKey, NOTICE_LIMIT, planNotices, routineFor, translate } from '@vitamate/domain';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { notificationPermission, reminderSlotCount, stableNotificationId } from './reminders';
+import { NOTICE_SOUND, notificationPermission, reminderSlotCount, stableNotificationId } from './reminders';
 
 const storedIdsKey = 'vitamate.engagement.notification-ids.v1';
 let queue: Promise<void> = Promise.resolve();
@@ -21,7 +21,7 @@ async function replaceNotices(snapshot: VitamateSnapshot | null): Promise<void> 
     id: stableNotificationId(`engagement:${notice.key}`),
     title: translate(notice.title),
     body: translate(notice.body),
-    sound: 'default',
+    sound: NOTICE_SOUND,
     threadIdentifier: `vitamate.${notice.kind}`,
     schedule: { at: notice.at },
     extra: { path: notice.path },

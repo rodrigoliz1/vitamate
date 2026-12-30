@@ -3,6 +3,12 @@ import AppIntents
 import Foundation
 import UserNotifications
 
+extension UNNotificationSound {
+    /// Sonido propio (scripts/generate-notification-sound.py). Si cambia, cambia también
+    /// el nombre del archivo: iOS guarda el anterior en memoria.
+    static var vitamate: UNNotificationSound { UNNotificationSound(named: UNNotificationSoundName("vitamate-brinco.caf")) }
+}
+
 /// Lo que sigue tras marcar una serie. La app calcula la lista completa por adelantado
 /// para que la pantalla bloqueada avance sin despertar la interfaz.
 struct WorkoutStep: Codable {
@@ -66,7 +72,7 @@ enum WorkoutRemote {
         let content = UNMutableNotificationContent()
         content.title = state.text("Descanso terminado", "Rest is over")
         content.body = "\(step.exerciseName) · \(step.detail)"
-        content.sound = .default
+        content.sound = .vitamate
         content.threadIdentifier = "vitamate.workout"
         content.userInfo = ["cap_extra": ["path": "/entrenar?sesion=1"]]
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: step.restSeconds, repeats: false)
