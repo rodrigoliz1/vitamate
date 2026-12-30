@@ -667,7 +667,54 @@ button.settings-group.group-action { margin-bottom: 14px; padding: 0 16px; backg
 .reel-music { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 32px; padding: 0; border: 0; color: white; background: none; font-size: .9375rem; text-align: left; }
 .reel-music span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reel-text > small { display: flex; align-items: center; gap: 5px; font-size: .8125rem; opacity: .85; }
-.reel-bar { position: absolute; z-index: 2; right: 0; bottom: 0; left: 0; height: 2.5px; background: var(--vita-sage); transform-origin: left; }
+.reel > video { touch-action: pan-y; }
+.reel-side, .reel-text, .reels-top { transition: opacity 180ms ease-out; }
+.reels-shell:is(.is-clean, .is-busy, .is-talking) :is(.reel-side, .reel-text, .reels-top) { opacity: 0; visibility: hidden; transition: opacity 180ms ease-out, visibility 0s 180ms; }
+.reels-shell.is-clean .reel-back { opacity: 0; }
+.reel-scrub { position: absolute; z-index: 3; right: 0; bottom: 0; left: 0; display: flex; align-items: flex-end; height: calc(var(--safe-bottom) + 18px); outline: 0; cursor: pointer; touch-action: none; }
+.reel-scrub i { position: relative; display: block; width: 100%; height: 2.5px; overflow: hidden; background: rgba(255, 255, 255, .26); transform-origin: bottom; transition: transform 160ms ease-out; }
+.reel-scrub b { position: absolute; inset: 0; background: var(--vita-sage); transform: scaleX(0); transform-origin: left; }
+.reel-scrub.is-held i { transform: scaleY(3.4); }
+.reel-scrub:focus-visible i { transform: scaleY(2.4); }
+.reel-time { position: absolute; z-index: 3; right: 0; bottom: calc(var(--safe-bottom) + 46px); left: 0; font-size: 1.375rem; font-variant-numeric: tabular-nums; text-align: center; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); pointer-events: none; opacity: .92; animation: fade 120ms; }
+.reel-time b { font-weight: 700; }
+.reel-hold { position: absolute; z-index: 3; top: calc(var(--safe-top) + 14px); left: 50%; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 16px 0 12px; border-radius: 19px; background: rgba(16, 18, 20, .66); font-size: .9375rem; white-space: nowrap; transform: translateX(-50%); pointer-events: none; animation: fade 140ms; }
+.reel-hold b { font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.reel-hold.is-locked { color: var(--on-action); background: var(--vita-action); }
+.reels-top .reel-speed { width: auto; min-width: 48px; height: 32px; margin: 6px 2px; padding: 0 12px; border-radius: 16px; color: var(--on-action); background: var(--vita-action); font-size: .9375rem; font-weight: 700; }
+.reel-speeds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; border-radius: 14px; background: var(--fill-strong); }
+.reel-speeds button { min-height: 42px; padding: 0; border: 0; border-radius: 11px; color: inherit; background: none; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; transition: transform var(--press); }
+.reel-speeds button:active { transform: scale(.95); }
+.reel-speeds button[aria-checked='true'] { color: var(--on-action); background: var(--vita-action); }
+.reel-clean { position: absolute; z-index: 3; right: 14px; bottom: calc(var(--safe-bottom) + 28px); left: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; max-width: 420px; margin: 0 auto; animation: fade 220ms; }
+.reel-clean .reel-speeds { background: rgba(16, 18, 20, .6); }
+.reel-round { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; color: white; background: rgba(16, 18, 20, .6); font-size: 1.625rem; }
+.reels-shell:is(.is-busy, .is-talking) .reel-clean { opacity: 0; visibility: hidden; }
+.reel-menu-title { margin: 4px 0 8px; font-size: 1rem; }
+.reel-danger, .sell-link.reel-danger > ion-icon:first-child { color: #b3392f; }
+:root[data-theme='dark'] :is(.reel-danger, .sell-link.reel-danger > ion-icon:first-child) { color: #f09c94; }
+.reel-promo { font-size: .8125rem; font-weight: 600; opacity: .92; }
+.reel-product { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; justify-self: start; gap: 10px; max-width: 100%; min-height: 56px; padding: 6px 10px 6px 6px; border: 0; border-radius: 16px; color: white; background: rgba(16, 18, 20, .68); text-align: left; transition: transform var(--press); }
+.reel-product:active { transform: scale(.97); }
+.reel-product .shop-photo { width: 44px; height: 44px; border-radius: 11px; }
+.reel-product > span:nth-child(2) { display: grid; gap: 1px; min-width: 0; line-height: 1.25; }
+.reel-product > span > strong { overflow: hidden; font-size: .9375rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.reel-product .shop-price strong { font-size: .9375rem; }
+.reel-product :is(.shop-price s, small) { color: inherit; font-size: .8125rem; opacity: .78; }
+.reel-product > ion-icon { font-size: 1.125rem; opacity: .8; }
+.reel-product.is-plain { grid-template-columns: 48px minmax(0, 1fr) auto; justify-self: stretch; width: 100%; margin-top: 10px; color: var(--vita-ink); background: var(--fill); }
+.reel-product.is-plain .shop-photo { width: 48px; height: 48px; }
+.reel-search { display: flex; align-items: center; gap: 8px; min-height: 46px; margin: 12px 0; padding: 0 14px; border-radius: 14px; background: var(--fill); }
+.reel-search ion-icon { flex: 0 0 auto; color: var(--vita-muted); font-size: 1.25rem; }
+.reel-search input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; outline: 0; color: var(--vita-ink); background: none; font-size: 1rem; }
+.reel-check { color: var(--vita-muted); font-size: 1.625rem; } .reel-check.is-on { color: var(--accent-text); }
+.comment-pin { display: flex; align-items: center; gap: 4px; margin: 0 0 4px 14px; font-weight: 600; }
+.comment-author { margin-left: 6px; padding: 1px 7px; border-radius: 8px; color: var(--vita-muted); background: var(--fill-strong); font-size: .75rem; font-style: normal; font-weight: 600; }
+/* Con los comentarios abiertos el video sigue a la vista, arriba. */
+@media (max-width: 699px) {
+  .reel.is-active > video { transform-origin: 50% 0; }
+  .reels-shell.is-talking .reel.is-active > video { transform: translateY(calc(var(--safe-top) + 6px)) scale(.2); border-radius: 60px; }
+}
 .comments-sheet { --session-h: 0px; background: var(--vita-cream); }
 .comments-sheet .chat-shell { height: 72vh; height: 72dvh; }
 .comments-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 18px 12px 8px 18px; border-bottom: .5px solid var(--vita-line); }

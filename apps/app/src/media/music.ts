@@ -12,10 +12,12 @@ export const soundTime = (): number => player?.currentTime ?? 0;
 export type SoundStatus = 'idle' | 'loading' | 'playing' | 'failed';
 
 /** Repite un tramo mientras `on`. Al pausar y seguir continúa donde iba; con otra `key` empieza de nuevo. */
-export function useSound(clip: Pick<TrackClip, 'audio' | 'start' | 'seconds'> | null | undefined, on: boolean, key: string, onBlocked?: () => void): SoundStatus {
+export function useSound(clip: Pick<TrackClip, 'audio' | 'start' | 'seconds'> | null | undefined, on: boolean, key: string, onBlocked?: () => void, rate = 1): SoundStatus {
   const [status, setStatus] = useState<SoundStatus>('idle');
   const blocked = useRef(onBlocked);
   blocked.current = onBlocked;
+  const speed = useRef(rate);
+  speed.current = rate;
   const { audio: source, start = 0, seconds = 0 } = clip ?? {};
   useEffect(() => {
     if (!source || !on) { setStatus('idle'); return undefined; }
@@ -28,6 +30,8 @@ export function useSound(clip: Pick<TrackClip, 'audio' | 'start' | 'seconds'> | 
     last = id;
     setStatus('loading');
     if (audio.src !== source) audio.src = source;
+    audio.defaultPlaybackRate = speed.current;
+    audio.playbackRate = speed.current;
     const rewind = () => { audio.currentTime = start; };
     const play = () => {
       if (owner !== me || document.hidden) return;
@@ -67,6 +71,8 @@ export function useSound(clip: Pick<TrackClip, 'audio' | 'start' | 'seconds'> | 
       if (owner === me) { owner = null; audio.pause(); }
     };
   }, [source, start, seconds, on, key]);
+  // La pista acompaña al video cuando se acelera.
+  useEffect(() => { if (source && on) { const audio = element(); audio.defaultPlaybackRate = rate; audio.playbackRate = rate; } }, [source, on, rate]);
   return status;
 }
 

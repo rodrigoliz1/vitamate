@@ -33,6 +33,8 @@ export const networkApi = {
   likers: async (id: string) => (await get<{ people: SocialPerson[] }>(`/posts/${id}/likes`)).people,
   comment: (post: Pick<SocialPost, 'id' | 'author'>, body: string, replyTo: SocialComment | null = null) => send<SocialComment>('POST', `/posts/${post.id}/comments`, { body, author: post.author.id, ...(replyTo ? { parentId: replyTo.id, replyTo: replyTo.author.id } : {}) }),
   likeComment: (id: string, on: boolean) => send('PUT', `/comments/${id}/like`, { on }),
+  pinComment: (id: string, on: boolean) => send('PUT', `/comments/${id}/pin`, { on }),
+  openProduct: (post: string, product: string) => send('POST', `/reels/${post}/product`, { product }),
   deleteComment: (id: string) => send('DELETE', `/comments/${id}`),
   tracks: async () => (await get<{ tracks: MusicTrack[] }>('/tracks')).tracks,
   songs: async (value: string) => (await get<{ songs: SongResult[] }>(`/songs${query({ q: value })}`)).songs,

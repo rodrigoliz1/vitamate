@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonPage, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { arrowUp, closeOutline, heart, heartOutline } from 'ionicons/icons';
+import { arrowUp, closeOutline, heart, heartOutline, pin as pinIcon } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, threadComments, type SocialComment, type SocialPerson } from '@vitamate/domain';
 import { networkApi } from '../services/network';
@@ -76,13 +76,20 @@ export function Thread({ id, social, onClose, onCount }: { id: string; social: S
     if (on) workoutHaptics.tap();
     try { await networkApi.likeComment(comment.id, on); } catch (reason) { apply(!on); say(errorText(reason)); }
   };
+  const pin = async (comment: SocialComment) => {
+    const on = !comment.pinned;
+    const apply = (pinned: boolean) => update((current) => ({ ...current, thread: current.thread.map((item) => item.id === comment.id ? { ...item, pinned } : item) }));
+    apply(on);
+    workoutHaptics.tap();
+    try { await networkApi.pinComment(comment.id, on); if (on) scroller.current?.querySelector('.comments')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); say(on ? 'Comentario fijado.' : 'Ya no está fijado.'); } catch (reason) { apply(!on); say(errorText(reason)); }
+  };
   const drop = (comment: string) => update((current) => ({ ...current, comments: Math.max(0, current.comments - current.thread.filter((item) => item.id === comment || item.parentId === comment).length), thread: current.thread.filter((item) => item.id !== comment && item.parentId !== comment) }));
   const mine = chosen?.author.id === myId || post?.author.id === myId;
   // Quien ya participa en la conversación y tus amigos.
   const mentionable = [...new Map([...(post ? [post.author, ...post.thread.map(({ author }) => author)] : []), ...(social.overview?.friends ?? [])].filter((person) => person.id !== myId).map((person) => [person.id, person])).values()];
   const threads = threadComments(post?.thread ?? []);
   const row = (comment: SocialComment) => <article key={comment.id} id={`comentario-${comment.id}`}><button type="button" aria-label={t`Abrir a ${comment.author.name}`} onClick={() => router.push(`/social/persona/${comment.author.id}`)}><Avatar person={comment.author} size={comment.parentId ? 28 : 36} /></button>
-    <div><div className="comment-text" role="button" tabIndex={0} aria-label="Opciones del comentario" onClick={() => setChosen(comment)} onKeyDown={(event) => { if (event.key === 'Enter') setChosen(comment); }}><strong translate="no">{comment.author.name}<Verified person={comment.author} /></strong><p translate="no"><Rich text={comment.body} /></p></div>
+    <div>{comment.pinned && <small className="comment-pin"><IonIcon icon={pinIcon} aria-hidden="true" />Fijado</small>}<div className="comment-text" role="button" tabIndex={0} aria-label="Opciones del comentario" onClick={() => setChosen(comment)} onKeyDown={(event) => { if (event.key === 'Enter') setChosen(comment); }}><strong translate="no">{comment.author.name}<Verified person={comment.author} />{comment.author.id === post?.author.id && <i className="comment-author" translate="yes">Autor</i>}</strong><p translate="no"><Rich text={comment.body} /></p></div>
       <span className="comment-line"><small>{ago(comment.createdAt)}</small>{Boolean(comment.likes) && <small>{comment.likes === 1 ? '1 me gusta' : t`${comment.likes ?? 0} me gusta`}</small>}<button type="button" onClick={() => answer(comment)}>Responder</button></span></div>
     <button type="button" className={`comment-like${comment.liked ? ' is-liked' : ''}`} aria-pressed={Boolean(comment.liked)} aria-label={comment.liked ? 'Quitar me gusta' : 'Me gusta'} onClick={(event) => { if (!comment.liked) burst(centerOf(event.currentTarget), heart); void like(comment); }}><IonIcon icon={comment.liked ? heart : heartOutline} /></button></article>;
   const body = <main className="chat-shell">{onClose ? <header className="comments-head"><h2>{count ? t`Comentarios: ${count}` : 'Comentarios'}</h2><button type="button" className="icon-button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></header> : <NavBar title="Publicación" />}
@@ -98,6 +105,7 @@ export function Thread({ id, social, onClose, onCount }: { id: string; social: S
   const extras = <>
     <IonActionSheet isOpen={Boolean(chosen) && !reporting} onDidDismiss={() => setChosen(null)} buttons={[
       { text: 'Responder', handler: () => { const target = chosen; if (target) window.setTimeout(() => answer(target), 320); } },
+      ...(chosen && !chosen.parentId && post?.author.id === myId ? [{ text: chosen.pinned ? 'Quitar de fijados' : 'Fijar comentario', handler: () => { void pin(chosen); } }] : []),
       { text: 'Copiar', handler: () => { if (chosen) void navigator.clipboard.writeText(chosen.body).then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); } },
       ...(mine ? [{ text: 'Eliminar comentario', role: 'destructive', handler: () => { const target = chosen; if (target) void networkApi.deleteComment(target.id).then(() => drop(target.id), (reason) => say(errorText(reason))); } }] : []),
       ...(chosen && chosen.author.id !== myId ? [{ text: 'Reportar comentario', role: 'destructive', handler: () => { const target = chosen.id; window.setTimeout(() => setReporting(target), 250); } }] : []),

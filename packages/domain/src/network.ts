@@ -1,5 +1,6 @@
 import type { PostMusic } from './music.js';
 import type { PrivateRef, PrivateState } from './intimacy.js';
+import type { ShopCard } from './shop.js';
 import type { SharedWorkout } from './together.js';
 import { CHEERS, type CheerKind, type SocialActivity, type SocialPerson } from './social.js';
 
@@ -39,10 +40,16 @@ export interface SocialPost {
   /** Sólo en reels: si ya sigues a quien lo publicó. */
   following?: boolean;
   music?: PostMusic | null;
+  /** Productos de VITASHOP que enseña el video, y si le pagaron por enseñarlos. */
+  products?: ShopCard[]; paidPromo?: boolean;
+  /** Sólo para su autor: cuántas personas abrieron algún producto. */
+  productOpens?: number;
 }
-export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string; parentId?: string | null; likes?: number; liked?: boolean }
+/** Video que enseña un producto, para la página de la tienda. */
+export interface ProductReel { id: string; photo: string | null; author: SocialPerson; views: number }
+export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string; parentId?: string | null; likes?: number; liked?: boolean; pinned?: boolean }
 export type SocialThread = SocialPost & { thread: SocialComment[] };
-export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null; video?: string | null; videoSeconds?: number; music?: PostMusic | null }
+export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null; video?: string | null; videoSeconds?: number; music?: PostMusic | null; products?: string[]; paidPromo?: boolean }
 
 export interface SocialStory { id: string; photo: string | null; body: string; tone: number; audience: SocialAudience; createdAt: string; seen: boolean; liked: boolean; views?: number; media?: StoryMedia | null; results?: Record<string, StoryResult> }
 /** Lugar de un elemento en el lienzo 9:16: centro de 0 a 1, tamaño y giro en grados. */
@@ -113,7 +120,7 @@ export interface CallCheck extends SocialCall { signals: Array<{ n: number; data
 export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; streak?: PairStreak | null; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
 export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; streak?: PairStreak | null; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
@@ -138,7 +145,7 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   }
   if (kind === 'cheer') return (english ? CHEERS_EN : CHEERS)[extra as CheerKind] ?? (english ? 'Cheered you on' : 'Te mandó ánimo');
   const quoted: Partial<Record<SocialNoticeKind, [string, string]>> = {
-    comment: ['Comentó:', 'Commented:'], reply: ['Te respondió:', 'Replied to you:'], comment_like: ['Le gustó tu comentario:', 'Liked your comment:'],
+    comment: ['Comentó:', 'Commented:'], reply: ['Te respondió:', 'Replied to you:'], comment_like: ['Le gustó tu comentario:', 'Liked your comment:'], comment_pin: ['Fijó tu comentario:', 'Pinned your comment:'],
     mention: ['Te mencionó:', 'Mentioned you:'], story_answer: ['Respondió en tu historia:', 'Answered your story:'],
   };
   if (kind === 'shop_order') return shopText(extra ?? '', english);
@@ -150,7 +157,7 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   if (kind === 'workout_accepted') return english ? 'Confirmed your workout together' : 'Confirmó el ejercicio que hicieron';
   const lead = quoted[kind];
   if (lead) return `${lead[english ? 1 : 0]} ${extra ?? ''}`.trim();
-  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review'>, [string, string]> = {
+  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review'>, [string, string]> = {
     request: ['Quiere ser tu amistad', 'Wants to be your friend'],
     accepted: ['Aceptó tu solicitud', 'Accepted your request'],
     follow: ['Empezó a seguirte', 'Started following you'],
@@ -174,7 +181,7 @@ const shopText = (step: string, english: boolean): string => (SHOP_TEXTS[step] ?
 
 export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group'> & { extra?: string | null; actor: Pick<SocialPerson, 'id'> }): string {
   if (notice.kind === 'message') return `/social/mensajes/${notice.group?.id ?? notice.actor.id}${notice.extra === '#temporary' ? '?temporal=1' : ''}`;
-  if (['like', 'comment', 'reply', 'comment_like', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
+  if (['like', 'comment', 'reply', 'comment_like', 'comment_pin', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
   if (['story_like', 'story_mention', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
   if (notice.kind === 'moment_reaction') return '/social/momentos';
   if ((notice.kind === 'shop_order' || notice.kind === 'shop_message') && notice.entity) return `/social/tienda/pedidos/${notice.entity}`;
@@ -242,11 +249,16 @@ export function splitLinks(text: string): Array<{ text: string; url?: URL }> {
   return parts;
 }
 
-/** Un solo nivel, como se lee: cada comentario con sus respuestas debajo. */
+/** Comentarios que puede fijar quien publicó, y productos que caben en un video. */
+export const PIN_LIMIT = 3;
+export const REEL_PRODUCTS = 3;
+export const REEL_SPEEDS = [.5, 1, 1.5, 2] as const;
+
+/** Un solo nivel, como se lee: cada comentario con sus respuestas debajo, y lo fijado primero. */
 export function threadComments(comments: SocialComment[]): Array<SocialComment & { replies: SocialComment[] }> {
   const roots = new Map(comments.filter(({ parentId }) => !parentId).map((comment) => [comment.id, { ...comment, replies: [] as SocialComment[] }]));
   for (const comment of comments) if (comment.parentId) roots.get(comment.parentId)?.replies.push(comment);
-  return [...roots.values()];
+  return [...roots.values()].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 }
 
 /** Se puede corregir el texto propio durante los primeros 15 minutos. */

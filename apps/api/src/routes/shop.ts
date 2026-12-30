@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { AD_MIN_BUDGET, AD_MIN_DAILY, AD_PLACES, SHOP_CATEGORIES, SHOP_CONDITIONS, SHOP_SORTS, shopRefusal, type Ad, type AdCampaign, type ShopCard, type ShopOrder, type ShopOrderDetail, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
+import { AD_MIN_BUDGET, AD_MIN_DAILY, AD_PLACES, SHOP_CATEGORIES, SHOP_CONDITIONS, SHOP_SORTS, shopRefusal, type ProductReel, type Ad, type AdCampaign, type ShopCard, type ShopOrder, type ShopOrderDetail, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { callSocial } from '../repositories/socialRepository.js';
@@ -32,9 +32,13 @@ export const adSchema = z.object({
   places: z.array(z.enum(AD_PLACES)).min(1).max(2).refine((places) => new Set(places).size === places.length), fresh: z.boolean(), daily: cents(AD_MIN_DAILY, 1_000_000), paused: z.boolean().default(false),
 }).refine(({ product, post }) => Boolean(product) !== Boolean(post));
 
-async function allowed(text: string): Promise<void> {
+/** Lo prohibido y las promesas de curación, también en un video que promociona. */
+export function assertSellable(text: string): void {
   const reason = shopRefusal(text);
   if (reason) throw Object.assign(new Error(reason === 'claim' ? 'No se permite prometer que un producto cura enfermedades. Cambia el texto e inténtalo de nuevo.' : 'Ese producto no se puede vender ni anunciar en VITASHOP. Consulta las reglas de la tienda.'), { statusCode: 422, code: reason === 'claim' ? 'SHOP_CLAIM' : 'SHOP_PROHIBITED' });
+}
+async function allowed(text: string): Promise<void> {
+  assertSellable(text);
   await checkContent({ text });
 }
 
@@ -61,6 +65,7 @@ export async function shopRoutes(app: FastifyInstance) {
     const { offset, ...filter } = z.object({ q: line(0, 60).transform((text) => text || undefined).optional(), category: z.enum(SHOP_CATEGORIES).optional(), condition: z.enum(SHOP_CONDITIONS).optional(), min: cents(0, 10_000_000).optional(), max: cents(0, 10_000_000).optional(), free: z.boolean().optional(), pickup: z.boolean().optional(), offer: z.boolean().optional(), saved: z.boolean().optional(), seller: id.optional(), sort: z.enum(SHOP_SORTS).optional(), offset: z.number().int().min(0).max(2_000).default(0) }).parse(request.body ?? {});
     return { products: await withPhotos(await callSocial<ShopCard[]>('shop_find', { p_user: user, p_filter: filter, p_offset: offset })) };
   });
+  app.get('/v1/shop/products/:id/reels', async (request) => ({ reels: await withPhotos(await callSocial<ProductReel[]>('shop_product_reels', { p_user: await socialMember(request, 'shop-read', 120), p_id: param(request) })) }));
   app.get('/v1/shop/products/:id', async (request) => {
     const user = await socialMember(request, 'shop-read', 120);
     const product = await callSocial<ShopProduct>('shop_product', { p_user: user, p_id: param(request) });

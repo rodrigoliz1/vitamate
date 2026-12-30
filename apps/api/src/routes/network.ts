@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { GROUP_LIMIT, MEET_GOALS, MEET_INTERESTS, MEET_LOOKING, POST_VIDEO_SECONDS, songLink, STORY_SECONDS, VOICE_SECONDS, type MeetGoal, type MeetInterest, type MeetLooking } from '@vitamate/domain';
+import { GROUP_LIMIT, MEET_GOALS, MEET_INTERESTS, MEET_LOOKING, POST_VIDEO_SECONDS, REEL_PRODUCTS, shopRefusal, songLink, STORY_SECONDS, VOICE_SECONDS, type MeetGoal, type MeetInterest, type MeetLooking } from '@vitamate/domain';
 import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
 import { socialError } from '../repositories/socialRepository.js';
@@ -8,6 +8,7 @@ import { allowPersistentRequest } from '../services/rateLimit.js';
 import { checkContent, confirmVideo, confirmVoice, readFile, removePhotos, storePhoto, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
 import { searchSongs } from '../services/songSearch.js';
 import { phoneNotice, pushPending } from '../services/socialNotices.js';
+import { assertSellable } from './shop.js';
 import { id, socialMember, today, tooMany } from './social.js';
 
 const text = (max: number) => z.string().transform((value) => value.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).pipe(z.string().max(max));
@@ -153,10 +154,13 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/posts', async (request) => {
     const user = await socialMember(request, 'post', 10);
-    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience: postAudience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional(), music: musicSchema.nullable().default(null) })
+    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience: postAudience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional(), music: musicSchema.nullable().default(null), products: z.array(id).max(REEL_PRODUCTS).default([]).transform((items) => [...new Set(items)]), paidPromo: z.boolean().default(false) })
       .refine(({ body, photos, card }) => body || photos.length || card)
       // El video siempre trae su portada y su duración, y nada más.
-      .refine(({ video, photos, videoSeconds }) => !video || (photos.length === 1 && videoSeconds)).parse(request.body);
+      .refine(({ video, photos, videoSeconds }) => !video || (photos.length === 1 && videoSeconds))
+      .refine(({ products, video }) => !products.length || video).parse(request.body);
+    // Lo que promociona un producto sigue las mismas reglas que la tienda.
+    if (post.products.length) assertSellable(post.body);
     if (post.video) await confirmVideo(post.video);
     await checkContent({ text: [post.body, post.card && 'title' in post.card ? post.card.title : '', ...musicWords(post.music)].join('\n') });
     const created = await network.createPost(user, post);
@@ -171,6 +175,7 @@ export async function networkRoutes(app: FastifyInstance) {
   app.put('/v1/social/posts/:id', async (request) => {
     const user = await socialMember(request, 'post', 20);
     const changes = z.object({ body: text(1_000), audience: postAudience }).parse(request.body);
+    if (shopRefusal(changes.body) && (await network.post(user, param(request))).products) assertSellable(changes.body);
     await checkContent({ text: changes.body });
     return withPhotos(await network.editPost(user, param(request), changes.body, changes.audience));
   });
@@ -200,6 +205,12 @@ export async function networkRoutes(app: FastifyInstance) {
     return { deleted: true };
   });
 
+  app.put('/v1/social/comments/:id/pin', async (request) => {
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    const author = await network.pinComment(await socialMember(request, 'comment', 30), param(request), on);
+    if (author) await pushPending([author]);
+    return { pinned: on };
+  });
   app.put('/v1/social/comments/:id/like', async (request) => {
     const { on } = z.object({ on: z.boolean() }).parse(request.body);
     const author = await network.likeComment(await socialMember(request, 'like', 90), param(request), on);
@@ -398,6 +409,12 @@ export async function networkRoutes(app: FastifyInstance) {
     const { seconds } = z.object({ seconds: z.number().min(0).max(3_600) }).parse(request.body);
     await network.reelSeen(user, param(request), seconds);
     return { seen: true };
+  });
+  app.post('/v1/social/reels/:id/product', async (request) => {
+    const user = await socialMember(request, 'story-view', 200);
+    const { product } = z.object({ product: id }).parse(request.body);
+    await network.openProduct(user, param(request), product);
+    return { opened: true };
   });
   app.post('/v1/social/hide/:id', async (request) => { await network.hide(await socialMember(request, 'like', 90), param(request)); return { hidden: true }; });
 

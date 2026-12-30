@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { IonActionSheet, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
 import { bagHandleOutline, barbellOutline, bookOutline, cartOutline, closeCircle, cubeOutline, ellipsisHorizontal, footstepsOutline, leafOutline, medkitOutline, nutritionOutline, optionsOutline, receiptOutline, searchOutline, shareOutline, shieldCheckmarkOutline, shirtOutline, storefrontOutline, watchOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { parsePesos, SHOP_CATEGORIES, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, t, timeAgo, uiLocale, type ShopCard, type ShopCategory, type ShopCondition, type ShopFilter, type ShopOption, type ShopProduct, type ShopSort, type ShopStore } from '@vitamate/domain';
+import { parsePesos, SHOP_CATEGORIES, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, t, timeAgo, uiLocale, type ProductReel, type ShopCard, type ShopCategory, type ShopCondition, type ShopFilter, type ShopOption, type ShopProduct, type ShopSort, type ShopStore } from '@vitamate/domain';
 import { shareProduct } from '../services/share';
 import { shopApi } from '../services/shop';
 import { workoutHaptics } from '../services/workoutActivity';
@@ -110,6 +110,7 @@ export function ProductPage({ social }: { social: SocialState }) {
   const [say, toast] = useToast();
   const { data: product, error, refresh, update } = useRemote<ShopProduct>(`product:${user}:${id}`, () => user ? shopApi.product(id) : waiting());
   const similar = useRemote<ShopCard[]>(`shop-like:${user}:${product?.category ?? ''}`, async () => product ? shopApi.find({ category: product.category }) : []);
+  const { data: reels } = useRemote<ProductReel[]>(`product-reels:${user}:${id}`, () => user ? shopApi.productReels(id) : waiting());
   const [chosen, setChosen] = useState('');
   const [count, setCount] = useState(1);
   const [slide, setSlide] = useState(0);
@@ -141,11 +142,12 @@ export function ProductPage({ social }: { social: SocialState }) {
       <button type="button" className="product-store" onClick={() => router.push(`/social/tienda/t/${product.seller.id}`)}><StoreFace store={product.seller} /><span><strong translate="no">{product.seller.name}</strong><small>{product.seller.place ? <span translate="no">{product.seller.place}</span> : <span translate="no">{`@${product.seller.person.username}`}</span>}</small></span><b>Ver tienda</b></button>
       {product.body && <section className="product-body"><h2>Descripción</h2><p translate="no">{product.body}</p></section>}
       {product.category === 'supplements' && <p className="shop-legal">Este producto no es un medicamento. El consumo de suplementos es responsabilidad de quien los recomienda y de quien los usa. Consulta a un profesional de la salud.</p>}
+      {Boolean(reels?.length) && <section className="shop-row product-reels"><h2>Míralo en reels</h2><div>{reels!.map((reel) => <button type="button" key={reel.id} aria-label={t`Reel de ${reel.author.name}`} onClick={() => router.push(`/social/reels/${reel.id}`)}>{reel.photo && <img src={stableUrl(reel.photo)} alt="" loading="lazy" draggable={false} />}<span translate="no">{`@${reel.author.username}`}</span></button>)}</div></section>}
       <Questions product={product} onMessage={say} onChanged={() => void refresh()} onReport={(question) => setReporting({ type: 'question', id: question })} />
       {product.latest.length > 0 && <section className="product-body"><h2>Opiniones</h2>{product.latest.map((review) => <article className="shop-review" key={review.id + review.person?.id}><header>{review.person && <Avatar person={review.person} size={32} />}<strong translate="no">{review.person?.name}</strong><Stars value={review.stars} count={1} /></header>{review.body && <p translate="no">{review.body}</p>}</article>)}</section>}
       {others.length > 0 && <section className="shop-row"><h2>También te puede interesar</h2><div>{others.map((item) => <ProductCard key={item.id} product={item} onOpen={() => router.push(`/social/tienda/p/${item.id}`)} onMessage={say} />)}</div></section>}
     </>}</main></IonContent>
-    {product && <footer className="shop-bar">{product.mine ? <button type="button" className="pill-button is-primary" onClick={() => router.push(`/social/tienda/vender?editar=${product.id}`)}>Editar producto</button>
+    {product && <footer className="shop-bar">{product.mine ? <><button type="button" className="pill-button" onClick={() => router.push(`/social/tienda/vender?editar=${product.id}`)}>Editar</button><button type="button" className="pill-button is-primary" onClick={() => router.push(`/social/reels?producto=${product.id}`)}>Crear reel</button></>
       : product.stock ? <><button type="button" className="pill-button" onClick={() => take(false)}>{added ? 'Agregado' : 'Agregar al carrito'}</button><button type="button" className="pill-button is-primary" onClick={() => take(true)}>Comprar</button></> : <button type="button" className="pill-button" disabled>Agotado</button>}</footer>}
     <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} buttons={[{ text: 'Reportar producto', role: 'destructive', handler: () => setReporting({ type: 'product', id }) }, { text: 'Cancelar', role: 'cancel' }]} />
     <ShopReport type={reporting?.type ?? 'product'} id={reporting?.id ?? null} onClose={() => setReporting(null)} onDone={() => { const gone = reporting?.type === 'product'; setReporting(null); say('Gracias por avisarnos. Ya no verás esto.'); if (gone) router.push('/social/tienda', 'back', 'pop'); else void refresh(); }} />{toast}</IonPage>;

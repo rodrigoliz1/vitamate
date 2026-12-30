@@ -1,5 +1,5 @@
 import { Browser } from '@capacitor/browser';
-import type { Ad, AdCampaign, AdPlace, ShopAddress, ShopCard, ShopDelivery, ShopDraft, ShopFilter, ShopOrder, ShopOrderDetail, ShopPanel, ShopPay, ShopPayments, ShopProduct, ShopStore } from '@vitamate/domain';
+import type { ProductReel, Ad, AdCampaign, AdPlace, ShopAddress, ShopCard, ShopDelivery, ShopDraft, ShopFilter, ShopOrder, ShopOrderDetail, ShopPanel, ShopPay, ShopPayments, ShopProduct, ShopStore } from '@vitamate/domain';
 import { request } from './api';
 import { isNativeIos } from './nativePlatform';
 
@@ -14,6 +14,7 @@ export type ShopReportReason = 'prohibited' | 'scam' | 'spam' | 'sexual' | 'viol
 export const shopApi = {
   find: async (filter: ShopFilter, offset = 0) => (await send<{ products: ShopCard[] }>('POST', '/shop/find', { ...filter, offset })).products,
   product: (id: string) => get<ShopProduct>(`/shop/products/${id}`),
+  productReels: async (id: string) => (await get<{ reels: ProductReel[] }>(`/shop/products/${id}/reels`)).reels,
   store: (id: string) => get<ShopStore>(`/shop/stores/${id}`),
   save: (id: string, on: boolean) => send('PUT', `/shop/saved/${id}`, { on }),
   ask: (product: string, id: string, body: string) => send('POST', `/shop/products/${product}/questions`, { id, body }),

@@ -12,5 +12,6 @@ test('menciones: respeta correos y conserva el texto', () => {
 test('las respuestas quedan bajo su comentario', () => {
   const comment = (id: string, parentId?: string) => ({ id, parentId }) as unknown as SocialComment;
   const tree = threadComments([comment('a'), comment('b'), comment('c', 'a'), comment('d', 'borrado')]);
+  assert.deepEqual(threadComments([comment('a'), comment('b'), { ...comment('c'), pinned: true }]).map(({ id }) => id), ['c', 'a', 'b']);
   assert.deepEqual(tree.map(({ id, replies }) => [id, replies.map((reply) => reply.id)]), [['a', ['c']], ['b', []]]);
 });
