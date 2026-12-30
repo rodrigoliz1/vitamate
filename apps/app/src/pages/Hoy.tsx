@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { alarmOutline, barbellOutline, settingsOutline, chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline } from 'ionicons/icons';
-import { localDateKey, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, sessionsThisWeek, summarizeNutritionDay } from '@vitamate/domain';
+import { localDateKey, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, sessionsThisWeek, summarizeNutritionDay, t, uiLocale } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { Flame } from '../components/Medal';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
@@ -32,7 +32,7 @@ const Hoy = ({ snapshot, isPremium, health }: { snapshot: VitamateSnapshot; isPr
   const exceeded = rawProgress > 100;
   const weeklyNutrition = buildWeeklyNutritionBalance(meals, target);
   const weeklyWorkout = buildWeeklyWorkoutBalance(profile, snapshot.workoutSessions);
-  const date = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const date = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   // Con una sesión abierta, la barra inferior ya es el siguiente paso.
   const nextStep = training ? null : findNextStep(snapshot, history, sessions.filter((session) => session.source !== 'apple_health').length);
@@ -41,25 +41,25 @@ const Hoy = ({ snapshot, isPremium, health }: { snapshot: VitamateSnapshot; isPr
     <main className="page-shell dashboard-shell">
       <header className="app-header"><BrandMark compact /><Link to="/ajustes" className="header-icon" aria-label="Ajustes"><IonIcon icon={settingsOutline} /></Link><Link to="/cuenta" className="avatar-link" aria-label="Tu cuenta">{profile.preferredName.slice(0, 1).toUpperCase()}</Link></header>
       <section className="welcome-block"><p className="page-date">{date}</p><h1>Hola, {profile.preferredName}</h1><p className="welcome-phrase">{phraseOfDay(profile.coachStyle)}</p></section>
-      <Link to="/logros" className="streak-card" aria-label={`Racha de ${streak.current} días. Ver metas y trofeos`}><Flame lit={streak.current > 0} size={46} /><span className="streak-count"><strong>{streak.current}</strong><small>{streak.current === 1 ? 'día' : 'días'}</small></span><WeekDots days={weekDays(active, streak)} /></Link>
+      <Link to="/logros" className="streak-card" aria-label={t`Racha de ${streak.current} días. Ver metas y trofeos`}><Flame lit={streak.current > 0} size={46} /><span className="streak-count"><strong>{streak.current}</strong><small>{streak.current === 1 ? 'día' : 'días'}</small></span><WeekDots days={weekDays(active, streak)} /></Link>
       {nextStep && <Link to={nextStep.path} className={`next-step next-step--${nextStep.tone}`}><span><strong>{nextStep.title}</strong><small>{nextStep.body}</small></span><b>{nextStep.action}</b></Link>}
       {!hasTarget && <section className="safety-notice"><strong>Objetivo nutricional pendiente</strong><p>{target?.status === 'needs_professional_review' ? 'Tu cuestionario requiere revisión profesional antes de personalizar objetivos.' : 'Falta un dato necesario para calcular tu estimación.'}</p></section>}
       <div className="dashboard-grid">
         <section className={`energy-card${isPremium ? ' energy-card--interactive' : ''}${exceeded ? ' energy-card--exceeded' : ''}`} role={isPremium ? 'button' : undefined} tabIndex={isPremium ? 0 : undefined} onClick={() => isPremium && setNutritionOpen(true)} onKeyDown={(event) => { if (isPremium && (event.key === 'Enter' || event.key === ' ')) setNutritionOpen(true); }}>
           <header className="card-head"><h2>Nutrición de hoy</h2>{isPremium && <span>Semana <IonIcon icon={chevronForward} /></span>}</header>
-          <div className="energy-card__heading"><div className="calorie-value"><strong>{(hasTarget ? exceeded ? totals.calories - dayCalories! : remaining! : totals.calories).toLocaleString('es-MX')}</strong><span>{hasTarget ? exceeded ? 'kcal de más' : 'kcal disponibles' : 'kcal consumidas'}</span>{hasTarget && <small>{totals.calories.toLocaleString('es-MX')} de {dayCalories!.toLocaleString('es-MX')} kcal{allowance > 0 && ` (+${allowance} por moverte)`}</small>}</div>{hasTarget && <div className="energy-ring" role="img" aria-label={`${rawProgress}% de tu meta`} style={{ '--progress': `${progress * 3.6}deg` } as CSSProperties}><span>{rawProgress}%</span></div>}</div>
+          <div className="energy-card__heading"><div className="calorie-value"><strong>{(hasTarget ? exceeded ? totals.calories - dayCalories! : remaining! : totals.calories).toLocaleString(uiLocale())}</strong><span>{hasTarget ? exceeded ? 'kcal de más' : 'kcal disponibles' : 'kcal consumidas'}</span>{hasTarget && <small>{totals.calories.toLocaleString(uiLocale())} de {dayCalories!.toLocaleString(uiLocale())} kcal{allowance > 0 && t` (+${allowance} por moverte)`}</small>}</div>{hasTarget && <div className="energy-ring" role="img" aria-label={t`${rawProgress}% de tu meta`} style={{ '--progress': `${progress * 3.6}deg` } as CSSProperties}><span>{rawProgress}%</span></div>}</div>
           <div className="macro-grid"><Macro label="Proteína" value={totals.proteinG} target={target?.proteinG ?? null} /><Macro label="Carbos" value={totals.carbohydratesG} target={target?.carbohydratesG ?? null} tone="peach" /><Macro label="Grasa" value={totals.fatG} target={target?.fatG ?? null} tone="navy" /></div>
         </section>
         <Link to="/entrenar" className="week-card">
           <header className="card-head"><h2>Entrenamiento semanal</h2><span>Ver plan <IonIcon icon={chevronForward} /></span></header>
           <strong>{sessions.length}<small> de {targetSessions} sesiones</small></strong>
           <div className="week-dots" aria-hidden="true">{Array.from({ length: Math.max(1, targetSessions) }, (_, index) => <i key={index} className={index < sessions.length ? 'is-done' : ''} />)}</div>
-          <p>{weeklyWorkout.remainingMinutes ? `Llevas ${weeklyWorkout.minutes} min. Te faltan ${weeklyWorkout.remainingMinutes} min esta semana.` : 'Cumpliste tu meta semanal. Lo que sigue es recuperarte bien.'}</p>
+          <p>{weeklyWorkout.remainingMinutes ? t`Llevas ${weeklyWorkout.minutes} min. Te faltan ${weeklyWorkout.remainingMinutes} min esta semana.` : 'Cumpliste tu meta semanal. Lo que sigue es recuperarte bien.'}</p>
         </Link>
       </div>
       {health.summary && <MovementCard summary={health.summary} sessions={snapshot.workoutSessions} allowance={allowance} busy={health.busy} onEnableWorkouts={health.connect} />}
       <section className="quick-section"><h2>Acciones rápidas</h2><div className="quick-grid"><Quick href="/nutricion" icon={restaurantOutline} label="Registrar comida" /><Quick href="/recordatorios" icon={alarmOutline} label="Agua y avisos" /><Quick href="/entrenar" icon={barbellOutline} label="Entrenar" />{isPremium && <Quick href="/coach" icon={chatbubbleEllipsesOutline} label="VITACOACH" accent />}</div></section>
-      {snapshot.workoutSessions.length > 0 && <section className="today-history"><header><h2>Entrenamientos recientes</h2><Link to="/entrenar">Ver todos</Link></header>{snapshot.workoutSessions.slice(0, 3).map((session) => <article key={session.id}><IonIcon icon={barbellOutline} /><span><strong>{session.workoutTitle}</strong><small>{new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small></span><b>{session.durationMinutes} min{session.caloriesBurned ? ` · ${session.caloriesBurned} kcal` : ''}</b></article>)}</section>}
+      {snapshot.workoutSessions.length > 0 && <section className="today-history"><header><h2>Entrenamientos recientes</h2><Link to="/entrenar">Ver todos</Link></header>{snapshot.workoutSessions.slice(0, 3).map((session) => <article key={session.id}><IonIcon icon={barbellOutline} /><span><strong>{session.workoutTitle}</strong><small>{new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small></span><b>{session.durationMinutes} min{session.caloriesBurned ? t` · ${session.caloriesBurned} kcal` : ''}</b></article>)}</section>}
     </main>
   </IonContent><IonModal isOpen={nutritionOpen} onDidDismiss={() => setNutritionOpen(false)} className="balance-modal"><div className="modal-card"><header><div><p className="eyebrow">Balance semanal</p><h2>Tu margen se ajusta a tu vida</h2></div><button className="icon-button" onClick={() => setNutritionOpen(false)}><IonIcon icon={closeOutline} /></button></header>{weeklyNutrition ? <div className="weekly-balance-content"><p>No necesitas acertar cada día: la meta se evalúa de lunes a domingo. Un déficit o exceso de hoy se distribuye entre los días restantes.</p><BalanceRow label="Calorías" consumed={weeklyNutrition.consumed.calories} target={weeklyNutrition.target.calories} balance={weeklyNutrition.balance.calories} unit="kcal" /><BalanceRow label="Proteína" consumed={Math.round(weeklyNutrition.consumed.proteinG)} target={weeklyNutrition.target.proteinG} balance={Math.round(weeklyNutrition.balance.proteinG)} unit="g" /><BalanceRow label="Carbohidratos" consumed={Math.round(weeklyNutrition.consumed.carbohydratesG)} target={weeklyNutrition.target.carbohydratesG} balance={Math.round(weeklyNutrition.balance.carbohydratesG)} unit="g" /><BalanceRow label="Grasa" consumed={Math.round(weeklyNutrition.consumed.fatG)} target={weeklyNutrition.target.fatG} balance={Math.round(weeklyNutrition.balance.fatG)} unit="g" /><div className="weekly-adjustment"><strong>Referencia para cada uno de los {weeklyNutrition.daysRemaining} días restantes</strong><span>{weeklyNutrition.suggestedDailyRemainder.calories} kcal · {weeklyNutrition.suggestedDailyRemainder.proteinG}g P · {weeklyNutrition.suggestedDailyRemainder.carbohydratesG}g C · {weeklyNutrition.suggestedDailyRemainder.fatG}g G</span><small>Es una referencia flexible, no una obligación de compensar con restricciones.</small></div></div> : <p>Completa tu perfil para calcular el balance semanal.</p>}</div></IonModal></IonPage>;
 };
@@ -67,14 +67,14 @@ const Hoy = ({ snapshot, isPremium, health }: { snapshot: VitamateSnapshot; isPr
 function MovementCard({ summary, sessions, allowance, busy, onEnableWorkouts }: { summary: NativeHealthSummary; sessions: VitamateSnapshot['workoutSessions']; allowance: number; busy: boolean; onEnableWorkouts(): Promise<unknown> }) {
   const today = localDateKey();
   const activities = sessions.filter((session) => localDateKey(new Date(session.completedAt)) === today);
-  const number = (value: number | undefined) => value === undefined ? '—' : value.toLocaleString('es-MX');
+  const number = (value: number | undefined) => value === undefined ? '—' : value.toLocaleString(uiLocale());
   return <section className="movement-card" aria-label="Movimiento de hoy">
     <header className="card-head"><h2>Movimiento de hoy</h2><span>Apple Health</span></header>
     <div className="movement-stats">
       <span><strong>{number(summary.stepsToday)}</strong><small>pasos</small>{summary.averageSteps7Days !== undefined && <em>Promedio {number(summary.averageSteps7Days)}</em>}</span>
       <span><strong>{number(summary.activeCaloriesToday)}</strong><small>kcal activas</small>{summary.averageActiveCalories7Days !== undefined && <em>Promedio {number(summary.averageActiveCalories7Days)}</em>}</span>
     </div>
-    {activities.length > 0 && <ul>{activities.map((session) => <li key={session.id}><strong>{session.workoutTitle}</strong><span>{session.durationMinutes} min{session.caloriesBurned ? ` · ${session.caloriesBurned} kcal` : ''}</span></li>)}</ul>}
+    {activities.length > 0 && <ul>{activities.map((session) => <li key={session.id}><strong>{session.workoutTitle}</strong><span>{session.durationMinutes} min{session.caloriesBurned ? t` · ${session.caloriesBurned} kcal` : ''}</span></li>)}</ul>}
     {allowance > 0 && <p>Te moviste más de lo que tu plan ya contempla. Si tienes hambre, hoy caben {allowance} kcal más.</p>}
     {!summary.workoutsRequested && <button type="button" className="movement-enable" disabled={busy} onClick={() => void onEnableWorkouts().catch(() => undefined)}>Incluir mis entrenamientos de Salud</button>}
   </section>;
@@ -94,21 +94,21 @@ function findNextStep(snapshot: VitamateSnapshot, history: ReturnType<typeof use
   const trainingAt = atTime(now, routine.trainingTime);
   if (days.length && trainingPending(history, routine, now) && now.getTime() >= trainingAt.getTime() - 2 * 3_600_000) {
     const day = days[sessionsDone % days.length];
-    return { title: `Hoy toca ${day.title}`, body: `${day.durationMinutes} min · ${day.exercises.length} ejercicios · ${routine.trainingTime}`, action: 'Empezar', path: `/entrenar?empezar=${encodeURIComponent(day.id)}`, tone: 'plan' };
+    return { title: t`Hoy toca ${day.title}`, body: t`${day.durationMinutes} min · ${day.exercises.length} ejercicios · ${routine.trainingTime}`, action: 'Empezar', path: `/entrenar?empezar=${encodeURIComponent(day.id)}`, tone: 'plan' };
   }
   const meal = nextMeal(history, routine, now);
   if (!meal) return null;
   const due = atTime(now, meal.time).getTime() <= now.getTime();
-  return { title: due ? `¿Ya hiciste tu ${MEAL_LABELS[meal.type].toLocaleLowerCase('es-MX')}?` : `Sigue: ${MEAL_LABELS[meal.type].toLocaleLowerCase('es-MX')} a las ${meal.time}`, body: due ? 'El registro toma menos de un minuto.' : 'Puedes adelantar el registro.', action: 'Registrar', path: '/nutricion', tone: 'plan' };
+  return { title: due ? t`¿Ya hiciste tu ${MEAL_LABELS[meal.type].toLocaleLowerCase('es-MX')}?` : t`Sigue: ${MEAL_LABELS[meal.type].toLocaleLowerCase('es-MX')} a las ${meal.time}`, body: due ? 'El registro toma menos de un minuto.' : 'Puedes adelantar el registro.', action: 'Registrar', path: '/nutricion', tone: 'plan' };
 }
 
 function BalanceRow({ label, consumed, target, balance, unit }: { label: string; consumed: number; target: number; balance: number; unit: string }) {
   const over = balance < 0;
-  return <article className={`balance-row${over ? ' is-over' : ''}`}><span><strong>{label}</strong><small>{consumed.toLocaleString('es-MX')} / {target.toLocaleString('es-MX')} {unit}</small></span><b>{over ? `${Math.abs(balance).toLocaleString('es-MX')} ${unit} excedidos` : `${balance.toLocaleString('es-MX')} ${unit} disponibles`}</b></article>;
+  return <article className={`balance-row${over ? ' is-over' : ''}`}><span><strong>{label}</strong><small>{consumed.toLocaleString(uiLocale())} / {target.toLocaleString(uiLocale())} {unit}</small></span><b>{over ? t`${Math.abs(balance).toLocaleString(uiLocale())} ${unit} excedidos` : t`${balance.toLocaleString(uiLocale())} ${unit} disponibles`}</b></article>;
 }
 
 function Macro({ label, value, target, tone = 'green' }: { label: string; value: number; target: number | null; tone?: string }) {
-  return <article className={`macro-card macro-card--${tone}`}><div><span>{label}</span><strong>{Math.round(value)} g</strong></div><div className="macro-track"><span style={{ width: `${percentage(value, target)}%` }} /></div><small>{target ? `de ${target} g` : 'Sin objetivo'}</small></article>;
+  return <article className={`macro-card macro-card--${tone}`}><div><span>{label}</span><strong>{Math.round(value)} g</strong></div><div className="macro-track"><span style={{ width: `${percentage(value, target)}%` }} /></div><small>{target ? t`de ${target} g` : 'Sin objetivo'}</small></article>;
 }
 
 function Quick({ href, icon, label, accent = false }: { href: string; icon: string; label: string; accent?: boolean }) {

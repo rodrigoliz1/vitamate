@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { isTrainingSession, localDateKey, summarizeNutritionDay, type EngagementHistory } from '../index.js';
 import { activeDayKeys, computeStreak } from './progress.js';
 import { addDays, atTime, startOfDay, type RoutineSchedule } from './routine.js';
@@ -28,7 +29,7 @@ export function assessFollowUp(history: EngagementHistory, routine: RoutineSched
   if (!streak.activeToday) {
     const last = streak.lastActiveKey;
     const quietDays = last ? Math.round((today.getTime() - startOfDay(new Date(`${last}T12:00:00`)).getTime()) / 86_400_000) : daysUsing;
-    if (quietDays >= 3) return { reason: 'away', title: 'Qué bueno que volviste', body: `Pasaron ${quietDays} días y tu avance sigue aquí. Registra tu próxima comida y con eso arrancas de nuevo.`, action: 'Registrar comida', path: '/nutricion' };
+    if (quietDays >= 3) return { reason: 'away', title: 'Qué bueno que volviste', body: t`Pasaron ${quietDays} días y tu avance sigue aquí. Registra tu próxima comida y con eso arrancas de nuevo.`, action: 'Registrar comida', path: '/nutricion' };
   }
 
   const week = Array.from({ length: 7 }, (_, index) => addDays(today, -(index + 1))).filter((day) => day.getTime() >= since);
@@ -37,7 +38,7 @@ export function assessFollowUp(history: EngagementHistory, routine: RoutineSched
   const done = history.workoutSessions.filter((session) => isTrainingSession(session) && Date.parse(session.completedAt) >= weekStart).length;
   // Quien entrenó hoy o ayer ya retomó: recordarle lo que faltó solo desanima.
   const resumed = history.workoutSessions.some((session) => isTrainingSession(session) && Date.parse(session.completedAt) >= addDays(today, -1).getTime());
-  if (!resumed && planned - done >= 2) return { reason: 'training', title: 'Tu semana todavía se arregla', body: `Quedaron ${planned - done} entrenamientos pendientes en los últimos siete días. No los repongas todos: haz el siguiente y listo.`, action: 'Ver entrenamiento', path: '/entrenar' };
+  if (!resumed && planned - done >= 2) return { reason: 'training', title: 'Tu semana todavía se arregla', body: t`Quedaron ${planned - done} entrenamientos pendientes en los últimos siete días. No los repongas todos: haz el siguiente y listo.`, action: 'Ver entrenamiento', path: '/entrenar' };
 
   const mealDays = new Set(history.meals.map((meal) => localDateKey(new Date(meal.occurredAt))));
   const emptyDays = week.slice(0, 3).filter((day) => !mealDays.has(localDateKey(day))).length;
@@ -49,7 +50,7 @@ export function assessFollowUp(history: EngagementHistory, routine: RoutineSched
   if (logged.length < 3) return null;
   const average = (read: (day: (typeof logged)[number]) => number) => logged.reduce((sum, day) => sum + read(day), 0) / logged.length;
   const protein = average((day) => day.proteinG);
-  if (protein < target.proteinG * 0.6) return { reason: 'protein', title: 'Tu proteína se está quedando corta', body: `Promedias ${Math.round(protein)} g y tu meta es ${target.proteinG} g. Agrega una porción en tu próxima comida.`, action: 'Ver mi plan', path: '/nutricion' };
+  if (protein < target.proteinG * 0.6) return { reason: 'protein', title: 'Tu proteína se está quedando corta', body: t`Promedias ${Math.round(protein)} g y tu meta es ${target.proteinG} g. Agrega una porción en tu próxima comida.`, action: 'Ver mi plan', path: '/nutricion' };
   if (average((day) => day.calories) > target.calories * 1.25) return { reason: 'energy', title: 'Vas por arriba de tu plan', body: 'Pasa. No hace falta compensar ni saltarte comidas: vuelve a tu plan en la siguiente.', action: 'Ver mi plan', path: '/nutricion' };
   return null;
 }

@@ -17,7 +17,7 @@ export async function tryDeterministicCoachReply(message: string, currentDateTim
     };
   }
 
-  const workout = extractWorkoutLog(message);
+  const workout = extractWorkoutLog(message, locale);
   if (workout) {
     const energy = calculateEnergyExpenditure({
       title: workout.title,
@@ -27,11 +27,11 @@ export async function tryDeterministicCoachReply(message: string, currentDateTim
     });
     const caloriesBurned = energy.activeCalories;
     const replyMessage = locale === 'en-US'
-      ? `I prepared ${workout.title}: ${durationLabel(workout.durationMinutes, locale)} and an estimated ${caloriesBurned} active kcal. Review it before saving.`
-      : `Preparé ${workout.title}: ${durationLabel(workout.durationMinutes, locale)} y aproximadamente ${caloriesBurned} kcal activas. Revísalo antes de guardarlo.`;
+      ? `I prepared ${workout.label}: ${durationLabel(workout.durationMinutes, locale)} and an estimated ${caloriesBurned} active kcal. Review it before saving.`
+      : `Preparé ${workout.label}: ${durationLabel(workout.durationMinutes, locale)} y aproximadamente ${caloriesBurned} kcal activas. Revísalo antes de guardarlo.`;
     return {
       ...noModelReply(replyMessage, 'workout_log'),
-      action: { type: 'log_workout', workout: { title: workout.title, activityType: workout.activityType, occurredAt: new Date(currentDateTime).toISOString(), durationMinutes: workout.durationMinutes, caloriesBurned, perceivedEffort: workout.perceivedEffort } },
+      action: { type: 'log_workout', workout: { title: workout.label, activityType: workout.activityType, occurredAt: new Date(currentDateTime).toISOString(), durationMinutes: workout.durationMinutes, caloriesBurned, perceivedEffort: workout.perceivedEffort } },
     };
   }
 
@@ -50,9 +50,9 @@ export async function tryDeterministicCoachReply(message: string, currentDateTim
 
 export async function tryDeterministicCoachBatch(message: string, currentDateTime: string, timezone: string, locale: Locale, weightKg = 70, estimator?: MealEstimator): Promise<CoachReply | null> {
   const clauses = message
-    .replace(/(?:[.!?]+|\b(?:adem[aá]s|tambi[eé]n|despu[eé]s|en la tarde|en la noche)\b)\s*/gi, '\n')
+    .replace(/(?:[.!?]+|\b(?:adem[aá]s|tambi[eé]n|despu[eé]s|en la tarde|en la noche|then|later|also)\b)\s*/gi, '\n')
     .split(/\n+/)
-    .map((clause) => clause.trim().replace(/^(?:y|luego)\s+/i, ''))
+    .map((clause) => clause.trim().replace(/^(?:y|luego|and)\s+/i, ''))
     .filter((clause) => clause.length >= 4);
   if (clauses.length < 2 || clauses.length > 8) return null;
   const replies = await Promise.all(clauses.map((clause) => tryDeterministicCoachReply(clause, currentDateTime, timezone, locale, weightKg, estimator)));
@@ -145,10 +145,29 @@ function consumedMealDescription(message: string): { description: string; mealTy
     return { description: described[2], mealType: noun === 'desayuno' ? 'breakfast' : noun === 'cena' ? 'dinner' : noun === 'colacion' ? 'snack' : 'lunch' };
   }
   const requested = text.match(/^(?:registra|reg[ií]strame|agrega|agr[eé]game|a[nñ]ade)\s+(?:(?:mi|el|la)\s+)?(?:(desayuno|comida|almuerzo|cena|colaci[oó]n)\s+)?(.+)$/i);
-  if (!requested?.[2]) return null;
+  if (!requested?.[2]) return consumedMealInEnglish(text);
   const noun = normalizeFoodText(requested[1] ?? '');
   if (!noun && /\b(?:entrenamiento|entreno|actividad|ejercicio|rutina|peso|sueno|siesta|agua|pasos|recordatorio|meta|objetivo|plan|menu|lista|super|cita|medida)\b/.test(normalizeFoodText(requested[2]))) return null;
   return { description: requested[2], mealType: noun === 'desayuno' ? 'breakfast' : noun === 'cena' ? 'dinner' : noun === 'colacion' ? 'snack' : noun ? 'lunch' : null };
+}
+
+const ENGLISH_MEALS: Record<string, 'breakfast' | 'lunch' | 'dinner' | 'snack'> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', supper: 'dinner', snack: 'snack', brunch: 'lunch' };
+const englishMeal = (value: string | undefined) => (value ? ENGLISH_MEALS[value.toLowerCase()] ?? null : null);
+
+function consumedMealInEnglish(text: string): ReturnType<typeof consumedMealDescription> {
+  // «Had» y «took» también cuentan sueño, dolor o ejercicio: esos casos los resuelve el modelo.
+  const notFood = /\b(?:workout|training|exercise|session|walk|run|sleep|slept|nap|weight|headache|pain|day|time|meeting|plan|goal|reminder|water reminder|hours?|minutes?|km|miles?)\b/i;
+  const meal = '(breakfast|brunch|lunch|dinner|supper|snack)';
+  const eaten = text.match(/^(?:(?:today|just now|yesterday)[, ]+)?(?:for (breakfast|brunch|lunch|dinner|supper|snack)[, ]+)?(?:i(?:'ve| have)?(?: just)? )?(?:ate|eaten|had|drank|drunk)\s+(.+)$/i);
+  if (eaten?.[2] && !notFood.test(eaten[2])) {
+    const tail = eaten[2].match(new RegExp(`^(.+?)\\s+(?:for|as)\\s+(?:a\\s+|my\\s+)?${meal}(?:\\s+today)?$`, 'i'));
+    return { description: tail?.[1] ?? eaten[2], mealType: englishMeal(eaten[1] ?? tail?.[2]) };
+  }
+  const described = text.match(new RegExp(`^(?:my\\s+)?${meal}\\s+(?:was|included|consisted of)\\s+(.+)$`, 'i'));
+  if (described) return { description: described[2], mealType: englishMeal(described[1]) };
+  const requested = text.match(new RegExp(`^(?:please\\s+)?(?:log|add|record|register)\\s+(?:(?:my|a|the)\\s+)?(?:${meal}\\s*:?\\s+(?:of\\s+)?)?(.+?)(?:\\s+(?:for|to)\\s+(?:my\\s+)?${meal})?$`, 'i'));
+  if (!requested || notFood.test(requested[2]) || /^(?:it|that|this|breakfast|lunch|dinner|snack|meal|food)$/i.test(requested[2])) return null;
+  return { description: requested[2], mealType: englishMeal(requested[1] ?? requested[3]) };
 }
 
 function lowestConfidence(values: NutritionConfidence[]): NutritionConfidence {
@@ -156,9 +175,10 @@ function lowestConfidence(values: NutritionConfidence[]): NutritionConfidence {
 }
 
 function extractDurationMinutes(message: string): number | null {
-  const normalized = message.replace(/\bmedia\s+hora\b/gi, '30 minutos').replace(/\b(?:un|una)\s+(hora|minuto)\b/gi, '1 $1');
-  const hourMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|horas?)\b/i);
-  const minuteMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:min|minutos?)\b/i);
+  const normalized = message.replace(/\bmedia\s+hora\b/gi, '30 minutos').replace(/\b(?:un|una)\s+(hora|minuto)\b/gi, '1 $1')
+    .replace(/\b(?:an?|one)\s+hour\s+and\s+a\s+half\b/gi, '90 min').replace(/\bhalf\s+an?\s+hour\b/gi, '30 min').replace(/\b(?:an?|one)\s+hour\b/gi, '1 hour');
+  const hourMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|horas?|hours?)\b/i);
+  const minuteMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(?:min|mins|minutos?|minutes?)\b/i);
   const hours = hourMatch ? Number(hourMatch[1].replace(',', '.')) * 60 : 0;
   const minutes = minuteMatch ? Number(minuteMatch[1].replace(',', '.')) : 0;
   const total = Math.round(hours + minutes);
@@ -167,31 +187,31 @@ function extractDurationMinutes(message: string): number | null {
 
 function extractSleepLog(message: string): { durationMinutes: number; quality?: 1 | 2 | 3 | 4 | 5 } | null {
   const normalized = message.toLocaleLowerCase('es-MX').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (!/(dormi|he dormido|descanse|sueno)/.test(normalized)) return null;
+  if (!/(dormi|he dormido|descanse|sueno|\bi slept\b|^slept\b|\blog\b.*\bsleep\b|\bhours? of sleep\b)/.test(normalized)) return null;
   const durationMinutes = extractDurationMinutes(normalized);
   if (!durationMinutes || durationMinutes < 30) return null;
-  const quality = /muy bien|excelente|profundo/.test(normalized) ? 5 : /bien|descansad/.test(normalized) ? 4 : /muy mal|pesimo/.test(normalized) ? 1 : /mal|interrumpido/.test(normalized) ? 2 : undefined;
+  const quality = /muy bien|excelente|profundo|very well|great|deeply/.test(normalized) ? 5 : /bien|descansad|\bwell\b|rested/.test(normalized) ? 4 : /muy mal|pesimo|very badly|terribl/.test(normalized) ? 1 : /mal|interrumpido|badly|poorly/.test(normalized) ? 2 : undefined;
   return { durationMinutes, quality };
 }
 
-function extractWorkoutLog(message: string): { title: string; durationMinutes: number; activityType: 'strength' | 'cardio' | 'mobility' | 'sport' | 'other'; perceivedEffort: number } | null {
+function extractWorkoutLog(message: string, locale: Locale): { title: string; label: string; durationMinutes: number; activityType: 'strength' | 'cardio' | 'mobility' | 'sport' | 'other'; perceivedEffort: number } | null {
   const normalized = message.toLocaleLowerCase('es-MX').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const completed = /(hice|entrene|corri|camine|termine|jugue|practique|nade|pedalee|registre|registrame|registralo|registra)/.test(normalized);
+  const completed = /(\bi (?:just )?(?:did|ran|walked|trained|played|swam|biked|cycled|rode|finished|completed|lifted|worked out)\b|^(?:ran|walked|trained|played|swam|biked|cycled|lifted|worked out|did)\b|\blog\b|hice|entrene|corri|camine|termine|jugue|practique|nade|pedalee|registre|registrame|registralo|registra)/.test(normalized);
   const durationMinutes = extractDurationMinutes(normalized);
   if (!completed || !durationMinutes) return null;
   const activities = [
-    { pattern: /tenis|tennis/, title: 'Tenis', activityType: 'sport' as const, perceivedEffort: 7 },
-    { pattern: /padel/, title: 'Pádel', activityType: 'sport' as const, perceivedEffort: 7 },
-    { pattern: /futbol/, title: 'Fútbol', activityType: 'sport' as const, perceivedEffort: 7 },
-    { pattern: /natacion|nade|nadar/, title: 'Natación', activityType: 'sport' as const, perceivedEffort: 7 },
-    { pattern: /correr|corri|carrera/, title: 'Carrera', activityType: 'cardio' as const, perceivedEffort: 7 },
-    { pattern: /camine|caminar|caminata/, title: 'Caminata', activityType: 'cardio' as const, perceivedEffort: 5 },
-    { pattern: /ciclismo|bici|pedalee/, title: 'Ciclismo', activityType: 'cardio' as const, perceivedEffort: 6 },
-    { pattern: /yoga|movilidad|estiramiento/, title: 'Movilidad', activityType: 'mobility' as const, perceivedEffort: 4 },
-    { pattern: /pesas|fuerza|gym|gimnasio|rutina|entrene/, title: 'Entrenamiento de fuerza', activityType: 'strength' as const, perceivedEffort: 6 },
+    { pattern: /tenis|tennis/, title: 'Tenis', english: 'Tennis', activityType: 'sport' as const, perceivedEffort: 7 },
+    { pattern: /padel/, title: 'Pádel', english: 'Padel', activityType: 'sport' as const, perceivedEffort: 7 },
+    { pattern: /futbol|soccer/, title: 'Fútbol', english: 'Soccer', activityType: 'sport' as const, perceivedEffort: 7 },
+    { pattern: /natacion|nade|nadar|\bswam\b|\bswim/, title: 'Natación', english: 'Swimming', activityType: 'sport' as const, perceivedEffort: 7 },
+    { pattern: /correr|corri|carrera|\bran\b|\brun(?:ning)?\b/, title: 'Carrera', english: 'Run', activityType: 'cardio' as const, perceivedEffort: 7 },
+    { pattern: /camine|caminar|caminata|\bwalk(?:ed|ing)?\b/, title: 'Caminata', english: 'Walk', activityType: 'cardio' as const, perceivedEffort: 5 },
+    { pattern: /ciclismo|bici|pedalee|\bcycl(?:ed|ing)\b|\bbik(?:e|ed|ing)\b/, title: 'Ciclismo', english: 'Cycling', activityType: 'cardio' as const, perceivedEffort: 6 },
+    { pattern: /yoga|movilidad|estiramiento|mobility|stretch/, title: 'Movilidad', english: 'Mobility', activityType: 'mobility' as const, perceivedEffort: 4 },
+    { pattern: /pesas|fuerza|gym|gimnasio|rutina|entrene|\bweights?\b|\blifted\b|strength|\bworked out\b|\bworkout\b|\btrained\b/, title: 'Entrenamiento de fuerza', english: 'Strength training', activityType: 'strength' as const, perceivedEffort: 6 },
   ];
   const match = activities.find((activity) => activity.pattern.test(normalized));
-  return match ? { ...match, durationMinutes } : null;
+  return match ? { title: match.title, label: locale === 'en-US' ? match.english : match.title, activityType: match.activityType, perceivedEffort: match.perceivedEffort, durationMinutes } : null;
 }
 
 function durationLabel(minutes: number, locale: 'es-MX' | 'en-US'): string {

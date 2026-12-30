@@ -24,7 +24,7 @@ export interface ReminderLog {
 export const REMINDER_KIND_LABELS: Record<ReminderKind, string> = {
   water: 'Agua',
   medication: 'Medicamento o suplemento',
-  meal: 'Comida',
+  meal: 'Comidas',
   workout: 'Entrenamiento',
   vitacoach: 'VITACOACH',
   custom: 'Personalizado',

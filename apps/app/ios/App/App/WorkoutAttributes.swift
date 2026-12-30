@@ -16,6 +16,12 @@ struct WorkoutAttributes: ActivityAttributes {
         var restEnd: Date?
         /// Texto del botón para marcar la serie; nil si no aplica.
         var actionLabel: String?
+        /// Idioma elegido en VITAMATE; puede ser distinto al del iPhone.
+        var english: Bool?
+
+        func text(_ spanish: String, _ english: String) -> String {
+            self.english == true ? english : spanish
+        }
     }
 
     var sessionId: String

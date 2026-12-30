@@ -1,3 +1,4 @@
+import { t, uiLocale } from '@vitamate/domain';
 import { useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
 import { Link } from 'react-router-dom';
@@ -34,6 +35,7 @@ const goalLabels: Record<string, string> = {
 const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, billingBusy, billingMessage, onOpenSubscription, onPurchaseVoice, onSignOut, onDeleteAccount }: Props) => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmation, setConfirmation] = useState('');
+  const confirmWord = uiLocale() === 'en-US' ? 'DELETE' : 'ELIMINAR';
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
@@ -68,7 +70,7 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
                 </div>
                 <IonIcon className="account-chevron" icon={chevronForward} />
               </header>
-              <p>{premium ? (entitlement?.status === 'trialing' ? (entitlement.source === 'none' ? 'Tu regalo Premium de cinco días está activo.' : 'Tu prueba Premium está activa.') : `Tu acceso Premium está vigente y verificado por ${entitlement?.source === 'apple' ? 'App Store' : 'Stripe'}.`) : 'Nutrición, registro de alimentos y entrenamientos completos.'}</p>
+              <p>{premium ? (entitlement?.status === 'trialing' ? (entitlement.source === 'none' ? 'Tu regalo Premium de cinco días está activo.' : 'Tu prueba Premium está activa.') : t`Tu acceso Premium está vigente y verificado por ${entitlement?.source === 'apple' ? 'App Store' : 'Stripe'}.`) : 'Nutrición, registro de alimentos y entrenamientos completos.'}</p>
               <span className="account-status">{premium ? 'Administrar plan' : 'Ver Premium'}</span>
             </button>
             {premium && (
@@ -106,9 +108,9 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
             <div>
               <Detail label="Nombre completo" value={profile.fullName ?? profile.preferredName} />
               <Detail label="Objetivo" value={goalLabels[profile.primaryGoal] ?? profile.primaryGoal} />
-              <Detail label="Plan de entrenamiento" value={`${profile.weeklyTrainingDays} días · ${profile.trainingMinutes} min`} />
-              <Detail label="Nutrición" value={`${profile.mealsPerDay} comidas · ${dietLabels[profile.dietaryPattern] ?? profile.dietaryPattern}`} />
-              <Detail label="Cocina" value={`${cookingLabels[profile.cookingLevel] ?? profile.cookingLevel} · hasta ${profile.availableCookingMinutes ?? 30} min`} />
+              <Detail label="Plan de entrenamiento" value={t`${profile.weeklyTrainingDays} días · ${profile.trainingMinutes} min`} />
+              <Detail label="Nutrición" value={t`${profile.mealsPerDay} comidas · ${dietLabels[profile.dietaryPattern] ?? profile.dietaryPattern}`} />
+              <Detail label="Cocina" value={t`${cookingLabels[profile.cookingLevel] ?? profile.cookingLevel} · hasta ${profile.availableCookingMinutes ?? 30} min`} />
               <Detail label="Privacidad" value="Datos sensibles protegidos" icon={shieldCheckmarkOutline} />
             </div>
           </section>
@@ -176,14 +178,14 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
             </p>
           )}
           <label className="field">
-            <span>Escribe ELIMINAR para confirmar</span>
+            <span>{t`Escribe ${confirmWord} para confirmar`}</span>
             <input value={confirmation} autoCapitalize="characters" onChange={(event) => setConfirmation(event.target.value.toLocaleUpperCase('es-MX'))} />
           </label>
           {deleteError && <p className="form-error">{deleteError}</p>}
           <IonButton
             expand="block"
             color="danger"
-            disabled={deleteBusy || confirmation !== 'ELIMINAR'}
+            disabled={deleteBusy || confirmation !== confirmWord}
             onClick={async () => {
               setDeleteBusy(true);
               setDeleteError('');
@@ -209,7 +211,7 @@ const dietLabels: Record<string, string> = { omnivore: 'Omnívora', vegetarian: 
 const cookingLabels: Record<string, string> = { basic: 'Básica', intermediate: 'Intermedia', advanced: 'Avanzada' };
 
 function formatVoiceMinutes(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} min`;
+  return t`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} min`;
 }
 
 function Detail({ label, value, icon }: { label: string; value: string; icon?: string }) {

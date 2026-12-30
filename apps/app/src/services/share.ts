@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { translate } from '@vitamate/domain';
 import { medalSvg, flameSvg } from '../components/medalArt';
 
 interface ShareSheetPlugin { shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }> }
@@ -12,6 +13,14 @@ export interface ShareCard {
   detail?: string;
   stats?: Array<{ value: string; label: string }>;
 }
+
+const localized = (card: ShareCard): ShareCard => ({
+  ...card,
+  value: translate(card.value),
+  title: translate(card.title),
+  detail: card.detail && translate(card.detail),
+  stats: card.stats?.map(({ value, label }) => ({ value: translate(value), label: translate(label) })),
+});
 
 const WIDTH = 1080;
 const HEIGHT = 1350;
@@ -35,7 +44,8 @@ function wrap(context: CanvasRenderingContext2D, text: string, maxWidth: number)
 }
 
 /** Imagen 4:5 lista para historias y publicaciones. No incluye peso corporal ni datos de salud. */
-export async function renderShareCard(card: ShareCard): Promise<HTMLCanvasElement> {
+export async function renderShareCard(source: ShareCard): Promise<HTMLCanvasElement> {
+  const card = localized(source);
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -103,7 +113,8 @@ export async function renderShareCard(card: ShareCard): Promise<HTMLCanvasElemen
   return canvas;
 }
 
-export async function shareCard(card: ShareCard): Promise<void> {
+export async function shareCard(source: ShareCard): Promise<void> {
+  const card = localized(source);
   const canvas = await renderShareCard(card);
   const text = `${card.value} · ${card.title}`;
   if (Capacitor.isNativePlatform()) {

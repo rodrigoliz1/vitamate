@@ -64,7 +64,7 @@ enum WorkoutRemote {
         center.removePendingNotificationRequests(withIdentifiers: [restNotice])
         guard step.restSeconds > 1 else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Descanso terminado"
+        content.title = state.text("Descanso terminado", "Rest is over")
         content.body = "\(step.exerciseName) · \(step.detail)"
         content.sound = .default
         content.threadIdentifier = "vitamate.workout"

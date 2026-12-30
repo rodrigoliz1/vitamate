@@ -1,3 +1,4 @@
+import { t, uiLocale } from '@vitamate/domain';
 import { useState } from 'react';
 import { IonButton, IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { callOutline, checkmarkCircleOutline, closeOutline, timeOutline } from 'ionicons/icons';
@@ -16,12 +17,12 @@ interface Props {
 function minutes(seconds: number): string {
   const whole = Math.floor(seconds / 60);
   const remainder = seconds % 60;
-  return remainder ? `${whole}:${String(remainder).padStart(2, '0')} min` : `${whole} min`;
+  return remainder ? t`${whole}:${String(remainder).padStart(2, '0')} min` : t`${whole} min`;
 }
 
 function price(offer: VoiceCreditOffer): string {
   if (offer.displayPrice) return offer.displayPrice;
-  return new Intl.NumberFormat('es-MX', {
+  return new Intl.NumberFormat(uiLocale(), {
     style: 'currency',
     currency: offer.currency.toUpperCase(),
     maximumFractionDigits: 0,

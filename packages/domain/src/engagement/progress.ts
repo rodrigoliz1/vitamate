@@ -1,3 +1,4 @@
+import { translate, uiLocale, weekdayLetter } from '../i18n.js';
 import { isTrainingSession, getLocalWeekKey, localDateKey, summarizeNutritionDay, type MealEntry, type NutritionTarget, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutSession } from '../index.js';
 import { addDays, startOfDay } from './routine.js';
 
@@ -94,10 +95,10 @@ export function computeStreak(active: Set<string>, now = new Date()): Streak {
 export function weekDays(active: Set<string>, streak: Streak, now = new Date()): Array<{ key: string; label: string; state: DayState; today: boolean }> {
   const today = localDateKey(now);
   const monday = addDays(startOfDay(now), -((now.getDay() + 6) % 7));
-  return ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((label, index) => {
+  return [1, 2, 3, 4, 5, 6, 0].map((day, index) => {
     const key = localDateKey(addDays(monday, index));
     const state: DayState = active.has(key) ? 'active' : key > today ? 'future' : key === today ? 'pending' : streak.protectedKeys.includes(key) ? 'protected' : 'missed';
-    return { key, label, state, today: key === today };
+    return { key, label: weekdayLetter(day), state, today: key === today };
   });
 }
 
@@ -157,7 +158,7 @@ export function trophySeries(history: EngagementHistory, streak: Streak): Trophy
 }
 
 const SINGULAR: Record<string, string> = { días: 'día', sesiones: 'sesión', semanas: 'semana', comidas: 'comida', récords: 'récord', regresos: 'regreso' };
-export const countLabel = (value: number, unit: string): string => `${value.toLocaleString('es-MX')} ${value === 1 ? SINGULAR[unit] ?? unit : unit}`;
+export const countLabel = (value: number, unit: string): string => value === 1 ? translate(`1 ${SINGULAR[unit] ?? unit}`) : `${value.toLocaleString(uiLocale())} ${translate(unit)}`;
 
 export function earnedTrophies(series: TrophySeries[]): Trophy[] {
   return series.flatMap((item) => item.tiers

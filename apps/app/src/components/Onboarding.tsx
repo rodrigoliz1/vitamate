@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonPage } from '@ionic/react';
 import { arrowBack, arrowForward, checkmarkCircle, shieldCheckmark } from 'ionicons/icons';
-import { ageOnDate, defaultRoutine, METRIC_UNITS, type MeasurementUnits, type RoutineSchedule, type SafetyFlag, type UserProfile } from '@vitamate/domain';
+import { ageOnDate, defaultRoutine, METRIC_UNITS, type MeasurementUnits, type RoutineSchedule, type SafetyFlag, type UserProfile, t, uiLocale } from '@vitamate/domain';
 import { BrandMark } from './BrandMark';
 import { HeightField, UnitSystemPicker, WeightField } from './MeasureInputs';
 import { RoutineEditor } from './RoutineEditor';
@@ -140,7 +140,7 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
       trainingPreference: draft.trainingPreference, preferredSport: draft.preferredSport.trim(),
       coachStyle: draft.coachStyle, safetyFlags: draft.safetyFlags,
       consents: { terms: draft.terms, privacy: draft.privacy, ai: draft.ai },
-      locale: 'es-MX', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Mexico_City',
+      locale: uiLocale(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Mexico_City',
       units: draft.measurement.weight === 'lb' ? 'imperial' : 'metric', measurement: draft.measurement, routine, completedAt: new Date().toISOString(),
     });
   };
@@ -291,7 +291,7 @@ function draftFromProfile(profile: UserProfile): Draft {
 
 function Outcome({ value, label, description, draft, setDraft }: { value: Draft['bodyOutcome']; label: string; description: string; draft: Draft; setDraft(value: Draft): void }) {
   const sex = draft.biologicalSexForCalculation === 'male' ? 'male' : 'female';
-  return <button type="button" className={draft.bodyOutcome === value ? 'body-outcome-card is-selected' : 'body-outcome-card'} onClick={() => setDraft({ ...draft, bodyOutcome: value })}><span className={`body-outcome-visual body-outcome-visual--${value}`}><img src={OUTCOME_IMAGES[sex][value]} alt={`Referencia visual: ${label.toLocaleLowerCase('es-MX')}`} decoding="async" /></span><strong>{label}</strong><small>{description}</small></button>;
+  return <button type="button" className={draft.bodyOutcome === value ? 'body-outcome-card is-selected' : 'body-outcome-card'} onClick={() => setDraft({ ...draft, bodyOutcome: value })}><span className={`body-outcome-visual body-outcome-visual--${value}`}><img src={OUTCOME_IMAGES[sex][value]} alt={t`Referencia visual: ${label.toLocaleLowerCase('es-MX')}`} decoding="async" /></span><strong>{label}</strong><small>{description}</small></button>;
 }
 
 function splitList(value: string): string[] {

@@ -1,3 +1,4 @@
+import { t, uiLocale } from '@vitamate/domain';
 import { IonButton, IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { checkmarkCircle, closeOutline, giftOutline, shieldCheckmarkOutline, sparkles, star, timeOutline } from 'ionicons/icons';
 
@@ -31,7 +32,7 @@ export function PromoTrialModal({ isOpen, notice, preferredName, endsAt, busy = 
           ? 'Te queda 1 día de Premium'
           : 'Tu prueba Premium finaliza hoy';
   const lead = gift
-    ? `${name ? `${name}, e` : 'E'}ste regalo es para que vivas VITAMATE completo, sin compromiso y sin ingresar una tarjeta.`
+    ? (name ? t`${name}, este regalo es para que vivas VITAMATE completo, sin compromiso y sin ingresar una tarjeta.` : 'Este regalo es para que vivas VITAMATE completo, sin compromiso y sin ingresar una tarjeta.')
     : expired
       ? 'Tu información y tus avances siguen seguros. Continúa con el acompañamiento completo de VITACOACH cuando estés listo.'
       : 'Aprovecha cada función hasta el último momento. Tu prueba terminará automáticamente y no se realizará ningún cargo.';
@@ -93,5 +94,5 @@ export function PromoTrialModal({ isOpen, notice, preferredName, endsAt, busy = 
 }
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(value));
+  return new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'long', timeStyle: 'short' }).format(new Date(value));
 }

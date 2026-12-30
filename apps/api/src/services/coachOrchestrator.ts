@@ -73,11 +73,11 @@ export class CoachOrchestrator {
       });
       const meal = sourced ?? {
         ...extracted,
-        components: [{ name: extracted.name.slice(0, 160), amount: 1, unit: 'porción', grams: null, source: 'estimate' as const, sourceId: null, confidence: 'LOW' as const }],
+        components: [{ name: extracted.name.slice(0, 160), amount: 1, unit: english ? 'serving' : 'porción', grams: null, source: 'estimate' as const, sourceId: null, confidence: 'LOW' as const }],
         confidence: 'LOW' as const,
         dataSource: 'estimate',
         sourceReference: null,
-        estimationNote: 'Estimación de VITACOACH; ajusta las cifras si tu porción fue distinta.',
+        estimationNote: english ? 'VITACOACH estimate; adjust the numbers if your portion was different.' : 'Estimación de VITACOACH; ajusta las cifras si tu porción fue distinta.',
       };
       reply = {
         ...reply,

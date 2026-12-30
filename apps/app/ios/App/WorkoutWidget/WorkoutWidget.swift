@@ -85,10 +85,10 @@ private enum Phase {
     func label(_ state: WorkoutAttributes.ContentState) -> String {
         switch self {
         case .training: state.detail
-        case .resting: "Descanso"
-        case .restOver: "Tu turno · \(state.detail)"
-        case .paused: "En pausa"
-        case .forgotten: "¿Sigues entrenando?"
+        case .resting: state.text("Descanso", "Rest")
+        case .restOver: state.text("Tu turno", "Your turn") + " · \(state.detail)"
+        case .paused: state.text("En pausa", "Paused")
+        case .forgotten: state.text("¿Sigues entrenando?", "Still training?")
         }
     }
 }
@@ -166,7 +166,7 @@ private struct ExerciseSteps: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("Ejercicio \(state.exerciseNumber) de \(state.exerciseTotal)")
+        .accessibilityLabel(state.text("Ejercicio \(state.exerciseNumber) de \(state.exerciseTotal)", "Exercise \(state.exerciseNumber) of \(state.exerciseTotal)"))
     }
 }
 
@@ -196,7 +196,7 @@ private struct LockScreenView: View {
             ExerciseSteps(state: context.state)
             if context.phase == .resting {
                 HStack {
-                    Text("Tiempo total").foregroundStyle(.white.opacity(0.7))
+                    Text(context.state.text("Tiempo total", "Total time")).foregroundStyle(.white.opacity(0.7))
                     Spacer()
                     WorkoutClock(state: context.state).foregroundStyle(.white.opacity(0.85))
                 }

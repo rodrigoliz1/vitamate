@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { feetAndInches, feetToCm, IMPERIAL_UNITS, METRIC_UNITS, parseDecimal, QUANTITY_LABELS, quantityFromGrams, quantityToGrams, weightFromKg, weightToKg, type HeightUnit, type MeasurementUnits, type QuantityUnit, type WeightUnit } from '@vitamate/domain';
+import { feetAndInches, feetToCm, IMPERIAL_UNITS, METRIC_UNITS, parseDecimal, QUANTITY_LABELS, quantityFromGrams, quantityToGrams, weightFromKg, weightToKg, type HeightUnit, type MeasurementUnits, type QuantityUnit, type WeightUnit, t } from '@vitamate/domain';
 
 const clean = (value: string) => value.replace(/[^\d.,]/g, '').slice(0, 7);
 
@@ -52,7 +52,7 @@ export function QuantityField({ grams, defaultUnit, label = 'Cantidad', onChange
   const [text, setText] = useState(() => grams ? String(quantityFromGrams(grams, defaultUnit)) : '');
   const drink = ['ml', 'floz', 'cup', 'l'].includes(unit);
   return <div className="field quantity-field" role="group" aria-label={label}><span>{label}</span><div>
-    <input aria-label={`${label}, valor`} inputMode="decimal" autoComplete="off" value={text} onChange={(event) => {
+    <input aria-label={t`${label}, valor`} inputMode="decimal" autoComplete="off" value={text} onChange={(event) => {
       const next = clean(event.target.value);
       setText(next);
       const value = parseDecimal(next);
@@ -63,7 +63,7 @@ export function QuantityField({ grams, defaultUnit, label = 'Cantidad', onChange
       setUnit(next);
       setText(grams ? String(quantityFromGrams(grams, next)) : '');
     }}>{QUANTITY_UNITS.map((item) => <option key={item} value={item}>{QUANTITY_LABELS[item]}</option>)}</select>
-  </div>{unit !== 'g' && grams ? <small>{drink ? `Se calcula como ${Math.round(grams)} g, con densidad parecida al agua.` : `Equivale a ${Math.round(grams)} g.`}</small> : null}</div>;
+  </div>{unit !== 'g' && grams ? <small>{drink ? t`Se calcula como ${Math.round(grams)} g, con densidad parecida al agua.` : t`Equivale a ${Math.round(grams)} g.`}</small> : null}</div>;
 }
 
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange(value: T): void }) {

@@ -51,6 +51,16 @@ export async function buildApp(options: { logger?: boolean } = {}) {
       callback(error, allowed);
     },
   });
+  // La app anuncia JSON incluso en acciones sin contenido (aceptar la prueba,
+  // borrar la cuenta). Fastify las rechazaría con 400 antes de llegar a la ruta.
+  app.addHook("onRequest", async (request) => {
+    const { headers } = request.raw;
+    const empty =
+      headers["transfer-encoding"] === undefined &&
+      (headers["content-length"] === undefined ||
+        headers["content-length"] === "0");
+    if (empty) delete headers["content-type"];
+  });
   await app.register(rawBody, {
     field: "rawBody",
     global: false,

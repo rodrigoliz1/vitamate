@@ -11,7 +11,7 @@ import '@ionic/react/css/padding.css';
 import '@ionic/react/css/flex-utils.css';
 import '@ionic/react/css/display.css';
 import '@vitamate/design-tokens/index.css';
-import { METRIC_UNITS, type UserProfile } from '@vitamate/domain';
+import { METRIC_UNITS, type UserProfile, t, uiLocale } from '@vitamate/domain';
 import { Onboarding } from './components/Onboarding';
 import { SignupJourney } from './components/SignupJourney';
 import { PlanSelection } from './components/PlanSelection';
@@ -21,7 +21,7 @@ import { SubscriptionCelebration } from './components/SubscriptionCelebration';
 import { PromoTrialModal, type PromoTrialNotice } from './components/PromoTrialModal';
 import { BrandMark } from './components/BrandMark';
 import type { BillingEntitlement } from './services/api';
-import { resolveUiLocale } from './config/appFeatures';
+import { useLanguagePreference } from './state/language';
 import { Celebration } from './components/Celebration';
 import { Flame } from './components/Medal';
 import { UnitsProvider } from './state/units';
@@ -87,6 +87,11 @@ const App: React.FC = () => {
   const actions = useVitamate();
   const { snapshot } = actions;
   const [theme, setTheme] = useThemePreference();
+  const [language, setLanguage] = useLanguagePreference();
+  // La cuenta recuerda el idioma en uso para que VITACOACH y los avisos respondan igual.
+  const locale = uiLocale();
+  const storedLocale = snapshot.profile?.locale;
+  useEffect(() => { if (storedLocale && storedLocale !== locale) actions.setLocale(locale); }, [storedLocale, locale, actions.setLocale]);
   const [pendingProfile, setPendingProfile] = useState<UserProfile | null>(initialPendingProfile);
   const [pendingRegistrationEmail, setPendingRegistrationEmail] = useState<string | null>(initialPendingEmail);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
@@ -276,7 +281,7 @@ const App: React.FC = () => {
         <PlanSelection entitlement={actions.billing.entitlement} offers={actions.billing.offers} configured={actions.billing.configured} loading={actions.billing.busy} statusMessage={actions.billing.message} native={actions.billing.native} onRefresh={actions.billing.refresh} onPurchase={actions.billing.purchase} onManage={actions.billing.manage} onRestore={actions.billing.restore} onComplete={actions.completePlanSelection} />
       </IonApp>
     );
-  const english = resolveUiLocale(snapshot.profile.locale) === 'en-US';
+  const english = uiLocale() === 'en-US';
   const premium = actions.billing.isPremium;
   const requirePremium = () => setSubscriptionOpen(true);
   const gated = (title: string, node: React.ReactNode) => (premium ? node : <PremiumGate title={title} onUnlock={requirePremium} />);
@@ -298,7 +303,7 @@ const App: React.FC = () => {
             <Route exact path="/progreso" render={() => gated('Progreso, metas y personalización', <Progreso snapshot={snapshot} onAddWeight={actions.addWeight} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onUpdateProfile={actions.updateProfile} health={actions.health} cloud={actions.cloud} onRequestMagicLink={actions.requestMagicLink} onSyncCloud={actions.syncCloud} onSignOutCloud={actions.signOutCloud} />)} />
             <Route exact path="/cuenta" render={() => <Cuenta snapshot={snapshot} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />} />
             <Route exact path="/logros" render={() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />} />
-            <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} theme={theme} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
+            <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/recordatorios" render={() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/">
               <Redirect to="/hoy" />
@@ -377,7 +382,7 @@ function StreakNotice({ days, onDone }: { days: number; onDone(): void }) {
     const timer = window.setTimeout(onDone, 3200);
     return () => window.clearTimeout(timer);
   }, [onDone]);
-  return <button type="button" className="streak-notice" role="status" onClick={onDone}><Flame lit size={34} /><span><strong>{days === 1 ? '¡Empezó tu racha!' : `¡${days} días de racha!`}</strong><small>Hoy ya cuenta</small></span></button>;
+  return <button type="button" className="streak-notice" role="status" onClick={onDone}><Flame lit size={34} /><span><strong>{days === 1 ? '¡Empezó tu racha!' : t`¡${days} días de racha!`}</strong><small>Hoy ya cuenta</small></span></button>;
 }
 
 function calendarDaysUntil(value: string) {

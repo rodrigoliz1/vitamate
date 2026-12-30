@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Preferences } from '@capacitor/preferences';
-import { localDateKey, NOTICE_LIMIT, planNotices, routineFor } from '@vitamate/domain';
+import { localDateKey, NOTICE_LIMIT, planNotices, routineFor, translate } from '@vitamate/domain';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { notificationPermission, reminderSlotCount, stableNotificationId } from './reminders';
@@ -19,8 +19,8 @@ async function replaceNotices(snapshot: VitamateSnapshot | null): Promise<void> 
   const training = activeWorkoutRepository.isOpen();
   const notifications = notices.filter((notice) => !(training && notice.kind === 'training' && localDateKey(notice.at) === localDateKey())).map((notice) => ({
     id: stableNotificationId(`engagement:${notice.key}`),
-    title: notice.title,
-    body: notice.body,
+    title: translate(notice.title),
+    body: translate(notice.body),
     sound: 'default',
     threadIdentifier: `vitamate.${notice.kind}`,
     schedule: { at: notice.at },

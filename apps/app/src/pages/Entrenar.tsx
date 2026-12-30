@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import { barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { buildWeeklyWorkoutBalance, convertText, generateStarterWorkoutPlan, getProgressivePrescription, sessionsThisWeek, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { buildWeeklyWorkoutBalance, convertText, generateStarterWorkoutPlan, getProgressivePrescription, sessionsThisWeek, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { ExerciseGuide } from '../components/ExerciseGuide';
 import { GuidedWorkout, GuidedWorkoutBoundary } from '../components/GuidedWorkout';
-import { resolveUiLocale } from '../config/appFeatures';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { exerciseGuideUrls } from '../data/staticMedia';
 import { activeWorkoutRepository, createActiveWorkout, elapsedSecondsAt, formatClock, resumeWorkout, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
@@ -156,7 +155,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                 <h2>
                   {balance.caloriesBurned} / {balance.targetCalories} kcal
                 </h2>
-                <p>{balance.remainingCalories ? `Te faltan unas ${balance.remainingCalories} kcal de actividad esta semana. Repártelas como mejor te quede.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
+                <p>{balance.remainingCalories ? t`Te faltan unas ${balance.remainingCalories} kcal de actividad esta semana. Repártelas como mejor te quede.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
               </div>
               <span>
                 <IonIcon icon={flameOutline} />
@@ -165,7 +164,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   {balance.sessions} / {balance.targetSessions} sesiones
                 </small>
               </span>
-              <Link to={`/coach?draft=${encodeURIComponent('Registra mi actividad física: ')}`}>
+              <Link to={`/coach?draft=${encodeURIComponent(translate('Registra mi actividad física:') + ' ')}`}>
                 <IonIcon icon={chatbubbleEllipsesOutline} /> Registrar otro entrenamiento
               </Link>
             </section>
@@ -187,7 +186,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   </header>
                   <h2>{day.title}</h2>
                   <p>{day.focus}</p>
-                  <div className="exercise-preview-row" aria-label={`Guías de ${day.title}`}>
+                  <div className="exercise-preview-row" aria-label={t`Guías de ${day.title}`}>
                     {day.exercises.map((exercise) => (
                       <div key={exercise.id}>
                         <ExerciseGuide exercise={exercise} />
@@ -226,14 +225,14 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   </span>
                   <div>
                     <strong>{session.workoutTitle}</strong>
-                    <small>{new Intl.DateTimeFormat(resolveUiLocale(profile?.locale ?? 'es-MX'), { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small>
+                    <small>{new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small>
                   </div>
                   <b>
-                    {session.durationMinutes} min{session.source === 'apple_health' ? `${session.caloriesBurned ? ` · ${session.caloriesBurned} kcal` : ''} · Salud` : ` · RPE ${session.perceivedEffort}`}
+                    {session.durationMinutes} min{session.source === 'apple_health' ? t`${session.caloriesBurned ? t` · ${session.caloriesBurned} kcal` : ''} · Salud` : t` · RPE ${session.perceivedEffort}`}
                   </b>
                   {session.source === 'manual' && (
                     <div className="history-row-actions">
-                      <button className="icon-button" aria-label={`Editar ${session.workoutTitle}`} onClick={() => setEditing(session)}>
+                      <button className="icon-button" aria-label={t`Editar ${session.workoutTitle}`} onClick={() => setEditing(session)}>
                         <IonIcon icon={createOutline} />
                       </button>
                     </div>
@@ -246,7 +245,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
         </main>
       </IonContent>
       {activeDay && profile && (
-        <section className="guided-workout-layer" role="dialog" aria-modal="true" aria-label={`Entrenamiento ${activeDay.title}`}>
+        <section className="guided-workout-layer" role="dialog" aria-modal="true" aria-label={t`Entrenamiento ${activeDay.title}`}>
           <GuidedWorkoutBoundary key={activeDay.id} onExit={closeWorkout}>
             <GuidedWorkout
               day={activeDay}
@@ -269,7 +268,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
         isOpen={Boolean(replacement)}
         onDidDismiss={() => setReplacement(null)}
         header="Tienes un entrenamiento abierto"
-        message={saved ? `${saved.day.title} · ${formatClock(elapsedSecondsAt(saved))}. Puedes continuarlo o descartarlo para empezar otro.` : ''}
+        message={saved ? t`${saved.day.title} · ${formatClock(elapsedSecondsAt(saved))}. Puedes continuarlo o descartarlo para empezar otro.` : ''}
         buttons={[
           { text: 'Continuar el abierto', handler: () => { if (saved) openWorkout(resumeWorkout(saved)); } },
           { text: 'Descartar y empezar otro', role: 'destructive', handler: () => { if (replacement) { activeWorkoutRepository.clear(); beginWorkout(replacement); } } },

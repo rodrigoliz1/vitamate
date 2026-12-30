@@ -1,3 +1,4 @@
+import { t, uiLocale } from '@vitamate/domain';
 import type { CSSProperties } from 'react';
 import { IonButton, IonIcon, IonModal } from '@ionic/react';
 import { checkmarkCircle, closeOutline, sparkles } from 'ionicons/icons';
@@ -25,7 +26,7 @@ export function SubscriptionCelebration({ entitlement, isOpen, onDismiss }: { en
       <h2 id="celebration-title">{promotional ? 'Tu regalo Premium está activo.' : 'Gracias por elegir tu mejor versión.'}</h2>
       <p className="celebration-lead">{promotional ? 'Durante cinco días podrás vivir VITAMATE completo, sin tarjeta y sin ningún compromiso.' : 'Tu plan ya está activo. Acabas de convertir una intención en un compromiso contigo.'}</p>
       <div className="celebration-details">
-        <article><small>Tu plan</small><strong>{promotional ? 'Premium de regalo' : `Premium ${annual ? 'anual' : 'mensual'}`}</strong></article>
+        <article><small>Tu plan</small><strong>{promotional ? 'Premium de regalo' : t`Premium ${annual ? 'anual' : 'mensual'}`}</strong></article>
         <article><small>{isTrial ? 'Prueba sin costo hasta' : entitlement.cancelAtPeriodEnd ? 'Tu acceso termina' : 'Próxima facturación'}</small><strong>{formatDate(nextDate)}</strong></article>
         <article><small>Estado</small><strong>{isTrial ? 'Prueba Premium activa' : entitlement.cancelAtPeriodEnd ? 'Cancelación programada' : 'Acceso Premium activo'}</strong></article>
       </div>
@@ -36,5 +37,5 @@ export function SubscriptionCelebration({ entitlement, isOpen, onDismiss }: { en
 }
 
 function formatDate(value: string | null) {
-  return value ? new Intl.DateTimeFormat('es-MX', { dateStyle: 'long' }).format(new Date(value)) : 'por confirmar';
+  return value ? new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'long' }).format(new Date(value)) : 'por confirmar';
 }

@@ -1,3 +1,4 @@
+import { t } from '@vitamate/domain';
 import { Capacitor } from '@capacitor/core';
 import { NativePurchases, PURCHASE_TYPE, type Transaction } from '@capgo/native-purchases';
 import { createBillingPortal, createCheckout, createVoiceCheckout, verifyApplePurchase, verifyAppleVoicePurchase, type BillingOffer, type VoiceCreditBalance, type VoiceCreditOffer } from './api';
@@ -48,7 +49,7 @@ export async function purchaseVoiceTime(offer: VoiceCreditOffer, userId: string)
   try {
     transaction = await NativePurchases.purchaseProduct({ productIdentifier: offer.appleProductId, productType: PURCHASE_TYPE.INAPP, appAccountToken: userId, isConsumable: true });
   } catch (error) {
-    throw new Error(`No fue posible abrir la compra de App Store. Verifica que ${offer.appleProductId} esté configurado como consumible. (${error instanceof Error ? error.message : 'producto no disponible'})`);
+    throw new Error(t`No fue posible abrir la compra de App Store. Verifica que ${offer.appleProductId} esté configurado como consumible. (${error instanceof Error ? error.message : 'producto no disponible'})`);
   }
   if (!transaction.jwsRepresentation) throw new Error('Apple no devolvió una compra verificable. Inténtalo nuevamente.');
   const result = await verifyAppleVoicePurchase({ transactionId: transaction.transactionId, jwsRepresentation: transaction.jwsRepresentation });
@@ -65,7 +66,7 @@ export async function startSubscription(interval: 'month' | 'year', userId: stri
   try {
     transaction = await NativePurchases.purchaseProduct({ productIdentifier: APPLE_PRODUCT_IDS[interval], productType: PURCHASE_TYPE.SUBS, appAccountToken: userId });
   } catch (error) {
-    throw new Error(`No fue posible abrir la compra de App Store. Verifica que ${APPLE_PRODUCT_IDS[interval]} esté disponible en StoreKit o App Store Connect. (${error instanceof Error ? error.message : 'producto no disponible'})`);
+    throw new Error(t`No fue posible abrir la compra de App Store. Verifica que ${APPLE_PRODUCT_IDS[interval]} esté disponible en StoreKit o App Store Connect. (${error instanceof Error ? error.message : 'producto no disponible'})`);
   }
   const result = await verify(transaction);
   return { native: true, entitlement: result.entitlement };

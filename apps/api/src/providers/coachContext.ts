@@ -4,6 +4,28 @@ export type CoachTask = 'general' | 'nutrition' | 'meal_log' | 'training' | 'wor
 
 const normalize = (value: string) => value.toLocaleLowerCase('es-MX').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
+/** Mismas tareas para quien escribe en inglés. Exige frases claras para no confundir español. */
+function classifyEnglish(message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>): CoachTask | null {
+  const confirmation = /^(?:yes[, ]*)?(?:please )?(?:log|add|save|record|register|do) (?:it|that|this)(?: please)?[!. ]*$/;
+  let text = message;
+  if (confirmation.test(text)) {
+    const referent = [...history].reverse().find((item) => item.role === 'user' && item.content.trim().length > 8 && !confirmation.test(normalize(item.content)));
+    if (referent) text = normalize(referent.content);
+  }
+  const activity = /\b(?:work(?:ed)? ?out|workout|training|trained|exercise|ran|run|running|walk(?:ed|ing)?|swam|swim(?:ming)?|cycl(?:ed|ing)|bik(?:e|ed|ing)|rode|tennis|soccer|football|basketball|padel|pickleball|yoga|pilates|weights|lifted|gym|hik(?:e|ed|ing)|row(?:ed|ing)?)\b/;
+  if (/\bi slept\b|\b(?:log|add|record)\b.*\bsleep\b|\bhours? of sleep (?:last night|today)\b/.test(text)) return 'sleep_log';
+  if (/\b(?:blood (?:test|work|sugar|pressure)|lab results?|glucose|cholesterol|injur(?:y|ed)|pain|hurts?|dizz(?:y|iness)|tired|exhausted|stress(?:ed)?|sick)\b/.test(text)) return 'health';
+  if (/\b(?:swap|replace|substitute|change|switch)\b/.test(text) && /\b(?:plan|menu|meal|ingredient|breakfast|lunch|dinner|snack)\b/.test(text)) return 'plan_change';
+  if (activity.test(text) && (/^(?:please )?(?:log|add|record|register)\b/.test(text) || (/\b(?:i|just)\b.*\b(?:did|ran|walked|trained|played|swam|biked|cycled|rode|finished|completed|lifted|hiked|rowed|worked out|had|went)\b/.test(text) && !/\?/.test(text)))) return 'workout_log';
+  const notFood = /\b(?:day|night|week|headache|meeting|question|idea|problem|time|accident)\b/.test(text);
+  if (!notFood && (/^(?:please )?(?:log|record|register)\b/.test(text) || /\bi(?:'ve| have)?(?: just)? (?:ate|eaten|had|drank)\b/.test(text) && !/\?/.test(text) || /^(?:for (?:breakfast|lunch|dinner)[, ]+)?i (?:ate|had|drank)\b/.test(text) || /\bmy (?:breakfast|brunch|lunch|dinner|snack) (?:was|included)\b/.test(text))) return 'meal_log';
+  if (!/\b(?:the|my|i|i'm|how|what|which|is|are|should|can|give|show)\b/.test(text)) return null;
+  if (/\b(?:calories?|protein|carbs?|macros?|food|meals?|recipes?|breakfast|lunch|dinner|snacks?|hungry|diet|nutrition)\b/.test(text)) return 'nutrition';
+  if (/\b(?:squats?|sets?|reps?|routine|strength|mobility)\b/.test(text) || activity.test(text)) return 'training';
+  if (/\b(?:progress|my weight|my goals?|this week|how am i doing|plan my day)\b/.test(text)) return 'progress';
+  return null;
+}
+
 export function classifyCoachTask(message: string, attachment: CoachAttachment = {}, history: Array<{ role: 'user' | 'assistant'; content: string }> = []): CoachTask {
   let text = normalize(message);
   if (attachment.imageDataUrl) return 'photo_log';
@@ -14,6 +36,8 @@ export function classifyCoachTask(message: string, attachment: CoachAttachment =
     const referent = [...history].reverse().find((item) => item.role === 'user' && item.content.trim().length > 8 && !/^[¡¿]*(?:si[, ]*)?(?:registralo|registrala|agregalo|agregala|anadelo|anadela|hazlo)/.test(normalize(item.content)));
     if (referent) text = `${text} ${normalize(referent.content)}`;
   }
+  const english = classifyEnglish(text, history);
+  if (english && !attachment.document) return english;
   if (/(?:dormi|descanse|he dormido).*(?:minut|hora)|(?:registra|registrame|registralo|agrega|anade).*(?:sueno|descanso|dormi)/.test(text)) return 'sleep_log';
   if (attachment.document || /laboratorio|analisis|estudio|documento|pdf|glucosa|colesterol|sangre|lesion|dolor|mareo|cansad|sueno|estres|enferm/.test(text)) return 'health';
   if (/cambia|reemplaza|sustituye|intercambia/.test(text) && /plan|menu|comida|ingrediente|desayuno|cena|colacion/.test(text)) return 'plan_change';

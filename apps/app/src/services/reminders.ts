@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications, Weekday, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import { Preferences } from '@capacitor/preferences';
+import { translate } from '@vitamate/domain';
 import type { WellnessReminder } from '../models/reminders';
 
 const storedIdsKey = 'vitamate.reminder.notification-ids.v1';
@@ -44,8 +45,8 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
   const [hour, minute] = time.split(':').map(Number);
   return {
     id: stableNotificationId(`${reminder.id}:${weekday ?? 'daily'}:${time}`),
-    title: reminder.kind === 'vitacoach' ? 'VITACOACH está contigo' : reminder.title,
-    body: reminderBody(reminder),
+    title: translate(reminder.kind === 'vitacoach' ? 'VITACOACH está contigo' : reminder.title),
+    body: translate(reminderBody(reminder)),
     sound: 'default',
     actionTypeId: 'VITAMATE_REMINDER',
     threadIdentifier: `vitamate.${reminder.kind}`,
@@ -68,8 +69,8 @@ export async function initializeReminderNotifications(): Promise<void> {
     types: [{
       id: 'VITAMATE_REMINDER',
       actions: [
-        { id: 'COMPLETE', title: 'Listo' },
-        { id: 'OPEN', title: 'Abrir VITAMATE', foreground: true },
+        { id: 'COMPLETE', title: translate('Listo') },
+        { id: 'OPEN', title: translate('Abrir VITAMATE'), foreground: true },
       ],
     }],
   });
@@ -116,7 +117,7 @@ function scheduleWebSession(reminders: WellnessReminder[]) {
   const next = nextWebOccurrence(reminders);
   if (!next || Notification.permission !== 'granted') return;
   webTimer = window.setTimeout(() => {
-    new Notification(next.reminder.title, { body: reminderBody(next.reminder), tag: `vitamate-${next.reminder.id}` });
+    new Notification(translate(next.reminder.title), { body: translate(reminderBody(next.reminder)), tag: `vitamate-${next.reminder.id}` });
     scheduleWebSession(reminders);
   }, Math.min(next.at - Date.now(), 2_147_000_000));
 }

@@ -2,9 +2,8 @@ import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect,
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
 import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, folderOpenOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
-import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, METRIC_UNITS, movementAllowance, summarizeNutritionDay, weeklyMealPlanForDate, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type SleepEntry, type WorkoutSession } from '@vitamate/domain';
+import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, METRIC_UNITS, movementAllowance, summarizeNutritionDay, weeklyMealPlanForDate, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type SleepEntry, type WorkoutSession, t, uiLocale } from '@vitamate/domain';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
-import { resolveUiLocale } from '../config/appFeatures';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
@@ -69,8 +68,8 @@ const MEAL_LABELS: Record<MealType, string> = {
 const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
   const profile = snapshot.profile!;
   const location = useLocation();
-  const uiLocale = resolveUiLocale(profile.locale);
-  const english = uiLocale === 'en-US';
+  const locale = uiLocale();
+  const english = locale === 'en-US';
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -121,11 +120,11 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             }
           : undefined;
     const normalizedMessage = message.toLocaleLowerCase('es-MX');
-    const needsPlan = includeActionContext || Boolean(planChangeTarget) || /(cambia|reemplaza|sustituye|intercambia).*(plan|menú|menu|comida|ingrediente)/.test(normalizedMessage);
-    const needsHealthDocuments = /laboratorio|análisis|analisis|estudio|documento|pdf|resultado|glucosa|colesterol/.test(normalizedMessage);
-    const needsWorkoutCatalog = !message || /entren|ejercicio|rutina|serie|repetición|repeticion|gym|fuerza|cardio/.test(normalizedMessage);
+    const needsPlan = includeActionContext || Boolean(planChangeTarget) || /(cambia|reemplaza|sustituye|intercambia).*(plan|menú|menu|comida|ingrediente)|(swap|replace|substitute|change|switch|adjust).*(plan|menu|meal|ingredient|breakfast|lunch|dinner|snack)/.test(normalizedMessage);
+    const needsHealthDocuments = /laboratorio|análisis|analisis|estudio|documento|pdf|resultado|glucosa|colesterol|\blab\b|results?|blood|document|glucose|cholesterol/.test(normalizedMessage);
+    const needsWorkoutCatalog = !message || /entren|ejercicio|rutina|serie|repetición|repeticion|gym|fuerza|cardio|workout|exercise|routine|train|strength|\bsets?\b|\breps?\b/.test(normalizedMessage);
     return {
-      locale: uiLocale,
+      locale: locale,
       currentDateTime: new Date().toISOString(),
       timezone: profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
       profile: {
@@ -322,7 +321,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     }
     if (action.type === 'log_sleep') {
       const id = onAddSleep({ ...action.sleep, id: persisted?.entityId, source: 'vitacoach' });
-      const label = `${Math.floor(action.sleep.durationMinutes / 60)} h ${action.sleep.durationMinutes % 60} min`;
+      const label = t`${Math.floor(action.sleep.durationMinutes / 60)} h ${action.sleep.durationMinutes % 60} min`;
       setLastAction({ kind: 'sleep', id, label });
       return {
         success: true,
@@ -333,7 +332,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       onReplaceMealPlanOption(action.change.slotId, action.change.option);
       setLastAction({
         kind: 'plan',
-        label: `${action.change.option.name} · plan y súper actualizados`,
+        label: t`${action.change.option.name} · plan y súper actualizados`,
       });
       return {
         success: true,
@@ -381,7 +380,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
         mealType: target.meal.mealType,
         occurredAt: target.meal.occurredAt,
         timezone: profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
-        locale: uiLocale,
+        locale: locale,
       });
       setPendingRecord({ ...target, meal: { ...result.meal, mealType: target.meal.mealType, occurredAt: target.meal.occurredAt }, sourceChecked: true });
     } catch (unknownError) {
@@ -525,7 +524,9 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       reader.onerror = () => reject(new Error('No pudimos leer el PDF.'));
       reader.readAsDataURL(file);
     });
-    const message = `📄 Revisa mi documento de salud “${file.name}”. Resume los hallazgos medidos, señala qué valores aparecen fuera del rango del propio laboratorio y explícame qué conviene conversar con un profesional. No hagas un diagnóstico.`;
+    const message = english
+      ? `📄 Review my health document “${file.name}”. Summarize the measured findings, point out which values fall outside the lab's own reference range, and tell me what is worth discussing with a professional. Do not make a diagnosis.`
+      : `📄 Revisa mi documento de salud “${file.name}”. Resume los hallazgos medidos, señala qué valores aparecen fuera del rango del propio laboratorio y explícame qué conviene conversar con un profesional. No hagas un diagnóstico.`;
     const reply = await ask(message, {
       history: snapshot.coachMessages,
       attachment: { filename: file.name, mimeType: 'application/pdf', dataUrl },
@@ -630,7 +631,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                     <div className="coach-call-divider" role="separator">
                       <span>{english ? 'Voice call' : 'Llamada con VITACOACH'}</span>
                       <time dateTime={message.metadata?.startedAt ?? message.createdAt}>
-                        {new Date(message.metadata?.startedAt ?? message.createdAt).toLocaleString(uiLocale, { dateStyle: 'medium', timeStyle: 'short' })}
+                        {new Date(message.metadata?.startedAt ?? message.createdAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
                       </time>
                     </div>
                   )}
@@ -646,7 +647,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
               <article className="coach-food-confirmation">
                 {pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}
                 <div>
-                  <small>{pendingRecord.kind === 'meal' ? `Borrador de alimento${pendingRecord.sourceChecked ? '' : ' · estimación'}` : 'Borrador de actividad física'}{pendingQueue.length > 1 ? ` · 1 de ${pendingQueue.length}` : ''}</small>
+                  <small>{pendingRecord.kind === 'meal' ? t`Borrador de alimento${pendingRecord.sourceChecked ? '' : ' · estimación'}` : 'Borrador de actividad física'}{pendingQueue.length > 1 ? t` · 1 de ${pendingQueue.length}` : ''}</small>
                   {pendingRecord.kind === 'meal' ? <>
                     <label className="field"><span>Alimento y porciones</span><input value={pendingRecord.meal.name} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, name: event.target.value, components: [], confidence: 'LOW', sourceReference: null, estimationNote: 'Descripción modificada por el usuario; se volverá a consultar antes de guardar.' }, sourceChecked: false })} /></label>
                     <div className="form-grid">
@@ -762,7 +763,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
         }}
         onAction={applyCoachAction}
         onEnded={async (event) => {
-          const result = await recordCoachCall({ locale: uiLocale, ...event });
+          const result = await recordCoachCall({ locale: locale, ...event });
           onVoiceBalance(result.voiceBalance);
           if (result.transcriptMessages.length) onMergeMessages(result.transcriptMessages);
           if (result.voiceBalance.totalRemainingSeconds <= 0) setVoiceCatalogOpen(true);
@@ -844,12 +845,12 @@ function accumulateRealtimeUsage(current: RealtimeCallUsage, usage?: RealtimeRes
 }
 
 function realtimeString(value: unknown, field: string, maxLength = 240): string {
-  if (typeof value !== 'string' || !value.trim()) throw new Error(`Falta ${field}`);
+  if (typeof value !== 'string' || !value.trim()) throw new Error(t`Falta ${field}`);
   return value.trim().slice(0, maxLength);
 }
 
 function realtimeNumber(value: unknown, field: string, minimum: number, maximum: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`Falta ${field}`);
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(t`Falta ${field}`);
   return Math.max(minimum, Math.min(maximum, value));
 }
 
@@ -859,12 +860,12 @@ function realtimeDate(value: unknown): string {
 }
 
 function realtimeStringArray(value: unknown, field: string, maxItems: number): string[] {
-  if (!Array.isArray(value)) throw new Error(`Falta ${field}`);
+  if (!Array.isArray(value)) throw new Error(t`Falta ${field}`);
   const items = value
     .map((item) => (typeof item === 'string' ? item.trim().slice(0, 400) : ''))
     .filter(Boolean)
     .slice(0, maxItems);
-  if (!items.length) throw new Error(`Falta ${field}`);
+  if (!items.length) throw new Error(t`Falta ${field}`);
   return items;
 }
 

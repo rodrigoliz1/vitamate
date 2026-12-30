@@ -8,12 +8,15 @@ import { Segmented } from '../components/MeasureInputs';
 import { RoutineEditor, Switch } from '../components/RoutineEditor';
 import type { ThemePreference } from '../config/appFeatures';
 import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
+import type { LanguagePreference } from '../state/language';
 import { notificationPermission } from '../services/reminders';
 
 interface Props {
   snapshot: VitamateSnapshot;
   theme: ThemePreference;
   onSetTheme(theme: ThemePreference): void;
+  language: LanguagePreference;
+  onSetLanguage(language: LanguagePreference): void;
   onSaveRoutine(routine: RoutineSchedule): void;
   onSaveMeasurement(units: MeasurementUnits): void;
   onSavePreferences(changes: Partial<AppPreferences>): void;
@@ -27,7 +30,7 @@ const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime'
   ['followUp', 'Seguimiento', 'Cierre del día, racha en juego y si dejas de entrar'],
 ];
 
-const Ajustes = ({ snapshot, theme, onSetTheme, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
+const Ajustes = ({ snapshot, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
   const profile = snapshot.profile!;
   const routine = routineFor(profile);
   const units = profile.measurement ?? METRIC_UNITS;
@@ -83,6 +86,8 @@ const Ajustes = ({ snapshot, theme, onSetTheme, onSaveRoutine, onSaveMeasurement
       </div>
       <p className="settings-note">Tu historial se convierte solo, sin perder precisión. La proteína, los carbohidratos y la grasa siguen en gramos, como en las etiquetas.</p>
     </section>
+
+    <section><h2>Idioma</h2><Segmented label="Idioma" value={language} options={[['system', 'Automático'], ['es', 'Español'], ['en', 'English']]} onChange={onSetLanguage} /><p className="settings-note">Automático usa el idioma de tu iPhone. Tus registros se conservan al cambiar.</p></section>
 
     <section><h2>Apariencia</h2><Segmented label="Tema" value={theme} options={[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']]} onChange={onSetTheme} /><p className="settings-note">Automático sigue el modo de tu iPhone.</p></section>
   </main></IonContent></IonPage>;

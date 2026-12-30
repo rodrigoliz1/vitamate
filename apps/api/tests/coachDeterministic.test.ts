@@ -214,3 +214,23 @@ test('descarta estimaciones físicamente imposibles', () => {
   const base = { name: 'x', servings: 1, servingUnit: 'plato', gramsPerServing: 50, caloriesPerServing: 500, proteinGPerServing: 60, carbohydratesGPerServing: 20, fatGPerServing: 10, alcoholic: false };
   assert.equal(normalizeEstimatedItem(base), null);
 });
+
+test('prepara en inglés comida, entrenamiento y sueño', async () => {
+  const seen: string[] = [];
+  const estimator: MealEstimator = async (description) => {
+    seen.push(description);
+    const item = normalizeEstimatedItem({ name: description, servings: 1, servingUnit: 'plate', gramsPerServing: 300, caloriesPerServing: 450, proteinGPerServing: 30, carbohydratesGPerServing: 45, fatGPerServing: 16, alcoholic: false });
+    return { items: [item!], model: 'test', usage: { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, totalTokens: 2 } };
+  };
+  const ask = (message: string) => tryDeterministicCoachReply(message, now, 'America/Mexico_City', 'en-US', 70, estimator);
+  const meal = await ask('I had scrambled eggs and toast for breakfast');
+  assert.equal(meal?.action?.meal?.mealType, 'breakfast');
+  assert.deepEqual(seen, ['scrambled eggs and toast']);
+  assert.match(meal!.message, /^I estimate/);
+  assert.equal((await ask('Log chicken soup for dinner'))?.action?.meal?.mealType, 'dinner');
+  const run = await ask('I ran for half an hour');
+  assert.equal(run?.action?.workout?.title, 'Run');
+  assert.equal(run?.action?.workout?.durationMinutes, 30);
+  assert.equal((await ask('I slept 7 hours and 30 minutes'))?.action?.sleep?.durationMinutes, 450);
+  for (const text of ['I had a headache', 'I had a great workout', 'Log it', 'I had a bad day at work, what should I do?']) assert.equal((await ask(text))?.action ?? null, null, text);
+});

@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { atTime, convertText, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem } from '@vitamate/domain';
+import { atTime, convertText, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, uiLocale, translate } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
 import { QuantityField } from '../components/MeasureInputs';
 import { useUnits } from '../state/units';
-import { resolveUiLocale } from '../config/appFeatures';
 import { localFoodCatalog } from '../data/foodCatalog';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { mealImageUrls } from '../data/staticMedia';
@@ -121,7 +120,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   }, [mode, isPremium, onRequestPremium]);
 
   useEffect(() => {
-    const local = localFoodCatalog.filter((food) => food.name.toLocaleLowerCase('es-MX').includes(query.toLocaleLowerCase('es-MX')));
+    const local = localFoodCatalog.filter((food) => [food.name, translate(food.name)].some((name) => name.toLocaleLowerCase('es-MX').includes(query.toLocaleLowerCase('es-MX'))));
     setResults(local);
     if (query.trim().length < 2) {
       setLoading(false);
@@ -227,14 +226,14 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     if (!photo) return;
     setLoading(true);
     try {
-      const analysis = await analyzeFoodPhoto(photo, resolveUiLocale(snapshot.profile?.locale ?? 'es-MX'));
+      const analysis = await analyzeFoodPhoto(photo, uiLocale());
       const databaseMatches = analysis.items.filter((item) => item.dataSource !== 'vision');
       setPending({
         name: analysis.items.map((item) => (item.brand ? `${item.name} · ${item.brand}` : item.name)).join(', '),
         source: 'photo',
         ...analysis.totals,
       });
-      setMessage(databaseMatches.length ? `La IA identificó la foto y ${databaseMatches.length} alimento${databaseMatches.length === 1 ? '' : 's'} se contrastaron con bases nutricionales. Confirma las porciones antes de guardar.` : `Estimación visual con ${Math.round(analysis.overallConfidence * 100)}% de confianza. No encontramos una coincidencia suficientemente segura en las bases; confirma antes de guardar.`);
+      setMessage(databaseMatches.length ? t`La IA identificó la foto y ${databaseMatches.length} alimento${databaseMatches.length === 1 ? '' : 's'} se contrastaron con bases nutricionales. Confirma las porciones antes de guardar.` : t`Estimación visual con ${Math.round(analysis.overallConfidence * 100)}% de confianza. No encontramos una coincidencia suficientemente segura en las bases; confirma antes de guardar.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No pudimos analizar la imagen.');
     } finally {
@@ -365,7 +364,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
             <div>
               <span>Energía</span>
               <strong>
-                {totals.calories.toLocaleString('es-MX')}
+                {totals.calories.toLocaleString(uiLocale())}
                 <small> kcal</small>
               </strong>
             </div>
@@ -413,7 +412,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                   <p className="eyebrow">Historial</p>
                   <h2>{periodMode === 'day' ? 'Comidas del día' : periodMode === 'week' ? 'Comidas de la semana' : 'Comidas del mes'}</h2>
                 </div>
-                <span>{totals.calories.toLocaleString('es-MX')} kcal</span>
+                <span>{totals.calories.toLocaleString(uiLocale())} kcal</span>
               </header>
               <div className="meal-list">
                 {meals.map((meal) => (
@@ -423,7 +422,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                     </span>
                     <div>
                       <small>
-                        {periodMode !== 'day' && `${new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' }).format(new Date(meal.occurredAt))} · `}
+                        {periodMode !== 'day' && `${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(meal.occurredAt))} · `}
                         {TYPES[meal.mealType]}
                         {meal.quantityGrams ? ` · ${formatFood(meal.quantityGrams, units.food)}` : ''}
                       </small>
@@ -437,7 +436,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                       <small> kcal</small>
                     </strong>
                     {!meal.planSlotId && (
-                      <button className="icon-button" aria-label={`Editar ${meal.name}`} onClick={() => setEditingMeal(meal)}>
+                      <button className="icon-button" aria-label={t`Editar ${meal.name}`} onClick={() => setEditingMeal(meal)}>
                         <IonIcon icon={createOutline} />
                       </button>
                     )}
@@ -489,7 +488,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                           planSlotId: slot.id,
                           planOptionId: option.id,
                         });
-                        setMessage(`${option.name} quedó elegido aquí y en tu semana, y se registró como comida realizada.`);
+                        setMessage(t`${option.name} quedó elegido aquí y en tu semana, y se registró como comida realizada.`);
                       }}
                       onUndo={onDeleteMeal}
                     />
@@ -983,7 +982,7 @@ function nutritionPeriod(anchor: Date, mode: PeriodMode): { start: Date; end: Da
     return {
       start,
       end,
-      label: new Intl.DateTimeFormat('es-MX', {
+      label: new Intl.DateTimeFormat(uiLocale(), {
         weekday: 'long',
         day: 'numeric',
         month: 'long',
@@ -997,11 +996,11 @@ function nutritionPeriod(anchor: Date, mode: PeriodMode): { start: Date; end: Da
     end.setDate(end.getDate() + 7);
     const last = new Date(end);
     last.setDate(last.getDate() - 1);
-    const firstLabel = new Intl.DateTimeFormat('es-MX', {
+    const firstLabel = new Intl.DateTimeFormat(uiLocale(), {
       day: 'numeric',
       month: 'short',
     }).format(start);
-    const lastLabel = new Intl.DateTimeFormat('es-MX', {
+    const lastLabel = new Intl.DateTimeFormat(uiLocale(), {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -1014,7 +1013,7 @@ function nutritionPeriod(anchor: Date, mode: PeriodMode): { start: Date; end: Da
   return {
     start,
     end,
-    label: new Intl.DateTimeFormat('es-MX', {
+    label: new Intl.DateTimeFormat(uiLocale(), {
       month: 'long',
       year: 'numeric',
     }).format(start),

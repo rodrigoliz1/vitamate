@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { activeDayKeys, computeLevel, computeStreak, earnedTrophies, formatLoad, goalProgress, localDateKey, trophySeries, type EngagementHistory, type Level, type MeasurementUnits, type PersonalGoal, type Trophy } from '@vitamate/domain';
+import { activeDayKeys, computeLevel, computeStreak, earnedTrophies, formatLoad, goalProgress, localDateKey, trophySeries, type EngagementHistory, type Level, type MeasurementUnits, type PersonalGoal, type Trophy, t } from '@vitamate/domain';
 import type { CelebrationItem } from '../components/Celebration';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { goalTitle } from '../components/goalText';
@@ -29,7 +29,7 @@ const trophyItem = (trophy: Trophy, units: MeasurementUnits): CelebrationItem =>
   const value = trophyText(trophy, units);
   return { id: trophy.id, eyebrow: 'Nuevo trofeo', title: value, detail: trophy.name, art: { icon: trophy.seriesId, tier: trophy.tier }, share: { art: { icon: trophy.seriesId, tier: trophy.tier }, value, title: trophy.name } };
 };
-const levelItem = (level: Level): CelebrationItem => ({ id: `level-${level.number}`, eyebrow: 'Subiste de nivel', title: `Nivel ${level.number}`, detail: level.name, art: { icon: 'level', tier: Math.min(7, Math.ceil(level.number / 2)) }, share: { art: { icon: 'level', tier: Math.min(7, Math.ceil(level.number / 2)) }, value: `Nivel ${level.number}`, title: level.name } });
+const levelItem = (level: Level): CelebrationItem => ({ id: `level-${level.number}`, eyebrow: 'Subiste de nivel', title: t`Nivel ${level.number}`, detail: level.name, art: { icon: 'level', tier: Math.min(7, Math.ceil(level.number / 2)) }, share: { art: { icon: 'level', tier: Math.min(7, Math.ceil(level.number / 2)) }, value: t`Nivel ${level.number}`, title: level.name } });
 const goalItem = (goal: PersonalGoal, units: MeasurementUnits): CelebrationItem => ({
   id: goal.id, eyebrow: 'Meta cumplida', title: '¡Lo lograste!', detail: goalTitle(goal, units), art: { icon: 'goal', tier: 4 },
   // El peso corporal nunca sale en la imagen.

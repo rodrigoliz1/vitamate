@@ -1,4 +1,4 @@
-import { formatLoad, formatWeight, type GoalKind, type MeasurementUnits, type PersonalGoal } from '@vitamate/domain';
+import { formatLoad, formatWeight, type GoalKind, type MeasurementUnits, type PersonalGoal, t } from '@vitamate/domain';
 
 export const GOAL_KINDS: Record<GoalKind, { label: string; hint: string }> = {
   sessions: { label: 'Entrenar', hint: 'Sesiones terminadas desde hoy' },
@@ -9,15 +9,15 @@ export const GOAL_KINDS: Record<GoalKind, { label: string; hint: string }> = {
 };
 
 export function goalTitle(goal: Pick<PersonalGoal, 'kind' | 'target' | 'exerciseName'>, units: MeasurementUnits): string {
-  if (goal.kind === 'sessions') return `Terminar ${goal.target} entrenamientos`;
-  if (goal.kind === 'mealDays') return `Registrar comidas ${goal.target} días`;
-  if (goal.kind === 'streak') return `Racha de ${goal.target} días`;
-  if (goal.kind === 'load') return `${goal.exerciseName ?? 'Ejercicio'} con ${formatLoad(goal.target, units.weight)}`;
-  return `Llegar a ${formatWeight(goal.target, units.weight)}`;
+  if (goal.kind === 'sessions') return t`Terminar ${goal.target} entrenamientos`;
+  if (goal.kind === 'mealDays') return t`Registrar comidas ${goal.target} días`;
+  if (goal.kind === 'streak') return t`Racha de ${goal.target} días`;
+  if (goal.kind === 'load') return t`${goal.exerciseName ?? 'Ejercicio'} con ${formatLoad(goal.target, units.weight)}`;
+  return t`Llegar a ${formatWeight(goal.target, units.weight)}`;
 }
 
 export function goalValue(goal: Pick<PersonalGoal, 'kind' | 'target'>, value: number, units: MeasurementUnits): string {
-  if (goal.kind === 'load') return `${formatLoad(value, units.weight)} de ${formatLoad(goal.target, units.weight)}`;
-  if (goal.kind === 'weight') return `${formatWeight(value, units.weight)} ahora`;
-  return `${Math.min(value, goal.target)} de ${goal.target}`;
+  if (goal.kind === 'load') return t`${formatLoad(value, units.weight)} de ${formatLoad(goal.target, units.weight)}`;
+  if (goal.kind === 'weight') return t`${formatWeight(value, units.weight)} ahora`;
+  return t`${Math.min(value, goal.target)} de ${goal.target}`;
 }

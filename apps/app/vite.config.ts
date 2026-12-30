@@ -6,11 +6,25 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   resolve: {
     alias: {
+      '@vitamate/i18n/jsx-runtime': fileURLToPath(new URL('./src/i18n/jsx-runtime.ts', import.meta.url)),
+      '@vitamate/i18n/jsx-dev-runtime': fileURLToPath(new URL('./src/i18n/jsx-dev-runtime.ts', import.meta.url)),
       '@vitamate/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
     },
   },
   plugins: [
-    react(),
+    // Traduce los textos al dibujar; ver src/i18n/runtime.ts.
+    react({ jsxImportSource: '@vitamate/i18n' }),
+    {
+      // Si Vite lo empaqueta aparte en desarrollo, el traductor queda con otra copia del idioma.
+      name: 'vitamate-i18n-single-instance',
+      config(config) {
+        config.optimizeDeps = {
+          ...config.optimizeDeps,
+          include: [...(config.optimizeDeps?.include ?? []).filter((name) => !name.startsWith('@vitamate/i18n')), 'react/jsx-dev-runtime'],
+          exclude: [...(config.optimizeDeps?.exclude ?? []), '@vitamate/i18n/jsx-runtime', '@vitamate/i18n/jsx-dev-runtime'],
+        };
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,

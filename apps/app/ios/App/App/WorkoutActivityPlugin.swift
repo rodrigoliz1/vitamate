@@ -27,6 +27,11 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         let restStart: Date?
         let restEnd: Date?
         let actionLabel: String?
+        let english: Bool
+
+        func text(_ spanish: String, _ english: String) -> String {
+            self.english ? english : spanish
+        }
     }
 
     /// Minutos tras salir de la app. Se detiene a las dos horas para no insistir.
@@ -66,7 +71,8 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             pausedAt: call.getBool("paused") == true ? now : nil,
             restStart: restEnd?.addingTimeInterval(-(call.getDouble("restSeconds") ?? 0)),
             restEnd: restEnd,
-            actionLabel: call.getString("actionLabel")
+            actionLabel: call.getString("actionLabel"),
+            english: call.getString("language") == "en"
         )
         WorkoutRemote.store(steps: (call.getArray("steps") ?? []).compactMap { value in
             guard let step = value as? JSObject, let name = step["exerciseName"] as? String else { return nil }
@@ -126,7 +132,8 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             pausedAt: session.pausedAt,
             restStart: session.restStart,
             restEnd: session.restEnd,
-            actionLabel: session.pausedAt == nil ? session.actionLabel : nil
+            actionLabel: session.pausedAt == nil ? session.actionLabel : nil,
+            english: session.english
         )
         // Al caducar, iOS redibuja sin que la app despierte: así cambia de
         // «Descanso» a «Tu turno», o pregunta si la sesión quedó olvidada.
@@ -176,11 +183,11 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         if let restEnd = session.restEnd {
             let seconds = restEnd.timeIntervalSinceNow
             if seconds > 1 {
-                notify(id: Self.restNotice, after: seconds, title: "Descanso terminado", body: "\(session.exerciseName) · \(session.detail)")
+                notify(id: Self.restNotice, after: seconds, title: session.text("Descanso terminado", "Rest is over"), body: "\(session.exerciseName) · \(session.detail)")
             }
         }
         if session.pausedAt != nil {
-            notify(id: "vitamate.workout.20", after: 20 * 60, title: "Tu entrenamiento está en pausa", body: "Retómalo cuando quieras o termínalo para guardar tu avance.")
+            notify(id: "vitamate.workout.20", after: 20 * 60, title: session.text("Tu entrenamiento está en pausa", "Your workout is paused"), body: session.text("Retómalo cuando quieras o termínalo para guardar tu avance.", "Pick it up whenever you like, or finish it to save your progress."))
             return
         }
         let active = Int(Date().timeIntervalSince(session.timerStart) / 60)
@@ -189,10 +196,10 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             notify(
                 id: "vitamate.workout.\(minutes)",
                 after: TimeInterval(minutes * 60),
-                title: last ? "¿Ya terminaste de entrenar?" : "Tu entrenamiento sigue abierto",
+                title: last ? session.text("¿Ya terminaste de entrenar?", "Finished training?") : session.text("Tu entrenamiento sigue abierto", "Your workout is still open"),
                 body: last
-                    ? "Abre VITAMATE para guardar \(session.title)."
-                    : "Llevas \(active + minutes) min. Sigues en \(session.exerciseName), \(session.detail.lowercased())."
+                    ? session.text("Abre VITAMATE para guardar \(session.title).", "Open VITAMATE to save \(session.title).")
+                    : session.text("Llevas \(active + minutes) min. Sigues en \(session.exerciseName), \(session.detail.lowercased()).", "\(active + minutes) min so far. You're on \(session.exerciseName), \(session.detail.lowercased()).")
             )
         }
     }

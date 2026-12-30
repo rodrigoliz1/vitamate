@@ -1,3 +1,4 @@
+import { t } from '@vitamate/domain';
 import { useEffect, useState } from 'react';
 import type { WorkoutExercise } from '@vitamate/domain';
 
@@ -46,7 +47,7 @@ function Pose({ kind, finish }: { kind: VisualKind; finish: boolean }) {
 
 function TechniqueDiagram({ exercise }: { exercise: WorkoutExercise }) {
   const kind = visualKind(exercise.slug);
-  return <div className="exercise-guide-fallback exercise-guide-fallback--diagram" role="img" aria-label={`Secuencia visual de inicio y final para ${exercise.name}`}>
+  return <div className="exercise-guide-fallback exercise-guide-fallback--diagram" role="img" aria-label={t`Secuencia visual de inicio y final para ${exercise.name}`}>
     <svg viewBox="0 0 360 180" aria-hidden="true">
       <rect width="360" height="180" rx="22" fill="#eef4ed" />
       <rect x="14" y="14" width="158" height="134" rx="16" fill="#fff" />
@@ -63,6 +64,6 @@ function TechniqueDiagram({ exercise }: { exercise: WorkoutExercise }) {
 export function ExerciseGuide({ exercise }: { exercise: WorkoutExercise }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [exercise.mediaUrl]);
-  if (exercise.mediaUrl && !failed) return <img className="exercise-guide-image" src={exercise.mediaUrl} alt={`Postura técnica revisada para ${exercise.name}`} loading="lazy" onError={() => setFailed(true)} />;
+  if (exercise.mediaUrl && !failed) return <img className="exercise-guide-image" src={exercise.mediaUrl} alt={t`Postura técnica revisada para ${exercise.name}`} loading="lazy" onError={() => setFailed(true)} />;
   return <TechniqueDiagram exercise={exercise} />;
 }

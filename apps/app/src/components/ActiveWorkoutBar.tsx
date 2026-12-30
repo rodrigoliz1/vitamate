@@ -1,3 +1,4 @@
+import { t } from '@vitamate/domain';
 import { useEffect, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { barbell, chevronUp, pause } from 'ionicons/icons';
@@ -45,7 +46,7 @@ export function ActiveWorkoutBar({ profileCompletedAt }: { profileCompletedAt: s
   const rest = restRemainingAt(workout, now);
   return <button type="button" className="active-workout-bar" onClick={() => history.push('/entrenar?sesion=1')} aria-label="Volver al entrenamiento en curso">
     <span className="active-workout-bar__icon"><IonIcon icon={running ? barbell : pause} /></span>
-    <span className="active-workout-bar__text"><strong>{exercise?.name ?? workout.day.title}</strong><small>{!running ? 'En pausa' : rest > 0 ? `Descanso ${formatClock(rest)}` : describeSet(workout)}</small></span>
+    <span className="active-workout-bar__text"><strong>{exercise?.name ?? workout.day.title}</strong><small>{!running ? 'En pausa' : rest > 0 ? t`Descanso ${formatClock(rest)}` : describeSet(workout)}</small></span>
     <b>{formatClock(elapsedSecondsAt(workout, now))}</b>
     <IonIcon icon={chevronUp} />
   </button>;

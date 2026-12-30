@@ -1,3 +1,4 @@
+import { t } from '@vitamate/domain';
 import { useEffect, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonPage, IonSpinner } from '@ionic/react';
 import { checkmarkCircle, eyeOffOutline, eyeOutline, lockClosedOutline, logInOutline, mailOutline, personAddOutline, shieldCheckmarkOutline } from 'ionicons/icons';
@@ -159,9 +160,9 @@ export function AuthGate({
             : 'Qué gusto verte de nuevo';
   const lead = view === 'welcome' ? 'Primero descubre una ruta hecha para ti. Crearás tu cuenta al final del quiz, cuando ya puedas ver hacia dónde vas.'
     : view === 'register' ? 'Tu propuesta está lista. Crea una cuenta para protegerla y continuar desde cualquier dispositivo.'
-      : view === 'verify' ? `Ingresa el código que enviamos a ${email}.`
+      : view === 'verify' ? t`Ingresa el código que enviamos a ${email}.`
         : view === 'forgot' ? 'Te enviaremos un código de un solo uso para que puedas elegir una contraseña nueva.'
-          : view === 'recover' ? `Ingresa el código enviado a ${email} y crea una contraseña nueva.`
+          : view === 'recover' ? t`Ingresa el código enviado a ${email} y crea una contraseña nueva.`
             : 'Ingresa con el correo y la contraseña que elegiste al crear tu cuenta.';
 
   return <IonPage className="auth-page"><IonContent fullscreen><main className="auth-shell"><BrandMark /><section className="auth-card">
@@ -190,5 +191,5 @@ function ResendButton({ seconds, busy, onClick }: { seconds: number; busy: boole
 }
 
 function PasswordField({ label, value, onChange, show, onToggle, autoComplete, placeholder }: { label: string; value: string; onChange(value: string): void; show: boolean; onToggle(): void; autoComplete: string; placeholder: string }) {
-  return <label className="field password-field"><span>{label}</span><div><input type={show ? 'text' : 'password'} autoComplete={autoComplete} minLength={10} required value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /><button type="button" aria-label={show ? `Ocultar ${label.toLocaleLowerCase('es-MX')}` : `Mostrar ${label.toLocaleLowerCase('es-MX')}`} aria-pressed={show} onClick={onToggle}><IonIcon icon={show ? eyeOffOutline : eyeOutline} /></button></div></label>;
+  return <label className="field password-field"><span>{label}</span><div><input type={show ? 'text' : 'password'} autoComplete={autoComplete} minLength={10} required value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /><button type="button" aria-label={show ? t`Ocultar ${label.toLocaleLowerCase('es-MX')}` : t`Mostrar ${label.toLocaleLowerCase('es-MX')}`} aria-pressed={show} onClick={onToggle}><IonIcon icon={show ? eyeOffOutline : eyeOutline} /></button></div></label>;
 }

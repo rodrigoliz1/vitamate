@@ -1,3 +1,4 @@
+import { translate } from './i18n.js';
 /**
  * Todo se guarda en métrico (kg, g, ml, cm). Estas funciones solo traducen al
  * mostrar o capturar, para que cambiar de unidades nunca altere el historial.
@@ -89,7 +90,8 @@ export const feetToCm = (feet: number, inches: number): number => round((feet * 
 
 /** Traduce las cantidades escritas dentro de recetas e indicaciones. */
 export function convertText(text: string, units: MeasurementUnits): string {
-  return text.replace(/(\d+(?:[.,]\d+)?)\s?(kg|g|ml|l)\b(?!\/)/gi, (match, amount: string, rawUnit: string) => {
+  // Se traduce antes de convertir: el diccionario conoce «{0} g de avena», no las onzas.
+  return translate(text).replace(/(\d+(?:[.,]\d+)?)\s?(kg|g|ml|l)\b(?!\/)/gi, (match, amount: string, rawUnit: string) => {
     const value = parseDecimal(amount);
     if (value === null) return match;
     const unit = rawUnit.toLowerCase();

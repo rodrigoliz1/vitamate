@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { localDateKey, sessionsThisWeek, type EngagementHistory } from '../index.js';
 import { assessFollowUp, pendingMeals, trainingPending } from './followUp.js';
 import { phraseOfDay, pick } from './phrases.js';
@@ -57,25 +58,25 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
       const meals = offset === 0 ? pendingMeals(history, routine, now) : routine.meals.filter((meal) => meal.enabled);
       meals.forEach((meal) => {
         const label = MEAL_LABELS[meal.type];
-        add('meal', meal.id, atTime(day, meal.time), `Hora de tu ${label.toLocaleLowerCase('es-MX')}`, pick(MEAL_BODIES, `${key}${meal.id}`), '/nutricion');
+        add('meal', meal.id, atTime(day, meal.time), t`Hora de tu ${label.toLocaleLowerCase('es-MX')}`, pick(MEAL_BODIES, `${key}${meal.id}`), '/nutricion');
       });
     }
     if (enabled.training && trainingPending(history, routine, day)) {
       const at = atTime(day, routine.trainingTime);
-      add('training', 'start', at, `${profile.preferredName}, toca entrenar`, pick(TRAINING_BODIES, key), '/entrenar');
+      add('training', 'start', at, t`${profile.preferredName}, toca entrenar`, pick(TRAINING_BODIES, key), '/entrenar');
       const nudge = new Date(at.getTime() + 75 * 60_000);
       // Un solo recordatorio extra y nunca de madrugada.
       if (offset < FULL_DAYS && nudge.getHours() >= 6 && nudge.getHours() < 22 && nudge.getDate() === at.getDate()) add('training', 'nudge', nudge, '¿Todavía alcanzas a entrenar?', 'Haz solo los dos primeros ejercicios. Una sesión corta también cuenta.', '/entrenar');
     }
-    if (enabled.motivation && offset < FULL_DAYS) add('motivation', 'phrase', atTime(day, enabled.motivationTime), `Buen día, ${profile.preferredName}`, phraseOfDay(profile.coachStyle, day), '/logros');
+    if (enabled.motivation && offset < FULL_DAYS) add('motivation', 'phrase', atTime(day, enabled.motivationTime), t`Buen día, ${profile.preferredName}`, phraseOfDay(profile.coachStyle, day), '/logros');
     if (enabled.followUp && offset < FULL_DAYS) {
       const evening = atTime(day, '21:15');
       if (day.getDay() === 0) {
         const sessions = sessionsThisWeek(history.workoutSessions, now).length;
-        add('evening', 'week', evening, 'Tu semana en VITAMATE', offset === 0 ? `Llevas ${sessions} de ${profile.weeklyTrainingDays} sesiones. Mira tu resumen y prepara la que sigue.` : 'Mira cómo te fue y prepara la que sigue.', '/logros');
+        add('evening', 'week', evening, 'Tu semana en VITAMATE', offset === 0 ? t`Llevas ${sessions} de ${profile.weeklyTrainingDays} sesiones. Mira tu resumen y prepara la que sigue.` : 'Mira cómo te fue y prepara la que sigue.', '/logros');
       } else if (offset === 0 ? !streak.activeToday : true) {
         // Solo para hoy se conoce la racha exacta; más adelante el texto no promete números.
-        if (offset === 0 && streak.current >= 2) add('evening', 'streak', evening, `Tu racha de ${streak.current} días sigue viva`, 'Registra algo antes de dormir para conservarla.', '/hoy');
+        if (offset === 0 && streak.current >= 2) add('evening', 'streak', evening, t`Tu racha de ${streak.current} días sigue viva`, 'Registra algo antes de dormir para conservarla.', '/hoy');
         else add('evening', 'close', evening, '¿Cómo cerraste el día?', 'Registra lo que faltó y mañana empiezas al corriente.', '/hoy');
       }
     }

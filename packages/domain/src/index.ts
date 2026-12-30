@@ -1,7 +1,9 @@
+import { translate } from './i18n.js';
 import type { RoutineSchedule } from './engagement/routine.js';
 import type { MeasurementUnits } from './units.js';
 import { isTrainingSession } from './activity.js';
 
+export * from './i18n.js';
 export * from './units.js';
 export * from './activity.js';
 export * from './engagement/routine.js';
@@ -960,7 +962,7 @@ export function replaceWeeklyMealPlanIngredient(plan: WeeklyMealPlan, ingredient
           if (slotId && slot.id !== slotId) return slot;
           const optionIndex = slot.selectedOptionIndex ?? 0;
           const selected = slot.options[optionIndex];
-          const ingredients = selected.ingredients.map((ingredient) => ingredient.toLocaleLowerCase('es-MX').includes(needle) ? replacementIngredient.trim() : ingredient);
+          const ingredients = selected.ingredients.map((ingredient) => [ingredient, translate(ingredient)].some((name) => name.toLocaleLowerCase('es-MX').includes(needle)) ? replacementIngredient.trim() : ingredient);
           if (ingredients.every((ingredient, index) => ingredient === selected.ingredients[index])) return slot;
           const options = [...slot.options] as [MealPlanOption, MealPlanOption];
           options[optionIndex] = { ...selected, ingredients };

@@ -1,3 +1,4 @@
+import { t, translate, uiLanguage } from '@vitamate/domain';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { activeWorkoutRepository, currentExercise, elapsedSecondsAt, EXTERNAL_WORKOUT_EVENT, readyToFinish, recordSets, targetFor, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
@@ -10,6 +11,7 @@ interface WorkoutActivityPlugin {
   sync(options: {
     sessionId: string;
     title: string;
+    language: 'es' | 'en';
     exerciseName: string;
     detail: string;
     exerciseNumber: number;
@@ -32,10 +34,10 @@ let lastPayload = '';
 export function describeSet(state: ActiveWorkoutState): string {
   const exercise = state.day.exercises.find(({ id }) => id === state.queue[0]);
   if (!exercise) return '';
-  if (readyToFinish(state)) return 'Abre VITAMATE para guardar';
-  if (exercise.targetSeconds) return 'Ejercicio por tiempo';
+  if (readyToFinish(state)) return translate('Abre VITAMATE para guardar');
+  if (exercise.targetSeconds) return translate('Ejercicio por tiempo');
   const done = state.drafts[exercise.id]?.completedSets.length ?? 0;
-  return `Serie ${Math.min(exercise.sets, done + 1)} de ${exercise.sets}`;
+  return t`Serie ${Math.min(exercise.sets, done + 1)} de ${exercise.sets}`;
 }
 
 /** Texto del botón externo; sin texto cuando hay que abrir la app. */
@@ -43,7 +45,7 @@ function actionLabel(state: ActiveWorkoutState): string | undefined {
   const exercise = currentExercise(state);
   if (!exercise || readyToFinish(state)) return undefined;
   const reps = state.drafts[exercise.id]?.plannedReps ?? targetFor(state, exercise).reps;
-  return reps ? `Hice ${reps} ${reps === 1 ? 'repetición' : 'repeticiones'}` : undefined;
+  return reps ? t`Hice ${reps} ${reps === 1 ? 'repetición' : 'repeticiones'}` : undefined;
 }
 
 /** Recorre lo que falta con las mismas reglas de la app, para que iOS avance solo. */
@@ -53,7 +55,7 @@ function remainingSteps(state: ActiveWorkoutState): RemoteStep[] {
   while (actionLabel(current) && steps.length < 60) {
     current = recordSets(current);
     steps.push({
-      exerciseName: currentExercise(current)?.name ?? '',
+      exerciseName: translate(currentExercise(current)?.name ?? ''),
       detail: describeSet(current),
       exerciseNumber: Math.min(current.results.length + 1, current.day.exercises.length),
       restSeconds: current.restEndsAt ? current.restSeconds : 0,
@@ -85,8 +87,9 @@ export async function syncWorkoutActivity(state: ActiveWorkoutState | null): Pro
   const restEnds = state.restEndsAt ? Date.parse(state.restEndsAt) : 0;
   const base = {
     sessionId: state.startedAt,
-    title: state.day.title,
-    exerciseName: exercise.name,
+    title: translate(state.day.title),
+    language: uiLanguage(),
+    exerciseName: translate(exercise.name),
     detail: describeSet(state),
     exerciseNumber: Math.min(state.results.length + 1, state.day.exercises.length),
     exerciseTotal: state.day.exercises.length,
