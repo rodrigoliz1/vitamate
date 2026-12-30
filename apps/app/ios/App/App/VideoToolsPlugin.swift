@@ -14,7 +14,9 @@ final class VideoToolsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "append", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "discard", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "savePhoto", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "saveVideo", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "saveVideo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recent", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openRecent", returnType: CAPPluginReturnPromise)
     ]
 
     private static let maximumBytes: Int64 = 40_000_000
@@ -116,7 +118,7 @@ final class VideoToolsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Sólo se pide permiso para agregar: VITAMATE no lee la fototeca.
+    /// Para guardar basta el permiso de agregar.
     private static func addToLibrary(_ change: @escaping () -> Void) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { throw SaveError.permission }
@@ -136,6 +138,72 @@ final class VideoToolsPlugin: CAPPlugin, CAPBridgedPlugin {
                 try await Self.addToLibrary { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil) }
                 call.resolve()
             } catch { call.reject(Self.message(error)) }
+        }
+    }
+
+    // MARK: - Lo más reciente del carrete, para la cámara del chat
+
+    /// Miniaturas de lo último. Sin `ask` nunca aparece la pregunta de permiso: la decide la persona.
+    @objc func recent(_ call: CAPPluginCall) {
+        let ask = call.getBool("ask") ?? false
+        let limit = min(40, max(1, call.getInt("limit") ?? 24))
+        Task {
+            var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            if status == .notDetermined && ask { status = await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
+            guard status == .authorized || status == .limited else {
+                return call.resolve(["state": status == .notDetermined ? "ask" : "denied", "items": []])
+            }
+            let options = PHFetchOptions()
+            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+            options.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+            options.fetchLimit = limit
+            let request = PHImageRequestOptions()
+            request.isSynchronous = true
+            request.deliveryMode = .highQualityFormat
+            request.resizeMode = .fast
+            // Lo que sólo está en iCloud se muestra con la miniatura del teléfono.
+            request.isNetworkAccessAllowed = false
+            var items: [[String: Any]] = []
+            PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
+                PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 180, height: 180), contentMode: .aspectFill, options: request) { image, _ in
+                    guard let data = image?.jpegData(compressionQuality: 0.7) else { return }
+                    items.append(["id": asset.localIdentifier, "thumb": "data:image/jpeg;base64," + data.base64EncodedString(), "video": asset.mediaType == .video, "seconds": asset.duration])
+                }
+            }
+            call.resolve(["state": "ok", "items": items])
+        }
+    }
+
+    /// Copia temporal de una foto o un video del carrete.
+    @objc func openRecent(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
+            return call.reject("Ya no encontramos esa foto.")
+        }
+        if asset.mediaType == .video {
+            let options = PHVideoRequestOptions()
+            options.isNetworkAccessAllowed = true
+            options.version = .current
+            PHImageManager.default().requestExportSession(forVideo: asset, options: options, exportPreset: AVAssetExportPresetPassthrough) { export, _ in
+                guard let export else { return call.reject("No pudimos abrir ese video.") }
+                let output = FileManager.default.temporaryDirectory.appendingPathComponent("historia-\(UUID().uuidString).mov")
+                export.outputURL = output
+                export.outputFileType = .mov
+                export.exportAsynchronously {
+                    if export.status == .completed { call.resolve(["path": output.absoluteString]) } else { call.reject("No pudimos abrir ese video.") }
+                }
+            }
+            return
+        }
+        let options = PHImageRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .exact
+        let longest = CGFloat(max(asset.pixelWidth, asset.pixelHeight))
+        let scale = min(1, 2_160 / max(1, longest))
+        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: CGFloat(asset.pixelWidth) * scale, height: CGFloat(asset.pixelHeight) * scale), contentMode: .aspectFit, options: options) { image, _ in
+            let output = FileManager.default.temporaryDirectory.appendingPathComponent("historia-\(UUID().uuidString).jpg")
+            guard let data = image?.jpegData(compressionQuality: 0.92), (try? data.write(to: output)) != nil else { return call.reject("No pudimos abrir esa foto.") }
+            call.resolve(["path": output.absoluteString])
         }
     }
 

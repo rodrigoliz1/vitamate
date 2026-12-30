@@ -47,6 +47,10 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   PROGRESS_ADULTS: [403, 'Las fotos de progreso son sólo para mayores de 18 años.'],
   PROGRESS_LIMIT: [409, 'Llegaste a 500 fotos. Borra alguna para agregar otra.'],
   STORY_POST: [403, 'Sólo se pueden agregar a tu historia publicaciones de perfiles abiertos o tuyas.'],
+  CALL_FRIENDS: [403, 'Sólo puedes llamar a tus amistades.'],
+  CALL_ONGOING: [409, 'Ya estás en una llamada.'],
+  CALL_LIMIT: [429, 'Llamaste muchas veces seguidas. Espera unos minutos.'],
+  CALL_GONE: [410, 'La llamada ya terminó.'],
   MESSAGE_NOT_FOUND: [404, 'Ese mensaje ya no está disponible.'],
   CHALLENGE_NOT_FOUND: [404, 'Ese reto ya no está disponible.'],
 };

@@ -256,10 +256,14 @@ export async function networkRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'message', 60);
     const message = z.object({
       id, body: text(2_000).default(''), photo: own(user).nullable().default(null), photos: z.array(own(user)).max(10).nullable().default(null), voice: voiceSchema(user).nullable().default(null),
+      film: z.object({ video: ownVideo(user), seconds: z.number().min(.2).max(POST_VIDEO_SECONDS + 1), start: z.number().min(0).max(7_200).default(0), ratio: z.number().min(.2).max(5).default(.5625), flip: z.boolean().default(false), muted: z.boolean().default(false) }).nullable().default(null),
       once: z.boolean().default(false), temporary: z.boolean().default(false), replyTo: id.nullable().default(null),
       ref: z.object({ type: z.enum(['post', 'story']), id }).nullable().default(null),
-    }).refine(({ body, photo, voice, ref }) => body || photo || voice || ref).refine(({ photo, photos }) => !photos?.length || photos[0] === photo).parse(request.body);
+    }).refine(({ body, photo, voice, ref }) => body || photo || voice || ref).refine(({ photo, photos }) => !photos?.length || photos[0] === photo)
+      // El video siempre trae su portada y va solo.
+      .refine(({ film, photo, photos, voice }) => !film || (photo && !photos?.length && !voice)).parse(request.body);
     if (message.voice) await confirmVoice(message.voice.clip);
+    if (message.film) await confirmVideo(message.film.video);
     const other = param(request);
     const sent = await network.send(user, other, message);
     await pushPending(await network.chatPeople(user, other));
@@ -279,6 +283,18 @@ export async function networkRoutes(app: FastifyInstance) {
     await removePhotos([path]);
     return { photo: `data:image/jpeg;base64,${bytes.toString('base64')}` };
   });
+  // Espacio temporal: aparte del chat normal, 24 horas, y cada persona vacía lo suyo.
+  app.get('/v1/social/chats/:id/temporary', async (request) => withPhotos(await network.temporaryChat(await socialMember(request, 'chat', 120), param(request))));
+  app.post('/v1/social/chats/:id/temporary/read', async (request) => {
+    const { at } = z.object({ at: z.string().datetime({ offset: true }) }).parse(request.body);
+    await network.readTemporary(await socialMember(request, 'chat', 120), param(request), at);
+    return { read: true };
+  });
+  app.delete('/v1/social/chats/:id/temporary', async (request) => {
+    await removePhotos(await network.clearTemporary(await socialMember(request, 'chat', 120), param(request)));
+    return { cleared: true };
+  });
+  // Estas dos sólo existen para versiones anteriores de la app; en la base ya no hacen nada.
   app.put('/v1/social/chats/:id/temporary', async (request) => {
     const user = await socialMember(request, 'chat', 120);
     const { on } = z.object({ on: z.boolean() }).parse(request.body);

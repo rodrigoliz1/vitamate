@@ -1,8 +1,8 @@
-import type { MeetChanges, MeetFilters, MeetPerson, MeetProfile, VoiceNote, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
+import type { ChatFilmFile, MeetChanges, MeetFilters, MeetPerson, MeetProfile, VoiceNote, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
 export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[] }
-export interface NewMessage { id: string; body: string; photo: string | null; photos?: string[] | null; voice?: VoiceNote | null; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post'; id: string } | { type: 'story'; id: string } | null }
+export interface NewMessage { id: string; body: string; photo: string | null; photos?: string[] | null; voice?: VoiceNote | null; film?: ChatFilmFile | null; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post'; id: string } | { type: 'story'; id: string } | null }
 type Paths = string[];
 
 /** Reglas y permisos viven en la base (migración 0021). */
@@ -51,6 +51,9 @@ export const networkRepository = {
   openOnce: (user: string, message: string) => call<string>('social_open_once', { p_user: user, p_message: message }),
   setTemporary: (user: string, other: string, on: boolean) => call('social_set_temporary', { p_user: user, p_other: other, p_on: on }),
   leaveChat: (user: string, other: string) => call<Paths>('social_leave_chat', { p_user: user, p_other: other }),
+  temporaryChat: (user: string, other: string) => call<Chat>('social_chat_temporary', { p_user: user, p_other: other }),
+  readTemporary: (user: string, other: string, at: string) => call('social_read_temporary', { p_user: user, p_other: other, p_at: at }),
+  clearTemporary: (user: string, other: string) => call<Paths>('social_clear_temporary', { p_user: user, p_other: other }),
   purgeTemporary: () => call<Paths>('social_purge_temporary', {}),
   createGroup: (user: string, name: string, photo: string | null, people: string[]) => call<string>('social_create_group', { p_user: user, p_name: name, p_photo: photo, p_people: people }),
   addToGroup: (user: string, group: string, people: string[]) => call('social_group_add', { p_user: user, p_group: group, p_people: people }),

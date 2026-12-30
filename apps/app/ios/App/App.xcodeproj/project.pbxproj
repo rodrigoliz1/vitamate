@@ -15,6 +15,7 @@
 		B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000022 /* ShareSheetPlugin.swift */; };
 		B22E00000000000000000073 /* VideoToolsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000072 /* VideoToolsPlugin.swift */; };
 		B22E00000000000000000093 /* DeviceLockPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000092 /* DeviceLockPlugin.swift */; };
+		CA11A1D00000000000000002 /* CallAidPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA11A1D00000000000000001 /* CallAidPlugin.swift */; };
 		B22E00000000000000000043 /* SocialInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000042 /* SocialInboxPlugin.swift */; };
 		B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000002 /* WorkoutActivityPlugin.swift */; };
 		B22E00000000000000000013 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000003 /* MainViewController.swift */; };
@@ -67,6 +68,7 @@
 		B22E00000000000000000022 /* ShareSheetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheetPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000072 /* VideoToolsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoToolsPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000092 /* DeviceLockPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceLockPlugin.swift; sourceTree = "<group>"; };
+		CA11A1D00000000000000001 /* CallAidPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAidPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000042 /* SocialInboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialInboxPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000002 /* WorkoutActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000003 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
@@ -138,6 +140,7 @@
 				B22E00000000000000000022 /* ShareSheetPlugin.swift */,
 				B22E00000000000000000072 /* VideoToolsPlugin.swift */,
 				B22E00000000000000000092 /* DeviceLockPlugin.swift */,
+				CA11A1D00000000000000001 /* CallAidPlugin.swift */,
 				B22E00000000000000000080 /* WidgetBridgePlugin.swift */,
 				B22E00000000000000000042 /* SocialInboxPlugin.swift */,
 				B22E00000000000000000002 /* WorkoutActivityPlugin.swift */,
@@ -289,6 +292,7 @@
 				B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */,
 				B22E00000000000000000073 /* VideoToolsPlugin.swift in Sources */,
 				B22E00000000000000000093 /* DeviceLockPlugin.swift in Sources */,
+				CA11A1D00000000000000002 /* CallAidPlugin.swift in Sources */,
 				B22E00000000000000000081 /* WidgetBridgePlugin.swift in Sources */,
 				B22E00000000000000000043 /* SocialInboxPlugin.swift in Sources */,
 				B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */,

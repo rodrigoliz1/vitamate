@@ -45,19 +45,19 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>VITAMATE usa la cámara para analizar alimentos, escanear códigos de barras, adjuntar imágenes a VITACOACH y compartir fotos con tus amigos.</string>
+	<string>VITAMATE usa la cámara para analizar alimentos, escanear códigos de barras, adjuntar imágenes a VITACOACH y compartir fotos, videos y videollamadas con tus amigos.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>VITAMATE usa el micrófono para tus llamadas con VITACOACH, las notas de voz que mandas y el sonido de los videos que grabas.</string>
+	<string>VITAMATE usa el micrófono para tus llamadas con VITACOACH y con tus amigos, las notas de voz que mandas y el sonido de los videos que grabas.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>VITAMATE usa Face ID para abrir tu registro privado.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>VITAMATE guarda en tus Fotos las historias e imágenes que decidas conservar.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>VITAMATE accede a las fotos que selecciones para analizar alimentos y compartir imágenes con VITACOACH o con tus amigos.</string>
+	<string>VITAMATE usa tus fotos para analizar alimentos y compartir las que elijas con VITACOACH o con tus amigos. En la cámara del chat te muestra las más recientes; nada sale de tu teléfono hasta que lo mandas.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -85,6 +85,7 @@
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 	</array>
 	<key>UILaunchStoryboardName</key>

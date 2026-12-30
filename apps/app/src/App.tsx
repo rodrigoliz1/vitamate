@@ -43,6 +43,7 @@ import Progreso from './pages/Progreso';
 import Recordatorios from './pages/Recordatorios';
 import Social from './pages/Social';
 import { ChatPage, ChatsPage } from './social/Chats';
+import { CallLayer } from './social/CallLayer';
 import { NoticeBanner, NoticesPage } from './social/Notices';
 import { HabitsPage } from './care/Habits';
 import { QuitPage } from './care/QuitPage';
@@ -420,6 +421,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
           />
         )}
         <NoticeBanner />
+        <CallLayer userId={social.userId} />
         <LeaveSheet />
         <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />
         {celebration && <SubscriptionCelebration entitlement={celebration} isOpen onDismiss={() => setCelebration(null)} />}

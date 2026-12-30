@@ -62,6 +62,9 @@ const schema = z.object({
   APNS_TEAM_ID: z.string().optional(),
   APNS_PRIVATE_KEY_BASE64: z.string().optional(),
   APNS_BUNDLE_ID: z.string().default('mx.vitamate.app'),
+  /** Relevo para llamadas cuando dos redes no se pueden conectar directo. Sin esto sólo se usa STUN. */
+  CLOUDFLARE_TURN_KEY_ID: z.string().optional(),
+  CLOUDFLARE_TURN_API_TOKEN: z.string().optional(),
   BREVO_API_KEY: z.string().optional(),
   BREVO_SMTP_KEY: z.string().optional(),
   BREVO_SENDER_EMAIL: z.string().email().default('noreply@vitamate.mx'),

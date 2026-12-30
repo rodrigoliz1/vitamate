@@ -1,4 +1,4 @@
-import { localDateKey, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
+import { localDateKey, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type ChatFilmFile, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -8,7 +8,7 @@ const query = (values: Record<string, string | null | undefined>) => {
   return entries.length ? `?${new URLSearchParams(entries)}` : '';
 };
 
-export interface NewChatMessage { id: string; body: string; photo: string | null; photos?: string[]; voice?: VoiceNote; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
+export interface NewChatMessage { id: string; body: string; photo: string | null; photos?: string[]; voice?: VoiceNote; film?: ChatFilmFile; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
 
 export const networkApi = {
   uploadPhoto: async (photo: string) => (await send<{ path: string }>('POST', '/media', { photo })).path,
@@ -52,8 +52,16 @@ export const networkApi = {
   deleteMessage: (id: string) => send('DELETE', `/messages/${id}`),
   editMessage: (id: string, body: string) => send<ChatMessage>('PUT', `/messages/${id}`, { body }),
   openOnce: async (id: string) => (await send<{ photo: string }>('POST', `/messages/${id}/open`)).photo,
-  setTemporary: (id: string, on: boolean) => send('PUT', `/chats/${id}/temporary`, { on }),
-  leaveChat: (id: string) => send('POST', `/chats/${id}/leave`),
+  temporaryChat: (id: string) => get<Chat>(`/chats/${id}/temporary`),
+  readTemporary: (id: string, at: string) => send('POST', `/chats/${id}/temporary/read`, { at }),
+  clearTemporary: (id: string) => send('DELETE', `/chats/${id}/temporary`),
+  startCall: (person: string, id: string, video: boolean) => send<SocialCall>('POST', '/calls', { person, id, video }),
+  ringingCall: async () => (await get<{ call: SocialCall | null }>('/calls/ringing')).call,
+  callServers: async () => (await get<{ servers: RTCIceServer[] }>('/calls/servers')).servers,
+  answerCall: (id: string, accept: boolean) => send<SocialCall>('POST', `/calls/${id}/answer`, { accept }),
+  endCall: (id: string) => send('POST', `/calls/${id}/end`),
+  callSignals: (id: string, signals: unknown[]) => send('POST', `/calls/${id}/signals`, { signals }),
+  checkCall: (id: string, after: number) => get<CallCheck>(`/calls/${id}?after=${after}`),
   voiceTicket: (kind: 'm4a' | 'wav') => send<{ path: string; url: string }>('POST', '/media/voice', { kind }),
   createGroup: async (name: string, photo: string | null, people: string[]) => (await send<{ id: string }>('POST', '/groups', { name, photo, people })).id,
   editGroup: (id: string, changes: { name?: string; photo?: string | null }) => send('PUT', `/groups/${id}`, changes),

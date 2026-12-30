@@ -332,8 +332,8 @@ export function drawStroke(context: CanvasRenderingContext2D, { pen, color, size
   else line(size, color, 1);
   context.restore();
 }
-export function drawStrokes(context: CanvasRenderingContext2D, strokes: Stroke[]): void {
-  context.clearRect(0, 0, WIDTH, HEIGHT);
+export function drawStrokes(context: CanvasRenderingContext2D, strokes: Stroke[], height = HEIGHT): void {
+  context.clearRect(0, 0, WIDTH, height);
   strokes.forEach((stroke) => drawStroke(context, stroke));
 }
 
@@ -390,11 +390,11 @@ function paintBase(context: CanvasRenderingContext2D, base: Base, frame: Placeme
   context.restore();
 }
 /** Con `all` también se dibujan menciones, encuestas y preguntas: es para guardar, no para publicar. */
-function paintLayers(context: CanvasRenderingContext2D, strokes: Stroke[], layers: Layer[], all = false): boolean {
+function paintLayers(context: CanvasRenderingContext2D, strokes: Stroke[], layers: Layer[], all = false, tall = HEIGHT): boolean {
   let used = false;
   if (strokes.length) {
-    const sheet = canvasOf(WIDTH, HEIGHT);
-    drawStrokes(contextOf(sheet), strokes);
+    const sheet = canvasOf(WIDTH, tall);
+    drawStrokes(contextOf(sheet), strokes, tall);
     context.drawImage(sheet, 0, 0);
     used = true;
   }
@@ -402,15 +402,15 @@ function paintLayers(context: CanvasRenderingContext2D, strokes: Stroke[], layer
     const density = Math.min(3, Math.max(.6, layer.scale));
     const painted = interactive(layer) ? all ? paintSticker(layer.sticker, density) : null : paintLayer(layer, density);
     if (!painted) continue;
-    place(context, painted, layer);
+    place(context, painted, layer, tall);
     used = true;
   }
   return used;
 }
 
-function place(context: CanvasRenderingContext2D, { canvas, width, height }: Painted, { x, y, rotation, scale }: Placement): void {
+function place(context: CanvasRenderingContext2D, { canvas, width, height }: Painted, { x, y, rotation, scale }: Placement, tall = HEIGHT): void {
   context.save();
-  context.translate(x * WIDTH, y * HEIGHT);
+  context.translate(x * WIDTH, y * tall);
   context.rotate(rotation * Math.PI / 180);
   context.scale(scale, scale);
   context.drawImage(canvas, -width / 2, -height / 2, width, height);
@@ -425,6 +425,16 @@ export function renderScene({ base, frame, filter, colors, strokes, layers }: Sc
   paintBackground(context, colors);
   paintBase(context, base, frame, filter);
   paintLayers(context, strokes, layers, all);
+  return canvas.toDataURL('image/jpeg', .87);
+}
+/** Una foto de cualquier forma con sus dibujos y textos, a su tamaño. */
+export function renderPhoto(source: HTMLCanvasElement, strokes: Stroke[], layers: Layer[]): string {
+  const scale = Math.min(1, 1_920 / Math.max(source.width, source.height));
+  const canvas = canvasOf(source.width * scale, source.height * scale);
+  const context = contextOf(canvas);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  context.scale(canvas.width / WIDTH, canvas.width / WIDTH);
+  paintLayers(context, strokes, layers, false, Math.round(WIDTH * source.height / source.width));
   return canvas.toDataURL('image/jpeg', .87);
 }
 /** Sólo lo que va encima de un video, sobre transparente. `null` si no hay nada. */

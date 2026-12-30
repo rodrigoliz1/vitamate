@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import type { ChatMessage } from '@vitamate/domain';
 import { uploadVoice, type Recording } from '../media/voice';
+import type { ChatFilm } from '../media/ChatCamera';
+import { uploadVideo } from '../services/video';
 import { networkApi, type NewChatMessage } from '../services/network';
 
-export interface Outgoing { message: ChatMessage; draft: NewChatMessage; /** Fotos por subir. */ previews: string[]; voice?: Recording; state: 'sending' | 'failed' | 'sent' }
+export interface Outgoing { message: ChatMessage; draft: NewChatMessage; /** Fotos por subir. */ previews: string[]; voice?: Recording; film?: ChatFilm; state: 'sending' | 'failed' | 'sent' }
 
 /** Los mensajes por enviar viven fuera de la pantalla: salir del chat no los pierde. */
 const STORE_KEY = 'vitamate.outbox.v1';
@@ -29,7 +31,7 @@ function write(key: string, change: (items: Outgoing[]) => Outgoing[]): void {
   boxes.set(key, next.length ? next : NONE);
   // Las fotos y notas de voz pesan demasiado para guardarlas aquí: ésas duran mientras la app esté abierta.
   const saved = stored();
-  const texts = next.filter(({ state, previews, voice }) => state !== 'sent' && !previews?.length && !voice);
+  const texts = next.filter(({ state, previews, voice, film }) => state !== 'sent' && !previews?.length && !voice && !film);
   if (texts.length) saved[key] = texts; else delete saved[key];
   try { window.localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch { /* Sin espacio, siguen en memoria. */ }
   listeners.forEach((listener) => listener());
@@ -52,7 +54,11 @@ export function sendOutgoing(me: string, other: string, item: Outgoing): Promise
       let { draft } = item;
       if ((item.previews.length && !draft.photo) || (item.voice && !draft.voice)) {
         if (item.voice) draft = { ...draft, voice: await uploadVoice(item.voice) };
-        else { const photos = await Promise.all(item.previews.map(networkApi.uploadPhoto)); draft = { ...draft, photo: photos[0], ...(photos.length > 1 ? { photos } : {}) }; }
+        else if (item.film) {
+          const { clip, start, length, muted } = item.film;
+          const [sent, cover] = await Promise.all([uploadVideo(clip, start, length, muted), networkApi.uploadPhoto(item.previews[0])]);
+          draft = { ...draft, photo: cover, film: { video: sent.path, start: sent.start, seconds: length, ratio: clip.width / clip.height, flip: Boolean(clip.flip), muted } };
+        } else { const photos = await Promise.all(item.previews.map(networkApi.uploadPhoto)); draft = { ...draft, photo: photos[0], ...(photos.length > 1 ? { photos } : {}) }; }
         // Si falla el envío, no se vuelve a subir el archivo.
         patch({ draft });
         if (session !== boxes) return null;

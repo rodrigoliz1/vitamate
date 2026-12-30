@@ -151,7 +151,8 @@ export async function withPhotos<T>(value: T): Promise<T> {
     if (!node || typeof node !== 'object') return node;
     return Object.fromEntries(Object.entries(node).map(([key, item]) => {
       if (key === 'audio') return [key, trackUrl(item)];
-      if (!MEDIA_KEYS.has(key)) return [key, walk(item, visit)];
+      // En una llamada, «video» sólo dice si lleva cámara.
+      if (!MEDIA_KEYS.has(key) || typeof item === 'boolean') return [key, walk(item, visit)];
       if (Array.isArray(item)) return [key, item.map((path) => isPath(path) ? visit(path) : null).filter(Boolean)];
       return [key, isPath(item) ? visit(item) : null];
     }));

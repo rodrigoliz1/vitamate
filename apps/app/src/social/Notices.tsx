@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { arrowUndo, at, barbell, chatbubble, closeOutline, flag, heart, helpCircle, notificationsOutline, people, personAdd, settingsOutline, sparkles } from 'ionicons/icons';
+import { call, arrowUndo, at, barbell, chatbubble, closeOutline, flag, heart, helpCircle, notificationsOutline, people, personAdd, settingsOutline, sparkles } from 'ionicons/icons';
 import { noticePath, noticeText, t, uiLocale, type SocialNotice, type SocialNoticeKind, type SocialPerson } from '@vitamate/domain';
 import { NOTICE_EVENT } from '../services/inbox';
 import { listenLive } from '../services/live';
@@ -17,7 +17,7 @@ import { Avatar, burst, centerOf, Name, Verified } from './ui';
 const ART: Record<SocialNoticeKind, { icon: string; tone: string }> = {
   request: { icon: personAdd, tone: '#45729c' }, accepted: { icon: people, tone: '#5a7a16' }, follow: { icon: personAdd, tone: '#8a5a86' },
   like: { icon: heart, tone: '#d9534a' }, story_like: { icon: heart, tone: '#d9534a' }, comment: { icon: chatbubble, tone: '#45729c' }, reply: { icon: arrowUndo, tone: '#45729c' }, comment_like: { icon: heart, tone: '#d9534a' }, mention: { icon: at, tone: '#8a5a86' }, story_mention: { icon: at, tone: '#8a5a86' }, story_answer: { icon: helpCircle, tone: '#d9702f' }, message: { icon: chatbubble, tone: '#5a7a16' },
-  cheer: { icon: sparkles, tone: '#b8861f' }, challenge: { icon: flag, tone: '#d9702f' }, challenge_joined: { icon: flag, tone: '#5a7a16' }, workout_accepted: { icon: barbell, tone: '#5a7a16' },
+  cheer: { icon: sparkles, tone: '#b8861f' }, challenge: { icon: flag, tone: '#d9702f' }, challenge_joined: { icon: flag, tone: '#5a7a16' }, workout_accepted: { icon: barbell, tone: '#5a7a16' }, missed_call: { icon: call, tone: '#b8432f' },
 };
 
 /** Solicitudes por responder, con su hoja de detalle. */

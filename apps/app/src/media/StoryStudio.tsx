@@ -23,7 +23,7 @@ import { StoryCamera, type StartFrom } from './StoryCamera';
 type Media = { kind: 'photo'; full: HTMLCanvasElement; small: HTMLCanvasElement } | { kind: 'video'; clip: VideoClip } | { kind: 'text' };
 type Mode = 'move' | 'text' | 'draw' | 'filter' | 'trim';
 const HOME: Placement = { x: .5, y: .5, scale: 1, rotation: 0 };
-const NEW_TEXT: TextStyle = { text: '', font: 'clasica', color: '#ffffff', back: 'none', align: 'center', size: 88 };
+export const NEW_TEXT: TextStyle = { text: '', font: 'clasica', color: '#ffffff', back: 'none', align: 'center', size: 88 };
 const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
 
 export function StoryStudio({ friends, choices, music, post, onDone, onClose }: { friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; /** Publicación que se lleva a la historia. */ post?: SocialPost | null; onDone(): void; onClose(): void }) {
@@ -291,7 +291,7 @@ function FilterFace({ source, id }: { source?: HTMLCanvasElement; id: FilterId }
 }
 
 /** Se vuelve a pintar nítido cuando se suelta; mientras se mueve sólo se estira. */
-function PaintedLayer({ layer, unit, busy }: { layer: Layer; unit: number; busy: boolean }) {
+export function PaintedLayer({ layer, unit, busy }: { layer: Layer; unit: number; busy: boolean }) {
   const target = useRef<HTMLSpanElement>(null);
   const density = useRef(1);
   if (!busy) density.current = Math.round(Math.min(3, Math.max(.4, layer.scale * unit * Math.min(3, window.devicePixelRatio || 1))) * 4) / 4 || .25;
@@ -310,7 +310,7 @@ function PaintedLayer({ layer, unit, busy }: { layer: Layer; unit: number; busy:
 }
 
 const PENS: Array<{ id: Pen; name: string; icon: string }> = [{ id: 'pen', name: 'Pluma', icon: createOutline }, { id: 'marker', name: 'Marcador', icon: brushOutline }, { id: 'neon', name: 'Neón', icon: flashOutline }, { id: 'eraser', name: 'Borrador', icon: removeOutline }];
-function Drawing({ strokes, active, stage, onStroke, onUndo, onDone }: { strokes: Stroke[]; active: boolean; stage: RefObject<HTMLDivElement | null>; onStroke(stroke: Stroke): void; onUndo(): void; onDone(): void }) {
+export function Drawing({ height = HEIGHT, strokes, active, stage, onStroke, onUndo, onDone }: { height?: number; strokes: Stroke[]; active: boolean; stage: RefObject<HTMLDivElement | null>; onStroke(stroke: Stroke): void; onUndo(): void; onDone(): void }) {
   const done = useRef<HTMLCanvasElement>(null);
   const live = useRef<HTMLCanvasElement>(null);
   const [pen, setPen] = useState<Pen>('pen');
@@ -318,17 +318,17 @@ function Drawing({ strokes, active, stage, onStroke, onUndo, onDone }: { strokes
   const [size, setSize] = useState(16);
   const [drawing, setDrawing] = useState(false);
   const current = useRef<Stroke | null>(null);
-  useLayoutEffect(() => { const context = done.current?.getContext('2d'); if (context) drawStrokes(context, strokes); live.current?.getContext('2d')?.clearRect(0, 0, WIDTH, HEIGHT); }, [strokes]);
+  useLayoutEffect(() => { const context = done.current?.getContext('2d'); if (context) drawStrokes(context, strokes, height); live.current?.getContext('2d')?.clearRect(0, 0, WIDTH, height); }, [strokes, height]);
   useEffect(() => {
     const element = stage.current;
     if (!active || !element) return undefined;
-    const point = (event: PointerEvent): [number, number] => { const box = element.getBoundingClientRect(); return [(event.clientX - box.left) / box.width * WIDTH, (event.clientY - box.top) / box.height * HEIGHT]; };
+    const point = (event: PointerEvent): [number, number] => { const box = element.getBoundingClientRect(); return [(event.clientX - box.left) / box.width * WIDTH, (event.clientY - box.top) / box.height * height]; };
     const paint = () => {
       const stroke = current.current;
       if (!stroke) return;
       if (stroke.pen === 'eraser') { const context = done.current?.getContext('2d'); if (context) drawStroke(context, stroke); return; }
       const context = live.current?.getContext('2d');
-      if (context) { context.clearRect(0, 0, WIDTH, HEIGHT); drawStroke(context, stroke); }
+      if (context) { context.clearRect(0, 0, WIDTH, height); drawStroke(context, stroke); }
     };
     const down = (event: PointerEvent) => { if (current.current || event.button > 0 || (event.target as Element).closest('.draw-tools')) return; element.setPointerCapture(event.pointerId); current.current = { pen, color, size, points: [point(event)] }; setDrawing(true); paint(); };
     const move = (event: PointerEvent) => { const stroke = current.current; if (!stroke) return; const steps = event.getCoalescedEvents?.() ?? []; for (const step of steps.length ? steps : [event]) stroke.points.push(point(step)); paint(); };
@@ -338,8 +338,8 @@ function Drawing({ strokes, active, stage, onStroke, onUndo, onDone }: { strokes
     element.addEventListener('pointerup', up);
     element.addEventListener('pointercancel', up);
     return () => { element.removeEventListener('pointerdown', down); element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', up); element.removeEventListener('pointercancel', up); };
-  }, [active, stage, pen, color, size, onStroke]);
-  return <><canvas ref={done} className="stage-ink" width={WIDTH} height={HEIGHT} /><canvas ref={live} className="stage-ink" width={WIDTH} height={HEIGHT} />
+  }, [active, stage, pen, color, size, height, onStroke]);
+  return <><canvas ref={done} className="stage-ink" width={WIDTH} height={height} /><canvas ref={live} className="stage-ink" width={WIDTH} height={height} />
     {active && <div className={`draw-tools${drawing ? ' is-drawing' : ''}`}>
       <div className="draw-top"><button type="button" className="media-round" aria-label="Deshacer" disabled={!strokes.length} onClick={() => { workoutHaptics.tap(); onUndo(); }}><IonIcon icon={arrowUndoOutline} /></button><span className="draw-pens" role="group" aria-label="Pincel">{PENS.map(({ id, name, icon }) => <button type="button" key={id} aria-label={name} aria-pressed={pen === id} onClick={() => setPen(id)}><IonIcon icon={icon} /></button>)}</span><button type="button" className="pill-button is-primary" onClick={onDone}>Listo</button></div>
       <SizeSlider value={size} min={5} max={64} onChange={setSize} label="Grosor" />
@@ -354,7 +354,7 @@ function Swatches({ value, onChange }: { value: string; onChange(color: string):
 
 const ALIGN = ['center', 'left', 'right'] as const;
 const BACKS = ['none', 'solid', 'soft'] as const;
-function TextEditor({ initial, unit, onDone }: { initial: TextStyle; unit: number; onDone(style: TextStyle): void }) {
+export function TextEditor({ label = 'Texto de la historia', initial, unit, onDone }: { label?: string; initial: TextStyle; unit: number; onDone(style: TextStyle): void }) {
   const [style, setStyle] = useState(initial);
   const field = useRef<HTMLTextAreaElement>(null);
   const font = FONTS.find(({ id }) => id === style.font) ?? FONTS[0];
@@ -367,7 +367,7 @@ function TextEditor({ initial, unit, onDone }: { initial: TextStyle; unit: numbe
   return <div className="text-editor" onClick={(event) => { if (event.target === event.currentTarget) onDone(style); }}>
     <div className="text-top"><button type="button" className="media-round" aria-label="Alineación" onPointerDown={keep} onClick={() => setStyle({ ...style, align: ALIGN[(ALIGN.indexOf(style.align) + 1) % 3] })}><IonIcon icon={reorderThreeOutline} className={`is-${style.align}`} /></button><button type="button" className="media-round" aria-label="Fondo del texto" aria-pressed={style.back !== 'none'} onPointerDown={keep} onClick={() => setStyle({ ...style, back: BACKS[(BACKS.indexOf(style.back) + 1) % 3] })}><IonIcon icon={contrastOutline} /></button><button type="button" className="pill-button is-primary" onPointerDown={keep} onClick={() => onDone(style)}>Listo</button></div>
     <SizeSlider value={style.size} min={42} max={190} label="Tamaño" onChange={(size) => setStyle({ ...style, size })} />
-    <div className="text-field" onClick={(event) => { if (event.target === event.currentTarget) onDone(style); }}><textarea ref={field} rows={1} maxLength={240} aria-label="Texto de la historia" placeholder="Escribe algo" value={style.text} onChange={(event) => setStyle({ ...style, text: event.target.value })}
+    <div className="text-field" onClick={(event) => { if (event.target === event.currentTarget) onDone(style); }}><textarea ref={field} rows={1} maxLength={240} aria-label={label} placeholder="Escribe algo" value={style.text} onChange={(event) => setStyle({ ...style, text: event.target.value })}
       style={{ color: ink, background: fill && style.text ? fill : undefined, fontFamily: font.family, fontWeight: font.weight, fontStyle: font.style, textAlign: style.align, textTransform: font.upper ? 'uppercase' : undefined, '--text-size': `${style.size * unit}px` } as CSSProperties} /></div>
     <div className="text-bottom"><div className="text-fonts" role="group" aria-label="Letra">{FONTS.map(({ id, name, family, weight, style: slant }) => <button type="button" key={id} aria-pressed={style.font === id} style={{ fontFamily: family, fontWeight: weight, fontStyle: slant }} onPointerDown={keep} onClick={() => setStyle({ ...style, font: id })}>{name}</button>)}</div>
       <Swatches value={style.color} onChange={(color) => setStyle({ ...style, color })} /></div>
