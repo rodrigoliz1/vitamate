@@ -1,11 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
-import { analyticsOutline, closeOutline, cloudDoneOutline, cloudOfflineOutline, heartOutline, logOutOutline, mailOutline, moonOutline, refreshOutline, scaleOutline, sunnyOutline, syncOutline, trashOutline, trendingDownOutline, trendingUpOutline, walkOutline } from 'ionicons/icons';
-import { sessionsThisWeek, type SleepEntry, type UserProfile } from '@vitamate/domain';
+import { Link } from 'react-router-dom';
+import { analyticsOutline, chevronForward, closeOutline, cloudDoneOutline, cloudOfflineOutline, heartOutline, logOutOutline, mailOutline, moonOutline, refreshOutline, scaleOutline, syncOutline, trashOutline, trendingDownOutline, trendingUpOutline, trophyOutline, walkOutline } from 'ionicons/icons';
+import { formatWeight, sessionsThisWeek, weightFromKg, type SleepEntry, type UserProfile } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
+import { WeightField } from '../components/MeasureInputs';
 import { ProfileEditor } from '../components/ProfileEditor';
-import { resolveUiLocale, type ColorTheme } from '../config/appFeatures';
+import { resolveUiLocale } from '../config/appFeatures';
 import type { VitamateSnapshot } from '../data/localRepository';
+import { useUnits } from '../state/units';
 import type { NativeHealthSummary } from '../services/nativeHealth';
 
 interface Props {
@@ -14,8 +17,6 @@ interface Props {
   onAddSleep(entry: Omit<SleepEntry, 'id' | 'createdAt'>): string;
   onDeleteSleep(id: string): void;
   onUpdateProfile(profile: UserProfile): void;
-  theme: ColorTheme;
-  onSetTheme(theme: ColorTheme): void;
   cloud: { configured: boolean; email: string | null; busy: boolean; message: string };
   health: { supported: boolean; summary: NativeHealthSummary | null; busy: boolean; message: string; connect(): Promise<NativeHealthSummary>; refresh(): Promise<NativeHealthSummary> };
   onRequestMagicLink(email: string): Promise<void>;
@@ -28,8 +29,10 @@ function dateTimeInputValue(date: Date): string {
   return shifted.toISOString().slice(0, 16);
 }
 
-const Progreso = ({ snapshot, onAddWeight, onAddSleep, onDeleteSleep, onUpdateProfile, theme, onSetTheme, health, cloud, onRequestMagicLink, onSyncCloud, onSignOutCloud }: Props) => {
-  const [weight, setWeight] = useState('');
+const Progreso = ({ snapshot, onAddWeight, onAddSleep, onDeleteSleep, onUpdateProfile, health, cloud, onRequestMagicLink, onSyncCloud, onSignOutCloud }: Props) => {
+  const units = useUnits();
+  const [weight, setWeight] = useState<number | null>(null);
+  const [weightKey, setWeightKey] = useState(0);
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [editingProfile, setEditingProfile] = useState(false);
@@ -45,9 +48,8 @@ const Progreso = ({ snapshot, onAddWeight, onAddSleep, onDeleteSleep, onUpdatePr
 
   const submitWeight = (event: FormEvent) => {
     event.preventDefault();
-    const value = Number(weight);
-    if (!Number.isFinite(value) || value < 30 || value > 350) return setMessage('Ingresa un peso válido entre 30 y 350 kg.');
-    onAddWeight(value); setWeight(''); setMessage('Peso registrado. Mira la tendencia, no un solo día.');
+    if (weight === null || weight < 30 || weight > 350) return setMessage(`Ingresa un peso válido entre ${formatWeight(30, units.weight)} y ${formatWeight(350, units.weight)}.`);
+    onAddWeight(weight); setWeight(null); setWeightKey((key) => key + 1); setMessage('Peso registrado. Mira la tendencia, no un solo día.');
   };
   const submitEmail = async (event: FormEvent) => {
     event.preventDefault();
@@ -72,8 +74,9 @@ const Progreso = ({ snapshot, onAddWeight, onAddSleep, onDeleteSleep, onUpdatePr
   return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell">
     <header className="app-header"><BrandMark compact /></header>
     <section className="page-title"><p className="eyebrow">Progreso</p><h1>Tu progreso</h1><p>Las tendencias semanales cuentan más que una medición aislada.</p></section>
-    <section className="stats-grid"><article><span><IonIcon icon={scaleOutline} /></span><small>Peso actual</small><strong>{entries[0]?.weightKg.toFixed(1) ?? '—'} <b>kg</b></strong></article><article><span><IonIcon icon={change <= 0 ? trendingDownOutline : trendingUpOutline} /></span><small>Cambio total</small><strong>{change > 0 ? '+' : ''}{change.toFixed(1)} <b>kg</b></strong></article><article><span><IonIcon icon={analyticsOutline} /></span><small>Sesiones esta semana</small><strong>{weekly.length}</strong></article></section>
-    <div className="progress-layout"><section className="weight-form-card"><h2>Registrar peso</h2><p>Procura medirlo en condiciones parecidas para una tendencia más útil.</p><form onSubmit={submitWeight}><label className="field"><span>Peso en kilogramos</span><input type="number" min="30" max="350" step="0.1" inputMode="decimal" value={weight} onChange={(event) => setWeight(event.target.value)} placeholder={entries[0]?.weightKg.toFixed(1) ?? '70.0'} /></label><IonButton type="submit" expand="block" className="primary-button">Guardar medición</IonButton></form><section className="appearance-setting" aria-labelledby="appearance-title"><h2 id="appearance-title">Apariencia</h2><p>Elige cómo quieres ver VITAMATE en este dispositivo.</p><div role="group" aria-label="Tema de la interfaz"><button type="button" className={theme === 'light' ? 'is-active' : ''} aria-pressed={theme === 'light'} onClick={() => onSetTheme('light')}><IonIcon icon={sunnyOutline} /><span><strong>Claro</strong><small>Fondo luminoso</small></span></button><button type="button" className={theme === 'dark' ? 'is-active' : ''} aria-pressed={theme === 'dark'} onClick={() => onSetTheme('dark')}><IonIcon icon={moonOutline} /><span><strong>Oscuro</strong><small>Menos brillo</small></span></button></div></section></section><section className="weight-history"><h2>Mediciones recientes</h2>{entries.slice(0, 8).map((entry, index) => <article key={entry.id}><span>{new Intl.DateTimeFormat(resolveUiLocale(snapshot.profile?.locale ?? 'es-MX'), { day: 'numeric', month: 'short' }).format(new Date(entry.recordedAt))}</span><strong>{entry.weightKg.toFixed(1)} kg</strong>{index < entries.length - 1 ? <small>{(entry.weightKg - entries[index + 1].weightKg).toFixed(1)} kg</small> : <small>Inicio</small>}</article>)}</section></div>
+    <Link to="/logros" className="account-settings-link progress-achievements"><IonIcon icon={trophyOutline} /><span><strong>Racha, metas y trofeos</strong><small>Mira lo que llevas ganado y ponte la siguiente.</small></span><IonIcon icon={chevronForward} /></Link>
+    <section className="stats-grid"><article><span><IonIcon icon={scaleOutline} /></span><small>Peso actual</small><strong>{entries[0] ? weightFromKg(entries[0].weightKg, units.weight).toFixed(1) : '—'} <b>{units.weight}</b></strong></article><article><span><IonIcon icon={change <= 0 ? trendingDownOutline : trendingUpOutline} /></span><small>Cambio total</small><strong>{change > 0 ? '+' : ''}{weightFromKg(change, units.weight).toFixed(1)} <b>{units.weight}</b></strong></article><article><span><IonIcon icon={analyticsOutline} /></span><small>Sesiones esta semana</small><strong>{weekly.length}</strong></article></section>
+    <div className="progress-layout"><section className="weight-form-card"><h2>Registrar peso</h2><p>Procura medirlo en condiciones parecidas para una tendencia más útil.</p><form onSubmit={submitWeight}><WeightField key={weightKey} label="Peso" kg={weight} unit={units.weight} placeholder={weightFromKg(entries[0]?.weightKg ?? 70, units.weight).toFixed(1)} onChange={setWeight} /><IonButton type="submit" expand="block" className="primary-button">Guardar medición</IonButton></form></section><section className="weight-history"><h2>Mediciones recientes</h2>{entries.slice(0, 8).map((entry, index) => <article key={entry.id}><span>{new Intl.DateTimeFormat(resolveUiLocale(snapshot.profile?.locale ?? 'es-MX'), { day: 'numeric', month: 'short' }).format(new Date(entry.recordedAt))}</span><strong>{weightFromKg(entry.weightKg, units.weight).toFixed(1)} {units.weight}</strong>{index < entries.length - 1 ? <small>{weightFromKg(entry.weightKg - entries[index + 1].weightKg, units.weight).toFixed(1)} {units.weight}</small> : <small>Inicio</small>}</article>)}</section></div>
     <section className="sleep-card"><header><span><IonIcon icon={moonOutline} /></span><div><p className="eyebrow">Sueño y recuperación</p><h2>{recentSleep.length ? `${Math.floor(averageSleep / 60)} h ${averageSleep % 60} min en promedio` : 'Empieza a monitorear tu descanso'}</h2><p>Regístralo manualmente, impórtalo de Apple Health o cuéntaselo a VITACOACH.</p></div><IonButton fill="outline" onClick={() => setSleepOpen(true)}>Registrar sueño</IonButton></header>{recentSleep.length > 0 && <div className="sleep-week" aria-label="Sueño reciente">{recentSleep.map((entry) => <article key={entry.id}><div className="sleep-bar"><i style={{ height: `${Math.max(18, Math.min(100, entry.durationMinutes / 540 * 100))}%` }} /></div><strong>{Math.floor(entry.durationMinutes / 60)}h {entry.durationMinutes % 60}m</strong><small>{new Intl.DateTimeFormat('es-MX', { weekday: 'short' }).format(new Date(entry.endedAt))}</small><span>{entry.source === 'apple_health' ? 'Salud' : entry.source === 'vitacoach' ? 'VC' : 'Manual'}</span><button type="button" aria-label="Eliminar registro de sueño" onClick={() => onDeleteSleep(entry.id)}><IonIcon icon={trashOutline} /></button></article>)}</div>}</section>
     <section className="profile-retake-card"><div><p className="eyebrow">Metas y preferencias</p><h2>Tu plan cambia contigo</h2><p>Modifica tu objetivo, actividad, comidas, gustos, alergias, tiempo de cocina o estilo de VITACOACH. Recalcularemos tus planes al guardar.</p></div><IonButton fill="outline" onClick={() => setEditingProfile(true)}><IonIcon slot="start" icon={refreshOutline} />Actualizar mis respuestas</IonButton></section>
     {health.supported && <section className="healthkit-card"><header><span><IonIcon icon={heartOutline} /></span><div><p className="eyebrow">Apple Health</p><h2>{health.summary ? 'Tu actividad y descanso, con más contexto' : 'Conecta la app Salud del iPhone'}</h2></div></header>{health.summary ? <div className="healthkit-stats"><article><IonIcon icon={walkOutline} /><small>Pasos hoy</small><strong>{health.summary.stepsToday?.toLocaleString('es-MX') ?? '—'}</strong></article><article><IonIcon icon={analyticsOutline} /><small>Calorías activas</small><strong>{health.summary.activeCaloriesToday ?? '—'} <b>kcal</b></strong></article><article><IonIcon icon={heartOutline} /><small>Frecuencia en reposo</small><strong>{health.summary.restingHeartRate ?? '—'} <b>lpm</b></strong></article><article><IonIcon icon={moonOutline} /><small>Último sueño</small><strong>{health.summary.sleepEntries[0] ? `${Math.floor(health.summary.sleepEntries[0].durationMinutes / 60)}h ${health.summary.sleepEntries[0].durationMinutes % 60}m` : '—'}</strong></article></div> : <p>VITAMATE solicita permisos separados para pasos, energía activa, frecuencia en reposo y sueño. Si omites uno, los demás siguen funcionando.</p>}<IonButton fill={health.summary ? 'outline' : 'solid'} className={health.summary ? undefined : 'primary-button'} disabled={health.busy} onClick={() => runCloud(health.summary ? health.refresh : health.connect)}>{health.busy ? <IonSpinner /> : <><IonIcon slot="start" icon={health.summary ? syncOutline : heartOutline} />{health.summary ? 'Actualizar desde Salud' : 'Conectar Apple Health'}</>}</IonButton>{health.message && <p className="cloud-message">{health.message}</p>}</section>}

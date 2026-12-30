@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import { barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { buildWeeklyWorkoutBalance, generateStarterWorkoutPlan, sessionsThisWeek, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { buildWeeklyWorkoutBalance, convertText, generateStarterWorkoutPlan, getProgressivePrescription, sessionsThisWeek, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { ExerciseGuide } from '../components/ExerciseGuide';
 import { GuidedWorkout, GuidedWorkoutBoundary } from '../components/GuidedWorkout';
@@ -11,6 +11,7 @@ import type { VitamateSnapshot } from '../data/localRepository';
 import { exerciseGuideUrls } from '../data/staticMedia';
 import { activeWorkoutRepository, createActiveWorkout, elapsedSecondsAt, formatClock, resumeWorkout, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
 import { requestWorkoutNotifications } from '../services/workoutActivity';
+import { useUnits } from '../state/units';
 
 interface Props {
   snapshot: VitamateSnapshot;
@@ -30,6 +31,7 @@ interface Props {
 }
 
 const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout }: Props) => {
+  const units = useUnits();
   const profile = snapshot.profile;
   const location = useLocation();
   const router = useHistory();
@@ -89,8 +91,21 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
   const beginWorkout = (day: WorkoutDay) => {
     if (!profile) return;
     void requestWorkoutNotifications();
-    openWorkout(createActiveWorkout(day, profile.completedAt));
+    const targets = Object.fromEntries(day.exercises.map((exercise) => {
+      const prescription = getProgressivePrescription(exercise, snapshot.workoutSessions);
+      return [exercise.id, { reps: exercise.targetReps ? prescription.targetRepsPerSet : null, loadKg: prescription.suggestedLoadKg ?? prescription.previousLoadKg }];
+    }));
+    openWorkout(createActiveWorkout(day, profile.completedAt, Date.now(), targets));
   };
+  // Hoy lleva directo a la sesión que toca con /entrenar?empezar=<día>.
+  const startRequested = new URLSearchParams(location.search).get('empezar');
+  useEffect(() => {
+    if (location.pathname !== '/entrenar' || !startRequested) return;
+    router.replace('/entrenar');
+    const day = days.find(({ id }) => id === startRequested);
+    if (day) startWorkout(day);
+    // Dependencias a propósito: una sola vez por enlace.
+  }, [startRequested, location.pathname]);
   const startWorkout = (day: WorkoutDay) => {
     const current = activeWorkoutRepository.load(profileKey);
     if (!current) beginWorkout(day);
@@ -104,7 +119,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
         <main className="page-shell">
           <header className="app-header">
             <BrandMark compact />
-            <span className="date-pill">{weekly.length} sesiones esta semana</span>
+            <span className="date-pill">{weekly.length} {weekly.length === 1 ? 'sesión' : 'sesiones'} esta semana</span>
           </header>
           <section className="page-title">
             <p className="eyebrow">Entrenar</p>
@@ -223,7 +238,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                       </button>
                     </div>
                   )}
-                  {session.feedback && <p>{session.feedback}</p>}
+                  {session.feedback && <p>{convertText(session.feedback, units)}</p>}
                 </article>
               ))}
             </section>
@@ -237,6 +252,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
               day={activeDay}
               profile={profile}
               history={snapshot.workoutSessions}
+              countEveryRep={snapshot.preferences.countEveryRep}
               initialState={activeProgress.current}
               onProgress={saveWorkoutProgress}
               onExit={closeWorkout}

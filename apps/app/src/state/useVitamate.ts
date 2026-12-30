@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, generateStarterWorkoutPlan, generateWeeklyMealPlan, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type PersonalFood, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
-import { browserLocalRepository, type VitamateSnapshot } from '../data/localRepository';
+import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, reconcileCloudSnapshot } from '../services/cloudRepository';
 import { supabase, supabaseConfigured } from '../services/supabase';
@@ -10,6 +10,7 @@ import { loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, 
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
 import type { WellnessReminder } from '../models/reminders';
 import { syncReminderNotifications } from '../services/reminders';
+import { syncEngagementNotices } from '../services/engagementNotices';
 import { enableRemoteNotifications } from '../services/pushNotifications';
 
 const localSnapshotOwnerKey = 'vitamate.snapshot.owner.v1';
@@ -27,6 +28,20 @@ function createId(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const value = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
   return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
+}
+
+/** Si cambian los días o las comidas desde el cuestionario, el horario los sigue. */
+function matchRoutine(profile: UserProfile, previous: UserProfile | null): UserProfile {
+  if (!profile.routine) return profile;
+  const fresh = defaultRoutine(profile);
+  return {
+    ...profile,
+    routine: {
+      ...profile.routine,
+      meals: previous && previous.mealsPerDay !== profile.mealsPerDay ? fresh.meals : profile.routine.meals,
+      trainingDays: profile.routine.trainingDays.length !== profile.weeklyTrainingDays ? fresh.trainingDays : profile.routine.trainingDays,
+    },
+  };
 }
 
 export function useVitamate() {
@@ -194,6 +209,27 @@ export function useVitamate() {
     void syncReminderNotifications(snapshot.reminders).catch(() => undefined);
   }, [snapshot.reminders]);
 
+  // Cada registro cambia qué avisos hacen falta. Al salir sin sesión se retiran.
+  const noticesFor = sessionReady && cloudSnapshotReady ? (cloudUserId ? 'account' : 'none') : 'waiting';
+  useEffect(() => {
+    if (noticesFor === 'waiting') return undefined;
+    const sync = () => void syncEngagementNotices(noticesFor === 'account' ? latestSnapshot.current : null);
+    const timer = window.setTimeout(sync, 1200);
+    window.addEventListener('vitamate:native-resume', sync);
+    // Al empezar a entrenar sobra el aviso de «toca entrenar»; al salir, vuelve a hacer falta.
+    let training = activeWorkoutRepository.isOpen();
+    const unsubscribe = activeWorkoutRepository.subscribe(() => {
+      const open = activeWorkoutRepository.isOpen();
+      if (open !== training) sync();
+      training = open;
+    });
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+      window.removeEventListener('vitamate:native-resume', sync);
+    };
+  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders]);
+
   const update = useCallback((recipe: (current: VitamateSnapshot) => VitamateSnapshot) => {
     // Persistimos antes de que una navegación externa (Checkout, enlace mágico,
     // cierre de Safari) pueda desmontar React. Evita reiniciar el cuestionario.
@@ -282,6 +318,7 @@ export function useVitamate() {
         workoutPlan: generateStarterWorkoutPlan(profile),
         mealPlans: [generateWeeklyMealPlan(profile, nutritionTarget)],
         planSelectionCompleted: false,
+        preferences: { ...current.preferences, routineReviewed: Boolean(profile.routine) },
         weightEntries: current.weightEntries.length
           ? current.weightEntries
           : [
@@ -491,7 +528,8 @@ export function useVitamate() {
   );
 
   const updateProfile = useCallback(
-    (profile: UserProfile) => {
+    (input: UserProfile) => {
+      const profile = matchRoutine(input, latestSnapshot.current.profile);
       const nutritionTarget = calculateNutritionTarget(profile);
       const newPlan = generateWeeklyMealPlan(profile, nutritionTarget);
       update((current) => ({
@@ -500,6 +538,67 @@ export function useVitamate() {
         nutritionTarget,
         workoutPlan: generateStarterWorkoutPlan(profile),
         mealPlans: [...current.mealPlans.filter((plan) => plan.weekStart !== newPlan.weekStart), newPlan].slice(-8),
+      }));
+    },
+    [update],
+  );
+
+  /** Horarios y unidades: no recalculan metas ni menús. */
+  const saveRoutine = useCallback(
+    (routine: RoutineSchedule) => {
+      update((current) => {
+        if (!current.profile) return current;
+        const profile = { ...current.profile, routine, weeklyTrainingDays: routine.trainingDays.length };
+        return {
+          ...current,
+          profile,
+          workoutPlan: profile.weeklyTrainingDays === current.profile.weeklyTrainingDays ? current.workoutPlan : generateStarterWorkoutPlan(profile),
+          preferences: { ...current.preferences, routineReviewed: true },
+        };
+      });
+    },
+    [update],
+  );
+
+  const saveMeasurement = useCallback(
+    (measurement: MeasurementUnits) => {
+      update((current) => (current.profile ? { ...current, profile: { ...current.profile, measurement, units: measurement.weight === 'lb' ? 'imperial' : 'metric' } } : current));
+    },
+    [update],
+  );
+
+  const savePreferences = useCallback(
+    (changes: Partial<AppPreferences>) => {
+      update((current) => ({ ...current, preferences: { ...current.preferences, ...changes } }));
+    },
+    [update],
+  );
+
+  const addGoal = useCallback(
+    (goal: Omit<PersonalGoal, 'id' | 'createdAt'>) => {
+      const entry: PersonalGoal = { ...goal, id: createId(), createdAt: new Date().toISOString() };
+      update((current) => ({ ...current, engagement: { ...current.engagement, goals: [entry, ...current.engagement.goals].slice(0, 30) } }));
+    },
+    [update],
+  );
+
+  const deleteGoal = useCallback(
+    (id: string) => {
+      update((current) => ({ ...current, engagement: { ...current.engagement, goals: current.engagement.goals.filter((goal) => goal.id !== id) } }));
+    },
+    [update],
+  );
+
+  const recordAchievements = useCallback(
+    ({ trophyIds, goalIds, level }: { trophyIds: string[]; goalIds: string[]; level: number }) => {
+      const now = new Date().toISOString();
+      update((current) => ({
+        ...current,
+        engagement: {
+          trophies: { ...Object.fromEntries(trophyIds.map((id) => [id, now])), ...current.engagement.trophies },
+          goals: current.engagement.goals.map((goal) => (goalIds.includes(goal.id) && !goal.completedAt ? { ...goal, completedAt: now } : goal)),
+          level: Math.max(level, current.engagement.level),
+        },
       }));
     },
     [update],
@@ -635,6 +734,7 @@ export function useVitamate() {
   const enableNotifications = useCallback(async () => {
     const permission = await syncReminderNotifications(latestSnapshot.current.reminders, true);
     if (permission !== 'granted') throw new Error('No se concedió permiso para mostrar notificaciones. Puedes activarlo después desde Configuración.');
+    await syncEngagementNotices(latestSnapshot.current);
     // El calendario local ya está activo en este punto. APNs es una capa
     // adicional y puede no estar disponible en el simulador o antes del
     // siguiente despliegue del backend, por lo que nunca invalida el permiso.
@@ -1069,6 +1169,12 @@ export function useVitamate() {
     completeOnboarding,
     completePlanSelection,
     updateProfile,
+    saveRoutine,
+    saveMeasurement,
+    savePreferences,
+    addGoal,
+    deleteGoal,
+    recordAchievements,
     selectMealPlanOption,
     replaceMealPlanOption,
     replaceMealPlanIngredient,

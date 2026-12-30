@@ -3,7 +3,7 @@ import { IonIcon } from '@ionic/react';
 import { barbell, chevronUp, pause } from 'ionicons/icons';
 import { useHistory } from 'react-router-dom';
 import { activeWorkoutRepository, elapsedSecondsAt, formatClock, restRemainingAt, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
-import { describeSet, syncWorkoutActivity } from '../services/workoutActivity';
+import { applyRemoteSets, describeSet, syncWorkoutActivity } from '../services/workoutActivity';
 
 /** Acceso a la sesión abierta desde cualquier pestaña; también mantiene al día la Dynamic Island. */
 export function ActiveWorkoutBar({ profileCompletedAt }: { profileCompletedAt: string }) {
@@ -18,10 +18,13 @@ export function ActiveWorkoutBar({ profileCompletedAt }: { profileCompletedAt: s
       setNow(Date.now());
       void syncWorkoutActivity(current);
     };
-    refresh();
-    window.addEventListener('vitamate:native-resume', refresh);
+    // Primero se recuperan las series marcadas en la pantalla bloqueada; si no,
+    // la app le devolvería a iOS un estado anterior.
+    const resume = () => void applyRemoteSets(profileCompletedAt).finally(refresh);
+    resume();
+    window.addEventListener('vitamate:native-resume', resume);
     const unsubscribe = activeWorkoutRepository.subscribe(refresh);
-    return () => { window.removeEventListener('vitamate:native-resume', refresh); unsubscribe(); };
+    return () => { window.removeEventListener('vitamate:native-resume', resume); unsubscribe(); };
   }, [profileCompletedAt]);
 
   const running = Boolean(workout?.runningSince);

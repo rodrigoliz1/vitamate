@@ -17,7 +17,7 @@ const weekdayMap: Record<number, Weekday> = {
   6: Weekday.Saturday,
 };
 
-function stableNotificationId(value: string): number {
+export function stableNotificationId(value: string): number {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
     hash ^= value.charCodeAt(index);
@@ -35,22 +35,27 @@ function reminderBody(reminder: WellnessReminder): string {
   return 'Tienes un recordatorio de bienestar pendiente.';
 }
 
-function nativeNotification(reminder: WellnessReminder, weekday: number, time: string): LocalNotificationSchema {
+/** Un recordatorio diario ocupa un solo lugar de los 64 que iOS conserva. */
+function reminderSlots(reminder: WellnessReminder): Array<number | null> {
+  return new Set(reminder.weekdays).size === 7 ? [null] : reminder.weekdays;
+}
+
+function nativeNotification(reminder: WellnessReminder, weekday: number | null, time: string): LocalNotificationSchema {
   const [hour, minute] = time.split(':').map(Number);
   return {
-    id: stableNotificationId(`${reminder.id}:${weekday}:${time}`),
+    id: stableNotificationId(`${reminder.id}:${weekday ?? 'daily'}:${time}`),
     title: reminder.kind === 'vitacoach' ? 'VITACOACH está contigo' : reminder.title,
     body: reminderBody(reminder),
     sound: 'default',
     actionTypeId: 'VITAMATE_REMINDER',
     threadIdentifier: `vitamate.${reminder.kind}`,
-    schedule: { on: { weekday: weekdayMap[weekday], hour, minute }, repeats: true },
+    schedule: { on: { ...(weekday === null ? {} : { weekday: weekdayMap[weekday] }), hour, minute }, repeats: true },
     extra: { reminderId: reminder.id, path: '/recordatorios' },
   };
 }
 
 function navigateFromNotification(path = '/recordatorios') {
-  const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy']);
+  const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy', '/logros', '/ajustes']);
   const destination = allowed.has(path) ? path : '/recordatorios';
   window.history.pushState({}, '', destination);
   window.dispatchEvent(new PopStateEvent('popstate'));
@@ -130,9 +135,12 @@ export async function syncReminderNotifications(reminders: WellnessReminder[], r
   if (previousIds.length) await LocalNotifications.cancel({ notifications: previousIds.map((id) => ({ id })) });
   const notifications = reminders
     .filter((reminder) => reminder.enabled)
-    .flatMap((reminder) => reminder.weekdays.flatMap((weekday) => reminder.times.map((time) => nativeNotification(reminder, weekday, time))));
+    .flatMap((reminder) => reminderSlots(reminder).flatMap((weekday) => reminder.times.map((time) => nativeNotification(reminder, weekday, time))));
   if (notifications.length) await LocalNotifications.schedule({ notifications });
   await Preferences.set({ key: storedIdsKey, value: JSON.stringify(notifications.map(({ id }) => id)) });
   return permission;
 }
 
+export function reminderSlotCount(reminders: WellnessReminder[]): number {
+  return reminders.filter((reminder) => reminder.enabled).reduce((total, reminder) => total + reminderSlots(reminder).length * reminder.times.length, 0);
+}

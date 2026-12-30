@@ -93,6 +93,7 @@ const bodySchema = z.object({
     weeklyFoodBudgetMxn: finiteNumber.min(0).max(100000).default(1400),
     safetyFlags: z.array(z.string().max(80)).max(10),
     weightKg: finiteNumber.min(20).max(500),
+    measurement: z.object({ weight: z.enum(['kg', 'lb']), food: z.enum(['g', 'oz']), volume: z.enum(['ml', 'floz']), height: z.enum(['cm', 'ft']) }).optional(),
   }),
   nutritionTarget: z
     .object({

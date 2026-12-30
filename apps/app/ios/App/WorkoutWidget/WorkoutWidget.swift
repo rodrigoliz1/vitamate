@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -43,6 +44,7 @@ struct WorkoutLiveActivity: Widget {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(context.state.exerciseName).font(.headline).lineLimit(1)
                         ExerciseSteps(state: context.state)
+                        CompleteSetButton(context: context)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 6)
@@ -136,6 +138,23 @@ private struct WorkoutClock: View {
     }
 }
 
+/// Solo aparece cuando toca trabajar: durante el descanso estorbaría.
+private struct CompleteSetButton: View {
+    let context: Context
+    var body: some View {
+        if #available(iOS 17.0, *), let label = context.state.actionLabel, context.phase == .training || context.phase == .restOver {
+            Button(intent: CompleteSetIntent(sessionId: context.attributes.sessionId)) {
+                Label(label, systemImage: "checkmark")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 30)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.leaf)
+            .foregroundStyle(Color.forest)
+        }
+    }
+}
+
 private struct ExerciseSteps: View {
     let state: WorkoutAttributes.ContentState
     var body: some View {
@@ -183,6 +202,7 @@ private struct LockScreenView: View {
                 }
                 .font(.footnote)
             }
+            CompleteSetButton(context: context)
         }
         .padding(16)
     }

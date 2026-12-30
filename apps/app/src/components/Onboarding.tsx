@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonPage } from '@ionic/react';
 import { arrowBack, arrowForward, checkmarkCircle, shieldCheckmark } from 'ionicons/icons';
-import { ageOnDate, type SafetyFlag, type UserProfile } from '@vitamate/domain';
+import { ageOnDate, defaultRoutine, METRIC_UNITS, type MeasurementUnits, type RoutineSchedule, type SafetyFlag, type UserProfile } from '@vitamate/domain';
 import { BrandMark } from './BrandMark';
+import { HeightField, UnitSystemPicker, WeightField } from './MeasureInputs';
+import { RoutineEditor } from './RoutineEditor';
 
 interface Draft {
   fullName: string;
@@ -10,6 +12,8 @@ interface Draft {
   bodyOutcome: NonNullable<UserProfile['bodyOutcome']>;
   dateOfBirth: string;
   biologicalSexForCalculation: UserProfile['biologicalSexForCalculation'];
+  measurement: MeasurementUnits;
+  routine: RoutineSchedule | null;
   heightCm: string;
   weightKg: string;
   primaryGoal: UserProfile['primaryGoal'];
@@ -42,7 +46,7 @@ interface Draft {
 
 const INITIAL: Draft = {
   fullName: '', preferredName: '', bodyOutcome: 'defined', dateOfBirth: '', biologicalSexForCalculation: 'not_provided',
-  heightCm: '', weightKg: '', primaryGoal: 'fitness', activityLevel: 'moderate',
+  measurement: METRIC_UNITS, routine: null, heightCm: '', weightKg: '', primaryGoal: 'fitness', activityLevel: 'moderate',
   weeklyTrainingDays: '3', trainingMinutes: '45', equipment: 'Peso corporal y mancuernas',
   dietaryPattern: 'omnivore', mealsPerDay: '4', cookingLevel: 'intermediate', coachStyle: 'motivating',
   favoriteFoods: '', dislikedFoods: '', allergies: '', preferredCuisines: 'Mexicana', availableCookingMinutes: '30', foodBudget: 'balanced',
@@ -79,11 +83,18 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
   initialProfile?: UserProfile | null;
   initialStep?: number;
 }) {
-  const [step, setStep] = useState(() => Math.max(0, Math.min(7, initialStep)));
+  const [step, setStep] = useState(() => Math.max(0, Math.min(8, initialStep)));
   const [draft, setDraft] = useState<Draft>(() => initialProfile ? draftFromProfile(initialProfile) : INITIAL);
   const [error, setError] = useState('');
   const contentRef = useRef<HTMLIonContentElement>(null);
-  const totalSteps = 8;
+  const totalSteps = 9;
+
+  // El horario sugerido sigue a las respuestas previas hasta que la persona lo toca.
+  const routine = useMemo(() => {
+    const suggested = defaultRoutine({ mealsPerDay: Number(draft.mealsPerDay), weeklyTrainingDays: Number(draft.weeklyTrainingDays) });
+    if (!draft.routine) return suggested;
+    return draft.routine.trainingDays.length === Number(draft.weeklyTrainingDays) ? draft.routine : { ...draft.routine, trainingDays: suggested.trainingDays };
+  }, [draft.mealsPerDay, draft.weeklyTrainingDays, draft.routine]);
 
   const canContinue = useMemo(() => {
     if (step === 0) return draft.fullName.trim().length >= 5 && draft.preferredName.trim().length >= 2 && ageOnDate(draft.dateOfBirth) >= 18;
@@ -92,7 +103,7 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
     if (step === 3) return Number(draft.weeklyTrainingDays) >= 1 && Number(draft.trainingMinutes) >= 15;
     if (step === 4) return Number(draft.mealsPerDay) >= 2;
     if (step === 5) return Number(draft.availableCookingMinutes) >= 5 && Number(draft.weeklyFoodBudgetMxn) >= 300;
-    if (step === 6) return draft.terms && draft.privacy && draft.ai;
+    if (step === 7) return draft.terms && draft.privacy && draft.ai;
     return true;
   }, [draft, step]);
 
@@ -130,7 +141,7 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
       coachStyle: draft.coachStyle, safetyFlags: draft.safetyFlags,
       consents: { terms: draft.terms, privacy: draft.privacy, ai: draft.ai },
       locale: 'es-MX', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Mexico_City',
-      units: 'metric', completedAt: new Date().toISOString(),
+      units: draft.measurement.weight === 'lb' ? 'imperial' : 'metric', measurement: draft.measurement, routine, completedAt: new Date().toISOString(),
     });
   };
 
@@ -172,9 +183,10 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
 
             {step === 2 && <section>
               <p className="eyebrow">Tu punto de partida</p><h1>Objetivo y medidas actuales</h1>
+              <UnitSystemPicker value={draft.measurement} onChange={(measurement) => setDraft({ ...draft, measurement })} />
               <div className="form-grid">
-                <label className="field"><span>Estatura (cm)</span><input type="number" min="120" max="230" value={draft.heightCm} onChange={(e) => setDraft({ ...draft, heightCm: e.target.value })} /></label>
-                <label className="field"><span>Peso (kg)</span><input type="number" min="35" max="300" step="0.1" value={draft.weightKg} onChange={(e) => setDraft({ ...draft, weightKg: e.target.value })} /></label>
+                <HeightField cm={Number(draft.heightCm) || null} unit={draft.measurement.height} onChange={(cm) => setDraft({ ...draft, heightCm: cm === null ? '' : String(cm) })} />
+                <WeightField label="Peso" kg={Number(draft.weightKg) || null} unit={draft.measurement.weight} onChange={(kg) => setDraft({ ...draft, weightKg: kg === null ? '' : String(kg) })} />
               </div>
               <label className="field"><span>Objetivo principal</span><select value={draft.primaryGoal} onChange={(e) => setDraft({ ...draft, primaryGoal: e.target.value as Draft['primaryGoal'] })}><option value="fitness">Mejorar condición física</option><option value="fat_loss">Perder grasa</option><option value="muscle_gain">Ganar músculo</option><option value="recomposition">Recomposición corporal</option><option value="strength">Ganar fuerza</option><option value="maintain">Mantenerme</option><option value="habits">Crear hábitos</option></select></label>
             </section>}
@@ -195,7 +207,7 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
               <p className="eyebrow">Nutrición y acompañamiento</p><h1>Tu plan también debe gustarte.</h1>
               <label className="field"><span>Patrón de alimentación</span><select value={draft.dietaryPattern} onChange={(e) => setDraft({ ...draft, dietaryPattern: e.target.value as Draft['dietaryPattern'] })}><option value="omnivore">Omnívoro</option><option value="vegetarian">Vegetariano</option><option value="vegan">Vegano</option><option value="pescatarian">Pescetariano</option><option value="other">Otro</option></select></label>
               <div className="form-grid">
-                <label className="field"><span>Comidas al día</span><input type="number" min="2" max="8" value={draft.mealsPerDay} onChange={(e) => setDraft({ ...draft, mealsPerDay: e.target.value })} /></label>
+                <label className="field"><span>Comidas al día</span><input type="number" min="2" max="8" value={draft.mealsPerDay} onChange={(e) => setDraft({ ...draft, mealsPerDay: e.target.value, routine: null })} /></label>
                 <label className="field"><span>Nivel de cocina</span><select value={draft.cookingLevel} onChange={(e) => setDraft({ ...draft, cookingLevel: e.target.value as Draft['cookingLevel'] })}><option value="basic">Básico</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option></select></label>
               </div>
               <label className="field"><span>Estilo del coach</span><select value={draft.coachStyle} onChange={(e) => setDraft({ ...draft, coachStyle: e.target.value as Draft['coachStyle'] })}><option value="motivating">Motivador</option><option value="direct">Directo</option><option value="calm">Tranquilo</option><option value="technical">Técnico</option><option value="brief">Breve</option></select></label>
@@ -215,6 +227,12 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
             </section>}
 
             {step === 6 && <section>
+              <p className="eyebrow">Tus horarios</p><h1>¿A qué hora comes y entrenas?</h1>
+              <p className="lead">A esas horas te ayudamos a registrar y a empezar. Puedes cambiarlo o apagarlo cuando quieras en Ajustes.</p>
+              <RoutineEditor value={routine} onChange={(next) => setDraft({ ...draft, routine: next, weeklyTrainingDays: String(next.trainingDays.length) })} />
+            </section>}
+
+            {step === 7 && <section>
               <p className="eyebrow">Seguridad y consentimiento</p><h1>Tu bienestar va primero.</h1>
               <p className="lead">Selecciona cualquier situación aplicable. Si existe una bandera, no generaremos objetivos personalizados hasta contar con revisión profesional.</p>
               <div className="check-list">{SAFETY_OPTIONS.map((option) => <label key={option.value}><input type="checkbox" checked={draft.safetyFlags.includes(option.value)} onChange={() => toggleSafety(option.value)} /><span>{option.label}</span></label>)}</div>
@@ -225,7 +243,7 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
               </div>
             </section>}
 
-            {step === 7 && <section className="plan-reveal">
+            {step === 8 && <section className="plan-reveal">
               <p className="eyebrow">Tu punto de partida</p><h1>{draft.preferredName}, ya tenemos una ruta para ti.</h1><p className="lead">Tu propuesta combina {draft.weeklyTrainingDays} sesiones por semana, {draft.mealsPerDay} comidas al día y acompañamiento adaptativo para un objetivo de 12 semanas.</p>
               <div className="journey-line"><span><b>Hoy</b><small>Conocemos tu punto de partida</small></span><i /><span><b>Semana 4</b><small>Ajustamos adherencia y cargas</small></span><i /><span><b>Semana 8</b><small>Consolidamos rutina y progreso</small></span><i /><span className="is-goal"><b>Semana 12</b><small>Evaluamos resultados y siguiente ciclo</small></span></div>
               <div className="plan-reveal-summary"><article><small>Dirección corporal</small><strong>{{ lean: 'Más ligero/a y ágil', defined: 'Más definición y equilibrio', muscular: 'Más fuerza y músculo' }[draft.bodyOutcome]}</strong></article><article><small>Estilo de alimentación</small><strong>{draft.mealPreparationPreference === 'meal_prep' ? 'Meal prep práctico' : 'Comidas variadas al momento'}</strong></article><article><small>Acompañamiento</small><strong>VITACOACH {draft.coachStyle}</strong></article></div>
@@ -255,6 +273,7 @@ function draftFromProfile(profile: UserProfile): Draft {
     bodyOutcome: profile.bodyOutcome ?? 'defined',
     dateOfBirth: profile.dateOfBirth,
     biologicalSexForCalculation: profile.biologicalSexForCalculation,
+    measurement: profile.measurement ?? METRIC_UNITS, routine: profile.routine ?? null,
     heightCm: String(profile.heightCm), weightKg: String(profile.weightKg),
     primaryGoal: profile.primaryGoal, activityLevel: profile.activityLevel,
     weeklyTrainingDays: String(profile.weeklyTrainingDays), trainingMinutes: String(profile.trainingMinutes),

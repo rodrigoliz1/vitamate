@@ -11,6 +11,7 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "WorkoutActivity"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "drainSets", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
     ]
 
@@ -25,12 +26,13 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         let pausedAt: Date?
         let restStart: Date?
         let restEnd: Date?
+        let actionLabel: String?
     }
 
     /// Minutos tras salir de la app. Se detiene a las dos horas para no insistir.
     private static let reminderMinutes = [10, 20, 35, 50, 75, 100, 120]
     private static let forgottenAfter: TimeInterval = 3 * 60 * 60
-    private static let restNotice = "vitamate.workout.rest"
+    private static let restNotice = WorkoutRemote.restNotice
     private static var noticeIds: [String] {
         reminderMinutes.map { "vitamate.workout.\($0)" } + [restNotice]
     }
@@ -63,8 +65,19 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             timerStart: now.addingTimeInterval(-(call.getDouble("elapsedSeconds") ?? 0)),
             pausedAt: call.getBool("paused") == true ? now : nil,
             restStart: restEnd?.addingTimeInterval(-(call.getDouble("restSeconds") ?? 0)),
-            restEnd: restEnd
+            restEnd: restEnd,
+            actionLabel: call.getString("actionLabel")
         )
+        WorkoutRemote.store(steps: (call.getArray("steps") ?? []).compactMap { value in
+            guard let step = value as? JSObject, let name = step["exerciseName"] as? String else { return nil }
+            return WorkoutStep(
+                exerciseName: name,
+                detail: step["detail"] as? String ?? "",
+                exerciseNumber: (step["exerciseNumber"] as? NSNumber)?.intValue ?? 1,
+                restSeconds: (step["restSeconds"] as? NSNumber)?.doubleValue ?? 0,
+                actionLabel: step["actionLabel"] as? String
+            )
+        })
         DispatchQueue.main.async {
             self.session = session
             // Al bloquear justo después de un cambio, la app ya puede estar atrás.
@@ -75,9 +88,15 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Series marcadas desde la pantalla bloqueada mientras la app estaba atrás.
+    @objc func drainSets(_ call: CAPPluginCall) {
+        call.resolve(["completedAt": WorkoutRemote.drain()])
+    }
+
     @objc func end(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.session = nil
+            WorkoutRemote.reset()
             self.clearNotices()
             self.enqueue {
                 await Self.dismissAll()
@@ -106,7 +125,8 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             timerStart: session.timerStart,
             pausedAt: session.pausedAt,
             restStart: session.restStart,
-            restEnd: session.restEnd
+            restEnd: session.restEnd,
+            actionLabel: session.pausedAt == nil ? session.actionLabel : nil
         )
         // Al caducar, iOS redibuja sin que la app despierte: así cambia de
         // «Descanso» a «Tu turno», o pregunta si la sesión quedó olvidada.

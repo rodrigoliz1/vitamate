@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		B22E00000000000000000011 /* WorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000001 /* WorkoutAttributes.swift */; };
+		B22E00000000000000000031 /* WorkoutRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000021 /* WorkoutRemote.swift */; };
+		B22E00000000000000000032 /* WorkoutRemote.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000021 /* WorkoutRemote.swift */; };
+		B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000022 /* ShareSheetPlugin.swift */; };
 		B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000002 /* WorkoutActivityPlugin.swift */; };
 		B22E00000000000000000013 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000003 /* MainViewController.swift */; };
 		B22E00000000000000000014 /* WorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000001 /* WorkoutAttributes.swift */; };
@@ -50,6 +53,8 @@
 
 /* Begin PBXFileReference section */
 		B22E00000000000000000001 /* WorkoutAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutAttributes.swift; sourceTree = "<group>"; };
+		B22E00000000000000000021 /* WorkoutRemote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutRemote.swift; sourceTree = "<group>"; };
+		B22E00000000000000000022 /* ShareSheetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheetPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000002 /* WorkoutActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000003 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		B22E00000000000000000004 /* WorkoutWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutWidget.swift; sourceTree = "<group>"; };
@@ -113,6 +118,8 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				B22E00000000000000000001 /* WorkoutAttributes.swift */,
+				B22E00000000000000000021 /* WorkoutRemote.swift */,
+				B22E00000000000000000022 /* ShareSheetPlugin.swift */,
 				B22E00000000000000000002 /* WorkoutActivityPlugin.swift */,
 				B22E00000000000000000003 /* MainViewController.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -251,6 +258,8 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				B22E00000000000000000011 /* WorkoutAttributes.swift in Sources */,
+				B22E00000000000000000031 /* WorkoutRemote.swift in Sources */,
+				B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */,
 				B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */,
 				B22E00000000000000000013 /* MainViewController.swift in Sources */,
 			);
@@ -261,6 +270,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B22E00000000000000000014 /* WorkoutAttributes.swift in Sources */,
+				B22E00000000000000000032 /* WorkoutRemote.swift in Sources */,
 				B22E00000000000000000015 /* WorkoutWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

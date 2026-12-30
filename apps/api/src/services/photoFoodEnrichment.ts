@@ -17,7 +17,7 @@ function meaningfulTokens(value: string): string[] {
   return normalize(value).split(' ').filter((token) => token.length > 1 && !STOP_WORDS.has(token));
 }
 
-function nameMatchScore(query: string, candidate: NormalizedFood): number {
+export function nameMatchScore(query: string, candidate: NormalizedFood): number {
   const queryName = normalize(query);
   const candidateName = normalize(`${candidate.name} ${candidate.brand ?? ''}`);
   if (!queryName || !candidateName) return 0;
@@ -25,7 +25,9 @@ function nameMatchScore(query: string, candidate: NormalizedFood): number {
   const queryTokens = meaningfulTokens(queryName);
   const candidateTokens = new Set(meaningfulTokens(candidateName));
   if (!queryTokens.length) return 0;
-  const overlap = queryTokens.filter((token) => candidateTokens.has(token)).length / queryTokens.length;
+  const shared = queryTokens.filter((token) => candidateTokens.has(token)).length;
+  // Cada palabra de más describe otro producto: «tomate deshidratado» no es «tomate».
+  const overlap = shared ? (shared / queryTokens.length) * Math.sqrt(shared / candidateTokens.size) : 0;
   const containment = candidateName.includes(queryName) || queryName.includes(normalize(candidate.name)) ? 0.18 : 0;
   return Math.min(1, overlap + containment);
 }
@@ -75,10 +77,13 @@ async function lookupByName(name: string, brand: string | null): Promise<{ food:
   const localCandidates: NormalizedFood[] = await repository.search(name, 10).catch(() => [] as NormalizedFood[]);
   const alias = canonicalQuery(name);
   if (alias && !localCandidates.length) localCandidates.push(...await repository.search(alias, 10).catch(() => []));
-  const local = bestMatch(query, localCandidates) ?? (alias ? bestMatch(alias, localCandidates) : null);
-  if (local && (local.score >= 0.72 || local.food.source === 'vitamate')) return local;
+  // Lo que se ve sin empaque no se empareja con el producto de una marca.
+  const sameKind = (food: NormalizedFood) => Boolean(brand) || !food.brand || food.source === 'vitamate';
+  const locals = localCandidates.filter(sameKind);
+  const local = bestMatch(query, locals) ?? (alias ? bestMatch(alias, locals) : null);
+  if (local && (local.score >= 0.7 || local.food.source === 'vitamate')) return local;
 
-  const externalCandidates: NormalizedFood[] = await usda.search(query, 8).catch(() => [] as NormalizedFood[]);
+  const externalCandidates: NormalizedFood[] = (await usda.search(query, 8).catch(() => [] as NormalizedFood[])).filter(sameKind);
   const external = bestMatch(query, externalCandidates) ?? (alias ? bestMatch(alias, externalCandidates) : null);
   const selected = external && (!local || external.score > local.score) ? external : local;
   if (!selected) return null;
@@ -100,16 +105,24 @@ function nutritionFromDatabase(food: NormalizedFood, portionGrams: number) {
   };
 }
 
+/**
+ * Un nombre parecido no basta: si la base da menos de la mitad o más del doble
+ * de lo que se ve en la foto, es otro producto. En porciones de pocas calorías
+ * se tolera una diferencia pequeña, pero nunca un salto como 9 → 300 kcal.
+ */
+export function isPlausibleMatch(seenCalories: number, databaseCalories: number): boolean {
+  if (Math.abs(databaseCalories - seenCalories) <= 25) return true;
+  return databaseCalories >= seenCalories * 0.5 && databaseCalories <= seenCalories * 2;
+}
+
 export async function enrichPhotoFoodAnalysis(analysis: PhotoFoodAnalysis, locale: 'es-MX' | 'en-US'): Promise<PhotoFoodAnalysis> {
   const enrichedItems = await Promise.all(analysis.items.slice(0, 8).map(async (item) => {
     const barcode = item.barcode ? item.barcode.replace(/\D/g, '') : '';
     const barcodeFood = /^\d{8,14}$/.test(barcode) ? await lookupBarcode(barcode) : null;
     const namedMatch = barcodeFood ? null : await lookupByName(item.name, item.brand);
     const match = barcodeFood ? { food: barcodeFood, score: 1 } : namedMatch;
-    // Un nombre parecido no basta: si la base da menos de la mitad o más del
-    // doble de lo que se ve en la foto, es otro producto.
     const matched = match ? nutritionFromDatabase(match.food, item.estimatedPortionG).calories : 0;
-    const differentFood = !barcodeFood && item.calories >= 40 && (matched < item.calories * 0.5 || matched > item.calories * 2);
+    const differentFood = !barcodeFood && !isPlausibleMatch(item.calories, matched);
     if (!match || differentFood) return { ...item, dataSource: 'vision' as const, databaseMatchName: null, databaseMatchConfidence: null };
     return {
       ...item,

@@ -1,0 +1,39 @@
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { Preferences } from '@capacitor/preferences';
+import { localDateKey, NOTICE_LIMIT, planNotices, routineFor } from '@vitamate/domain';
+import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
+import type { VitamateSnapshot } from '../data/localRepository';
+import { notificationPermission, reminderSlotCount, stableNotificationId } from './reminders';
+
+const storedIdsKey = 'vitamate.engagement.notification-ids.v1';
+let queue: Promise<void> = Promise.resolve();
+
+async function replaceNotices(snapshot: VitamateSnapshot | null): Promise<void> {
+  const stored = await Preferences.get({ key: storedIdsKey });
+  const previousIds = stored.value ? JSON.parse(stored.value) as number[] : [];
+  if (previousIds.length) await LocalNotifications.cancel({ notifications: previousIds.map((id) => ({ id })) });
+  const notices = snapshot?.profile && await notificationPermission() === 'granted'
+    ? planNotices({ ...snapshot, profile: snapshot.profile }, routineFor(snapshot.profile), new Date(), NOTICE_LIMIT - reminderSlotCount(snapshot.reminders))
+    : [];
+  const training = activeWorkoutRepository.isOpen();
+  const notifications = notices.filter((notice) => !(training && notice.kind === 'training' && localDateKey(notice.at) === localDateKey())).map((notice) => ({
+    id: stableNotificationId(`engagement:${notice.key}`),
+    title: notice.title,
+    body: notice.body,
+    sound: 'default',
+    threadIdentifier: `vitamate.${notice.kind}`,
+    schedule: { at: notice.at },
+    extra: { path: notice.path },
+  }));
+  // Se anotan antes de programar: si algo falla a medias, la siguiente vuelta los limpia.
+  await Preferences.set({ key: storedIdsKey, value: JSON.stringify(notifications.map(({ id }) => id)) });
+  if (notifications.length) await LocalNotifications.schedule({ notifications });
+}
+
+/** Reemplaza todos los avisos de seguimiento; `null` los retira (sin sesión). */
+export function syncEngagementNotices(snapshot: VitamateSnapshot | null): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return Promise.resolve();
+  queue = queue.then(() => replaceNotices(snapshot)).catch(() => undefined);
+  return queue;
+}

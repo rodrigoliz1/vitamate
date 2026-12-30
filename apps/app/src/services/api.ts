@@ -293,7 +293,7 @@ export interface CoachChatContext {
   locale: AppLocale;
   currentDateTime: string;
   timezone: string;
-  profile: Pick<UserProfile, 'preferredName' | 'primaryGoal' | 'activityLevel' | 'weeklyTrainingDays' | 'trainingMinutes' | 'equipment' | 'dietaryPattern' | 'coachStyle' | 'safetyFlags' | 'favoriteFoods' | 'dislikedFoods' | 'allergies' | 'preferredCuisines' | 'mealsPerDay' | 'cookingLevel' | 'supplements' | 'trainingPreference' | 'preferredSport' | 'mealPreparationPreference' | 'mealPrepStructure' | 'mealPrepRotationDays' | 'weeklyFoodBudgetMxn' | 'weightKg'>;
+  profile: Pick<UserProfile, 'preferredName' | 'primaryGoal' | 'activityLevel' | 'weeklyTrainingDays' | 'trainingMinutes' | 'equipment' | 'dietaryPattern' | 'coachStyle' | 'safetyFlags' | 'favoriteFoods' | 'dislikedFoods' | 'allergies' | 'preferredCuisines' | 'mealsPerDay' | 'cookingLevel' | 'supplements' | 'trainingPreference' | 'preferredSport' | 'mealPreparationPreference' | 'mealPrepStructure' | 'mealPrepRotationDays' | 'weeklyFoodBudgetMxn' | 'weightKg' | 'measurement'>;
   nutritionTarget?: Pick<NutritionTarget, 'status' | 'calories' | 'proteinG' | 'carbohydratesG' | 'fatG'>;
   recentWorkouts: Array<Pick<WorkoutSession, 'workoutTitle' | 'durationMinutes' | 'perceivedEffort' | 'completedAt'>>;
   availableWorkouts: Array<{

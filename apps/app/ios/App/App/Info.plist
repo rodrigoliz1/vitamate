@@ -45,6 +45,8 @@
 	<string>VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>VITAMATE usa el micrófono durante tus llamadas privadas con VITACOACH.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>VITAMATE guarda en tus Fotos las imágenes de logros que decidas compartir.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>VITAMATE accede a las fotos que selecciones para analizar alimentos y compartir imágenes con VITACOACH.</string>
 	<key>NSSupportsLiveActivities</key>

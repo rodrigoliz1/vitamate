@@ -1,15 +1,18 @@
 import { Component, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { IonActionSheet, IonAlert, IonButton, IonIcon } from '@ionic/react';
-import { add, checkmark, checkmarkCircle, chevronDown, ellipsisHorizontal, flagOutline, pause, play, playSkipForward, remove, swapHorizontalOutline, trashOutline } from 'ionicons/icons';
-import { buildWorkoutFeedback, getProgressivePrescription, type UserProfile, type WorkoutDay, type WorkoutExercise, type WorkoutExerciseResult, type WorkoutSession, type WorkoutSetResult } from '@vitamate/domain';
-import { createActiveWorkout, elapsedSecondsAt, emptyExerciseDraft, exerciseSecondsAt, formatClock, pauseWorkout, restRemainingAt, resumeWorkout, settleStaleWorkout, type ActiveExerciseDraft, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
+import { add, checkmark, checkmarkCircle, chevronDown, ellipsisHorizontal, flagOutline, pause, play, playSkipForward, remove, shareOutline, swapHorizontalOutline, trashOutline, trendingUp } from 'ionicons/icons';
+import { buildWorkoutFeedback, convertText, formatLoad, getProgressivePrescription, loadFromKg, loadStep, parseDecimal, personalRecords, suggestedLoad, totalVolumeKg, weightToKg, type UserProfile, type WeightUnit, type WorkoutDay, type WorkoutExercise, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { activeWorkoutRepository, closeExercise, createActiveWorkout, currentExercise, currentLoadKg, DEFAULT_REST_SECONDS, elapsedSecondsAt, emptyExerciseDraft, exerciseSecondsAt, EXTERNAL_WORKOUT_EVENT, formatClock, pauseWorkout, rateLastExercise, readyToFinish, recordSets, restRemainingAt, resumeWorkout, settleStaleWorkout, targetFor, type ActiveExerciseDraft, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
+import { shareCard } from '../services/share';
 import { workoutHaptics } from '../services/workoutActivity';
+import { useUnits } from '../state/units';
 import { ExerciseGuide } from './ExerciseGuide';
 
 interface Props {
   day: WorkoutDay;
   profile: UserProfile;
   history: WorkoutSession[];
+  countEveryRep: boolean;
   initialState?: ActiveWorkoutState | null;
   onProgress(state: ActiveWorkoutState): void;
   onExit(): void;
@@ -17,10 +20,9 @@ interface Props {
   onFinish(startedAt: string, durationMinutes: number, results: WorkoutExerciseResult[]): void;
 }
 
-interface Summary { minutes: number; results: WorkoutExerciseResult[]; feedback: string }
+interface Summary { minutes: number; results: WorkoutExerciseResult[]; feedback: string; records: ReturnType<typeof personalRecords>; volumeKg: number }
 
-const DIFFICULTY = ['Muy fácil', 'Fácil', 'Adecuado', 'Difícil', 'Muy difícil'];
-const DEFAULT_REST_SECONDS = 75;
+const DIFFICULTY: Array<[number, string]> = [[2, 'Fácil'], [3, 'Bien'], [4, 'Difícil'], [5, 'Al límite']];
 
 export class GuidedWorkoutBoundary extends Component<{ children: ReactNode; onExit(): void }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -50,13 +52,16 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function GuidedWorkout({ day, profile, history, initialState, onProgress, onExit, onDiscard, onFinish }: Props) {
+export function GuidedWorkout({ day, profile, history, countEveryRep, initialState, onProgress, onExit, onDiscard, onFinish }: Props) {
+  const units = useUnits();
   const [state, setState] = useState<ActiveWorkoutState>(() => initialState?.day.id === day.id ? initialState : createActiveWorkout(day, profile.completedAt));
-  const [rating, setRating] = useState(false);
+  const [rating, setRating] = useState(() => readyToFinish(state));
   const [summary, setSummary] = useState<Summary | null>(null);
   const [notice, setNotice] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState<'finish' | 'discard' | null>(null);
+  const [undo, setUndo] = useState<ActiveWorkoutState | null>(null);
+  const main = useRef<HTMLElement>(null);
   const restAnnounced = useRef<string | null>(null);
   const now = useNow(!summary);
 
@@ -64,15 +69,27 @@ export function GuidedWorkout({ day, profile, history, initialState, onProgress,
 
   useEffect(() => {
     const settle = () => setState((current) => settleStaleWorkout(current));
+    // Series marcadas desde la pantalla bloqueada: el guardado ya las tiene.
+    const reload = () => {
+      const stored = activeWorkoutRepository.load(profile.completedAt);
+      if (!stored || stored.day.id !== day.id) return;
+      setState(stored);
+      setUndo(null);
+      if (readyToFinish(stored)) setRating(true);
+    };
     window.addEventListener('vitamate:native-resume', settle);
-    return () => window.removeEventListener('vitamate:native-resume', settle);
-  }, []);
+    window.addEventListener(EXTERNAL_WORKOUT_EVENT, reload);
+    return () => {
+      window.removeEventListener('vitamate:native-resume', settle);
+      window.removeEventListener(EXTERNAL_WORKOUT_EVENT, reload);
+    };
+  }, [day.id, profile.completedAt]);
 
   const change = useCallback((recipe: (current: ActiveWorkoutState) => ActiveWorkoutState) => {
     setState((current) => ({ ...recipe(current), updatedAt: new Date().toISOString() }));
   }, []);
 
-  const exercise = day.exercises.find(({ id }) => id === state.queue[0]);
+  const exercise = currentExercise(state);
   const running = Boolean(state.runningSince);
   const elapsed = elapsedSecondsAt(state, now);
   const rest = restRemainingAt(state, now);
@@ -81,113 +98,129 @@ export function GuidedWorkout({ day, profile, history, initialState, onProgress,
     if (!state.restEndsAt || rest > 0 || restAnnounced.current === state.restEndsAt) return;
     restAnnounced.current = state.restEndsAt;
     if (Date.now() - Date.parse(state.restEndsAt) < 3000) workoutHaptics.done();
-    setState((current) => ({ ...current, restEndsAt: null }));
+    setState((current) => ({ ...current, restEndsAt: null, rateable: null }));
+    setUndo(null);
   }, [rest, state.restEndsAt]);
 
   const finish = (results: WorkoutExerciseResult[]) => {
     const minutes = Math.max(1, Math.round(elapsedSecondsAt(state) / 60));
-    setSummary({ minutes, results, feedback: buildWorkoutFeedback(profile, history, results, minutes) });
+    const session = { id: 'actual', workoutDayId: day.id, workoutTitle: day.title, completedAt: new Date().toISOString(), durationMinutes: minutes, perceivedEffort: 5, exerciseResults: results } satisfies WorkoutSession;
+    setSummary({ minutes, results, feedback: buildWorkoutFeedback(profile, history, results, minutes), records: personalRecords([...history, session]).filter(({ sessionId }) => sessionId === session.id), volumeKg: totalVolumeKg([session]) });
     setRating(false);
     workoutHaptics.done();
     onFinish(state.startedAt, minutes, results);
   };
 
-  if (summary) return <div className="guided-workout guided-workout--summary">
-    <div className="workout-complete-icon"><IonIcon icon={checkmarkCircle} /></div>
-    <h1>¡Listo, {profile.preferredName}!</h1>
-    <p className="summary-title">{day.title}</p>
-    <div className="completion-stats">
-      <div><strong>{summary.minutes}</strong><span>minutos</span></div>
-      <div><strong>{summary.results.length}</strong><span>{summary.results.length === 1 ? 'ejercicio' : 'ejercicios'}</span></div>
-      <div><strong>{summary.results.reduce((sum, item) => sum + item.completedReps, 0)}</strong><span>repeticiones</span></div>
-    </div>
-    <section className="feedback-card"><h2>Para tu próxima sesión</h2><p>{summary.feedback}</p></section>
-    <IonButton className="primary-button" expand="block" onClick={onExit}>Volver a mi plan</IonButton>
-  </div>;
-
+  if (summary) return <WorkoutSummary summary={summary} day={day} name={profile.preferredName} onExit={onExit} />;
   if (!exercise) return <div className="guided-workout guided-workout--summary"><h1>Este entrenamiento ya no tiene ejercicios pendientes</h1><IonButton className="primary-button" onClick={onDiscard}>Volver a mi plan</IonButton></div>;
 
   const draft = state.drafts[exercise.id] ?? emptyExerciseDraft();
   const prescription = getProgressivePrescription(exercise, history);
-  const suggestedLoad = prescription.suggestedLoadKg ?? prescription.previousLoadKg;
-  const loadInput = state.drafts[exercise.id] ? draft.loadInput : suggestedLoad?.toString() ?? '';
-  const targetReps = exercise.targetReps ? prescription.targetRepsPerSet : null;
+  const target = targetFor(state, exercise);
+  const targetReps = target.reps;
   const targetSeconds = exercise.targetSeconds ? exercise.targetSeconds * exercise.sets : null;
   const setNumber = Math.min(exercise.sets, draft.completedSets.length + 1);
   const setsDone = draft.completedSets.length >= exercise.sets;
+  const setsLeft = exercise.sets - draft.completedSets.length;
+  const plannedReps = draft.plannedReps ?? targetReps ?? 0;
+  const loadUnit = draft.loadUnit ?? units.weight;
+  const loadKg = currentLoadKg(state, exercise);
+  const loadText = draft.loadInput !== null && draft.loadKg !== undefined ? draft.loadInput : loadKg === null ? '' : String(draft.completedSets.length || draft.loadInput !== null ? loadFromKg(loadKg, loadUnit) : suggestedLoad(loadKg, loadUnit));
   const timed = Math.min(exerciseSecondsAt(state, exercise.id, now), targetSeconds ?? Number.MAX_SAFE_INTEGER);
-  const exerciseShare = targetReps ? Math.min(1, (draft.completedSets.length + draft.reps / targetReps) / exercise.sets) : targetSeconds ? timed / targetSeconds : 0;
+  const timedDone = timed >= (targetSeconds ?? 0);
+  const exerciseShare = targetReps ? Math.min(1, (draft.completedSets.length + (countEveryRep ? draft.reps / targetReps : 0)) / exercise.sets) : targetSeconds ? timed / targetSeconds : 0;
   const next = day.exercises.find(({ id }) => id === state.queue[1]);
+  const rateable = state.results.find(({ exerciseId }) => exerciseId === state.rateable);
 
-  const withDraft = (current: ActiveWorkoutState, recipe: (value: ActiveExerciseDraft) => ActiveExerciseDraft): ActiveWorkoutState => ({
+  const withDraft = (current: ActiveWorkoutState, changes: Partial<ActiveExerciseDraft>): ActiveWorkoutState => ({
     ...current,
-    drafts: { ...current.drafts, [exercise.id]: recipe(current.drafts[exercise.id] ?? { ...emptyExerciseDraft(), loadInput }) },
+    drafts: { ...current.drafts, [exercise.id]: { ...(current.drafts[exercise.id] ?? emptyExerciseDraft()), ...changes } },
   });
-  const restAfter = (current: ActiveWorkoutState): ActiveWorkoutState => {
-    const restSeconds = exercise.restSeconds || DEFAULT_REST_SECONDS;
-    return { ...current, restSeconds, restEndsAt: new Date(Date.now() + restSeconds * 1000).toISOString() };
+  /** La sugerencia se registra ya redondeada a un disco real, no como 40.82 kg. */
+  const settledLoad = (current: ActiveWorkoutState) => {
+    const value = parseDecimal(loadText);
+    return withDraft(current, { loadInput: loadText, loadUnit, loadKg: value === null ? null : weightToKg(value, loadUnit) });
+  };
+  const setLoad = (text: string, unit = loadUnit) => {
+    const value = parseDecimal(text);
+    change((current) => withDraft(current, { loadInput: text, loadUnit: unit, loadKg: value === null ? null : weightToKg(value, unit) }));
+  };
+  const stepLoad = (direction: 1 | -1) => {
+    workoutHaptics.tap();
+    const value = parseDecimal(loadText);
+    // Desde vacío se empieza en un peso real, no en 2.5.
+    if (value === null) return setLoad(loadUnit === 'lb' ? '20' : '10');
+    setLoad(String(Math.max(0, Math.round((value + direction * loadStep(loadUnit)) * 100) / 100)));
+  };
+  const toggleLoadUnit = () => {
+    const unit: WeightUnit = loadUnit === 'kg' ? 'lb' : 'kg';
+    workoutHaptics.tap();
+    setLoad(loadKg === null ? '' : String(loadFromKg(loadKg, unit)), unit);
+  };
+  const stepReps = (direction: 1 | -1) => {
+    workoutHaptics.tap();
+    change((current) => withDraft(current, { plannedReps: Math.min(99, Math.max(1, plannedReps + direction)) }));
   };
 
-  const completeSet = (completedReps: number) => {
-    if (!targetReps || setsDone) return;
-    const load = Number(loadInput.replace(',', '.'));
-    const result: WorkoutSetResult = { setNumber, targetReps, completedReps, loadKg: loadInput.trim() && Number.isFinite(load) && load >= 0 ? load : null };
-    const last = setNumber >= exercise.sets;
-    change((current) => {
-      const updated = withDraft(resumeWorkout(current), (value) => ({ ...value, reps: 0, completedSets: [...value.completedSets, result] }));
-      return last && current.queue.length < 2 ? { ...updated, restEndsAt: null } : restAfter(updated);
-    });
+  const complete = (options: { reps?: number; count?: number }) => {
+    if (setsDone) return;
+    const after = recordSets(settledLoad(state), options);
+    setUndo(state);
+    setState(after);
     setNotice('');
     workoutHaptics.set();
-    if (last) setRating(true);
+    main.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (readyToFinish(after)) setRating(true);
+  };
+  const undoLast = () => {
+    if (!undo) return;
+    workoutHaptics.tap();
+    // Se recupera el avance; el reloj general nunca retrocede.
+    setState((current) => ({ ...undo, elapsedSeconds: current.elapsedSeconds, runningSince: current.runningSince, updatedAt: new Date().toISOString() }));
+    setUndo(null);
+    setRating(false);
   };
 
   const addRep = () => {
     if (!targetReps || setsDone) return;
-    if (draft.reps + 1 >= targetReps) return completeSet(targetReps);
+    if (draft.reps + 1 >= targetReps) return complete({ reps: targetReps });
     workoutHaptics.tap();
-    change((current) => withDraft({ ...resumeWorkout(current), restEndsAt: null }, (value) => ({ ...value, reps: value.reps + 1, repTimestamps: [...value.repTimestamps, new Date().toISOString()] })));
+    change((current) => withDraft({ ...resumeWorkout(current), restEndsAt: null }, { reps: draft.reps + 1, repTimestamps: [...draft.repTimestamps, new Date().toISOString()] }));
   };
   const removeRep = () => {
     workoutHaptics.tap();
-    change((current) => withDraft(current, (value) => ({ ...value, reps: Math.max(0, value.reps - 1), repTimestamps: value.repTimestamps.slice(0, -1) })));
+    change((current) => withDraft(current, { reps: Math.max(0, draft.reps - 1), repTimestamps: draft.repTimestamps.slice(0, -1) }));
   };
 
   const stopExerciseTimer = (current: ActiveWorkoutState): ActiveWorkoutState => {
     if (!current.exerciseRunningSince) return current;
-    const seconds = Math.min(exerciseSecondsAt(current, exercise.id), targetSeconds ?? Number.MAX_SAFE_INTEGER);
-    return { ...withDraft(current, (value) => ({ ...value, timedSeconds: seconds })), exerciseRunningSince: null };
+    return { ...withDraft(current, { timedSeconds: Math.min(exerciseSecondsAt(current, exercise.id), targetSeconds ?? Number.MAX_SAFE_INTEGER) }), exerciseRunningSince: null };
   };
   const toggleExerciseTimer = () => {
     workoutHaptics.tap();
     change((current) => current.exerciseRunningSince ? stopExerciseTimer(current) : { ...resumeWorkout(current), exerciseRunningSince: new Date().toISOString(), restEndsAt: null });
   };
-  const endTimedExercise = () => { change(stopExerciseTimer); setRating(true); };
+  const endTimedExercise = (seconds?: number) => {
+    const stopped = stopExerciseTimer(resumeWorkout(state));
+    const settled = seconds === undefined ? stopped : withDraft(stopped, { timedSeconds: seconds });
+    setUndo(state);
+    workoutHaptics.set();
+    if (state.queue.length < 2) { setState(settled); setRating(true); return; }
+    const restSeconds = exercise.restSeconds || DEFAULT_REST_SECONDS;
+    setState({ ...closeExercise(settled), restSeconds, restEndsAt: new Date(Date.now() + restSeconds * 1000).toISOString() });
+  };
 
   const postpone = () => {
     if (state.queue.length < 2) return;
     setNotice(`${exercise.name} quedó al final.`);
     setRating(false);
+    setUndo(null);
     change((current) => { const stopped = stopExerciseTimer(current); return { ...stopped, queue: [...stopped.queue.slice(1), stopped.queue[0]], restEndsAt: null }; });
-  };
-
-  const resultFor = (difficulty: number): WorkoutExerciseResult => ({
-    exerciseId: exercise.id, exerciseSlug: exercise.slug, exerciseName: exercise.name, targetReps,
-    completedReps: draft.completedSets.reduce((sum, set) => sum + set.completedReps, 0),
-    targetSeconds, completedSeconds: timed, difficulty, repTimestamps: draft.repTimestamps,
-    sets: targetReps ? draft.completedSets : undefined, prescribedLoadKg: prescription.suggestedLoadKg,
-  });
-
-  const rate = (difficulty: number) => {
-    const results = [...state.results, resultFor(difficulty)];
-    if (state.queue.length < 2) return finish(results);
-    workoutHaptics.tap();
-    setRating(false); setNotice('');
-    change((current) => ({ ...current, results, queue: current.queue.slice(1), exerciseRunningSince: null }));
   };
 
   const partial = draft.completedSets.length > 0 || timed > 0;
   const finishedCount = state.results.length + (partial ? 1 : 0);
+  const undoLabel = undo && <button type="button" onClick={undoLast}>Deshacer</button>;
 
   return <div className="guided-workout">
     <header className="guided-header">
@@ -200,12 +233,13 @@ export function GuidedWorkout({ day, profile, history, initialState, onProgress,
     <div className="guided-segments" role="img" aria-label={`Ejercicio ${state.results.length + 1} de ${day.exercises.length}`}>
       {day.exercises.map((item, index) => <i key={item.id}><span style={{ transform: `scaleX(${index < state.results.length ? 1 : index === state.results.length ? exerciseShare : 0})` }} /></i>)}
     </div>
-    <main>
+    <main key={exercise.id} ref={main}>
       {!running && <p className="guided-notice guided-notice--paused">{state.autoPaused ? 'La pausamos porque llevabas mucho sin registrar nada. Toca el reloj para seguir.' : 'En pausa. Toca el reloj para seguir.'}</p>}
       {notice && <p className="guided-notice">{notice}</p>}
+      {rateable && <section className="rate-strip" aria-label={`Dificultad de ${rateable.exerciseName}`}><p>¿Cómo se sintió <strong>{rateable.exerciseName}</strong>?</p><div>{DIFFICULTY.map(([value, label]) => <button type="button" key={value} onClick={() => { workoutHaptics.tap(); setState((current) => rateLastExercise(current, value)); }}>{label}</button>)}</div></section>}
       <p className="guided-step">Ejercicio {state.results.length + 1} de {day.exercises.length}</p>
       <h1>{exercise.name}</h1>
-      <p className="guided-note">{exercise.note}</p>
+      {!rateable && <p className="guided-note">{exercise.note}</p>}
 
       {targetReps ? <>
         <ol className="set-row" aria-label="Series">
@@ -214,22 +248,30 @@ export function GuidedWorkout({ day, profile, history, initialState, onProgress,
             return <li key={index} className={done ? 'is-complete' : index === draft.completedSets.length ? 'is-current' : ''}>
               <small>Serie {index + 1}</small>
               <strong>{done ? <><IonIcon icon={checkmark} />{done.completedReps}</> : targetReps}</strong>
-              <small>{done ? (done.loadKg === null ? 'reps' : `${done.loadKg} kg`) : 'reps'}</small>
+              <small>{done && done.loadKg !== null ? formatLoad(done.loadKg, loadUnit) : 'reps'}</small>
             </li>;
           })}
         </ol>
-        <section className="rep-counter">
+        {countEveryRep && <section className="rep-counter">
           <button type="button" className="rep-adjust" onClick={removeRep} disabled={draft.reps === 0} aria-label="Restar repetición"><IonIcon icon={remove} /></button>
           <button type="button" className="rep-main" onClick={addRep} disabled={setsDone} aria-label={`Sumar repetición. Llevas ${draft.reps} de ${targetReps}`}>
             <span key={draft.reps}>{draft.reps}</span><small>de {targetReps} repeticiones</small>
           </button>
           <button type="button" className="rep-adjust" onClick={addRep} disabled={setsDone} aria-label="Sumar repetición"><IonIcon icon={add} /></button>
+        </section>}
+        <section className="set-steppers">
+          {!countEveryRep && <div className="stepper"><span className="stepper-label">Reps</span>
+            <button type="button" onClick={() => stepReps(-1)} disabled={setsDone || plannedReps <= 1} aria-label="Una repetición menos"><IonIcon icon={remove} /></button>
+            <output aria-live="polite">{plannedReps}</output>
+            <button type="button" onClick={() => stepReps(1)} disabled={setsDone} aria-label="Una repetición más"><IonIcon icon={add} /></button>
+          </div>}
+          <div className="stepper"><span className="stepper-label">Peso <button type="button" className="unit-toggle" onClick={toggleLoadUnit} aria-label={`Unidad: ${loadUnit}. Cambiar a ${loadUnit === 'kg' ? 'libras' : 'kilos'}`}><b className={loadUnit === 'kg' ? 'is-active' : ''}>kg</b><b className={loadUnit === 'lb' ? 'is-active' : ''}>lb</b></button></span>
+            <button type="button" onClick={() => stepLoad(-1)} disabled={!parseDecimal(loadText)} aria-label={`Bajar ${loadStep(loadUnit)} ${loadUnit}`}><IonIcon icon={remove} /></button>
+            <input aria-label={`Peso en ${loadUnit}`} inputMode="decimal" enterKeyHint="done" value={loadText} placeholder="–" onChange={(event) => setLoad(event.target.value.replace(/[^\d.,]/g, '').slice(0, 6))} />
+            <button type="button" onClick={() => stepLoad(1)} aria-label={`Subir ${loadStep(loadUnit)} ${loadUnit}`}><IonIcon icon={add} /></button>
+          </div>
         </section>
-        <section className="load-card">
-          <label htmlFor="set-load"><strong>Peso de esta serie</strong><small>{prescription.previousLoadKg === null ? 'Primera vez: busca tu referencia' : `Última vez: ${prescription.previousLoadKg} kg`}</small></label>
-          <span className="load-input"><input id="set-load" inputMode="decimal" enterKeyHint="done" value={loadInput} placeholder="0" onChange={(event) => { const value = event.target.value.replace(/[^\d.,]/g, '').slice(0, 6); change((current) => withDraft(current, (item) => ({ ...item, loadInput: value }))); }} /> kg</span>
-          <p>{prescription.progressionNote}</p>
-        </section>
+        <p className="guided-tip">{prescription.previousLoadKg === null ? '' : `Última vez: ${formatLoad(prescription.previousLoadKg, loadUnit)}. `}{convertText(prescription.progressionNote, { ...units, weight: loadUnit })}</p>
       </> : <section className="timer-counter">
         <strong>{formatClock(timed)}</strong>
         <span>de {formatClock(targetSeconds ?? 0)}</span>
@@ -243,27 +285,32 @@ export function GuidedWorkout({ day, profile, history, initialState, onProgress,
       {rest > 0 && <div className="rest-strip" role="timer" aria-label={`Descanso: ${formatClock(rest)}`}>
         <i style={{ transform: `scaleX(${state.restSeconds ? Math.min(1, rest / state.restSeconds) : 0})` }} />
         <span><small>Descanso</small><strong>{formatClock(rest)}</strong></span>
+        {undoLabel}
         <button type="button" onClick={() => change((current) => ({ ...current, restSeconds: current.restSeconds + 15, restEndsAt: current.restEndsAt ? new Date(Date.parse(current.restEndsAt) + 15_000).toISOString() : null }))}>+15 s</button>
         <button type="button" onClick={() => change((current) => ({ ...current, restEndsAt: null }))} aria-label="Saltar descanso"><IonIcon icon={playSkipForward} /></button>
       </div>}
       {targetReps
-        ? <button type="button" className="guided-primary" onClick={() => setsDone ? setRating(true) : completeSet(draft.reps || targetReps)}>
-          {setsDone ? 'Continuar' : draft.reps ? `Terminar serie con ${draft.reps}` : `Completar serie ${setNumber} · ${targetReps} reps`}
-        </button>
-        : <div className="guided-action-row">
-          <button type="button" className="guided-primary" onClick={timed >= (targetSeconds ?? 0) ? endTimedExercise : toggleExerciseTimer}>
-            {timed >= (targetSeconds ?? 0) ? 'Continuar' : state.exerciseRunningSince ? 'Pausar' : timed ? 'Seguir' : 'Iniciar'}
+        ? setsDone
+          ? <button type="button" className="guided-primary" onClick={() => setRating(true)}>Terminar entrenamiento</button>
+          : <>
+            <button type="button" className="guided-primary guided-primary--set" onClick={() => complete({ reps: countEveryRep ? draft.reps || targetReps : plannedReps })}><strong>Hice {repsLabel(countEveryRep ? draft.reps || targetReps : plannedReps, !countEveryRep && plannedReps === targetReps)}</strong><small>Serie {setNumber} de {exercise.sets}</small></button>
+            {setsLeft > 1 && !(countEveryRep && draft.reps) && <button type="button" className="guided-all" onClick={() => complete({ count: setsLeft })}>{draft.completedSets.length ? `Ya hice las ${setsLeft} series que faltan` : `Ya hice las ${exercise.sets} series completas`}</button>}
+          </>
+        : <><div className="guided-action-row">
+          <button type="button" className="guided-primary" onClick={timedDone ? () => endTimedExercise() : toggleExerciseTimer}>
+            {timedDone ? 'Continuar' : state.exerciseRunningSince ? 'Pausar' : timed ? 'Seguir' : `Iniciar ${formatClock(targetSeconds ?? 0)}`}
           </button>
-          {timed > 0 && timed < (targetSeconds ?? 0) && <button type="button" className="guided-secondary" onClick={endTimedExercise}>Terminar</button>}
-        </div>}
+          {timed > 0 && !timedDone && <button type="button" className="guided-secondary" onClick={() => endTimedExercise()}>Terminar</button>}
+        </div>
+        {!timed && <button type="button" className="guided-all" onClick={() => endTimedExercise(targetSeconds ?? 0)}>Ya lo hice completo</button>}</>}
     </footer>}
-    {!rating && targetSeconds && state.exerciseRunningSince && timed >= targetSeconds ? <AutoComplete onReach={endTimedExercise} /> : null}
+    {!rating && targetSeconds && state.exerciseRunningSince && timedDone ? <AutoComplete onReach={() => endTimedExercise()} /> : null}
 
-    {rating && <div className="difficulty-sheet" role="dialog" aria-modal="true" aria-label="Dificultad del ejercicio"><div>
-      <h2>¿Qué tan difícil fue?</h2>
-      <p>Con esto ajustamos el peso y las repeticiones de la próxima semana.</p>
-      <div className="difficulty-options">{DIFFICULTY.map((label, index) => <button type="button" key={label} onClick={() => rate(index + 1)}><strong>{index + 1}</strong><span>{label}</span></button>)}</div>
-      {!setsDone && timed < (targetSeconds ?? 0) && <button type="button" className="text-button" onClick={() => setRating(false)}>Seguir con el ejercicio</button>}
+    {rating && <div className="difficulty-sheet" role="dialog" aria-modal="true" aria-label="Terminar entrenamiento"><div>
+      <h2>¡Era el último!</h2>
+      <p>¿Cómo se sintió {exercise.name}? Con eso guardamos la sesión.</p>
+      <div className="difficulty-options">{DIFFICULTY.map(([value, label]) => <button type="button" key={value} onClick={() => finish(closeExercise(state, value).results)}><span>{label}</span></button>)}</div>
+      {undo ? <button type="button" className="text-button" onClick={undoLast}>Deshacer</button> : <button type="button" className="text-button" onClick={() => setRating(false)}>Volver al ejercicio</button>}
     </div></div>}
 
     <IonActionSheet isOpen={menuOpen} onDidDismiss={() => setMenuOpen(false)} header={day.title} buttons={[
@@ -278,9 +325,37 @@ export function GuidedWorkout({ day, profile, history, initialState, onProgress,
       buttons={[
         { text: 'Cancelar', role: 'cancel' },
         confirming === 'finish'
-          ? { text: 'Terminar', handler: () => finish(partial ? [...state.results, resultFor(3)] : state.results) }
+          ? { text: 'Terminar', handler: () => finish(partial ? closeExercise(state).results : state.results) }
           : { text: 'Descartar', role: 'destructive', handler: onDiscard },
       ]} />
+  </div>;
+}
+
+const repsLabel = (reps: number, whole: boolean) => reps === 1 ? '1 repetición' : whole ? `las ${reps} repeticiones` : `${reps} repeticiones`;
+
+function WorkoutSummary({ summary, day, name, onExit }: { summary: Summary; day: WorkoutDay; name: string; onExit(): void }) {
+  const units = useUnits();
+  const [message, setMessage] = useState('');
+  const reps = summary.results.reduce((sum, item) => sum + item.completedReps, 0);
+  const volume = summary.volumeKg ? formatLoad(summary.volumeKg, units.weight) : null;
+  const share = () => void shareCard({
+    art: { icon: 'workouts', tier: summary.records.length ? 3 : 4 }, value: day.title, title: summary.records[0] ? `Nuevo récord: ${summary.records[0].exerciseName}, ${formatLoad(summary.records[0].loadKg, units.weight)}` : 'Entrenamiento terminado',
+    stats: [{ value: String(summary.minutes), label: 'minutos' }, { value: String(summary.results.length), label: 'ejercicios' }, volume ? { value: volume, label: 'levantados' } : { value: String(reps), label: 'repeticiones' }],
+  }).catch(() => setMessage('No pudimos abrir el menú para compartir.'));
+  return <div className="guided-workout guided-workout--summary">
+    <div className="workout-complete-icon"><IonIcon icon={checkmarkCircle} /></div>
+    <h1>¡Listo, {name}!</h1>
+    <p className="summary-title">{day.title}</p>
+    <div className="completion-stats">
+      <div><strong>{summary.minutes}</strong><span>minutos</span></div>
+      <div><strong>{summary.results.length}</strong><span>{summary.results.length === 1 ? 'ejercicio' : 'ejercicios'}</span></div>
+      <div><strong>{volume ? volume.split(' ')[0] : reps}</strong><span>{volume ? `${units.weight} levantados` : 'repeticiones'}</span></div>
+    </div>
+    {summary.records.map((record) => <p className="summary-record" key={record.exerciseSlug}><IonIcon icon={trendingUp} /><span><strong>Nuevo récord</strong><small>{record.exerciseName} con {formatLoad(record.loadKg, units.weight)}</small></span></p>)}
+    <section className="feedback-card"><h2>Para tu próxima sesión</h2><p>{convertText(summary.feedback, units)}</p></section>
+    {message && <p className="form-error" role="alert">{message}</p>}
+    <IonButton className="primary-button" expand="block" onClick={onExit}>Continuar</IonButton>
+    <button type="button" className="guided-all" onClick={share}><IonIcon icon={shareOutline} />Compartir</button>
   </div>;
 }
 

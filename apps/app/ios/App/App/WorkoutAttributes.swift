@@ -14,6 +14,8 @@ struct WorkoutAttributes: ActivityAttributes {
         var pausedAt: Date?
         var restStart: Date?
         var restEnd: Date?
+        /// Texto del botón para marcar la serie; nil si no aplica.
+        var actionLabel: String?
     }
 
     var sessionId: String

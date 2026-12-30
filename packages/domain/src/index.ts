@@ -1,3 +1,13 @@
+import type { RoutineSchedule } from './engagement/routine.js';
+import type { MeasurementUnits } from './units.js';
+
+export * from './units.js';
+export * from './engagement/routine.js';
+export * from './engagement/progress.js';
+export * from './engagement/phrases.js';
+export * from './engagement/followUp.js';
+export * from './engagement/notices.js';
+
 export type BiologicalSexForCalculation = 'female' | 'male' | 'not_provided';
 export type PrimaryGoal =
   | 'fat_loss'
@@ -60,7 +70,10 @@ export interface UserProfile {
   consents: { terms: boolean; privacy: boolean; ai: boolean };
   locale: AppLocale;
   timezone: string;
-  units: 'metric';
+  units: 'metric' | 'imperial';
+  /** Unidades elegidas por categoría; sin valor, métrico. */
+  measurement?: MeasurementUnits;
+  routine?: RoutineSchedule;
   completedAt: string;
 }
 
@@ -975,6 +988,11 @@ export function buildWeeklyGroceryList(plan: WeeklyMealPlan, choices: Record<str
   return { items };
 }
 
+/** Lunes de la semana, como clave estable para agrupar. */
+export function getLocalWeekKey(date = new Date()): string {
+  return localDateKey(startOfLocalWeek(date));
+}
+
 export function sessionsThisWeek(sessions: WorkoutSession[], now = new Date()): WorkoutSession[] {
   const start = startOfLocalWeek(now);
   return sessions.filter((session) => new Date(session.completedAt) >= start);
@@ -1002,14 +1020,14 @@ export function getProgressivePrescription(exercise: WorkoutExercise, sessions: 
     suggestedLoadKg: previousLoadKg,
     previousLoadKg,
     previousRepsPerSet: completedRange,
-    progressionNote: `Repite ${previousTarget} repeticiones con ${previousLoadKg ?? 'el mismo peso'} hasta completar todas las series con buena técnica.`,
+    progressionNote: `Repite ${previousTarget} repeticiones con ${previousLoadKg === null ? 'el mismo peso' : `${previousLoadKg} kg`} hasta completar todas las series con buena técnica.`,
   };
   if (previousTarget < maximum) return {
     targetRepsPerSet: previousTarget + 1,
     suggestedLoadKg: previousLoadKg,
     previousLoadKg,
     previousRepsPerSet: completedRange,
-    progressionNote: `La sesión anterior completaste ${previousTarget} por serie. Mantén ${previousLoadKg ?? 'el peso'} e intenta ${previousTarget + 1} repeticiones por serie.`,
+    progressionNote: `La sesión anterior completaste ${previousTarget} por serie. Mantén ${previousLoadKg === null ? 'el peso' : `${previousLoadKg} kg`} e intenta ${previousTarget + 1} repeticiones por serie.`,
   };
   const lowerBody = ['squat', 'romanian-deadlift', 'reverse-lunge', 'leg-press', 'goblet-squat', 'backpack-romanian-deadlift', 'home-reverse-lunge', 'split-squat', 'glute-bridge'].includes(exercise.slug);
   const increment = lowerBody ? 5 : 2.5;
@@ -1023,27 +1041,23 @@ export function getProgressivePrescription(exercise: WorkoutExercise, sessions: 
   };
 }
 
+/** Lo útil para la siguiente sesión; los totales ya se ven en la pantalla de cierre. */
 export function buildWorkoutFeedback(profile: UserProfile, previousSessions: WorkoutSession[], results: WorkoutExerciseResult[], durationMinutes: number): string {
   const averageDifficulty = results.length ? results.reduce((sum, result) => sum + result.difficulty, 0) / results.length : 3;
   const recent = previousSessions.slice(0, 4);
-  const previousDuration = recent.length ? recent.reduce((sum, session) => sum + session.durationMinutes, 0) / recent.length : null;
-  const consistency = recent.length >= 3 ? 'Tu constancia reciente ya permite comparar tendencias.' : 'Estás construyendo una línea base para personalizar mejor tus próximas sesiones.';
-  const difficulty = averageDifficulty >= 4.2
-    ? 'La sesión se sintió exigente; conserva la técnica y considera reducir volumen o carga la próxima vez.'
-    : averageDifficulty <= 2
-      ? 'La sesión se sintió accesible; si la técnica fue sólida, el siguiente ajuste puede ser una pequeña progresión.'
-      : 'La dificultad quedó en un rango productivo para seguir progresando con control.';
-  const pace = previousDuration && durationMinutes < previousDuration * 0.8
-    ? 'Terminaste bastante más rápido que tu promedio: confirma que no sacrificaste descansos ni rango de movimiento.'
-    : 'El tiempo queda registrado para comparar tu ritmo sin convertirlo en una carrera.';
+  const previousDuration = recent.length >= 3 ? recent.reduce((sum, session) => sum + session.durationMinutes, 0) / recent.length : null;
   const strengthSets = results.flatMap((result) => result.sets ?? []);
   const incompleteSets = strengthSets.filter((set) => set.completedReps < set.targetReps).length;
-  const loadMessage = strengthSets.length
-    ? incompleteSets
-      ? `Registraste ${incompleteSets} ${incompleteSets === 1 ? 'serie por debajo' : 'series por debajo'} del objetivo; es información válida y la próxima sesión conservará la progresión hasta consolidarlas.`
-      : 'Completaste las series de fuerza previstas; VITAMATE usará las cargas guardadas para proponer el siguiente paso de la doble progresión.'
-    : '';
-  return `${profile.preferredName}, completaste ${results.length} ejercicios en ${durationMinutes} minutos. ${difficulty} ${loadMessage} ${pace} ${consistency}`.replace(/\s+/g, ' ').trim();
+  const parts = [averageDifficulty >= 4.2
+    ? 'Fue una sesión exigente: la próxima baja un poco la carga si la técnica se rompe.'
+    : averageDifficulty <= 2
+      ? 'La sentiste fácil. Si la técnica fue sólida, la próxima te toca subir un poco.'
+      : 'Estuvo en el punto justo para seguir progresando.'];
+  if (incompleteSets) parts.push(`${incompleteSets === 1 ? 'Una serie quedó' : `${incompleteSets} series quedaron`} abajo del objetivo: repetimos la carga hasta completarlas.`);
+  else if (strengthSets.length) parts.push('Completaste todas las series, así que ajustaremos la carga con lo que registraste.');
+  if (previousDuration && durationMinutes < previousDuration * 0.6) parts.push('Terminaste mucho más rápido de lo normal; respeta tus descansos.');
+  if (!previousSessions.length) parts.push(`Buen primer paso, ${profile.preferredName}.`);
+  return parts.join(' ');
 }
 
 export function percentage(value: number, target: number | null): number {

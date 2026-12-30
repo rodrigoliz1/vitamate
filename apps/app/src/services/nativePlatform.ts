@@ -53,7 +53,7 @@ async function handleDeepLink(urlString: string): Promise<void> {
     ? (url.host === 'auth' ? '/hoy' : `/${url.host}${url.pathname}`)
     : url.pathname;
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios']);
+  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes']);
   const destination = allowed.has(path) ? path : '/hoy';
   window.history.replaceState({}, '', `${destination}${url.searchParams.has('checkout') || url.searchParams.has('sesion') ? url.search : ''}`);
   window.dispatchEvent(new PopStateEvent('popstate'));

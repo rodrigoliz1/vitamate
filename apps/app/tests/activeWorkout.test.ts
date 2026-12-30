@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createActiveWorkout, elapsedSecondsAt, exerciseSecondsAt, formatClock, migrateLegacyWorkout, pauseWorkout, restRemainingAt, resumeWorkout, settleStaleWorkout, STALE_AFTER_MS } from '../src/data/activeWorkoutRepository.ts';
+import { createActiveWorkout, elapsedSecondsAt, emptyExerciseDraft, rateLastExercise, readyToFinish, recordSets, exerciseSecondsAt, formatClock, migrateLegacyWorkout, pauseWorkout, restRemainingAt, resumeWorkout, settleStaleWorkout, STALE_AFTER_MS } from '../src/data/activeWorkoutRepository.ts';
 
 const START = Date.parse('2026-12-29T18:00:00.000Z');
 const at = (seconds: number) => START + seconds * 1000;
@@ -52,4 +52,41 @@ test('la versión anterior conserva las series y descarta su reloj roto', () => 
 test('formato del reloj', () => {
   assert.equal(formatClock(75), '01:15');
   assert.equal(formatClock(3_725), '1:02:05');
+});
+
+const gym = { id: 'd2', title: 'Pierna', exercises: [
+  { id: 'a', slug: 'squat', name: 'Sentadilla', sets: 3, targetReps: 10, targetSeconds: null, restSeconds: 90 },
+  { id: 'b', slug: 'press', name: 'Press', sets: 2, targetReps: 8, targetSeconds: null, restSeconds: 60 },
+] } as never;
+const session = () => createActiveWorkout(gym, 'p', START, { a: { reps: 10, loadKg: 40 }, b: { reps: 8, loadKg: null } });
+
+test('una serie usa la meta y el peso sugerido, y arranca el descanso', () => {
+  const next = recordSets(session(), { now: at(30) });
+  assert.deepEqual(next.drafts.a.completedSets, [{ setNumber: 1, targetReps: 10, completedReps: 10, loadKg: 40 }]);
+  assert.equal(restRemainingAt(next, at(30)), 90);
+  assert.equal(next.queue[0], 'a');
+});
+
+test('marcar todas las series avanza al siguiente ejercicio sin preguntar', () => {
+  const one = recordSets(session(), { reps: 7, now: at(30) });
+  const next = recordSets(one, { count: 3, now: at(60) });
+  assert.equal(next.queue[0], 'b');
+  assert.equal(next.results[0].completedReps, 27);
+  assert.equal(next.results[0].difficulty, 3);
+  assert.equal(rateLastExercise(next, 4).results[0].difficulty, 4);
+});
+
+test('el último ejercicio espera confirmación y no acepta series de más', () => {
+  const last = recordSets(recordSets(session(), { count: 3, now: at(1) }), { count: 9, now: at(2) });
+  assert.equal(last.drafts.b.completedSets.length, 2);
+  assert.ok(readyToFinish(last));
+  assert.equal(recordSets(last, { now: at(3) }), last);
+  assert.equal(last.restEndsAt, null);
+});
+
+test('el peso escrito en libras se guarda en kilos y las sesiones viejas siguen abriendo', () => {
+  const typed = { ...session(), drafts: { a: { ...emptyExerciseDraft(), loadInput: '135', loadUnit: 'lb' as const, loadKg: 61.23 } } };
+  assert.equal(recordSets(typed, { now: at(1) }).drafts.a.completedSets[0].loadKg, 61.23);
+  const legacy = { ...session(), targets: undefined, drafts: { a: { ...emptyExerciseDraft(), loadInput: '42,5' } } };
+  assert.equal(recordSets(legacy, { now: at(1) }).drafts.a.completedSets[0].loadKg, 42.5);
 });

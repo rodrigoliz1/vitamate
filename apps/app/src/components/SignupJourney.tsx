@@ -67,7 +67,7 @@ export function SignupJourney(props: SignupJourneyProps) {
 
   if (stage === 'quiz') return <Onboarding
     initialProfile={props.pendingProfile}
-    initialStep={props.pendingProfile ? 7 : 0}
+    initialStep={props.pendingProfile ? 8 : 0}
     onExitToAuth={() => { setLoginReturn(nativeWelcomeEnabled ? 'intro' : 'auth'); navigate('login'); }}
     onComplete={(profile) => { props.onPendingProfile(profile); navigate('register'); }}
   />;

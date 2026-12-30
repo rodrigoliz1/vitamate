@@ -11,6 +11,15 @@
     <meta name="apple-mobile-web-app-title" content="VITAMATE" />
     <link rel="icon" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      // Fija el tema antes del primer dibujo (misma clave que state/theme.ts).
+      (function () {
+        var value = null;
+        try { value = localStorage.getItem('vitamate.theme-preference.v1'); } catch (error) { /* sin almacenamiento */ }
+        var dark = value === 'dark' || (value !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <title>VITAMATE</title>
   </head>
   <body>

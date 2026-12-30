@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
 import { Link } from 'react-router-dom';
-import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, logOutOutline, mailOutline, personCircleOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, warningOutline } from 'ionicons/icons';
+import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, createOutline, logOutOutline, mailOutline, personCircleOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, trophyOutline, warningOutline } from 'ionicons/icons';
 import { BrandMark } from '../components/BrandMark';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -112,8 +112,24 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
               <Detail label="Privacidad" value="Datos sensibles protegidos" icon={shieldCheckmarkOutline} />
             </div>
           </section>
-          <Link to="/progreso" className="account-settings-link">
+          <Link to="/ajustes" className="account-settings-link">
             <IonIcon icon={settingsOutline} />
+            <span>
+              <strong>Ajustes</strong>
+              <small>Horarios, avisos, unidades y apariencia.</small>
+            </span>
+            <IonIcon icon={chevronForward} />
+          </Link>
+          <Link to="/logros" className="account-settings-link">
+            <IonIcon icon={trophyOutline} />
+            <span>
+              <strong>Racha, metas y trofeos</strong>
+              <small>Lo que llevas ganado y lo que sigue.</small>
+            </span>
+            <IonIcon icon={chevronForward} />
+          </Link>
+          <Link to="/progreso" className="account-settings-link">
+            <IonIcon icon={createOutline} />
             <span>
               <strong>Editar metas, gustos y necesidades</strong>
               <small>Puedes volver a responder el cuestionario cuando quieras.</small>

@@ -1,14 +1,21 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
-import { alarmOutline, barbellOutline, chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline } from 'ionicons/icons';
-import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, sessionsThisWeek, summarizeNutritionDay } from '@vitamate/domain';
+import { alarmOutline, barbellOutline, settingsOutline, chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline } from 'ionicons/icons';
+import { assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, sessionsThisWeek, summarizeNutritionDay } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
+import { Flame } from '../components/Medal';
+import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import type { VitamateSnapshot } from '../data/localRepository';
+import { useEngagement } from '../state/useAchievements';
+import { WeekDots } from './Logros';
 
 const Hoy = ({ snapshot, isPremium }: { snapshot: VitamateSnapshot; isPremium: boolean }) => {
+  const [training, setTraining] = useState(() => activeWorkoutRepository.isOpen());
+  useEffect(() => activeWorkoutRepository.subscribe(() => setTraining(activeWorkoutRepository.isOpen())), []);
   const [nutritionOpen, setNutritionOpen] = useState(false);
   const { profile, nutritionTarget: target, meals } = snapshot;
+  const { history, active, streak } = useEngagement(snapshot);
   if (!profile) return null;
   const totals = summarizeNutritionDay(meals);
   const sessions = sessionsThisWeek(snapshot.workoutSessions);
@@ -22,10 +29,15 @@ const Hoy = ({ snapshot, isPremium }: { snapshot: VitamateSnapshot; isPremium: b
   const weeklyWorkout = buildWeeklyWorkoutBalance(profile, snapshot.workoutSessions);
   const date = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
+  // Con una sesión abierta, la barra inferior ya es el siguiente paso.
+  const nextStep = training ? null : findNextStep(snapshot, history, sessions.length);
+
   return <IonPage className="app-page"><IonContent fullscreen>
     <main className="page-shell dashboard-shell">
-      <header className="app-header"><BrandMark compact /><Link to="/cuenta" className="avatar-link" aria-label="Tu cuenta">{profile.preferredName.slice(0, 1).toUpperCase()}</Link></header>
-      <section className="welcome-block"><p className="page-date">{date}</p><h1>Hola, {profile.preferredName}</h1></section>
+      <header className="app-header"><BrandMark compact /><Link to="/ajustes" className="header-icon" aria-label="Ajustes"><IonIcon icon={settingsOutline} /></Link><Link to="/cuenta" className="avatar-link" aria-label="Tu cuenta">{profile.preferredName.slice(0, 1).toUpperCase()}</Link></header>
+      <section className="welcome-block"><p className="page-date">{date}</p><h1>Hola, {profile.preferredName}</h1><p className="welcome-phrase">{phraseOfDay(profile.coachStyle)}</p></section>
+      <Link to="/logros" className="streak-card" aria-label={`Racha de ${streak.current} días. Ver metas y trofeos`}><Flame lit={streak.current > 0} size={46} /><span className="streak-count"><strong>{streak.current}</strong><small>{streak.current === 1 ? 'día' : 'días'}</small></span><WeekDots days={weekDays(active, streak)} /></Link>
+      {nextStep && <Link to={nextStep.path} className={`next-step next-step--${nextStep.tone}`}><span><strong>{nextStep.title}</strong><small>{nextStep.body}</small></span><b>{nextStep.action}</b></Link>}
       {!hasTarget && <section className="safety-notice"><strong>Objetivo nutricional pendiente</strong><p>{target?.status === 'needs_professional_review' ? 'Tu cuestionario requiere revisión profesional antes de personalizar objetivos.' : 'Falta un dato necesario para calcular tu estimación.'}</p></section>}
       <div className="dashboard-grid">
         <section className={`energy-card${isPremium ? ' energy-card--interactive' : ''}${exceeded ? ' energy-card--exceeded' : ''}`} role={isPremium ? 'button' : undefined} tabIndex={isPremium ? 0 : undefined} onClick={() => isPremium && setNutritionOpen(true)} onKeyDown={(event) => { if (isPremium && (event.key === 'Enter' || event.key === ' ')) setNutritionOpen(true); }}>
@@ -45,6 +57,28 @@ const Hoy = ({ snapshot, isPremium }: { snapshot: VitamateSnapshot; isPremium: b
     </main>
   </IonContent><IonModal isOpen={nutritionOpen} onDidDismiss={() => setNutritionOpen(false)} className="balance-modal"><div className="modal-card"><header><div><p className="eyebrow">Balance semanal</p><h2>Tu margen se ajusta a tu vida</h2></div><button className="icon-button" onClick={() => setNutritionOpen(false)}><IonIcon icon={closeOutline} /></button></header>{weeklyNutrition ? <div className="weekly-balance-content"><p>No necesitas acertar cada día: la meta se evalúa de lunes a domingo. Un déficit o exceso de hoy se distribuye entre los días restantes.</p><BalanceRow label="Calorías" consumed={weeklyNutrition.consumed.calories} target={weeklyNutrition.target.calories} balance={weeklyNutrition.balance.calories} unit="kcal" /><BalanceRow label="Proteína" consumed={Math.round(weeklyNutrition.consumed.proteinG)} target={weeklyNutrition.target.proteinG} balance={Math.round(weeklyNutrition.balance.proteinG)} unit="g" /><BalanceRow label="Carbohidratos" consumed={Math.round(weeklyNutrition.consumed.carbohydratesG)} target={weeklyNutrition.target.carbohydratesG} balance={Math.round(weeklyNutrition.balance.carbohydratesG)} unit="g" /><BalanceRow label="Grasa" consumed={Math.round(weeklyNutrition.consumed.fatG)} target={weeklyNutrition.target.fatG} balance={Math.round(weeklyNutrition.balance.fatG)} unit="g" /><div className="weekly-adjustment"><strong>Referencia para cada uno de los {weeklyNutrition.daysRemaining} días restantes</strong><span>{weeklyNutrition.suggestedDailyRemainder.calories} kcal · {weeklyNutrition.suggestedDailyRemainder.proteinG}g P · {weeklyNutrition.suggestedDailyRemainder.carbohydratesG}g C · {weeklyNutrition.suggestedDailyRemainder.fatG}g G</span><small>Es una referencia flexible, no una obligación de compensar con restricciones.</small></div></div> : <p>Completa tu perfil para calcular el balance semanal.</p>}</div></IonModal></IonPage>;
 };
+
+interface NextStep { title: string; body: string; action: string; path: string; tone: 'setup' | 'care' | 'plan' }
+
+/** Una sola tarjeta: lo más útil en este momento, nunca una lista de pendientes. */
+function findNextStep(snapshot: VitamateSnapshot, history: ReturnType<typeof useEngagement>['history'], sessionsDone: number, now = new Date()): NextStep | null {
+  const { profile } = snapshot;
+  if (!profile) return null;
+  if (!snapshot.preferences.routineReviewed) return { title: '¿A qué hora comes y entrenas?', body: 'Dinos tus horarios y te acompañamos a esas horas.', action: 'Elegir', path: '/ajustes', tone: 'setup' };
+  const routine = routineFor(profile);
+  const followUp = assessFollowUp(history, routine, now);
+  if (followUp) return { title: followUp.title, body: followUp.body, action: followUp.action, path: followUp.path, tone: 'care' };
+  const days = snapshot.workoutPlan?.status === 'needs_professional_review' ? [] : snapshot.workoutPlan?.days ?? [];
+  const trainingAt = atTime(now, routine.trainingTime);
+  if (days.length && trainingPending(history, routine, now) && now.getTime() >= trainingAt.getTime() - 2 * 3_600_000) {
+    const day = days[sessionsDone % days.length];
+    return { title: `Hoy toca ${day.title}`, body: `${day.durationMinutes} min · ${day.exercises.length} ejercicios · ${routine.trainingTime}`, action: 'Empezar', path: `/entrenar?empezar=${encodeURIComponent(day.id)}`, tone: 'plan' };
+  }
+  const meal = nextMeal(history, routine, now);
+  if (!meal) return null;
+  const due = atTime(now, meal.time).getTime() <= now.getTime();
+  return { title: due ? `¿Ya hiciste tu ${MEAL_LABELS[meal.type].toLocaleLowerCase('es-MX')}?` : `Sigue: ${MEAL_LABELS[meal.type].toLocaleLowerCase('es-MX')} a las ${meal.time}`, body: due ? 'El registro toma menos de un minuto.' : 'Puedes adelantar el registro.', action: 'Registrar', path: '/nutricion', tone: 'plan' };
+}
 
 function BalanceRow({ label, consumed, target, balance, unit }: { label: string; consumed: number; target: number; balance: number; unit: string }) {
   const over = balance < 0;

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { dailyMealPlanFromWeek, localDateKey, nutritionForGrams, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem } from '@vitamate/domain';
+import { atTime, convertText, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
+import { QuantityField } from '../components/MeasureInputs';
+import { useUnits } from '../state/units';
 import { resolveUiLocale } from '../config/appFeatures';
 import { localFoodCatalog } from '../data/foodCatalog';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -63,6 +65,7 @@ const EMPTY_PERSONAL = {
 };
 
 const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateMeal, onDeleteMeal, onSavePersonalFood, onDeletePersonalFood, onSelectMealPlanOption }: Props) => {
+  const units = useUnits();
   const [mode, setMode] = useState<Mode | null>(null);
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
@@ -218,7 +221,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   const savePending = () => {
     if (!pending || pending.name.trim().length < 2) return;
     const { catalogFood: _catalogFood, ...meal } = pending;
-    if (meal.quantityGrams !== undefined && (!Number.isFinite(meal.quantityGrams) || meal.quantityGrams <= 0)) return setMessage('Ingresa una cantidad válida en gramos.');
+    if (meal.quantityGrams !== undefined && (!Number.isFinite(meal.quantityGrams) || meal.quantityGrams <= 0)) return setMessage('Ingresa una cantidad válida.');
     onAddMeal({ ...meal, occurredAt: new Date().toISOString(), mealType });
     setPending(null);
     setMode(null);
@@ -259,6 +262,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     });
   };
   const open = () => {
+    setMealType(likelyMeal(snapshot));
     setMode('chooser');
     setPending(null);
   };
@@ -389,7 +393,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                       <small>
                         {periodMode !== 'day' && `${new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' }).format(new Date(meal.occurredAt))} · `}
                         {TYPES[meal.mealType]}
-                        {meal.quantityGrams ? ` · ${meal.quantityGrams} g` : ''}
+                        {meal.quantityGrams ? ` · ${formatFood(meal.quantityGrams, units.food)}` : ''}
                       </small>
                       <strong>{meal.name}</strong>
                       <span>
@@ -485,10 +489,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               </label>
               {pending.catalogFood && (
                 <div className="portion-calculator">
-                  <label className="field">
-                    <span>Cantidad a registrar (gramos)</span>
-                    <input type="number" min="1" max="10000" step="1" inputMode="decimal" value={portionG} onChange={(e) => updateCatalogGrams(e.target.value)} />
-                  </label>
+                  <QuantityField key={pending.catalogFood.id ?? pending.catalogFood.name} label="Cantidad" grams={Number(portionG) || null} defaultUnit={defaultQuantityUnit(units)} onChange={(grams) => updateCatalogGrams(grams === null ? '' : String(grams))} />
                   <span>Referencia de la fuente: {pending.catalogFood.servingSize ?? 'sin porción declarada'} · información nutricional por 100 g</span>
                 </div>
               )}
@@ -564,7 +565,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                         <span>
                           <strong>{food.name}</strong>
                           <small>
-                            {food.brand ?? (food.source.toLowerCase().includes('usda') ? 'USDA' : food.source.toLowerCase().includes('open_food') ? 'Open Food Facts' : 'VITAMATE')} · porción sugerida {food.defaultPortionGrams ?? servingMassInGrams(food.servingSize, food.servingQuantity) ?? 100} g
+                            {food.brand ?? (food.source.toLowerCase().includes('usda') ? 'USDA' : food.source.toLowerCase().includes('open_food') ? 'Open Food Facts' : 'VITAMATE')} · porción sugerida {formatFood(food.defaultPortionGrams ?? servingMassInGrams(food.servingSize, food.servingQuantity) ?? 100, units.food)}
                           </small>
                         </span>
                         <b>
@@ -831,6 +832,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
 };
 
 function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slot: DailyMealPlanSlot; selected?: MealEntry; imageUrls: Record<string, string>; onChoose(index: 0 | 1): void; onUndo(id: string): void }) {
+  const units = useUnits();
   const selectedOption = selected ? slot.options.find((option) => option.id === selected.planOptionId) : undefined;
   const selectedImage = selectedOption ? (imageUrls[selectedOption.id] ?? selectedOption.imageUrl) : null;
   return (
@@ -891,7 +893,7 @@ function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slo
                     <h4>Ingredientes</h4>
                     <ul>
                       {option.ingredients.map((ingredient) => (
-                        <li key={ingredient}>{ingredient}</li>
+                        <li key={ingredient}>{convertText(ingredient, units)}</li>
                       ))}
                     </ul>
                   </div>
@@ -899,7 +901,7 @@ function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slo
                     <h4>Preparación</h4>
                     <ol>
                       {option.steps.map((step) => (
-                        <li key={step}>{step}</li>
+                        <li key={step}>{convertText(step, units)}</li>
                       ))}
                     </ol>
                   </div>
@@ -925,6 +927,14 @@ function PendingNumber({ label, value, onChange }: { label: string; value: numbe
     </label>
   );
 }
+/** La comida pendiente cuyo horario queda más cerca de este momento. */
+function likelyMeal(snapshot: VitamateSnapshot, now = new Date()): MealType {
+  if (!snapshot.profile) return 'snack';
+  const distance = (time: string) => Math.abs(atTime(now, time).getTime() - now.getTime());
+  const pending = pendingMeals({ ...snapshot, profile: snapshot.profile }, routineFor(snapshot.profile), now);
+  return [...pending].sort((a, b) => distance(a.time) - distance(b.time))[0]?.type ?? 'snack';
+}
+
 function toLocalDateTime(value: string): string {
   const date = new Date(value);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);

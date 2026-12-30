@@ -1,7 +1,9 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { elapsedSecondsAt, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
+import { activeWorkoutRepository, currentExercise, elapsedSecondsAt, EXTERNAL_WORKOUT_EVENT, readyToFinish, recordSets, targetFor, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
 import { notificationPermission } from './reminders';
+
+interface RemoteStep { exerciseName: string; detail: string; exerciseNumber: number; restSeconds: number; actionLabel?: string }
 
 /** Contrato con WorkoutActivityPlugin.swift (Dynamic Island, pantalla bloqueada y avisos). */
 interface WorkoutActivityPlugin {
@@ -16,7 +18,10 @@ interface WorkoutActivityPlugin {
     paused: boolean;
     restEndsAt?: number;
     restSeconds?: number;
+    actionLabel?: string;
+    steps: RemoteStep[];
   }): Promise<{ liveActivity: boolean }>;
+  drainSets(): Promise<{ completedAt: number[] }>;
   end(): Promise<void>;
 }
 
@@ -27,9 +32,45 @@ let lastPayload = '';
 export function describeSet(state: ActiveWorkoutState): string {
   const exercise = state.day.exercises.find(({ id }) => id === state.queue[0]);
   if (!exercise) return '';
+  if (readyToFinish(state)) return 'Abre VITAMATE para guardar';
   if (exercise.targetSeconds) return 'Ejercicio por tiempo';
   const done = state.drafts[exercise.id]?.completedSets.length ?? 0;
   return `Serie ${Math.min(exercise.sets, done + 1)} de ${exercise.sets}`;
+}
+
+/** Texto del botón externo; sin texto cuando hay que abrir la app. */
+function actionLabel(state: ActiveWorkoutState): string | undefined {
+  const exercise = currentExercise(state);
+  if (!exercise || readyToFinish(state)) return undefined;
+  const reps = state.drafts[exercise.id]?.plannedReps ?? targetFor(state, exercise).reps;
+  return reps ? `Hice ${reps} ${reps === 1 ? 'repetición' : 'repeticiones'}` : undefined;
+}
+
+/** Recorre lo que falta con las mismas reglas de la app, para que iOS avance solo. */
+function remainingSteps(state: ActiveWorkoutState): RemoteStep[] {
+  const steps: RemoteStep[] = [];
+  let current = state;
+  while (actionLabel(current) && steps.length < 60) {
+    current = recordSets(current);
+    steps.push({
+      exerciseName: currentExercise(current)?.name ?? '',
+      detail: describeSet(current),
+      exerciseNumber: Math.min(current.results.length + 1, current.day.exercises.length),
+      restSeconds: current.restEndsAt ? current.restSeconds : 0,
+      actionLabel: actionLabel(current),
+    });
+  }
+  return steps;
+}
+
+/** Aplica al entrenamiento guardado las series marcadas con la app atrás. */
+export async function applyRemoteSets(profileCompletedAt: string): Promise<void> {
+  if (!native) return;
+  const { completedAt } = await plugin.drainSets().catch(() => ({ completedAt: [] as number[] }));
+  const state = completedAt.length ? activeWorkoutRepository.load(profileCompletedAt) : null;
+  if (!state) return;
+  activeWorkoutRepository.save(completedAt.reduce((current, now) => recordSets(current, { now }), state));
+  window.dispatchEvent(new CustomEvent(EXTERNAL_WORKOUT_EVENT));
 }
 
 /** Refleja la sesión en iOS. Es idempotente: solo cruza al lado nativo si algo cambió. */
@@ -50,6 +91,8 @@ export async function syncWorkoutActivity(state: ActiveWorkoutState | null): Pro
     exerciseNumber: Math.min(state.results.length + 1, state.day.exercises.length),
     exerciseTotal: state.day.exercises.length,
     paused: !state.runningSince,
+    actionLabel: actionLabel(state),
+    steps: remainingSteps(state),
     ...(restEnds > Date.now() ? { restEndsAt: restEnds, restSeconds: state.restSeconds } : {}),
   };
   const fingerprint = JSON.stringify([base, state.runningSince, state.elapsedSeconds]);

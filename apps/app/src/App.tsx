@@ -11,7 +11,7 @@ import '@ionic/react/css/padding.css';
 import '@ionic/react/css/flex-utils.css';
 import '@ionic/react/css/display.css';
 import '@vitamate/design-tokens/index.css';
-import type { UserProfile } from '@vitamate/domain';
+import { METRIC_UNITS, type UserProfile } from '@vitamate/domain';
 import { Onboarding } from './components/Onboarding';
 import { SignupJourney } from './components/SignupJourney';
 import { PlanSelection } from './components/PlanSelection';
@@ -21,7 +21,14 @@ import { SubscriptionCelebration } from './components/SubscriptionCelebration';
 import { PromoTrialModal, type PromoTrialNotice } from './components/PromoTrialModal';
 import { BrandMark } from './components/BrandMark';
 import type { BillingEntitlement } from './services/api';
-import { resolveUiLocale, type ColorTheme } from './config/appFeatures';
+import { resolveUiLocale } from './config/appFeatures';
+import { Celebration } from './components/Celebration';
+import { Flame } from './components/Medal';
+import { UnitsProvider } from './state/units';
+import { useAchievements } from './state/useAchievements';
+import { useThemePreference } from './state/theme';
+import Ajustes from './pages/Ajustes';
+import Logros from './pages/Logros';
 import Coach from './pages/Coach';
 import Cuenta from './pages/Cuenta';
 import Entrenar from './pages/Entrenar';
@@ -31,7 +38,6 @@ import PlanSemanal from './pages/PlanSemanal';
 import Progreso from './pages/Progreso';
 import Recordatorios from './pages/Recordatorios';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
-import { setNativeTheme } from './services/nativePlatform';
 import { syncWorkoutActivity } from './services/workoutActivity';
 import { useVitamate } from './state/useVitamate';
 import './App.css';
@@ -41,14 +47,8 @@ import './native.css';
 // El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
 setupIonicReact({ mode: 'ios', scrollAssist: false, scrollPadding: false, inputBlurring: false });
 
-const themeStorageKey = 'vitamate.color-theme';
 const pendingProfileStorageKey = 'vitamate.pending-signup-profile.v1';
 const pendingEmailStorageKey = 'vitamate.pending-signup-email.v1';
-
-function initialTheme(): ColorTheme {
-  if (typeof window === 'undefined') return 'light';
-  return window.localStorage.getItem(themeStorageKey) === 'dark' ? 'dark' : 'light';
-}
 
 function initialPendingProfile(): UserProfile | null {
   if (typeof window === 'undefined') return null;
@@ -86,7 +86,7 @@ function AppBootScreen() {
 const App: React.FC = () => {
   const actions = useVitamate();
   const { snapshot } = actions;
-  const [theme, setTheme] = useState<ColorTheme>(initialTheme);
+  const [theme, setTheme] = useThemePreference();
   const [pendingProfile, setPendingProfile] = useState<UserProfile | null>(initialPendingProfile);
   const [pendingRegistrationEmail, setPendingRegistrationEmail] = useState<string | null>(initialPendingEmail);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
@@ -96,12 +96,6 @@ const App: React.FC = () => {
   const [promoError, setPromoError] = useState('');
   const handledCheckout = useRef<string | null>(null);
   const handledVoiceCheckout = useRef<string | null>(null);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-    window.localStorage.setItem(themeStorageKey, theme);
-    setNativeTheme(theme);
-  }, [theme]);
   useEffect(() => {
     if (actions.cloud.sessionReady && !actions.cloud.email) void syncWorkoutActivity(null);
   }, [actions.cloud.sessionReady, actions.cloud.email]);
@@ -238,6 +232,9 @@ const App: React.FC = () => {
     setPromoPresentation({ key, storage });
     setPromoNotice(notice);
   }, [actions.billing.isPremium, actions.billing.promoTrial, actions.cloud.userId, celebration, promoNotice, snapshot.planSelectionCompleted, snapshot.profile, subscriptionOpen]);
+  const units = snapshot.profile?.measurement ?? METRIC_UNITS;
+  const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice);
+  const achievements = useAchievements(snapshot, ready, units, actions.recordAchievements);
   if (!actions.cloud.sessionReady) return <AppBootScreen />;
   if (!actions.cloud.email)
     return (
@@ -286,7 +283,7 @@ const App: React.FC = () => {
 
   return (
     <IonApp>
-      <IonReactRouter>
+      <UnitsProvider units={units}><IonReactRouter>
         <IonTabs>
           <IonRouterOutlet>
             <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} />} />
@@ -298,8 +295,10 @@ const App: React.FC = () => {
               path="/coach"
               render={() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />)}
             />
-            <Route exact path="/progreso" render={() => gated('Progreso, metas y personalización', <Progreso snapshot={snapshot} onAddWeight={actions.addWeight} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onUpdateProfile={actions.updateProfile} theme={theme} onSetTheme={setTheme} health={actions.health} cloud={actions.cloud} onRequestMagicLink={actions.requestMagicLink} onSyncCloud={actions.syncCloud} onSignOutCloud={actions.signOutCloud} />)} />
+            <Route exact path="/progreso" render={() => gated('Progreso, metas y personalización', <Progreso snapshot={snapshot} onAddWeight={actions.addWeight} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onUpdateProfile={actions.updateProfile} health={actions.health} cloud={actions.cloud} onRequestMagicLink={actions.requestMagicLink} onSyncCloud={actions.syncCloud} onSignOutCloud={actions.signOutCloud} />)} />
             <Route exact path="/cuenta" render={() => <Cuenta snapshot={snapshot} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />} />
+            <Route exact path="/logros" render={() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />} />
+            <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} theme={theme} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/recordatorios" render={() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/">
               <Redirect to="/hoy" />
@@ -363,12 +362,23 @@ const App: React.FC = () => {
           />
         )}
         {celebration && <SubscriptionCelebration entitlement={celebration} isOpen onDismiss={() => setCelebration(null)} />}
-      </IonReactRouter>
+        {achievements.streakNotice !== null && <StreakNotice days={achievements.streakNotice} onDone={achievements.clearStreak} />}
+        {achievements.items.length > 0 && <Celebration items={achievements.items} onDone={achievements.clear} />}
+      </IonReactRouter></UnitsProvider>
     </IonApp>
   );
 };
 
 export default App;
+
+/** Aviso breve la primera vez que el día cuenta para la racha. */
+function StreakNotice({ days, onDone }: { days: number; onDone(): void }) {
+  useEffect(() => {
+    const timer = window.setTimeout(onDone, 3200);
+    return () => window.clearTimeout(timer);
+  }, [onDone]);
+  return <button type="button" className="streak-notice" role="status" onClick={onDone}><Flame lit size={34} /><span><strong>{days === 1 ? '¡Empezó tu racha!' : `¡${days} días de racha!`}</strong><small>Hoy ya cuenta</small></span></button>;
+}
 
 function calendarDaysUntil(value: string) {
   const now = new Date();

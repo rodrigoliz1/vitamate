@@ -38,6 +38,7 @@ export function compactCoachContext(context: CoachContext, task: CoachTask): Rec
       primaryGoal: context.profile.primaryGoal,
       coachStyle: context.profile.coachStyle,
       safetyFlags: context.profile.safetyFlags,
+      ...(context.profile.measurement ? { units: context.profile.measurement } : {}),
     },
   };
   const nutritionProfile = {
@@ -101,6 +102,7 @@ export function compactRealtimeCoachContext(context: CoachContext): Record<strin
       primaryGoal: context.profile.primaryGoal,
       coachStyle: context.profile.coachStyle,
       safetyFlags: context.profile.safetyFlags,
+      ...(context.profile.measurement ? { units: context.profile.measurement } : {}),
     },
     nutrition: {
       target: context.nutritionTarget,
