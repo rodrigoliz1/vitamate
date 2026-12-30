@@ -60,7 +60,7 @@ export function SubscriptionModal({ isOpen, onDismiss, entitlement, offers, conf
     </div>}
     {!premium && (loading || busy === 'refresh') && <p className="billing-connection-state"><IonSpinner /> Verificando tu cuenta y el catálogo…</p>}
     {!premium && !loading && statusMessage && <div className="billing-connection-error" role="alert"><strong>No pudimos verificar Premium</strong><span>{statusMessage}</span>{onRefresh && <button type="button" onClick={refresh}>Reintentar conexión</button>}</div>}
-    {!premium && !loading && !statusMessage && configured === false && <div className="billing-connection-error" role="status"><strong>Catálogo temporalmente no disponible</strong><span>Tu cuenta sí está conectada, pero el servidor de pagos todavía no devolvió los planes.</span>{onRefresh && <button type="button" onClick={refresh}>Actualizar</button>}</div>}
+    {!premium && !loading && !statusMessage && configured === false && <div className="billing-connection-error" role="status"><strong>Catálogo temporalmente no disponible</strong><span>No pudimos cargar los planes. Intenta de nuevo en un momento.</span>{onRefresh && <button type="button" onClick={refresh}>Actualizar</button>}</div>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {!premium && <button className="free-plan-link" onClick={onDismiss}>Continuar con Gratis · nutrición y entrenamientos</button>}
     <p className="subscription-legal">La suscripción se renueva automáticamente salvo cancelación. El cobro y la administración se realizan con el proveedor de la plataforma. <a href="https://vitamate.mx/terminos" target="_blank" rel="noreferrer">Términos de uso</a> · <a href="https://vitamate.mx/privacidad" target="_blank" rel="noreferrer">Aviso de privacidad</a></p>

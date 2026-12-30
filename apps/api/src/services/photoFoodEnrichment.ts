@@ -106,7 +106,11 @@ export async function enrichPhotoFoodAnalysis(analysis: PhotoFoodAnalysis, local
     const barcodeFood = /^\d{8,14}$/.test(barcode) ? await lookupBarcode(barcode) : null;
     const namedMatch = barcodeFood ? null : await lookupByName(item.name, item.brand);
     const match = barcodeFood ? { food: barcodeFood, score: 1 } : namedMatch;
-    if (!match) return { ...item, dataSource: 'vision' as const, databaseMatchName: null, databaseMatchConfidence: null };
+    // Un nombre parecido no basta: si la base da menos de la mitad o más del
+    // doble de lo que se ve en la foto, es otro producto.
+    const matched = match ? nutritionFromDatabase(match.food, item.estimatedPortionG).calories : 0;
+    const differentFood = !barcodeFood && item.calories >= 40 && (matched < item.calories * 0.5 || matched > item.calories * 2);
+    if (!match || differentFood) return { ...item, dataSource: 'vision' as const, databaseMatchName: null, databaseMatchConfidence: null };
     return {
       ...item,
       ...nutritionFromDatabase(match.food, item.estimatedPortionG),

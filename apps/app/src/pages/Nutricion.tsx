@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonRouterLink, IonSpinner, IonToast } from '@ionic/react';
+import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
+import { Link } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { dailyMealPlanFromWeek, localDateKey, nutritionForGrams, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
@@ -44,6 +45,7 @@ interface PendingMeal {
   quantityGrams?: number;
   catalogFood?: FoodCatalogItem;
 }
+const RECIPE_LEVEL = { none: 'muy fácil', basic: 'fácil', intermediate: 'media', advanced: 'avanzada' } as const;
 const TYPES: Record<MealType, string> = {
   breakfast: 'Desayuno',
   lunch: 'Comida',
@@ -327,21 +329,21 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
             <div>
               <span>Energía</span>
               <strong>
-                {totals.calories}
+                {totals.calories.toLocaleString('es-MX')}
                 <small> kcal</small>
               </strong>
             </div>
             <div>
               <span>Proteína</span>
-              <strong>{totals.proteinG}g</strong>
+              <strong>{totals.proteinG} g</strong>
             </div>
             <div>
-              <span>Carbohidratos</span>
-              <strong>{totals.carbohydratesG}g</strong>
+              <span>Carbos</span>
+              <strong>{totals.carbohydratesG} g</strong>
             </div>
             <div>
               <span>Grasa</span>
-              <strong>{totals.fatG}g</strong>
+              <strong>{totals.fatG} g</strong>
             </div>
           </section>
           {!isPremium && (
@@ -355,19 +357,72 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               <IonIcon icon={chevronForwardOutline} />
             </button>
           )}
+          {meals.length === 0 ? (
+            <section className="empty-state">
+              <span>
+                <IonIcon icon={restaurantOutline} />
+              </span>
+              <h2>Sin alimentos en este periodo</h2>
+              <p>{currentDay ? 'Empieza con una búsqueda rápida, una foto o un producto escaneado.' : 'Cambia de día o periodo para consultar otros registros.'}</p>
+              {currentDay && (
+                <IonButton fill="outline" onClick={open}>
+                  Registrar alimento
+                </IonButton>
+              )}
+            </section>
+          ) : (
+            <section className="period-meal-history">
+              <header>
+                <div>
+                  <p className="eyebrow">Historial</p>
+                  <h2>{periodMode === 'day' ? 'Comidas del día' : periodMode === 'week' ? 'Comidas de la semana' : 'Comidas del mes'}</h2>
+                </div>
+                <span>{totals.calories.toLocaleString('es-MX')} kcal</span>
+              </header>
+              <div className="meal-list">
+                {meals.map((meal) => (
+                  <article className="meal-row" key={meal.id}>
+                    <span className="meal-row__icon">
+                      <IonIcon icon={restaurantOutline} />
+                    </span>
+                    <div>
+                      <small>
+                        {periodMode !== 'day' && `${new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' }).format(new Date(meal.occurredAt))} · `}
+                        {TYPES[meal.mealType]}
+                        {meal.quantityGrams ? ` · ${meal.quantityGrams} g` : ''}
+                      </small>
+                      <strong>{meal.name}</strong>
+                      <span>
+                        {meal.proteinG}g P · {meal.carbohydratesG}g C · {meal.fatG}g G
+                      </span>
+                    </div>
+                    <strong>
+                      {meal.calories}
+                      <small> kcal</small>
+                    </strong>
+                    {!meal.planSlotId && (
+                      <button className="icon-button" aria-label={`Editar ${meal.name}`} onClick={() => setEditingMeal(meal)}>
+                        <IonIcon icon={createOutline} />
+                      </button>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
           {dailyPlan && (
             <section className="meal-plan-section">
               <header>
                 <div>
                   <p className="eyebrow">Plan alimenticio personalizado</p>
-                  <h2>Dos opciones para cada comida</h2>
-                  <p>Este día pertenece al mismo plan que tu lista semanal del súper.</p>
+                  <h2>Tu plan de hoy</h2>
+                  <p>Elige una opción por comida; tu lista del súper usa el mismo plan.</p>
                 </div>
                 <div className="meal-plan-header-actions">
                   <span>{snapshot.profile?.mealsPerDay} comidas</span>
-                  <IonRouterLink routerLink="/plan-semanal">
-                    <IonIcon icon={cartOutline} /> Lista semanal del súper
-                  </IonRouterLink>
+                  <Link to="/plan-semanal">
+                    <IonIcon icon={cartOutline} /> Ver semana y lista del súper
+                  </Link>
                 </div>
               </header>
               {dailyPlan.status === 'needs_professional_review' ? (
@@ -406,59 +461,6 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                 </div>
               )}
               <p className="meal-plan-note">{dailyPlan.note}</p>
-            </section>
-          )}
-          {meals.length === 0 ? (
-            <section className="empty-state">
-              <span>
-                <IonIcon icon={restaurantOutline} />
-              </span>
-              <h2>Sin alimentos en este periodo</h2>
-              <p>{currentDay ? 'Empieza con una búsqueda rápida, una foto o un producto escaneado.' : 'Cambia de día o periodo para consultar otros registros.'}</p>
-              {currentDay && (
-                <IonButton fill="outline" onClick={open}>
-                  Registrar alimento
-                </IonButton>
-              )}
-            </section>
-          ) : (
-            <section className="period-meal-history">
-              <header>
-                <div>
-                  <p className="eyebrow">Historial</p>
-                  <h2>Alimentos del {periodMode === 'day' ? 'día' : periodMode === 'week' ? 'periodo semanal' : 'mes'}</h2>
-                </div>
-                <span>{totals.calories.toLocaleString('es-MX')} kcal</span>
-              </header>
-              <div className="meal-list">
-                {meals.map((meal) => (
-                  <article className="meal-row" key={meal.id}>
-                    <span className="meal-row__icon">
-                      <IonIcon icon={restaurantOutline} />
-                    </span>
-                    <div>
-                      <small>
-                        {periodMode !== 'day' && `${new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' }).format(new Date(meal.occurredAt))} · `}
-                        {TYPES[meal.mealType]} · {meal.source}
-                        {meal.quantityGrams ? ` · ${meal.quantityGrams} g` : ''}
-                      </small>
-                      <strong>{meal.name}</strong>
-                      <span>
-                        {meal.proteinG}g P · {meal.carbohydratesG}g C · {meal.fatG}g G
-                      </span>
-                    </div>
-                    <strong>
-                      {meal.calories}
-                      <small> kcal</small>
-                    </strong>
-                    {!meal.planSlotId && (
-                      <button className="icon-button" aria-label={`Editar ${meal.name}`} onClick={() => setEditingMeal(meal)}>
-                        <IonIcon icon={createOutline} />
-                      </button>
-                    )}
-                  </article>
-                ))}
-              </div>
             </section>
           )}
         </main>
@@ -562,7 +564,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                         <span>
                           <strong>{food.name}</strong>
                           <small>
-                            {food.brand ?? food.source.replaceAll('_', ' ')} · porción sugerida {food.defaultPortionGrams ?? servingMassInGrams(food.servingSize, food.servingQuantity) ?? 100} g
+                            {food.brand ?? (food.source.toLowerCase().includes('usda') ? 'USDA' : food.source.toLowerCase().includes('open_food') ? 'Open Food Facts' : 'VITAMATE')} · porción sugerida {food.defaultPortionGrams ?? servingMassInGrams(food.servingSize, food.servingQuantity) ?? 100} g
                           </small>
                         </span>
                         <b>
@@ -876,11 +878,11 @@ function MealPlanSlotCard({ slot, selected, imageUrls, onChoose, onUndo }: { slo
                   <span>
                     <b>
                       Opción {index + 1}
-                      {slot.selectedOptionIndex === index ? ' · elegida para la semana' : ''}
+                      {slot.selectedOptionIndex === index ? ' · en tu semana' : ''}
                     </b>
                     <strong>{option.name}</strong>
                     <small>
-                      <IonIcon icon={timeOutline} /> {option.prepMinutes} min · {option.difficulty}
+                      <IonIcon icon={timeOutline} /> {option.prepMinutes} min · {RECIPE_LEVEL[option.difficulty]}
                     </small>
                   </span>
                 </summary>
@@ -940,7 +942,7 @@ function nutritionPeriod(anchor: Date, mode: PeriodMode): { start: Date; end: Da
         weekday: 'long',
         day: 'numeric',
         month: 'long',
-        year: 'numeric',
+        ...(start.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' as const }),
       }).format(start),
     };
   }

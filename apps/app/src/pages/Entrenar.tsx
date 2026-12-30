@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonRouterLink } from '@ionic/react';
+import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
+import { Link, useHistory, useLocation } from 'react-router-dom';
 import { barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { buildWeeklyWorkoutBalance, generateStarterWorkoutPlan, sessionsThisWeek, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
@@ -8,7 +9,8 @@ import { GuidedWorkout, GuidedWorkoutBoundary } from '../components/GuidedWorkou
 import { resolveUiLocale } from '../config/appFeatures';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { exerciseGuideUrls } from '../data/staticMedia';
-import { activeWorkoutRepository, createActiveWorkout, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
+import { activeWorkoutRepository, createActiveWorkout, elapsedSecondsAt, formatClock, resumeWorkout, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
+import { requestWorkoutNotifications } from '../services/workoutActivity';
 
 interface Props {
   snapshot: VitamateSnapshot;
@@ -29,8 +31,13 @@ interface Props {
 
 const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout }: Props) => {
   const profile = snapshot.profile;
-  const activeProgress = useRef<ActiveWorkoutState | null>(profile ? activeWorkoutRepository.load(profile.completedAt) : null);
-  const [activeDay, setActiveDay] = useState<WorkoutDay | null>(() => activeProgress.current?.day ?? null);
+  const location = useLocation();
+  const router = useHistory();
+  const profileKey = profile?.completedAt ?? '';
+  const activeProgress = useRef<ActiveWorkoutState | null>(null);
+  const [saved, setSaved] = useState<ActiveWorkoutState | null>(() => activeWorkoutRepository.load(profileKey));
+  const [activeDay, setActiveDay] = useState<WorkoutDay | null>(null);
+  const [replacement, setReplacement] = useState<WorkoutDay | null>(null);
   const guides = exerciseGuideUrls;
   const [editing, setEditing] = useState<WorkoutSession | null>(null);
   const [environment, setEnvironment] = useState<TrainingEnvironment>(() => (profile?.trainingPreference === 'home' ? 'home' : 'gym'));
@@ -53,21 +60,42 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
     [plan, guides],
   );
 
+  useEffect(() => activeWorkoutRepository.subscribe(() => setSaved(activeWorkoutRepository.load(profileKey))), [profileKey]);
+
+  const openWorkout = useCallback((progress: ActiveWorkoutState) => {
+    activeProgress.current = progress;
+    setActiveDay(progress.day);
+  }, []);
+  // La barra de sesión, la Dynamic Island y los avisos entran por aquí.
+  useEffect(() => {
+    if (location.pathname !== '/entrenar' || !new URLSearchParams(location.search).has('sesion')) return;
+    const current = activeWorkoutRepository.load(profileKey);
+    if (current) openWorkout(current);
+    router.replace('/entrenar');
+  }, [location.pathname, location.search, openWorkout, profileKey, router]);
+
   const closeWorkout = () => {
-    document.body.classList.remove('guided-workout-active');
+    activeProgress.current = null;
     setActiveDay(null);
+  };
+  const discardWorkout = () => {
+    activeWorkoutRepository.clear();
+    closeWorkout();
   };
   const saveWorkoutProgress = useCallback((progress: ActiveWorkoutState) => {
     activeProgress.current = progress;
     activeWorkoutRepository.save(progress);
   }, []);
-  const startWorkout = (day: WorkoutDay) => {
+  const beginWorkout = (day: WorkoutDay) => {
     if (!profile) return;
-    const saved = activeWorkoutRepository.load(profile.completedAt);
-    const progress = saved?.day.id === day.id ? saved : createActiveWorkout(day, profile.completedAt);
-    activeProgress.current = progress;
-    activeWorkoutRepository.save(progress);
-    setActiveDay(progress.day);
+    void requestWorkoutNotifications();
+    openWorkout(createActiveWorkout(day, profile.completedAt));
+  };
+  const startWorkout = (day: WorkoutDay) => {
+    const current = activeWorkoutRepository.load(profileKey);
+    if (!current) beginWorkout(day);
+    else if (current.day.id === day.id) openWorkout(resumeWorkout(current));
+    else setReplacement(day);
   };
 
   return (
@@ -87,7 +115,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
             <div>
               <p className="eyebrow">Decisión de hoy</p>
               <h2 id="training-location-title">¿Dónde vas a entrenar?</h2>
-              <p>Puedes cambiarlo cada día. VITAMATE mantiene la misma estructura semanal y adapta ejercicios, equipo y progresión.</p>
+              <p>Cámbialo cuando quieras; adaptamos los ejercicios.</p>
             </div>
             <div className="training-location-options" role="group" aria-label="Lugar del entrenamiento">
               <button type="button" className={environment === 'gym' ? 'is-active' : ''} aria-pressed={environment === 'gym'} onClick={() => setEnvironment('gym')}>
@@ -113,7 +141,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                 <h2>
                   {balance.caloriesBurned} / {balance.targetCalories} kcal
                 </h2>
-                <p>{balance.remainingCalories ? `Te faltan aproximadamente ${balance.remainingCalories} kcal de actividad. Puedes repartirlas en los días que mejor encajen contigo; VITACOACH ajustará la sugerencia al tipo de ejercicio que prefieras.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
+                <p>{balance.remainingCalories ? `Te faltan unas ${balance.remainingCalories} kcal de actividad esta semana. Repártelas como mejor te quede.` : 'Objetivo semanal cubierto. Prioriza recuperación y movimiento que disfrutes.'}</p>
               </div>
               <span>
                 <IonIcon icon={flameOutline} />
@@ -122,9 +150,9 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   {balance.sessions} / {balance.targetSessions} sesiones
                 </small>
               </span>
-              <IonRouterLink routerLink={`/coach?draft=${encodeURIComponent('Registra mi actividad física: ')}`}>
+              <Link to={`/coach?draft=${encodeURIComponent('Registra mi actividad física: ')}`}>
                 <IonIcon icon={chatbubbleEllipsesOutline} /> Registrar otro entrenamiento
-              </IonRouterLink>
+              </Link>
             </section>
           )}
           {plan?.status === 'needs_professional_review' ? (
@@ -167,7 +195,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   </ol>
                   <IonButton expand="block" className="primary-button" onClick={() => startWorkout(day)}>
                     <IonIcon slot="start" icon={playCircleOutline} />
-                    Iniciar entrenamiento
+                    {saved?.day.id === day.id ? 'Continuar entrenamiento' : 'Iniciar entrenamiento'}
                   </IonButton>
                 </article>
               ))}
@@ -212,15 +240,26 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
               initialState={activeProgress.current}
               onProgress={saveWorkoutProgress}
               onExit={closeWorkout}
+              onDiscard={discardWorkout}
               onFinish={(startedAt, duration, results) => {
                 activeWorkoutRepository.clear();
-                activeProgress.current = null;
                 onCompleteWorkout(activeDay, startedAt, duration, results);
               }}
             />
           </GuidedWorkoutBoundary>
         </section>
       )}
+      <IonAlert
+        isOpen={Boolean(replacement)}
+        onDidDismiss={() => setReplacement(null)}
+        header="Tienes un entrenamiento abierto"
+        message={saved ? `${saved.day.title} · ${formatClock(elapsedSecondsAt(saved))}. Puedes continuarlo o descartarlo para empezar otro.` : ''}
+        buttons={[
+          { text: 'Continuar el abierto', handler: () => { if (saved) openWorkout(resumeWorkout(saved)); } },
+          { text: 'Descartar y empezar otro', role: 'destructive', handler: () => { if (replacement) { activeWorkoutRepository.clear(); beginWorkout(replacement); } } },
+          { text: 'Cancelar', role: 'cancel' },
+        ]}
+      />
       <IonModal isOpen={Boolean(editing)} onDidDismiss={() => setEditing(null)}>
         <div className="modal-card">
           <header>

@@ -19,7 +19,7 @@
       "enabled": true
     },
     "Keyboard": {
-      "resize": "ionic",
+      "resize": "none",
       "style": "light",
       "resizeOnFullScreen": true,
       "autoBackdropColor": "auto"
@@ -31,7 +31,7 @@
       "showSpinner": false
     },
     "StatusBar": {
-      "overlaysWebView": false,
+      "overlaysWebView": true,
       "style": "light",
       "backgroundColor": "#F8F6EF"
     },

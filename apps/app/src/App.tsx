@@ -30,11 +30,16 @@ import Nutricion from './pages/Nutricion';
 import PlanSemanal from './pages/PlanSemanal';
 import Progreso from './pages/Progreso';
 import Recordatorios from './pages/Recordatorios';
+import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
+import { setNativeTheme } from './services/nativePlatform';
+import { syncWorkoutActivity } from './services/workoutActivity';
 import { useVitamate } from './state/useVitamate';
 import './App.css';
 import './features.css';
+import './native.css';
 
-setupIonicReact({ mode: 'ios' });
+// El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
+setupIonicReact({ mode: 'ios', scrollAssist: false, scrollPadding: false, inputBlurring: false });
 
 const themeStorageKey = 'vitamate.color-theme';
 const pendingProfileStorageKey = 'vitamate.pending-signup-profile.v1';
@@ -95,7 +100,11 @@ const App: React.FC = () => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
     window.localStorage.setItem(themeStorageKey, theme);
+    setNativeTheme(theme);
   }, [theme]);
+  useEffect(() => {
+    if (actions.cloud.sessionReady && !actions.cloud.email) void syncWorkoutActivity(null);
+  }, [actions.cloud.sessionReady, actions.cloud.email]);
   useEffect(() => {
     const cloudEmail = actions.cloud.email?.trim().toLocaleLowerCase('es-MX');
     if (!cloudEmail || !actions.cloud.snapshotReady || !pendingProfile || cloudEmail !== pendingRegistrationEmail) return;
@@ -324,6 +333,7 @@ const App: React.FC = () => {
             </IonTabButton>
           </IonTabBar>
         </IonTabs>
+        <ActiveWorkoutBar profileCompletedAt={snapshot.profile.completedAt} />
         <SubscriptionModal isOpen={subscriptionOpen} onDismiss={() => setSubscriptionOpen(false)} entitlement={actions.billing.entitlement} offers={actions.billing.offers} configured={actions.billing.configured} loading={actions.billing.busy} statusMessage={actions.billing.message} native={actions.billing.native} onRefresh={actions.billing.refresh} onPurchase={actions.billing.purchase} onManage={actions.billing.manage} onRestore={actions.billing.restore} onLeavingForCheckout={actions.completePlanSelection} />
         {promoNotice && (
           <PromoTrialModal

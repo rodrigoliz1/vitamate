@@ -1,6 +1,7 @@
 import type { CoachAttachment, CoachContext, CoachConversationMessage, CoachLongTermMemory, CoachReply } from '../providers/openaiCoach.js';
 import { OpenAiCoachProvider } from '../providers/openaiCoach.js';
 import { recalculateMealFromSources, tryDeterministicCoachBatch, tryDeterministicCoachReply } from './coachDeterministic.js';
+import { estimateMealWithAi, type MealEstimator } from './mealEstimator.js';
 import { classifyIntentHint, intentFromReply, type CoachIntent } from './coachIntent.js';
 
 export interface CoachOrchestrationResult {
@@ -13,7 +14,7 @@ export interface CoachOrchestrationResult {
  * intent routing; providers are restricted to extraction/conversation and do
  * not receive database credentials or mutate domain state. */
 export class CoachOrchestrator {
-  constructor(private readonly provider = new OpenAiCoachProvider()) {}
+  constructor(private readonly provider = new OpenAiCoachProvider(), private readonly estimator: MealEstimator = estimateMealWithAi) {}
 
   async draft(input: {
     context: CoachContext;
@@ -33,8 +34,9 @@ export class CoachOrchestrator {
           input.context.timezone,
           input.context.locale,
           input.context.profile.weightKg,
+          this.estimator,
         );
-    if (batch) return { intent: intentFromReply(batch), reply: batch, path: 'deterministic' };
+    if (batch) return { intent: intentFromReply(batch), reply: batch, path: batch.model === 'none' ? 'deterministic' : 'ai' };
     const deterministic = input.attachment?.imageDataUrl || input.attachment?.document
       ? null
       : await tryDeterministicCoachReply(
@@ -43,8 +45,9 @@ export class CoachOrchestrator {
           input.context.timezone,
           input.context.locale,
           input.context.profile.weightKg,
+          this.estimator,
         );
-    if (deterministic) return { intent: intentFromReply(deterministic), reply: deterministic, path: 'deterministic' };
+    if (deterministic) return { intent: intentFromReply(deterministic), reply: deterministic, path: deterministic.model === 'none' ? 'deterministic' : 'ai' };
     let reply = await this.provider.reply(
       input.context,
       input.history,
@@ -54,29 +57,37 @@ export class CoachOrchestrator {
       input.conversationSummary,
       input.safetyIdentifier,
     );
-    // El modelo puede extraer la descripción, pero nunca se acepta como
-    // calculadora nutricional. Antes de mostrar el borrador, el motor vuelve a
-    // resolver cada componente contra VITAMATE/USDA y sustituye sus cifras.
+    // El modelo conversacional entiende de qué comida se habla ("regístralo"),
+    // pero no calcula: las cifras salen del catálogo o del estimador validado.
+    // Con foto se conservan las suyas, porque es el único que vio el plato.
     if (reply.action?.type === 'log_meal' && reply.action.meal) {
-      const extractedMeal = reply.action.meal;
-      const sourced = await recalculateMealFromSources({
-        description: extractedMeal.name,
-        mealType: extractedMeal.mealType,
-        occurredAt: extractedMeal.occurredAt,
+      const extracted = reply.action.meal;
+      const english = input.context.locale === 'en-US';
+      const sourced = input.attachment?.imageDataUrl ? null : await recalculateMealFromSources({
+        description: extracted.name,
+        mealType: extracted.mealType,
+        occurredAt: extracted.occurredAt,
         timezone: input.context.timezone,
         locale: input.context.locale,
+        estimator: this.estimator,
       });
-      if (sourced) {
-        reply = { ...reply, action: { type: 'log_meal', meal: sourced } };
-      } else {
-        reply = {
-          ...reply,
-          message: input.context.locale === 'en-US'
-            ? 'I understood the meal, but I could not validate its ingredients against the food sources. Add amounts or edit the foods before saving.'
-            : 'Entendí la comida, pero no pude validar sus ingredientes con las fuentes alimentarias. Agrega cantidades o corrige los alimentos antes de guardarla.',
-          action: null,
-        };
-      }
+      const meal = sourced ?? {
+        ...extracted,
+        components: [{ name: extracted.name.slice(0, 160), amount: 1, unit: 'porción', grams: null, source: 'estimate' as const, sourceId: null, confidence: 'LOW' as const }],
+        confidence: 'LOW' as const,
+        dataSource: 'estimate',
+        sourceReference: null,
+        estimationNote: 'Estimación de VITACOACH; ajusta las cifras si tu porción fue distinta.',
+      };
+      reply = {
+        ...reply,
+        action: { type: 'log_meal', meal },
+        message: sourced
+          ? (english
+              ? `${meal.name}: about ${meal.calories} kcal and ${meal.proteinG} g of protein. Check it and confirm to save it.`
+              : `${meal.name}: unas ${meal.calories} kcal y ${meal.proteinG} g de proteína. Revísalo y confirma para guardarlo.`)
+          : reply.message,
+      };
     }
     const intent = intentFromReply(reply);
     return { intent: intent === 'CHAT_ONLY' && hint !== 'CHAT_ONLY' ? hint : intent, reply, path: 'ai' };

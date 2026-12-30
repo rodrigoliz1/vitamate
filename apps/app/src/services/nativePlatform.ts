@@ -1,6 +1,6 @@
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { Keyboard } from '@capacitor/keyboard';
+import { Keyboard, KeyboardStyle } from '@capacitor/keyboard';
 import { Network } from '@capacitor/network';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -22,6 +22,27 @@ export function dismissNativeKeyboard(): void {
   if (Capacitor.isNativePlatform()) void Keyboard.hide().catch(() => undefined);
 }
 
+export function setNativeTheme(theme: 'light' | 'dark'): void {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#101713' : '#F7F5EF');
+  if (!Capacitor.isNativePlatform()) return;
+  // En Capacitor, Style.Light significa texto oscuro sobre fondo claro.
+  void StatusBar.setStyle({ style: theme === 'dark' ? Style.Dark : Style.Light }).catch(() => undefined);
+  void Keyboard.setStyle({ style: theme === 'dark' ? KeyboardStyle.Dark : KeyboardStyle.Light }).catch(() => undefined);
+}
+
+/** La barra ^ v ✓ tapa el chat; en formularios numéricos sí hace falta su botón Listo. */
+export function setKeyboardAccessory(visible: boolean): void {
+  if (isNativeIos) void Keyboard.setAccessoryBarVisible({ isVisible: visible }).catch(() => undefined);
+}
+
+/** Centra el campo activo dentro de la lista que lo contiene, ya con la altura reducida. */
+function revealFocusedField(): void {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLElement) || !field.matches('input, textarea, select')) return;
+  if (field.closest('.coach-composer')) return;
+  field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
 async function handleDeepLink(urlString: string): Promise<void> {
   let url: URL;
   try { url = new URL(urlString); } catch { return; }
@@ -34,7 +55,7 @@ async function handleDeepLink(urlString: string): Promise<void> {
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
   const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios']);
   const destination = allowed.has(path) ? path : '/hoy';
-  window.history.replaceState({}, '', `${destination}${url.searchParams.has('checkout') ? url.search : ''}`);
+  window.history.replaceState({}, '', `${destination}${url.searchParams.has('checkout') || url.searchParams.has('sesion') ? url.search : ''}`);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
@@ -42,10 +63,11 @@ export async function initializeNativePlatform(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   document.documentElement.classList.add('capacitor-native', `capacitor-${Capacitor.getPlatform()}`);
   await Promise.allSettled([
-    StatusBar.setStyle({ style: Style.Light }),
-    StatusBar.setOverlaysWebView({ overlay: false }),
-    StatusBar.setBackgroundColor({ color: '#F8F6EF' }),
+    StatusBar.setOverlaysWebView({ overlay: true }),
     Keyboard.setAccessoryBarVisible({ isVisible: true }),
+    // El documento nunca se desplaza: solo lo hacen las listas internas. Así iOS
+    // no empuja la pantalla completa al enfocar un campo.
+    Keyboard.setScroll({ isDisabled: true }),
   ]);
   await initializeReminderNotifications().catch(() => undefined);
   const updateNetwork = (connected: boolean) => {
@@ -58,6 +80,13 @@ export async function initializeNativePlatform(): Promise<void> {
   await Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => {
     document.documentElement.classList.add('native-keyboard-open');
     document.documentElement.style.setProperty('--native-keyboard-height', `${keyboardHeight}px`);
+    window.requestAnimationFrame(() => {
+      revealFocusedField();
+      window.dispatchEvent(new CustomEvent('vitamate:keyboard'));
+    });
+  });
+  document.addEventListener('focusin', () => {
+    if (document.documentElement.classList.contains('native-keyboard-open')) window.requestAnimationFrame(revealFocusedField);
   });
   await Keyboard.addListener('keyboardWillHide', () => {
     document.documentElement.classList.remove('native-keyboard-open');

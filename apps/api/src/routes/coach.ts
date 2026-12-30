@@ -6,6 +6,7 @@ import { compactRealtimeCoachContext, compactCoachContext, selectRelevantMemorie
 import { listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, seedCoachMemories } from '../repositories/coachRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { recalculateMealFromSources } from '../services/coachDeterministic.js';
+import { estimateMealWithAi } from '../services/mealEstimator.js';
 import { recordAiUsage } from '../services/openaiUsage.js';
 import { config } from '../config.js';
 import { verifySupabaseAccessToken } from '../services/supabase.js';
@@ -303,8 +304,10 @@ export async function coachRoutes(app: FastifyInstance) {
     if (token && !userId) return reply.code(401).send({ code: 'INVALID_SESSION', message: 'Tu sesión venció. Vuelve a iniciar sesión.' });
     if (!userId) return reply.code(401).send({ code: 'AUTH_REQUIRED', message: 'Inicia sesión para recalcular este alimento.' });
     await requirePremium(userId);
+    if (!(await allowPersistentRequest(`recalculate:${userId}`, 20)))
+      return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de volver a calcular.' });
     const body = recalculateMealSchema.parse(request.body);
-    const meal = await recalculateMealFromSources(body);
+    const meal = await recalculateMealFromSources({ ...body, estimator: estimateMealWithAi });
     if (!meal) return reply.code(422).send({ code: 'FOOD_NOT_RESOLVED', message: 'No encontramos datos suficientes en las fuentes alimentarias. Puedes ajustar los valores manualmente.' });
     return { meal, source: 'vitamate+external' };
   });

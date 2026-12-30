@@ -50,7 +50,7 @@ function nativeNotification(reminder: WellnessReminder, weekday: number, time: s
 }
 
 function navigateFromNotification(path = '/recordatorios') {
-  const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/coach', '/hoy']);
+  const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy']);
   const destination = allowed.has(path) ? path : '/recordatorios';
   window.history.pushState({}, '', destination);
   window.dispatchEvent(new PopStateEvent('popstate'));

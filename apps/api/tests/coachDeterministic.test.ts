@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { normalizeEstimatedItem, type MealEstimator } from '../src/services/mealEstimator.js';
 import { tryDeterministicCoachBatch, tryDeterministicCoachReply } from '../src/services/coachDeterministic.js';
 
 const now = '2026-07-16T07:00:00.000Z';
@@ -163,4 +164,53 @@ test('interpreta media hora y una hora y media sin omitir el entrenamiento', asy
     const reply = await tryDeterministicCoachReply(`Hice ${duration} de pesas`, now, 'America/Mexico_City', 'es-MX');
     assert.equal(reply?.action?.workout?.durationMinutes, expected);
   }
+});
+
+const meal = async (message: string, estimator?: MealEstimator) =>
+  (await tryDeterministicCoachReply(message, now, 'America/Mexico_City', 'es-MX', 70, estimator))?.action?.meal;
+
+test('dos platos de pozole se calculan por plato, no como 100 g', async () => {
+  for (const text of ['Comi dos platos de pozole', 'Comí 2 platos de pozole rojo']) {
+    const result = await meal(text);
+    assert.ok(result, text);
+    assert.equal(result.calories, 920);
+    assert.equal(result.proteinG, 60);
+    assert.equal(result.components?.[0].grams, 1000);
+  }
+});
+
+test('las porciones de platillos comunes caen en rangos realistas', async () => {
+  const cases: Array<[string, number, number]> = [
+    ['Comí un plato de pozole', 380, 560], ['Cené 3 tacos al pastor', 550, 800], ['Comí una orden de tacos de suadero', 700, 1000],
+    ['Desayuné dos tamales verdes', 600, 850], ['Comí una torta de milanesa', 550, 800], ['Comí media torta de jamón', 260, 400],
+    ['Tomé una coca', 130, 150], ['Desayuné 2 huevos revueltos con frijoles refritos', 350, 450], ['Comí un plato grande de menudo', 400, 520],
+    ['Comí 200 g de arroz blanco', 250, 270], ['Desayuné café con leche y pan dulce', 380, 480], ['Comí caldo de pollo', 220, 340],
+    ['Cené 2 rebanadas de pizza', 520, 680], ['Tomé dos cervezas', 280, 320], ['Comí una hamburguesa con queso y papas', 800, 1000],
+  ];
+  for (const [text, minimum, maximum] of cases) {
+    const result = await meal(text);
+    assert.ok(result, `Sin resolver: ${text}`);
+    assert.ok(result.calories >= minimum && result.calories <= maximum, `${text}: ${result.calories} kcal`);
+  }
+});
+
+test('no confunde un alimento desconocido con otro parecido', async () => {
+  for (const text of ['Comí fresas', 'Comí pastel de carne de puerco', 'Comí papas cocidas', 'Comí ensalada de atún con aguacate', 'Registra mi peso 80 kg', 'Registra 2 vasos de agua']) {
+    assert.equal(await meal(text), undefined, text);
+  }
+});
+
+test('lo desconocido usa el estimador y multiplica las porciones en código', async () => {
+  const estimator: MealEstimator = async () => ({
+    items: [normalizeEstimatedItem({ name: 'Mixiote', servings: 2, servingUnit: 'pieza', gramsPerServing: 250, caloriesPerServing: 90, proteinGPerServing: 30, carbohydratesGPerServing: 6, fatGPerServing: 20, alcoholic: false })!],
+    model: 'test', usage: { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, totalTokens: 2 },
+  });
+  const result = await meal('Comí dos mixiotes de borrego', estimator);
+  assert.equal(result?.calories, 648, 'Las calorías incoherentes con los macros se corrigen');
+  assert.equal(result?.components?.[0].source, 'estimate');
+});
+
+test('descarta estimaciones físicamente imposibles', () => {
+  const base = { name: 'x', servings: 1, servingUnit: 'plato', gramsPerServing: 50, caloriesPerServing: 500, proteinGPerServing: 60, carbohydratesGPerServing: 20, fatGPerServing: 10, alcoholic: false };
+  assert.equal(normalizeEstimatedItem(base), null);
 });

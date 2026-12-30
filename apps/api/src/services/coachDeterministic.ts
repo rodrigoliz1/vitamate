@@ -1,54 +1,11 @@
-import { FoodRepository } from '../repositories/foodRepository.js';
-import { UsdaProvider } from '../providers/usda.js';
 import type { CoachReply } from '../providers/openaiCoach.js';
-import type { NormalizedFood } from '../types.js';
 import { calculateEnergyExpenditure } from './energyExpenditure.js';
+import type { MealEstimator } from './mealEstimator.js';
+import { normalizeFoodText, resolveIngredient, splitMealDescription, sumMacros, type NutritionConfidence, type ResolvedIngredient } from './mealResolver.js';
 
-const foods = new FoodRepository();
-const usda = new UsdaProvider();
-const COMMON_PORTION_GRAMS: Record<string, number> = {
-  apple: 180,
-  banana: 118,
-  egg: 50,
-  'corn-tortilla': 28,
-  'flour-tortilla': 45,
-  beans: 120,
-  avocado: 150,
-  machaca: 100,
-  beef: 100,
-  'salsa-macha': 15,
-  'chicken-breast': 120,
-  rice: 150,
-  oats: 240,
-  'greek-yogurt': 150,
-  salmon: 150,
-  tuna: 130,
-  ham: 30,
-  'whole-milk': 240,
-  coffee: 240,
-  'steak-taco': 100,
-  'pastor-taco': 100,
-  cheese: 30,
-  horchata: 355,
-  'double-burger': 280,
-  fries: 120,
-  'pepperoni-pizza': 110,
-  'red-chilaquiles': 300,
-  cream: 15,
-};
+type Locale = 'es-MX' | 'en-US';
 
-type NutritionConfidence = 'HIGH' | 'MEDIUM' | 'LOW';
-type MealComponent = {
-  name: string;
-  amount: number;
-  unit: string;
-  grams: number | null;
-  source: 'vitamate' | 'usda' | 'open_food_facts' | 'user' | 'estimate';
-  sourceId: string | null;
-  confidence: NutritionConfidence;
-};
-
-export async function tryDeterministicCoachReply(message: string, currentDateTime: string, timezone: string, locale: 'es-MX' | 'en-US', weightKg = 70): Promise<CoachReply | null> {
+export async function tryDeterministicCoachReply(message: string, currentDateTime: string, timezone: string, locale: Locale, weightKg = 70, estimator?: MealEstimator): Promise<CoachReply | null> {
   const sleep = extractSleepLog(message);
   if (sleep) {
     const endedAt = new Date(currentDateTime);
@@ -78,117 +35,93 @@ export async function tryDeterministicCoachReply(message: string, currentDateTim
     };
   }
 
-  const compositeMeal = await extractCompositeMealLog(message, currentDateTime, timezone, locale);
-  if (compositeMeal) return compositeMeal;
-
   const lookup = extractLookup(message);
   if (lookup) {
-    const food = await bestFood(lookup);
+    const food = await resolveIngredient(lookup);
     if (!food) return null;
-    const grams = COMMON_PORTION_GRAMS[food.externalId ?? ''] ?? food.servingWeightGrams ?? 100;
-    const macros = macrosFor(food, grams);
-    const replyMessage = locale === 'en-US'
-      ? `${food.name}: an estimated ${grams} g serving provides ${macros.calories} kcal, ${macros.proteinG} g protein, ${macros.carbohydratesG} g carbohydrates and ${macros.fatG} g fat. Adjust the amount if your serving was different.`
-      : `${food.name}: una porción estimada de ${grams} g aporta ${macros.calories} kcal, ${macros.proteinG} g de proteína, ${macros.carbohydratesG} g de carbohidratos y ${macros.fatG} g de grasa. Ajusta la cantidad si tu porción fue distinta.`;
-    return noModelReply(replyMessage, 'nutrition');
+    const { macros, component } = food;
+    return noModelReply(locale === 'en-US'
+      ? `${component.name}, ${component.amount} ${component.unit} (about ${component.grams} g): ${macros.calories} kcal, ${macros.proteinG} g protein, ${macros.carbohydratesG} g carbohydrates and ${macros.fatG} g fat. It is an estimate; tell me if your serving was different.`
+      : `${component.name}, ${component.amount} ${component.unit} (unos ${component.grams} g): ${macros.calories} kcal, ${macros.proteinG} g de proteína, ${macros.carbohydratesG} g de carbohidratos y ${macros.fatG} g de grasa. Es una estimación; dime si tu porción fue distinta.`, 'nutrition');
   }
 
-  const log = extractSimpleFoodLog(message);
-  if (!log) return null;
-  const food = await bestFood(log.food);
-  if (!food) return null;
-  const baseGrams = COMMON_PORTION_GRAMS[food.externalId ?? ''] ?? food.servingWeightGrams ?? 100;
-  const grams = log.unit === 'g' ? log.quantity : log.unit === 'kg' ? log.quantity * 1000 : baseGrams * log.quantity;
-  const macros = macrosFor(food, grams);
-  const occurredAt = new Date(currentDateTime).toISOString();
-  const mealType = inferMealType(new Date(currentDateTime), timezone);
-  const replyMessage = locale === 'en-US'
-    ? `I prepared ${food.name} (${Math.round(grams)} g) as an editable estimate. Review the portion before saving.`
-    : `Preparé ${food.name} (${Math.round(grams)} g) como estimación editable. Revisa la porción antes de guardarla.`;
-  return {
-    ...noModelReply(replyMessage, 'meal_log'),
-    action: {
-      type: 'log_meal',
-      meal: {
-        name: `${food.name} · ${Math.round(grams)} g`,
-        mealType,
-        occurredAt,
-        ...macros,
-        components: [componentFor(food, log.quantity, log.unit, grams, log.unit === 'count')],
-        confidence: confidenceFor(food, log.unit === 'count'),
-        dataSource: food.source,
-        sourceReference: food.externalId,
-        estimationNote: log.unit === 'count' ? 'El peso de la porción se estimó con una porción estándar editable.' : null,
-        entrySource: 'chat',
-      },
-    },
-  };
+  return prepareMealLog(message, currentDateTime, timezone, locale, estimator);
 }
 
-export async function tryDeterministicCoachBatch(message: string, currentDateTime: string, timezone: string, locale: 'es-MX' | 'en-US', weightKg = 70): Promise<CoachReply | null> {
+export async function tryDeterministicCoachBatch(message: string, currentDateTime: string, timezone: string, locale: Locale, weightKg = 70, estimator?: MealEstimator): Promise<CoachReply | null> {
   const clauses = message
     .replace(/(?:[.!?]+|\b(?:adem[aá]s|tambi[eé]n|despu[eé]s|en la tarde|en la noche)\b)\s*/gi, '\n')
     .split(/\n+/)
     .map((clause) => clause.trim().replace(/^(?:y|luego)\s+/i, ''))
     .filter((clause) => clause.length >= 4);
   if (clauses.length < 2 || clauses.length > 8) return null;
-  const replies = await Promise.all(clauses.map((clause) => tryDeterministicCoachReply(clause, currentDateTime, timezone, locale, weightKg)));
+  const replies = await Promise.all(clauses.map((clause) => tryDeterministicCoachReply(clause, currentDateTime, timezone, locale, weightKg, estimator)));
   const actions = replies.flatMap((reply) => reply?.action ? [reply.action] : []);
   if (actions.length < 2) return null;
+  const missed = clauses.filter((clause, index) => !replies[index]?.action && consumedMealDescription(clause));
+  const missedNote = !missed.length ? '' : locale === 'en-US'
+    ? ` I could not estimate: ${missed.join('; ')}. Tell me the amounts to add it.`
+    : ` No pude estimar: ${missed.join('; ')}. Dime las cantidades y lo agrego.`;
+  const billed = replies.filter((reply): reply is CoachReply => Boolean(reply && reply.model !== 'none'));
   const messageText = locale === 'en-US'
     ? `I prepared ${actions.length} editable records from your message. Review each one before saving.`
     : `Preparé ${actions.length} registros editables a partir de tu mensaje. Revisa cada uno antes de guardarlo.`;
-  return { ...noModelReply(messageText, 'general'), action: actions[0], actions };
+  return {
+    ...noModelReply(messageText + missedNote, 'general'),
+    ...(billed.length ? {
+      model: billed[0].model,
+      usage: billed.reduce((sum, { usage }) => ({
+        inputTokens: sum.inputTokens + usage.inputTokens, cachedInputTokens: sum.cachedInputTokens + usage.cachedInputTokens,
+        outputTokens: sum.outputTokens + usage.outputTokens, totalTokens: sum.totalTokens + usage.totalTokens,
+      }), { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, totalTokens: 0 }),
+    } : {}),
+    action: actions[0],
+    actions,
+  };
 }
 
-async function extractCompositeMealLog(message: string, currentDateTime: string, timezone: string, locale: 'es-MX' | 'en-US'): Promise<CoachReply | null> {
+async function prepareMealLog(message: string, currentDateTime: string, timezone: string, locale: Locale, estimator?: MealEstimator): Promise<CoachReply | null> {
   const parsed = consumedMealDescription(message);
   if (!parsed) return null;
-  const segments = parsed.description
-    .replace(/^(?:un|una)\s+(?:bowl|taz[oó]n|plato)\s+con\s+/i, '')
-    .replace(/\s+(?:y|e|con)\s+/gi, ',')
-    .split(/[,;]+/)
-    .map((item) => item.trim().replace(/^(?:y|e)\s+/i, ''))
-    .filter(Boolean);
+  const whole = await resolveIngredient(parsed.description);
+  const segments = whole ? [parsed.description] : splitMealDescription(parsed.description);
   if (!segments.length || segments.length > 12) return null;
-  const ingredients = await Promise.all(segments.map(resolveMealIngredient));
-  if (ingredients.some((ingredient) => !ingredient)) return null;
-  const resolved = ingredients.filter((ingredient): ingredient is NonNullable<typeof ingredient> => Boolean(ingredient));
-  const totals = resolved.reduce(
-    (summary, ingredient) => ({
-      calories: summary.calories + ingredient.macros.calories,
-      proteinG: summary.proteinG + ingredient.macros.proteinG,
-      carbohydratesG: summary.carbohydratesG + ingredient.macros.carbohydratesG,
-      fatG: summary.fatG + ingredient.macros.fatG,
-    }),
-    { calories: 0, proteinG: 0, carbohydratesG: 0, fatG: 0 },
-  );
-  const mealType = parsed.mealType ?? inferMealType(new Date(currentDateTime), timezone);
-  const mealName = segments.join(', ').slice(0, 180);
-  const rounded = {
-    calories: Math.round(totals.calories),
-    proteinG: Math.round(totals.proteinG * 10) / 10,
-    carbohydratesG: Math.round(totals.carbohydratesG * 10) / 10,
-    fatG: Math.round(totals.fatG * 10) / 10,
-  };
+  const ingredients = whole ? [whole] : await Promise.all(segments.map(resolveIngredient));
+  let resolved = ingredients.filter((ingredient): ingredient is ResolvedIngredient => Boolean(ingredient));
+  let billing: Pick<CoachReply, 'model' | 'usage'> | null = null;
+  if (resolved.length !== ingredients.length) {
+    // Algo no está en el catálogo. Se estima el plato completo en lugar de
+    // sustituirlo por el alimento más parecido.
+    const estimate = await estimator?.(parsed.description, locale).catch(() => null);
+    if (!estimate) return null;
+    resolved = estimate.items;
+    billing = { model: estimate.model, usage: estimate.usage };
+  }
+  const totals = sumMacros(resolved.map(({ macros }) => macros));
+  const cleanName = parsed.description.trim().replace(/\s+/g, ' ');
+  const name = `${cleanName.charAt(0).toLocaleUpperCase('es-MX')}${cleanName.slice(1)}`.slice(0, 180);
+  const detail = resolved.length > 1
+    ? `\n${resolved.map(({ component, macros }) => `- ${component.name}: ${macros.calories} kcal`).join('\n')}`
+    : '';
   const replyMessage = locale === 'en-US'
-    ? `I prepared ${mealName} as an editable estimate: ${rounded.calories} kcal and ${rounded.proteinG} g protein. Review it before saving.`
-    : `Preparé ${mealName} como estimación editable: ${rounded.calories} kcal y ${rounded.proteinG} g de proteína. Revísalo antes de guardarlo.`;
+    ? `I estimate ${totals.calories} kcal and ${totals.proteinG} g of protein for this meal.${detail}\nCheck the portions and confirm to save it.`
+    : `Calculo ${totals.calories} kcal y ${totals.proteinG} g de proteína en esta comida.${detail}\nRevisa las porciones y confirma para guardarla.`;
   return {
     ...noModelReply(replyMessage, 'meal_log'),
+    ...(billing ?? {}),
     action: {
       type: 'log_meal',
       meal: {
-        name: mealName,
-        mealType,
+        name,
+        mealType: parsed.mealType ?? inferMealType(new Date(currentDateTime), timezone),
         occurredAt: new Date(currentDateTime).toISOString(),
-        ...rounded,
-        components: resolved.map((ingredient) => ingredient.component),
-        confidence: lowestConfidence(resolved.map((ingredient) => ingredient.component.confidence)),
-        dataSource: [...new Set(resolved.map((ingredient) => ingredient.component.source))].join('+'),
-        sourceReference: resolved.map((ingredient) => ingredient.component.sourceId).filter(Boolean).join(',').slice(0, 240) || null,
-        estimationNote: resolved.some((ingredient) => ingredient.estimatedPortion)
-          ? 'Una o más porciones se convirtieron a gramos con medidas estándar; puedes corregirlas antes de guardar.'
+        ...totals,
+        components: resolved.map(({ component }) => component),
+        confidence: lowestConfidence(resolved.map(({ component }) => component.confidence)),
+        dataSource: [...new Set(resolved.map(({ component }) => component.source))].join('+'),
+        sourceReference: resolved.map(({ component }) => component.sourceId).filter(Boolean).join(',').slice(0, 240) || null,
+        estimationNote: resolved.some(({ estimatedPortion }) => estimatedPortion)
+          ? 'Las porciones se calcularon con medidas habituales; puedes corregirlas antes de guardar.'
           : null,
         entrySource: 'chat',
       },
@@ -214,149 +147,12 @@ function consumedMealDescription(message: string): { description: string; mealTy
   const requested = text.match(/^(?:registra|reg[ií]strame|agrega|agr[eé]game|a[nñ]ade)\s+(?:(?:mi|el|la)\s+)?(?:(desayuno|comida|almuerzo|cena|colaci[oó]n)\s+)?(.+)$/i);
   if (!requested?.[2]) return null;
   const noun = normalizeFoodText(requested[1] ?? '');
+  if (!noun && /\b(?:entrenamiento|entreno|actividad|ejercicio|rutina|peso|sueno|siesta|agua|pasos|recordatorio|meta|objetivo|plan|menu|lista|super|cita|medida)\b/.test(normalizeFoodText(requested[2]))) return null;
   return { description: requested[2], mealType: noun === 'desayuno' ? 'breakfast' : noun === 'cena' ? 'dinner' : noun === 'colacion' ? 'snack' : noun ? 'lunch' : null };
-}
-
-async function resolveMealIngredient(segment: string): Promise<{ macros: ReturnType<typeof macrosFor>; component: MealComponent; estimatedPortion: boolean } | null> {
-  const normalized = normalizeFoodText(segment);
-  let quantity = 1;
-  let unit = 'pieza';
-  let grams: number | null = null;
-  let estimatedPortion = true;
-  let query = normalized;
-  query = query.replace(/^(?:un|una)\s+(?:bowl|tazon|plato)\s+(?:de\s+)?/, '');
-  if (/^(?:un|una)\s+poco\s+de\s+/.test(query)) {
-    quantity = 15;
-    unit = 'g';
-    grams = quantity;
-    query = query.replace(/^(?:un|una)\s+poco\s+de\s+/, '');
-  } else if (/^(?:una?\s+)?guarnicion\s+de\s+/.test(query)) {
-    quantity = 120;
-    unit = 'g';
-    grams = quantity;
-    query = query.replace(/^(?:una?\s+)?guarnicion\s+de\s+/, '');
-  } else {
-    const fraction = query.match(/^(?:medi[oa]|1\/2)\s+(?:(taza|porcion|pieza|aguacate)\s+)?(?:de\s+)?(.+)$/);
-    if (fraction?.[2]) {
-      quantity = 0.5;
-      unit = fraction[1] ?? 'porcion';
-      query = fraction[1] === 'aguacate' ? `aguacate ${fraction[2]}` : fraction[2];
-    }
-    const amount = fraction ? null : query.match(/^(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gramos?|mg|miligramos?|ml|mililitros?|l|litros?|tazas?|cdas?|cucharadas?|cdtas?|cucharaditas?|piezas?|porciones?|rebanadas?)?\s*(?:de\s+)?(.+)$/);
-    if (amount?.[3]) {
-      quantity = Number(amount[1].replace(',', '.'));
-      const rawUnit = amount[2] ?? 'pieza';
-      unit = normalizeUnit(rawUnit);
-      grams = explicitMassInGrams(quantity, unit);
-      query = amount[3];
-    } else {
-      const wordAmount = fraction ? null : query.match(/^(un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(.+)$/);
-      if (wordAmount?.[2]) {
-        quantity = ({ un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 } as Record<string, number>)[wordAmount[1]];
-        query = wordAmount[2];
-      }
-    }
-  }
-  query = query.replace(/^(?:piezas?|porciones?|rebanadas?|tazas?)\s+(?:de\s+)?/, '');
-  const food = await bestFood(canonicalFoodQuery(query));
-  if (!food) return null;
-  if (grams === null) {
-    const portion = COMMON_PORTION_GRAMS[food.externalId ?? ''] ?? food.servingWeightGrams ?? 100;
-    const unitMultiplier = unit === 'taza' ? 1 : unit === 'cucharada' ? 15 / portion : unit === 'cucharadita' ? 5 / portion : 1;
-    grams = portion * quantity * unitMultiplier;
-  } else {
-    estimatedPortion = false;
-  }
-  return {
-    macros: macrosFor(food, grams),
-    component: componentFor(food, quantity, unit, grams, estimatedPortion),
-    estimatedPortion,
-  };
-}
-
-function normalizeUnit(value: string): string {
-  const unit = normalizeFoodText(value);
-  if (/^kg|^kilo/.test(unit)) return 'kg';
-  if (/^mg|^miligram/.test(unit)) return 'mg';
-  if (/^g|^gram/.test(unit)) return 'g';
-  if (/^ml|^mililitro/.test(unit)) return 'ml';
-  if (/^l$|^litro/.test(unit)) return 'l';
-  if (/^taza/.test(unit)) return 'taza';
-  if (/^cda$|^cucharada/.test(unit)) return 'cucharada';
-  if (/^cdta$|^cucharadita/.test(unit)) return 'cucharadita';
-  if (/^rebanada/.test(unit)) return 'rebanada';
-  if (/^porcion/.test(unit)) return 'porcion';
-  return 'pieza';
-}
-
-function explicitMassInGrams(quantity: number, unit: string): number | null {
-  if (unit === 'kg') return quantity * 1_000;
-  if (unit === 'mg') return quantity / 1_000;
-  if (unit === 'g') return quantity;
-  // Para alimentos acuosos, ml≈g es una aproximación visible, nunca precisión oculta.
-  if (unit === 'ml') return quantity;
-  if (unit === 'l') return quantity * 1_000;
-  return null;
-}
-
-function confidenceFor(food: NormalizedFood, estimatedPortion: boolean): NutritionConfidence {
-  if (food.source === 'vitamate' && !estimatedPortion) return 'HIGH';
-  if (food.source === 'vitamate' || (food.source === 'usda' && !estimatedPortion)) return 'MEDIUM';
-  return 'LOW';
-}
-
-function componentFor(food: NormalizedFood, amount: number, unit: string, grams: number, estimatedPortion: boolean): MealComponent {
-  return {
-    name: food.name,
-    amount: Math.round(amount * 100) / 100,
-    unit,
-    grams: Math.round(grams * 10) / 10,
-    source: food.source,
-    sourceId: food.externalId,
-    confidence: confidenceFor(food, estimatedPortion),
-  };
 }
 
 function lowestConfidence(values: NutritionConfidence[]): NutritionConfidence {
   return values.includes('LOW') ? 'LOW' : values.includes('MEDIUM') ? 'MEDIUM' : 'HIGH';
-}
-
-function canonicalFoodQuery(value: string): string {
-  const query = normalizeFoodText(value).replace(/^(?:el|la|los|las|de)\s+/, '').trim();
-  if (/tortilla.*(?:maiz|mais)/.test(query)) return 'tortilla de maiz';
-  if (/tortilla.*harina/.test(query)) return 'tortilla de harina';
-  if (/tortilla/.test(query)) return 'tortilla de maiz';
-  if (/huevo/.test(query)) return 'huevo';
-  if (/frijol/.test(query)) return 'frijoles';
-  if (/machaca/.test(query)) return 'machaca';
-  if (/salsa\s+macha/.test(query)) return 'salsa macha';
-  if (/carne|res/.test(query)) return 'carne de res';
-  if (/pechuga.*pollo|pollo/.test(query)) return 'pechuga de pollo';
-  if (/arroz/.test(query)) return 'arroz blanco';
-  if (/avena/.test(query)) return 'avena';
-  if (/yogur/.test(query)) return 'yogurt griego';
-  if (/platano|banana/.test(query)) return 'platano';
-  if (/manzana/.test(query)) return 'manzana';
-  if (/aguacate/.test(query)) return 'aguacate';
-  if (/salmon/.test(query)) return 'salmon';
-  if (/atun/.test(query)) return 'atun';
-  if (/jamon/.test(query)) return 'jamon de pierna';
-  if (/leche/.test(query)) return 'leche entera';
-  if (/cafe/.test(query)) return 'cafe americano';
-  if (/tacos?.*bistec|bistec/.test(query)) return 'taco de bistec';
-  if (/tacos?.*(?:pastor)|pastor/.test(query)) return 'taco al pastor';
-  if (/queso/.test(query)) return 'queso semiduro';
-  if (/horchata/.test(query)) return 'agua de horchata';
-  if (/hamburguesa/.test(query)) return 'hamburguesa doble';
-  if (/papas?.*frit|papas?$/.test(query)) return 'papas fritas';
-  if (/pizza.*pepperoni|pepperoni/.test(query)) return 'pizza de pepperoni';
-  if (/chilaquiles?.*rojos?|chilaquiles?/.test(query)) return 'chilaquiles rojos';
-  if (/crema/.test(query)) return 'crema de leche';
-  return query.replace(/\b(cocid[ao]s?|cru[do]s?)\b/g, '').replace(/\s+/g, ' ').trim();
-}
-
-function normalizeFoodText(value: string): string {
-  return value.toLocaleLowerCase('es-MX').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 }
 
 function extractDurationMinutes(message: string): number | null {
@@ -412,54 +208,19 @@ function extractLookup(message: string): string | null {
   return match?.[1]?.trim() || null;
 }
 
-function extractSimpleFoodLog(message: string): { food: string; quantity: number; unit: 'count' | 'g' | 'kg' } | null {
-  const text = message.trim().replace(/[?.!]+$/, '');
-  const match = text.match(/^(?:(?:agrega|agr[eé]game|a[nñ]ade|registra|reg[ií]strame)|(?:(?:hoy|ya)\s+)?(?:me\s+)?(?:com[ií]|desayun[eé]|almorc[eé]|cen[eé]|tom[eé]|beb[ií]))\s+(?:(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gramos?)?\s*)?(?:una?|la|el)?\s*(.+)$/i);
-  if (!match?.[3] || /\b(?:entrenamiento|actividad|ejercicio|rutina)\b/i.test(match[3])) return null;
-  const quantity = Math.max(0.1, Number((match[1] ?? '1').replace(',', '.')));
-  const rawUnit = (match[2] ?? '').toLocaleLowerCase('es-MX');
-  return { food: match[3].trim(), quantity, unit: rawUnit.startsWith('k') ? 'kg' : rawUnit.startsWith('g') ? 'g' : 'count' };
-}
-
-async function bestFood(query: string): Promise<NormalizedFood | null> {
-  const normalized = query.toLocaleLowerCase('es-MX').replace(/\b(cocid[ao]|cru[doa])\b/g, ' ').replace(/\s+/g, ' ').trim();
-  const results = await foods.search(normalized, 5);
-  const local = results.find(hasCompleteMacros) ?? null;
-  // VITAMATE siempre tiene prioridad. USDA sólo completa huecos del catálogo y
-  // el resultado queda cacheado para que las consultas siguientes no dependan
-  // de una API externa ni consuman tokens de IA.
-  if (local || !usda.isConfigured) return local;
-  const external = (await usda.search(normalized, 5).catch(() => [])).find(hasCompleteMacros) ?? null;
-  return external ? foods.upsert(external).catch(() => external) : null;
-}
-
-function hasCompleteMacros(food: NormalizedFood): boolean {
-  return [food.caloriesPer100g, food.proteinPer100g, food.carbohydratesPer100g, food.fatPer100g]
-    .every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0);
-}
-
 export async function recalculateMealFromSources(input: {
   description: string;
   mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   occurredAt: string;
   timezone: string;
-  locale: 'es-MX' | 'en-US';
+  locale: Locale;
+  estimator?: MealEstimator;
 }): Promise<NonNullable<NonNullable<CoachReply['action']>['meal']> | null> {
   const label = ({ breakfast: 'desayuno', lunch: 'comida', dinner: 'cena', snack: 'colación' } as const)[input.mealType];
-  const reply = await tryDeterministicCoachReply(`Registra ${label} ${input.description}`, input.occurredAt, input.timezone, input.locale);
+  const reply = await tryDeterministicCoachReply(`Registra ${label} ${input.description.replace(/^[\s·-]+/, '')}`, input.occurredAt, input.timezone, input.locale, 70, input.estimator);
   return reply?.action?.type === 'log_meal' && reply.action.meal
     ? { ...reply.action.meal, mealType: input.mealType, occurredAt: input.occurredAt }
     : null;
-}
-
-function macrosFor(food: NormalizedFood, grams: number) {
-  const factor = grams / 100;
-  return {
-    calories: Math.max(0, Math.round((food.caloriesPer100g ?? 0) * factor)),
-    proteinG: Math.max(0, Math.round((food.proteinPer100g ?? 0) * factor * 10) / 10),
-    carbohydratesG: Math.max(0, Math.round((food.carbohydratesPer100g ?? 0) * factor * 10) / 10),
-    fatG: Math.max(0, Math.round((food.fatPer100g ?? 0) * factor * 10) / 10),
-  };
 }
 
 function inferMealType(date: Date, timezone: string): 'breakfast' | 'lunch' | 'dinner' | 'snack' {

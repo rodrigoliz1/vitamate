@@ -47,6 +47,8 @@
 	<string>VITAMATE usa el micrófono durante tus llamadas privadas con VITACOACH.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>VITAMATE accede a las fotos que selecciones para analizar alimentos y compartir imágenes con VITACOACH.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -33,6 +33,6 @@ node_modules/.bin/cap sync ios
 xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   -destination "id=$device_id" -derivedDataPath "$build_dir" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-  CODE_SIGN_ENTITLEMENTS="$entitlements" build
+  VITAMATE_ENTITLEMENTS="$entitlements" build
 xcrun devicectl device install app --device "$device_id" "$build_dir/Build/Products/Debug-iphoneos/App.app"
 xcrun devicectl device process launch --device "$device_id" --terminate-existing mx.vitamate.app

@@ -633,7 +633,7 @@ export function generateStarterWorkoutPlan(profile: UserProfile, now = new Date(
   return {
     id: `starter-${profile.primaryGoal}`,
     status: 'active',
-    name: environment === 'gym' ? 'Tu rutina estable de gimnasio' : 'Tu rutina estable en casa',
+    name: environment === 'gym' ? 'Tu rutina de gimnasio' : 'Tu rutina en casa',
     goal: profile.primaryGoal,
     createdAt: now.toISOString(),
     version: 'progressive-1.2.0',

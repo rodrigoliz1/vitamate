@@ -4,6 +4,7 @@ import { requireSupabase } from '../services/supabase.js';
 import { calculateEnergyExpenditure } from '../services/energyExpenditure.js';
 import { userMetrics } from '../services/userMetrics.js';
 import { recalculateMealFromSources } from '../services/coachDeterministic.js';
+import { estimateMealWithAi } from '../services/mealEstimator.js';
 
 const mealPayload = z.object({
   name: z.string().trim().min(1).max(180),
@@ -76,21 +77,24 @@ export async function executeCoachAction(input: {
   let action: { intent: string; payload: Record<string, unknown> };
   if (input.action.type === 'log_meal') {
     let meal = input.action.meal;
-    if (!meal.components.length) {
+    // Lo que el usuario corrigió a mano manda. Sólo se recalcula lo que llega sin
+    // desglose (por ejemplo, desde una llamada).
+    if (!meal.components.length && meal.dataSource !== 'user_override') {
       const sourced = await recalculateMealFromSources({
         description: meal.name,
         mealType: meal.mealType,
         occurredAt: meal.occurredAt,
         timezone: 'UTC',
         locale: 'es-MX',
+        estimator: estimateMealWithAi,
       });
-      if (!sourced) {
-        throw Object.assign(new Error('No fue posible validar esta comida con las fuentes alimentarias.'), {
+      if (sourced) meal = mealPayload.parse({ ...sourced, entrySource: meal.entrySource });
+      else if (meal.calories <= 0) {
+        throw Object.assign(new Error('No pude calcular esta comida. Escribe las calorías o describe mejor la porción.'), {
           statusCode: 422,
           code: 'NUTRITION_NOT_RESOLVED',
         });
       }
-      meal = mealPayload.parse(sourced);
     }
     action = { intent: 'LOG_FOOD', payload: meal };
   } else if (input.action.type === 'log_sleep') {

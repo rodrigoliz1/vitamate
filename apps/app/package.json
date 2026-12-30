@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "preview": "vite preview",
     "build:ios": "tsc --noEmit && VITE_API_BASE_URL=https://api.vitamate.mx VITE_APNS_ENVIRONMENT=sandbox vite build --mode ios",
     "build:ios:release": "tsc --noEmit && VITE_API_BASE_URL=https://api.vitamate.mx VITE_APNS_ENVIRONMENT=production vite build --mode ios",

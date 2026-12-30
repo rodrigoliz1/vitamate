@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonRouterLink, IonSpinner } from '@ionic/react';
+import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
+import { Link } from 'react-router-dom';
 import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, logOutOutline, mailOutline, personCircleOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, warningOutline } from 'ionicons/icons';
 import { BrandMark } from '../components/BrandMark';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
@@ -94,10 +95,10 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
                   <h2>{cloudEmail ? 'Sincronización disponible' : 'Sin correo vinculado'}</h2>
                 </div>
               </header>
-              <p>{cloudEmail ? 'Tu historial puede sincronizarse de forma segura con Supabase.' : 'Vincula un correo desde Progreso para proteger tu historial.'}</p>
-              <IonRouterLink routerLink="/progreso">
+              <p>{cloudEmail ? 'Tu historial puede sincronizarse de forma segura.' : 'Vincula un correo desde Progreso para proteger tu historial.'}</p>
+              <Link to="/progreso">
                 Administrar respaldo <IonIcon icon={chevronForward} />
-              </IonRouterLink>
+              </Link>
             </section>
           </div>
           <section className="account-details">
@@ -106,19 +107,19 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
               <Detail label="Nombre completo" value={profile.fullName ?? profile.preferredName} />
               <Detail label="Objetivo" value={goalLabels[profile.primaryGoal] ?? profile.primaryGoal} />
               <Detail label="Plan de entrenamiento" value={`${profile.weeklyTrainingDays} días · ${profile.trainingMinutes} min`} />
-              <Detail label="Nutrición" value={`${profile.mealsPerDay} comidas · ${profile.dietaryPattern}`} />
-              <Detail label="Cocina" value={`${profile.cookingLevel} · hasta ${profile.availableCookingMinutes ?? 30} min`} />
+              <Detail label="Nutrición" value={`${profile.mealsPerDay} comidas · ${dietLabels[profile.dietaryPattern] ?? profile.dietaryPattern}`} />
+              <Detail label="Cocina" value={`${cookingLabels[profile.cookingLevel] ?? profile.cookingLevel} · hasta ${profile.availableCookingMinutes ?? 30} min`} />
               <Detail label="Privacidad" value="Datos sensibles protegidos" icon={shieldCheckmarkOutline} />
             </div>
           </section>
-          <IonRouterLink routerLink="/progreso" className="account-settings-link">
+          <Link to="/progreso" className="account-settings-link">
             <IonIcon icon={settingsOutline} />
             <span>
               <strong>Editar metas, gustos y necesidades</strong>
               <small>Puedes volver a responder el cuestionario cuando quieras.</small>
             </span>
             <IonIcon icon={chevronForward} />
-          </IonRouterLink>
+          </Link>
           <button className="account-signout-link" type="button" disabled={signOutBusy} onClick={async () => {
             setSignOutBusy(true);
             try { await onSignOut(); } finally { setSignOutBusy(false); }
@@ -187,6 +188,9 @@ const Cuenta = ({ snapshot, cloudEmail, entitlement, voiceBalance, voiceOffers, 
     </IonPage>
   );
 };
+
+const dietLabels: Record<string, string> = { omnivore: 'Omnívora', vegetarian: 'Vegetariana', vegan: 'Vegana', pescatarian: 'Pescetariana', other: 'Otra' };
+const cookingLabels: Record<string, string> = { basic: 'Básica', intermediate: 'Intermedia', advanced: 'Avanzada' };
 
 function formatVoiceMinutes(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} min`;

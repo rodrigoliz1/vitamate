@@ -1,15 +1,14 @@
-import { Fragment, type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
-import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter } from '@ionic/react';
+import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
-import { callOutline, cameraOutline, chatbubbleEllipsesOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, folderOpenOutline, imagesOutline, micOutline, micOffOutline, paperPlaneOutline, refreshOutline, shieldCheckmarkOutline, sparklesOutline } from 'ionicons/icons';
+import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, folderOpenOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
 import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, summarizeNutritionDay, weeklyMealPlanForDate, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type SleepEntry, type WorkoutSession } from '@vitamate/domain';
-import { BrandMark } from '../components/BrandMark';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import { resolveUiLocale } from '../config/appFeatures';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
-import { isNativeIos } from '../services/nativePlatform';
+import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
 import { prepareFoodPhoto } from '../services/imageCompression';
 
 interface CoachProps {
@@ -75,7 +74,10 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [pendingRecord, setPendingRecord] = useState<PendingCoachRecord | null>(null);
+  // Un mensaje puede traer varios registros ("desayuné… y comí…"); se confirman uno por uno.
+  const [pendingQueue, setPendingQueue] = useState<PendingCoachRecord[]>([]);
+  const pendingRecord = pendingQueue[0] ?? null;
+  const setPendingRecord = (next: PendingCoachRecord | null) => setPendingQueue(([, ...rest]) => (next ? [next, ...rest] : rest));
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
@@ -84,7 +86,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     id?: string;
     label: string;
   } | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const conversationRef = useRef<HTMLElement>(null);
   const photoAlbumRef = useRef<HTMLInputElement>(null);
   const photoCameraRef = useRef<HTMLInputElement>(null);
@@ -256,7 +258,23 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   useEffect(() => {
     const element = conversationRef.current;
     if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-  }, [snapshot.coachMessages.length, busy, pendingRecord, lastAction]);
+  }, [snapshot.coachMessages.length, busy, pendingQueue.length, lastAction]);
+
+  useIonViewWillEnter(() => setKeyboardAccessory(false));
+  useIonViewWillLeave(() => setKeyboardAccessory(true));
+  useEffect(() => {
+    const keepLatestVisible = () => conversationRef.current?.scrollTo({ top: conversationRef.current.scrollHeight, behavior: 'auto' });
+    const onKeyboard = () => { if (document.activeElement === composerRef.current) keepLatestVisible(); };
+    window.addEventListener('vitamate:keyboard', onKeyboard);
+    return () => window.removeEventListener('vitamate:keyboard', onKeyboard);
+  }, []);
+  // El campo crece con el texto y se detiene en su altura máxima, donde ya se desplaza.
+  useLayoutEffect(() => {
+    const field = composerRef.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    if (draft) field.style.height = `${field.scrollHeight}px`;
+  }, [draft]);
 
   const applyCoachAction = async (
     action: CoachAction,
@@ -324,28 +342,42 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
 
   const stageCoachAction = async (action: CoachAction, sourceMessageId: string, source: 'chat' | 'photo' = 'chat', preview?: string) => {
     if (action.type === 'log_meal') {
-      setPendingRecord({ kind: 'meal', source, preview, sourceMessageId, meal: { ...action.meal, entrySource: source }, sourceChecked: false });
-      try {
-        const result = await recalculateCoachMeal({
-          description: action.meal.name,
-          mealType: action.meal.mealType,
-          occurredAt: action.meal.occurredAt,
-          timezone: profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
-          locale: uiLocale,
-        });
-        setPendingRecord((current) => current?.kind === 'meal'
-          ? { ...current, meal: { ...result.meal, mealType: current.meal.mealType, occurredAt: current.meal.occurredAt }, sourceChecked: true }
-          : current);
-      } catch {
-        // El usuario aún puede corregir los valores sugeridos manualmente.
-      }
+      // El servidor ya calculó porciones y totales cuando manda el desglose.
+      const resolved = Boolean(action.meal.components?.length);
+      setPendingQueue((queue) => [...queue, { kind: 'meal', source, preview, sourceMessageId, meal: { ...action.meal, entrySource: source }, sourceChecked: resolved }]);
       return;
     }
     if (action.type === 'log_workout') {
-      setPendingRecord({ kind: 'workout', source, preview, sourceMessageId, workout: action.workout });
+      setPendingQueue((queue) => [...queue, { kind: 'workout', source, preview, sourceMessageId, workout: action.workout }]);
       return;
     }
     await applyCoachAction(action);
+  };
+
+  const stageReply = async (reply: { action?: CoachAction | null; actions?: CoachAction[] | null }, sourceMessageId: string, source: 'chat' | 'photo' = 'chat', preview?: string) => {
+    const actions = reply.actions?.length ? reply.actions : reply.action ? [reply.action] : [];
+    for (const action of actions) await stageCoachAction(action, sourceMessageId, source, preview);
+  };
+
+  const recalculatePendingMeal = async () => {
+    if (pendingRecord?.kind !== 'meal') return;
+    const target = pendingRecord;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await recalculateCoachMeal({
+        description: target.meal.name,
+        mealType: target.meal.mealType,
+        occurredAt: target.meal.occurredAt,
+        timezone: profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+        locale: uiLocale,
+      });
+      setPendingRecord({ ...target, meal: { ...result.meal, mealType: target.meal.mealType, occurredAt: target.meal.occurredAt }, sourceChecked: true });
+    } catch (unknownError) {
+      setError(unknownError instanceof Error ? unknownError.message : 'No pudimos recalcular. Puedes corregir los valores a mano.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const ask = async (
@@ -370,7 +402,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     if (appendUser) onAppendMessages([userMessage]);
     try {
       const reply = await sendCoachMessage(context(content.trim()), history, content.trim(), options?.attachment, appendUser ? userMessage : undefined, snapshot.coachMemories);
-      if (reply.action) await stageCoachAction(reply.action, userMessage.id);
+      await stageReply(reply, userMessage.id);
       onAppendMessages([
         reply.assistantMessage ?? {
           id: createId(),
@@ -392,7 +424,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const submit = async (event?: FormEvent, suggestion?: string) => {
     event?.preventDefault();
     const content = (suggestion ?? draft).trim();
-    if (!content) return;
+    if (!content || busy) return;
     setDraft('');
     await ask(content);
   };
@@ -411,7 +443,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     try {
       const prompt = `Analiza la imagen antes de asumir qué contiene. Si muestra una caminadora, reloj, bicicleta, máquina o resumen de actividad física ya realizada, lee únicamente las métricas visibles y devuelve log_workout. Si muestra comida o bebida ya consumida, devuelve log_meal. Si no es posible identificar un registro real, no devuelvas acción. En actividad usa el tiempo, calorías, distancia, velocidad e inclinación visibles para titular y estimar; no inventes datos ilegibles. En comida estima con prudencia. En ambos casos explica brevemente que preparaste un borrador editable que el usuario debe confirmar; todavía no digas que quedó registrado.`;
       const reply = await sendCoachMessage(context(prompt), snapshot.coachMessages, prompt, preview, photoMessage, snapshot.coachMemories);
-      if (reply.action) await stageCoachAction(reply.action, photoMessage.id, 'photo', preview);
+      await stageReply(reply, photoMessage.id, 'photo', preview);
       onAppendMessages([
         reply.assistantMessage ?? {
           id: createId(),
@@ -497,70 +529,54 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
 
   const composer = (
     <div className="coach-footer">
-      <div className="suggestion-grid">
+      {snapshot.coachMessages.length < 3 && !draft && <div className="suggestion-grid">
         {suggestions.map((suggestion) => (
           <button key={suggestion} type="button" disabled={busy} onClick={() => void submit(undefined, suggestion)}>
             {suggestion}
           </button>
         ))}
-      </div>
+      </div>}
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
       <form className="coach-composer" onSubmit={(event) => void submit(event)}>
-        <button type="button" className="coach-tool-button" disabled={busy} aria-label="Añadir foto" onClick={() => setPhotoPickerOpen(true)}>
-          <IonIcon icon={cameraOutline} />
+        <button type="button" className="coach-tool-button" disabled={busy} aria-label={english ? 'Attach' : 'Adjuntar foto o estudio'} onClick={() => setPhotoPickerOpen(true)}>
+          <IonIcon icon={add} />
         </button>
-        <input ref={photoCameraRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => void handlePhoto(event)} />
-        <input ref={photoAlbumRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void handlePhoto(event)} />
-        <input ref={photoFileRef} className="sr-only" type="file" accept="image/*" onChange={(event) => void handlePhoto(event)} />
-        <button type="button" className="coach-tool-button coach-document-button" disabled={busy} aria-label="Adjuntar estudios en PDF" onClick={() => documentRef.current?.click()}>
-          <IonIcon icon={documentAttachOutline} />
-        </button>
-        <input ref={documentRef} className="sr-only" type="file" accept="application/pdf" onChange={(event) => void handleHealthDocument(event)} />
-        <label htmlFor="coach-message" className="sr-only">
-          {english ? 'Message VITACOACH' : 'Mensaje para VITACOACH'}
-        </label>
-        <textarea
-          id="coach-message"
-          rows={2}
-          maxLength={1500}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={english ? 'Message VITACOACH…' : 'Escríbele a VITACOACH…'}
-          disabled={busy}
-          onFocus={() =>
-            window.requestAnimationFrame(() =>
-              conversationRef.current?.scrollTo({
-                top: conversationRef.current.scrollHeight,
-                behavior: 'auto',
-              }),
-            )
-          }
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              void submit();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="coach-tool-button"
-          disabled={busy}
-          aria-label="Hablar por voz"
-          onClick={(event) => {
-            event.currentTarget.blur();
-            openVoice();
-          }}
-        >
-          <IonIcon icon={micOutline} />
-        </button>
-        <button type="submit" disabled={busy || !draft.trim()} aria-label={english ? 'Send message' : 'Enviar mensaje'}>
-          <IonIcon icon={paperPlaneOutline} />
-        </button>
+        <input ref={photoCameraRef} hidden type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => void handlePhoto(event)} />
+        <input ref={photoAlbumRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void handlePhoto(event)} />
+        <input ref={photoFileRef} hidden type="file" accept="image/*" onChange={(event) => void handlePhoto(event)} />
+        <input ref={documentRef} hidden type="file" accept="application/pdf" onChange={(event) => void handleHealthDocument(event)} />
+        <div className="coach-field">
+          <textarea
+            ref={composerRef}
+            rows={1}
+            maxLength={1500}
+            value={draft}
+            enterKeyHint="send"
+            aria-label={english ? 'Message VITACOACH' : 'Mensaje para VITACOACH'}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={english ? 'Message' : 'Escribe un mensaje'}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          {draft.trim() ? (
+            // pointerdown evita que el toque cierre el teclado antes de enviar.
+            <button type="submit" className="coach-send" disabled={busy} onPointerDown={(event) => event.preventDefault()} aria-label={english ? 'Send message' : 'Enviar mensaje'}>
+              <IonIcon icon={arrowUp} />
+            </button>
+          ) : (
+            <button type="button" className="coach-mic" disabled={busy} aria-label={english ? 'Talk' : 'Hablar por voz'} onClick={(event) => { event.currentTarget.blur(); openVoice(); }}>
+              <IonIcon icon={micOutline} />
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );
@@ -569,42 +585,28 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     <IonPage className={`app-page coach-page${isNativeIos ? ' native-coach-page' : ''}`}>
       <IonContent scrollY={false}>
         <main className="page-shell coach-shell vitacoach-shell">
-          <header className="app-header">
-            <BrandMark compact />
+          <header className="coach-bar">
+            <span className="coach-avatar" aria-hidden="true">V</span>
+            <div>
+              <h1>VITACOACH</h1>
+              <p>{busy ? (english ? 'Typing…' : 'Escribiendo…') : english ? 'Knows your goals and history' : 'Conoce tus metas y tu historial'}</p>
+            </div>
             <button
               className="voice-call-button"
+              aria-label={english ? 'Call VITACOACH' : 'Llamar a VITACOACH'}
               onClick={(event) => {
                 event.currentTarget.blur();
                 openVoice();
               }}
             >
               <IonIcon icon={callOutline} />
-              <span>
-                {english ? 'Call' : 'Llamar'}
-                {voiceBalance && <small>{formatCallDuration(voiceBalance.totalRemainingSeconds)}</small>}
-              </span>
+              {voiceBalance && <span>{formatCallDuration(voiceBalance.totalRemainingSeconds)}</span>}
             </button>
           </header>
-          <section className="coach-heading">
-            <span>
-              <IonIcon icon={sparklesOutline} />
-            </span>
-            <div>
-              <p className="eyebrow coach-memory-status">
-                <span>VITACOACH</span>
-                <span title="Puedes pedirme que recuerde, corrija u olvide algo">
-                  <IonIcon icon={shieldCheckmarkOutline} /> Memoria activa
-                </span>
-              </p>
-              <h1>{english ? `I'm with you, ${profile.preferredName}` : `Estoy contigo, ${profile.preferredName}`}</h1>
-              <p>{english ? 'Chat freely, send a meal photo, or start a voice conversation.' : 'Habla libremente, envía una foto de tu comida o inicia una conversación por voz.'}</p>
-            </div>
-          </section>
           <section ref={conversationRef} className="coach-conversation" aria-live="polite">
             {snapshot.coachMessages.length === 0 && (
               <div className="chat-bubble chat-bubble--coach">
-                <IonIcon icon={chatbubbleEllipsesOutline} />
-                <p>{english ? 'I am VITACOACH. I use your goals, workouts, meals and preferences to coach you with context. Tell me what is really going on today.' : 'Soy VITACOACH. Uso tus metas, entrenamientos, comidas y preferencias para acompañarte con contexto. Cuéntame cómo va tu día de verdad.'}</p>
+                <p>{english ? `Hi ${profile.preferredName}. Tell me what you ate, how you trained or how you feel, and I will log it and help you decide what is next.` : `Hola, ${profile.preferredName}. Cuéntame qué comiste, cómo entrenaste o cómo te sientes; lo registro y te ayudo a decidir qué sigue.`}</p>
               </div>
             )}
             {snapshot.coachMessages.map((message, index) => {
@@ -622,9 +624,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                     </div>
                   )}
                   <article className={`coach-message coach-message--${message.role}${fromCall ? ' coach-message--call' : ''}`}>
-                    <span>{message.role === 'assistant' ? 'VC' : profile.preferredName.slice(0, 1).toUpperCase()}</span>
                     <div>
-                      <small>{message.role === 'assistant' ? 'VITACOACH' : english ? 'You' : 'Tú'}{fromCall ? ` · ${english ? 'call' : 'llamada'}` : ''}</small>
                       <p>{message.content}</p>
                     </div>
                   </article>
@@ -635,7 +635,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
               <article className="coach-food-confirmation">
                 {pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}
                 <div>
-                  <small>{pendingRecord.kind === 'meal' ? `Borrador de alimento${pendingRecord.sourceChecked ? ' · contrastado con fuentes' : ''}` : 'Borrador de actividad física'} · revisa antes de guardar</small>
+                  <small>{pendingRecord.kind === 'meal' ? `Borrador de alimento${pendingRecord.sourceChecked ? '' : ' · estimación'}` : 'Borrador de actividad física'}{pendingQueue.length > 1 ? ` · 1 de ${pendingQueue.length}` : ''}</small>
                   {pendingRecord.kind === 'meal' ? <>
                     <label className="field"><span>Alimento y porciones</span><input value={pendingRecord.meal.name} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, name: event.target.value, components: [], confidence: 'LOW', sourceReference: null, estimationNote: 'Descripción modificada por el usuario; se volverá a consultar antes de guardar.' }, sourceChecked: false })} /></label>
                     <div className="form-grid">
@@ -648,7 +648,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                       <NumberField label="Carbos (g)" value={pendingRecord.meal.carbohydratesG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, carbohydratesG: value, dataSource: 'user_override', estimationNote: 'Totales ajustados por el usuario antes de confirmar.' } })} />
                       <NumberField label="Grasa (g)" value={pendingRecord.meal.fatG} onChange={(value) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, fatG: value, dataSource: 'user_override', estimationNote: 'Totales ajustados por el usuario antes de confirmar.' } })} />
                     </div>
-                    <IonButton size="small" fill="outline" disabled={busy} onClick={() => void stageCoachAction({ type: 'log_meal', meal: pendingRecord.meal }, pendingRecord.sourceMessageId, pendingRecord.source, pendingRecord.preview)}><IonIcon slot="start" icon={refreshOutline} />Recalcular con fuentes</IonButton>
+                    <IonButton size="small" fill="outline" disabled={busy} onClick={() => void recalculatePendingMeal()}><IonIcon slot="start" icon={refreshOutline} />Recalcular</IonButton>
                   </> : <>
                     <label className="field"><span>Actividad</span><input value={pendingRecord.workout.title} onChange={(event) => setPendingRecord({ ...pendingRecord, workout: { ...pendingRecord.workout, title: event.target.value } })} /></label>
                     <div className="form-grid">
@@ -674,11 +674,9 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             )}
             {busy && (
               <article className="coach-message coach-message--assistant">
-                <span>VC</span>
                 <div>
-                  <small>VITACOACH</small>
-                  <p className="coach-thinking">
-                    <IonSpinner name="dots" /> {english ? 'Thinking…' : 'Pensando…'}
+                  <p className="coach-thinking" role="status" aria-label={english ? 'Thinking' : 'Pensando'}>
+                    <IonSpinner name="dots" />
                   </p>
                 </div>
               </article>
@@ -704,7 +702,6 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                 )}
               </article>
             )}
-            <div ref={endRef} />
           </section>
         </main>
       </IonContent>
@@ -712,7 +709,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       <IonActionSheet
         isOpen={photoPickerOpen}
         onDidDismiss={() => setPhotoPickerOpen(false)}
-        header="Analizar comida o actividad"
+        header="Adjuntar a VITACOACH"
         buttons={[
           {
             text: 'Tomar foto',
@@ -731,9 +728,14 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             },
           },
           {
-            text: 'Elegir archivo',
+            text: 'Elegir archivo de imagen',
             icon: folderOpenOutline,
             handler: () => photoFileRef.current?.click(),
+          },
+          {
+            text: 'Estudio de laboratorio en PDF',
+            icon: documentAttachOutline,
+            handler: () => documentRef.current?.click(),
           },
           { text: 'Cancelar', role: 'cancel' },
         ]}

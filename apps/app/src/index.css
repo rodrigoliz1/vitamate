@@ -30,9 +30,12 @@
   --ion-color-primary: var(--vita-action);
   --ion-color-primary-rgb: 63, 108, 71;
 }
-html, body, #root, ion-app { width: 100%; max-width: 100%; min-height: 100%; overflow-x: hidden; }
+html, body, #root { width: 100%; max-width: 100%; min-height: 100%; overflow-x: hidden; }
+/* Sin min-height: el teclado reduce esta altura y todo lo que vive dentro
+   (pantallas, hojas, barra inferior) se acomoda por encima de él. */
+ion-app { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% - var(--native-keyboard-height, 0px)); min-height: 0; overflow: hidden; }
 html { background: var(--vita-cream, #f7f5ef); overscroll-behavior-x: none; }
-body { margin: 0; min-width: 320px; min-height: 100dvh; color: var(--vita-ink, #183024); background: var(--vita-cream, #f7f5ef); font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-width: 320px; min-height: 100dvh; color: var(--vita-ink, #183024); background: var(--vita-cream, #f7f5ef); font-family: -apple-system, ui-sans-serif, Inter, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button, input, select, textarea { font: inherit; }
 html.capacitor-ios, html.capacitor-ios body, html.capacitor-ios ion-app { touch-action: pan-y; overscroll-behavior-x: none; }
 html.capacitor-ios input, html.capacitor-ios select, html.capacitor-ios textarea { font-size: 16px; }
