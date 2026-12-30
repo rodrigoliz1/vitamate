@@ -78,6 +78,8 @@ export function compactCoachContext(context: CoachContext, task: CoachTask): Rec
       week: context.weeklyWorkout,
     };
   }
+  // Lo medido por el teléfono o el reloj importa al hablar de comida, carga y avance.
+  if (context.healthSummary && ['nutrition', 'meal_log', 'plan_change', 'training', 'workout_log', 'progress', 'general'].includes(task)) base.activity = context.healthSummary;
   if (task === 'health' || task === 'sleep_log') {
     base.health = {
       healthSummary: context.healthSummary,

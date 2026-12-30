@@ -2,7 +2,7 @@ import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect,
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
 import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, folderOpenOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
-import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, METRIC_UNITS, summarizeNutritionDay, weeklyMealPlanForDate, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type SleepEntry, type WorkoutSession } from '@vitamate/domain';
+import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, METRIC_UNITS, movementAllowance, summarizeNutritionDay, weeklyMealPlanForDate, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type SleepEntry, type WorkoutSession } from '@vitamate/domain';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import { resolveUiLocale } from '../config/appFeatures';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -168,6 +168,8 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
         durationMinutes: session.durationMinutes,
         perceivedEffort: session.perceivedEffort,
         completedAt: session.completedAt,
+        caloriesBurned: session.caloriesBurned,
+        source: session.source,
       })),
       availableWorkouts: needsWorkoutCatalog
         ? (snapshot.workoutPlan?.days ?? []).slice(0, 4).map((day) => ({
@@ -199,7 +201,15 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             summary: summary.slice(0, 1200),
           }))
         : [],
-      healthSummary,
+      healthSummary: healthSummary && {
+        stepsToday: healthSummary.stepsToday,
+        averageSteps7Days: healthSummary.averageSteps7Days,
+        restingHeartRate: healthSummary.restingHeartRate,
+        activeCaloriesToday: healthSummary.activeCaloriesToday,
+        averageActiveCalories7Days: healthSummary.averageActiveCalories7Days,
+        extraFoodAllowanceKcalToday: movementAllowance(profile, snapshot.nutritionTarget, healthSummary.activeCaloriesToday),
+        source: healthSummary.source,
+      },
       sleepSummary: {
         latestMinutes: recentSleep[0]?.durationMinutes,
         averageMinutes7Days: recentSleep.length ? Math.round(recentSleep.reduce((sum, entry) => sum + entry.durationMinutes, 0) / recentSleep.length) : undefined,

@@ -229,7 +229,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                     <small>{new Intl.DateTimeFormat(resolveUiLocale(profile?.locale ?? 'es-MX'), { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small>
                   </div>
                   <b>
-                    {session.durationMinutes} min · RPE {session.perceivedEffort}
+                    {session.durationMinutes} min{session.source === 'apple_health' ? `${session.caloriesBurned ? ` · ${session.caloriesBurned} kcal` : ''} · Salud` : ` · RPE ${session.perceivedEffort}`}
                   </b>
                   {session.source === 'manual' && (
                     <div className="history-row-actions">

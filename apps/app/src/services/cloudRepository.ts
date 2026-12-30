@@ -56,7 +56,7 @@ async function persistNormalizedHistory(userId: string, snapshot: VitamateSnapsh
       started_at: session.startedAt ?? new Date(new Date(session.completedAt).getTime() - session.durationMinutes * 60_000).toISOString(),
       completed_at: session.completedAt, duration_seconds: session.durationMinutes * 60,
       perceived_effort: session.perceivedEffort, feedback: session.feedback ?? null,
-      source: session.source ?? 'guided', activity_type: session.activityType ?? null,
+      source: session.source === 'apple_health' ? 'manual' : session.source ?? 'guided', activity_type: session.activityType ?? null,
       calories_burned: session.caloriesBurned ?? null, requirement_credit_minutes: session.requirementCreditMinutes ?? session.durationMinutes,
     }));
     const { error } = await supabase.from('workout_sessions').upsert(sessionRows); if (error) throw error;

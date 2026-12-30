@@ -111,6 +111,8 @@ const bodySchema = z.object({
         durationMinutes: finiteNumber.min(0).max(1000),
         perceivedEffort: finiteNumber.min(1).max(10),
         completedAt: z.string().datetime(),
+        caloriesBurned: finiteNumber.min(0).max(20000).optional(),
+        source: z.enum(['guided', 'manual', 'apple_health']).optional(),
       }),
     )
     .max(5)
@@ -187,6 +189,9 @@ const bodySchema = z.object({
   healthSummary: z
     .object({
       stepsToday: finiteNumber.min(0).optional(),
+      averageSteps7Days: finiteNumber.min(0).optional(),
+      averageActiveCalories7Days: finiteNumber.min(0).optional(),
+      extraFoodAllowanceKcalToday: finiteNumber.min(0).max(1000).optional(),
       restingHeartRate: finiteNumber.min(0).optional(),
       activeCaloriesToday: finiteNumber.min(0).optional(),
       source: z.string().max(60),

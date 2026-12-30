@@ -725,3 +725,26 @@ input[type='checkbox'] { width: 22px; height: 22px; }
 .onboarding-card .settings-group { box-shadow: none; }
 .progress-achievements { margin-bottom: 14px; }
 :is(.healthkit-card, .cloud-card, .sleep-card) > header > span { flex: 0 0 auto; }
+
+/* Movimiento medido por Salud */
+.movement-card { margin-top: 14px; padding: 18px; box-shadow: var(--vita-shadow); border-radius: 20px; background: var(--vita-surface); }
+.movement-card .card-head > span { color: var(--vita-muted); font-size: .8rem; }
+.movement-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.movement-stats > span { display: grid; gap: 2px; }
+.movement-stats strong { font-size: 1.6rem; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.movement-stats small { font-size: .85rem; }
+.movement-stats em { color: var(--vita-muted); font-size: .8rem; font-style: normal; }
+.movement-card ul { display: grid; gap: 8px; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--vita-line); list-style: none; }
+.movement-card li { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; }
+.movement-card li span { color: var(--vita-muted); white-space: nowrap; }
+.movement-card > p { margin: 12px 0 0; font-size: .9rem; line-height: 1.45; }
+.movement-enable { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: var(--vita-sage-soft, rgba(120, 160, 125, .18)); color: inherit; font-size: .95rem; font-weight: 600; }
+.movement-enable:active { transform: scale(.98); }
+
+/* Resultado del escaneo */
+.scan-status { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--vita-muted); font-size: .9rem; }
+.scan-issue { display: grid; gap: 6px; padding: 16px; border-radius: 16px; background: var(--vita-sage-soft); }
+.scan-issue p { margin: 0; font-size: .9rem; line-height: 1.45; }
+.scan-issue > div { display: grid; gap: 8px; margin-top: 8px; }
+.scan-issue button { min-height: 44px; border-radius: 12px; background: var(--vita-surface); color: inherit; font-size: .95rem; font-weight: 600; }
+.scan-issue button:active { transform: scale(.98); }

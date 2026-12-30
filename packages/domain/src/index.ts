@@ -1,7 +1,9 @@
 import type { RoutineSchedule } from './engagement/routine.js';
 import type { MeasurementUnits } from './units.js';
+import { isTrainingSession } from './activity.js';
 
 export * from './units.js';
+export * from './activity.js';
 export * from './engagement/routine.js';
 export * from './engagement/progress.js';
 export * from './engagement/phrases.js';
@@ -110,6 +112,8 @@ export interface MealEntry {
 
 export interface PersonalFood {
   id: string;
+  /** Código de barras con el que se capturó; el siguiente escaneo lo encuentra sin internet. */
+  barcode?: string;
   name: string;
   servingLabel: string;
   calories: number;
@@ -212,7 +216,9 @@ export interface WorkoutSession {
   startedAt?: string;
   feedback?: string;
   exerciseResults?: WorkoutExerciseResult[];
-  source?: 'guided' | 'manual';
+  source?: 'guided' | 'manual' | 'apple_health';
+  /** Entrenamiento equivalente en Salud; evita contarlo dos veces. */
+  healthId?: string;
   activityType?: 'strength' | 'cardio' | 'mobility' | 'sport' | 'other';
   caloriesBurned?: number;
   requirementCreditMinutes?: number;
@@ -451,7 +457,7 @@ export interface ProgressivePrescription {
   progressionNote: string;
 }
 
-const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
+export const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
   sedentary: 1.2,
   light: 1.375,
   moderate: 1.55,
@@ -476,6 +482,11 @@ export function ageOnDate(dateOfBirth: string, referenceDate = new Date()): numb
   const monthDifference = referenceDate.getMonth() - birthDate.getMonth();
   if (monthDifference < 0 || (monthDifference === 0 && referenceDate.getDate() < birthDate.getDate())) age -= 1;
   return age;
+}
+
+/** Mifflin-St Jeor. */
+export function restingEnergyKcal(profile: UserProfile, age = ageOnDate(profile.dateOfBirth, new Date())): number {
+  return 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * age + (profile.biologicalSexForCalculation === 'male' ? 5 : -161);
 }
 
 export function calculateNutritionTarget(profile: UserProfile, now = new Date()): NutritionTarget {
@@ -515,8 +526,7 @@ export function calculateNutritionTarget(profile: UserProfile, now = new Date())
     };
   }
 
-  const sexConstant = profile.biologicalSexForCalculation === 'male' ? 5 : -161;
-  const restingEnergy = 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * age + sexConstant;
+  const restingEnergy = restingEnergyKcal(profile, age);
   const estimate = restingEnergy * ACTIVITY_MULTIPLIERS[profile.activityLevel] * GOAL_MULTIPLIERS[profile.primaryGoal];
   const safetyFloor = profile.biologicalSexForCalculation === 'male' ? 1500 : 1200;
   const calories = Math.round(Math.max(estimate, safetyFloor) / 10) * 10;
@@ -857,13 +867,14 @@ export function buildWeeklyNutritionBalance(entries: MealEntry[], target: Nutrit
 }
 
 export function buildWeeklyWorkoutBalance(profile: UserProfile, sessions: WorkoutSession[], now = new Date()): WeeklyWorkoutBalance {
-  const weekly = sessionsThisWeek(sessions, now);
+  // Una caminata suma minutos y calorías, pero no reemplaza un entrenamiento.
+  const weekly = activitiesThisWeek(sessions, now);
   const targetSessions = Math.max(1, profile.weeklyTrainingDays);
   const targetMinutes = targetSessions * Math.max(20, profile.trainingMinutes);
   const targetCalories = Math.round(targetMinutes * Math.max(4, profile.weightKg * 0.075));
   const minutes = weekly.reduce((sum, session) => sum + session.durationMinutes, 0);
   const caloriesBurned = weekly.reduce((sum, session) => sum + (session.caloriesBurned ?? Math.round(session.durationMinutes * Math.max(4, profile.weightKg * 0.075))), 0);
-  return { sessions: weekly.length, targetSessions, minutes, targetMinutes, caloriesBurned, targetCalories, remainingMinutes: Math.max(0, targetMinutes - minutes), remainingCalories: Math.max(0, targetCalories - caloriesBurned) };
+  return { sessions: weekly.filter(isTrainingSession).length, targetSessions, minutes, targetMinutes, caloriesBurned, targetCalories, remainingMinutes: Math.max(0, targetMinutes - minutes), remainingCalories: Math.max(0, targetCalories - caloriesBurned) };
 }
 
 const WEEKDAY_LABELS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -993,9 +1004,13 @@ export function getLocalWeekKey(date = new Date()): string {
   return localDateKey(startOfLocalWeek(date));
 }
 
-export function sessionsThisWeek(sessions: WorkoutSession[], now = new Date()): WorkoutSession[] {
+function activitiesThisWeek(sessions: WorkoutSession[], now: Date): WorkoutSession[] {
   const start = startOfLocalWeek(now);
   return sessions.filter((session) => new Date(session.completedAt) >= start);
+}
+
+export function sessionsThisWeek(sessions: WorkoutSession[], now = new Date()): WorkoutSession[] {
+  return activitiesThisWeek(sessions, now).filter(isTrainingSession);
 }
 
 export function getProgressivePrescription(exercise: WorkoutExercise, sessions: WorkoutSession[]): ProgressivePrescription {

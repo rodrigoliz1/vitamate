@@ -286,7 +286,7 @@ const App: React.FC = () => {
       <UnitsProvider units={units}><IonReactRouter>
         <IonTabs>
           <IonRouterOutlet>
-            <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} />} />
+            <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} />} />
             <Route exact path="/nutricion" render={() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />} />
             <Route exact path="/plan-semanal" render={() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onUpdateProfile={actions.updateProfile} onSelectMealPlanOption={actions.selectMealPlanOption} />)} />
             <Route exact path="/entrenar" render={() => <Entrenar snapshot={snapshot} onCompleteWorkout={actions.completeGuidedWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />} />

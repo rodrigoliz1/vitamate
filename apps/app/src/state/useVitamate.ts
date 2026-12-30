@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, mergeHealthWorkouts, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, reconcileCloudSnapshot } from '../services/cloudRepository';
@@ -245,8 +245,13 @@ export function useVitamate() {
   const importHealthSummary = useCallback(
     (summary: NativeHealthSummary) => {
       setHealthSummary(summary);
-      if (!summary.sleepEntries.length) return;
-      update((current) => {
+      if (!summary.sleepEntries.length && !summary.workouts.length) return;
+      update((snapshot) => {
+        // Solo desde que usa VITAMATE: lo anterior no debe regalar trofeos ni semanas.
+        const since = snapshot.profile ? new Date(snapshot.profile.completedAt).setHours(0, 0, 0, 0) : Infinity;
+        const workoutSessions = mergeHealthWorkouts(snapshot.workoutSessions, summary.workouts.filter((workout) => Date.parse(workout.startedAt) >= since));
+        const current = workoutSessions === snapshot.workoutSessions ? snapshot : { ...snapshot, workoutSessions };
+        if (!summary.sleepEntries.length) return current;
         const existingByExternalId = new Map(current.sleepEntries.filter((entry) => entry.externalId).map((entry) => [entry.externalId!, entry]));
         const imported = summary.sleepEntries.map((entry) => {
           const existing = entry.externalId ? existingByExternalId.get(entry.externalId) : undefined;
@@ -1054,7 +1059,7 @@ export function useVitamate() {
       const summary = await readNativeHealthSummary(true);
       window.localStorage.setItem('vitamate.health.connected', 'true');
       importHealthSummary(summary);
-      setHealthMessage('Apple Health está conectado. Importamos únicamente la actividad y el sueño que autorizaste.');
+      setHealthMessage('Apple Health está conectado. Tus pasos, actividades, calorías y sueño ya cuentan en VITAMATE.');
       return summary;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'No fue posible conectar Apple Health.';

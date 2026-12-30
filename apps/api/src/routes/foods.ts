@@ -51,7 +51,12 @@ export async function foodRoutes(app: FastifyInstance) {
     if (!await allowPersistentRequest(`off:${request.ip}`, 12)) return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un minuto antes de escanear otro producto.' });
     const external = await off.getByBarcode(barcode);
     if (!external || external.qualityStatus === 'rejected') return reply.code(404).send({ code: 'FOOD_NOT_FOUND', message: 'No encontramos datos nutricionales confiables para este producto.' });
-    return { item: toPublicFood(await repository.upsert(external)), cached: false };
+    // Guardarlo solo acelera el siguiente escaneo: si falla, el producto se entrega igual.
+    const stored = await repository.upsert(external).catch((error: unknown) => {
+      request.log.warn({ error, barcode }, 'No fue posible guardar el producto escaneado.');
+      return external;
+    });
+    return { item: toPublicFood(stored), cached: false };
   });
 
   app.post('/v1/foods/analyze-photo', { bodyLimit: 7_000_000 }, async (request, reply) => {

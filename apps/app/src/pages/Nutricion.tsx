@@ -54,7 +54,10 @@ const TYPES: Record<MealType, string> = {
   dinner: 'Cena',
   snack: 'Colación',
 };
+const foodLabel = ({ name, brand }: FoodCatalogItem) => brand && !name.toLocaleLowerCase('es-MX').includes(brand.toLocaleLowerCase('es-MX')) ? `${name} · ${brand}` : name;
+interface ScanIssue { title: string; body: string; retry: boolean }
 const EMPTY_PERSONAL = {
+  barcode: undefined as string | undefined,
   name: '',
   servingLabel: '1 porción',
   calories: '',
@@ -72,6 +75,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   const [results, setResults] = useState<FoodCatalogItem[]>(localFoodCatalog);
   const [loading, setLoading] = useState(false);
   const [barcode, setBarcode] = useState('');
+  const [scanIssue, setScanIssue] = useState<ScanIssue | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingMeal | null>(null);
   const [mealType, setMealType] = useState<MealType>('breakfast');
@@ -145,7 +149,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     setPortionG(String(grams));
     const nutrition = nutritionForGrams(food, grams);
     setPending({
-      name: food.brand ? `${food.name} · ${food.brand}` : food.name,
+      name: foodLabel(food),
       source: food.barcode ? 'barcode' : 'catalog',
       ...nutrition,
       quantityGrams: grams,
@@ -165,14 +169,34 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     });
   };
 
+  const selectPersonalFood = (food: PersonalFood) =>
+    setPending({ name: food.name, source: 'personal', calories: food.calories, proteinG: food.proteinG, carbohydratesG: food.carbohydratesG, fatG: food.fatG });
+
+  const captureLabel = () => {
+    setPersonal((current) => ({ ...current, barcode }));
+    setEditingId(undefined);
+    setScanIssue(null);
+    setMode('personal');
+  };
+
   const lookupBarcode = async (value = barcode) => {
     if (!/^\d{8,14}$/.test(value)) return setMessage('Ingresa un código de barras válido.');
     setBarcode(value);
+    setScanIssue(null);
+    const own = snapshot.personalFoods.find((food) => food.barcode === value);
+    if (own) return selectPersonalFood(own);
     setLoading(true);
     try {
-      selectCatalogFood(await findFoodByBarcode(value));
+      const food = await findFoodByBarcode(value);
+      if (food.caloriesPer100g === null) {
+        setPersonal({ ...EMPTY_PERSONAL, name: foodLabel(food) });
+        setScanIssue({ title: food.name, body: 'Encontramos el producto, pero sin calorías. Cópialas de la etiqueta y quedará guardado para tus siguientes escaneos.', retry: false });
+      } else selectCatalogFood(food);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'No encontramos el producto.');
+      const missing = (error as { code?: string }).code === 'FOOD_NOT_FOUND';
+      setScanIssue(missing
+        ? { title: 'Este producto aún no está en la base', body: 'Copia una vez los datos de su etiqueta y quedará guardado para tus siguientes escaneos.', retry: false }
+        : { title: 'No pudimos consultar el producto', body: error instanceof Error ? error.message : 'Revisa tu conexión e inténtalo de nuevo.', retry: true });
     } finally {
       setLoading(false);
     }
@@ -236,6 +260,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     if (personal.name.trim().length < 2 || values.some((value) => !Number.isFinite(value) || value < 0)) return setMessage('Revisa los datos del alimento.');
     onSavePersonalFood({
       id: editingId,
+      ...(personal.barcode ? { barcode: personal.barcode } : {}),
       name: personal.name.trim(),
       servingLabel: personal.servingLabel.trim() || '1 porción',
       calories: values[0],
@@ -244,6 +269,8 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
       fatG: values[3],
       fiberG: values[4],
     });
+    // Quien venía de escanear quiere registrarlo, no solo guardarlo.
+    if (personal.barcode && !editingId) setPending({ name: personal.name.trim(), source: 'personal', calories: values[0], proteinG: values[1], carbohydratesG: values[2], fatG: values[3] });
     setPersonal(EMPTY_PERSONAL);
     setEditingId(undefined);
     setMessage('Alimento personal guardado.');
@@ -252,6 +279,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   const editPersonal = (food: PersonalFood) => {
     setEditingId(food.id);
     setPersonal({
+      barcode: food.barcode,
       name: food.name,
       servingLabel: food.servingLabel,
       calories: String(food.calories),
@@ -265,6 +293,10 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     setMealType(likelyMeal(snapshot));
     setMode('chooser');
     setPending(null);
+    setScanIssue(null);
+    setBarcode('');
+    setPersonal(EMPTY_PERSONAL);
+    setEditingId(undefined);
   };
   const title = useMemo(
     () =>
@@ -579,9 +611,20 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               {mode === 'barcode' && (
                 <section className="barcode-flow">
                   <BarcodeScanner onDetected={lookupBarcode} />
+                  {loading && <p className="scan-status" role="status"><IonSpinner /> Buscando el producto…</p>}
+                  {scanIssue && !loading && (
+                    <div className="scan-issue" role="alert">
+                      <strong>{scanIssue.title}</strong>
+                      <p>{scanIssue.body}</p>
+                      <div>
+                        {scanIssue.retry && <button type="button" onClick={() => void lookupBarcode()}>Intentar de nuevo</button>}
+                        <button type="button" onClick={captureLabel}>Escribir datos de la etiqueta</button>
+                      </div>
+                    </div>
+                  )}
                   <label className="field">
                     <span>Número del código</span>
-                    <input inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/\D/g, ''))} placeholder="7501031311309" />
+                    <input inputMode="numeric" value={barcode} onChange={(e) => { setBarcode(e.target.value.replace(/\D/g, '')); setScanIssue(null); }} placeholder="7501031311309" />
                   </label>
                   <IonButton expand="block" className="primary-button" disabled={loading} onClick={() => lookupBarcode()}>
                     {loading ? <IonSpinner /> : 'Buscar producto'}
@@ -633,6 +676,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               {mode === 'personal' && (
                 <section className="personal-foods">
                   <form onSubmit={savePersonal} className="meal-form">
+                    {personal.barcode && !editingId && <p className="scan-status">Escribe los datos de una porción, tal como vienen en la etiqueta.</p>}
                     <label className="field">
                       <span>Nombre</span>
                       <input value={personal.name} onChange={(e) => setPersonal({ ...personal, name: e.target.value })} />
@@ -688,16 +732,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                       {snapshot.personalFoods.map((food) => (
                         <article key={food.id}>
                           <button
-                            onClick={() =>
-                              setPending({
-                                name: food.name,
-                                source: 'personal',
-                                calories: food.calories,
-                                proteinG: food.proteinG,
-                                carbohydratesG: food.carbohydratesG,
-                                fatG: food.fatG,
-                              })
-                            }
+                            onClick={() => selectPersonalFood(food)}
                           >
                             <strong>{food.name}</strong>
                             <span>

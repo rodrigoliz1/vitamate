@@ -1,4 +1,4 @@
-import { getLocalWeekKey, localDateKey, summarizeNutritionDay, type MealEntry, type NutritionTarget, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutSession } from '../index.js';
+import { isTrainingSession, getLocalWeekKey, localDateKey, summarizeNutritionDay, type MealEntry, type NutritionTarget, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutSession } from '../index.js';
 import { addDays, startOfDay } from './routine.js';
 
 export interface EngagementHistory {
@@ -141,12 +141,13 @@ function mealsByDay(meals: MealEntry[]): Map<string, MealEntry[]> {
 
 export function trophySeries(history: EngagementHistory, streak: Streak): TrophySeries[] {
   const { profile, nutritionTarget: target } = history;
+  const trained = history.workoutSessions.filter(isTrainingSession);
   const proteinTarget = target?.status === 'calculated' && !profile.safetyFlags.length ? target.proteinG : null;
   const proteinDays = proteinTarget ? [...mealsByDay(history.meals)].filter(([key, meals]) => summarizeNutritionDay(meals, key).proteinG >= proteinTarget * 0.9).length : 0;
   return [
     { id: 'streak', name: 'Constancia', hint: 'Días seguidos registrando algo', value: streak.best, tiers: [3, 7, 14, 30, 60, 100, 365], unit: 'días' },
-    { id: 'workouts', name: 'Entrenamientos', hint: 'Sesiones terminadas', value: history.workoutSessions.length, tiers: [1, 5, 15, 30, 60, 100, 200], unit: 'sesiones' },
-    { id: 'weeks', name: 'Semana completa', hint: 'Semanas en que cumpliste todas tus sesiones', value: completeWeeks(history.workoutSessions, profile.weeklyTrainingDays), tiers: [1, 4, 8, 16, 26, 52], unit: 'semanas' },
+    { id: 'workouts', name: 'Entrenamientos', hint: 'Sesiones terminadas', value: trained.length, tiers: [1, 5, 15, 30, 60, 100, 200], unit: 'sesiones' },
+    { id: 'weeks', name: 'Semana completa', hint: 'Semanas en que cumpliste todas tus sesiones', value: completeWeeks(trained, profile.weeklyTrainingDays), tiers: [1, 4, 8, 16, 26, 52], unit: 'semanas' },
     { id: 'meals', name: 'Bitácora', hint: 'Comidas registradas', value: history.meals.length, tiers: [1, 20, 75, 200, 500, 1000], unit: 'comidas' },
     { id: 'records', name: 'Récords', hint: 'Veces que superaste tu carga máxima', value: personalRecords(history.workoutSessions).length, tiers: [1, 5, 15, 30, 60], unit: 'récords' },
     { id: 'volume', name: 'Carga total', hint: 'Todo el peso que has movido', value: totalVolumeKg(history.workoutSessions), tiers: [1000, 5000, 20000, 50000, 100000, 250000], unit: 'kg' },
@@ -165,7 +166,8 @@ export function earnedTrophies(series: TrophySeries[]): Trophy[] {
 }
 
 export function computeLevel(history: EngagementHistory): Level {
-  let points = history.workoutSessions.length * 50 + completeWeeks(history.workoutSessions, history.profile.weeklyTrainingDays) * 100;
+  const trained = history.workoutSessions.filter(isTrainingSession);
+  let points = trained.length * 50 + completeWeeks(trained, history.profile.weeklyTrainingDays) * 100;
   // Con tope diario: registrar de más no debe convertirse en el juego.
   mealsByDay(history.meals).forEach((meals) => { points += Math.min(5, meals.length) * 10; });
   points += new Set(history.weightEntries.map((entry) => localDateKey(new Date(entry.recordedAt)))).size * 5;
@@ -201,7 +203,7 @@ export function goalProgress(goal: PersonalGoal, history: EngagementHistory, str
   const since = startOfDay(new Date(goal.createdAt)).getTime();
   const result = (value: number, ratio: number) => ({ value, ratio: Math.min(1, Math.max(0, ratio)), done: Boolean(goal.completedAt) || ratio >= 1 });
   if (goal.kind === 'sessions') {
-    const value = history.workoutSessions.filter((session) => Date.parse(session.completedAt) >= since).length;
+    const value = history.workoutSessions.filter((session) => isTrainingSession(session) && Date.parse(session.completedAt) >= since).length;
     return result(value, value / goal.target);
   }
   if (goal.kind === 'mealDays') {

@@ -295,7 +295,7 @@ export interface CoachChatContext {
   timezone: string;
   profile: Pick<UserProfile, 'preferredName' | 'primaryGoal' | 'activityLevel' | 'weeklyTrainingDays' | 'trainingMinutes' | 'equipment' | 'dietaryPattern' | 'coachStyle' | 'safetyFlags' | 'favoriteFoods' | 'dislikedFoods' | 'allergies' | 'preferredCuisines' | 'mealsPerDay' | 'cookingLevel' | 'supplements' | 'trainingPreference' | 'preferredSport' | 'mealPreparationPreference' | 'mealPrepStructure' | 'mealPrepRotationDays' | 'weeklyFoodBudgetMxn' | 'weightKg' | 'measurement'>;
   nutritionTarget?: Pick<NutritionTarget, 'status' | 'calories' | 'proteinG' | 'carbohydratesG' | 'fatG'>;
-  recentWorkouts: Array<Pick<WorkoutSession, 'workoutTitle' | 'durationMinutes' | 'perceivedEffort' | 'completedAt'>>;
+  recentWorkouts: Array<Pick<WorkoutSession, 'workoutTitle' | 'durationMinutes' | 'perceivedEffort' | 'completedAt' | 'caloriesBurned' | 'source'>>;
   availableWorkouts: Array<{
     title: string;
     focus: string;
@@ -342,6 +342,9 @@ export interface CoachChatContext {
   healthDocuments: Array<Pick<HealthDocumentSummary, 'filename' | 'uploadedAt' | 'summary'>>;
   healthSummary?: {
     stepsToday?: number;
+    averageSteps7Days?: number;
+    averageActiveCalories7Days?: number;
+    extraFoodAllowanceKcalToday?: number;
     restingHeartRate?: number;
     activeCaloriesToday?: number;
     source: string;

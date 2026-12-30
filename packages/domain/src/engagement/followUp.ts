@@ -1,4 +1,4 @@
-import { localDateKey, summarizeNutritionDay, type EngagementHistory } from '../index.js';
+import { isTrainingSession, localDateKey, summarizeNutritionDay, type EngagementHistory } from '../index.js';
 import { activeDayKeys, computeStreak } from './progress.js';
 import { addDays, atTime, startOfDay, type RoutineSchedule } from './routine.js';
 
@@ -34,9 +34,9 @@ export function assessFollowUp(history: EngagementHistory, routine: RoutineSched
   const week = Array.from({ length: 7 }, (_, index) => addDays(today, -(index + 1))).filter((day) => day.getTime() >= since);
   const weekStart = week.length ? week[week.length - 1].getTime() : today.getTime();
   const planned = week.filter((day) => routine.trainingDays.includes(day.getDay())).length;
-  const done = history.workoutSessions.filter((session) => Date.parse(session.completedAt) >= weekStart).length;
+  const done = history.workoutSessions.filter((session) => isTrainingSession(session) && Date.parse(session.completedAt) >= weekStart).length;
   // Quien entrenó hoy o ayer ya retomó: recordarle lo que faltó solo desanima.
-  const resumed = history.workoutSessions.some((session) => Date.parse(session.completedAt) >= addDays(today, -1).getTime());
+  const resumed = history.workoutSessions.some((session) => isTrainingSession(session) && Date.parse(session.completedAt) >= addDays(today, -1).getTime());
   if (!resumed && planned - done >= 2) return { reason: 'training', title: 'Tu semana todavía se arregla', body: `Quedaron ${planned - done} entrenamientos pendientes en los últimos siete días. No los repongas todos: haz el siguiente y listo.`, action: 'Ver entrenamiento', path: '/entrenar' };
 
   const mealDays = new Set(history.meals.map((meal) => localDateKey(new Date(meal.occurredAt))));
@@ -58,7 +58,7 @@ export function assessFollowUp(history: EngagementHistory, routine: RoutineSched
 export function trainingPending(history: EngagementHistory, routine: RoutineSchedule, day: Date): boolean {
   if (!routine.trainingDays.includes(day.getDay())) return false;
   const key = localDateKey(day);
-  return !history.workoutSessions.some((session) => localDateKey(new Date(session.completedAt)) === key);
+  return !history.workoutSessions.some((session) => isTrainingSession(session) && localDateKey(new Date(session.completedAt)) === key);
 }
 
 /** Próxima comida del horario que aún no tiene registro hoy. */
