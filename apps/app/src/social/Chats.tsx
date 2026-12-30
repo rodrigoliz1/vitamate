@@ -14,7 +14,8 @@ import { dropOutgoing, sendOutgoing, useOutbox } from './outbox';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { ago, CardArt, ReportSheet } from './PostCard';
 import { errorText, Sheet } from './Sheets';
-import { Avatar, burst, Name, REACTIONS, SheetFrame } from './ui';
+import type { NativePhotoSource } from '../services/nativeCamera';
+import { Avatar, burst, Name, PhotoSourceSheet, REACTIONS, SheetFrame } from './ui';
 import { useHiddenTabs } from './useHiddenTabs';
 
 const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.body ? message.body : message.photo ? 'Foto' : message.ref?.type === 'post' ? 'Publicación' : 'Historia';
@@ -164,7 +165,7 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
     setText('');
     if (field.current) { field.current.style.height = 'auto'; field.current.focus(); }
   };
-  const sendPhoto = async (from: 'camera' | 'photos') => { try { const image = await pickPhoto(from); if (image) compose('', image); } catch (reason) { say(errorText(reason)); } };
+  const sendPhoto = async (from: NativePhotoSource) => { try { const image = await pickPhoto(from); if (image) compose('', image); } catch (reason) { say(errorText(reason)); } };
   const react = async (message: ChatMessage, kind: ReactionKind) => {
     const before = message.reactions ?? [];
     const next = before.some((item) => item.mine && item.kind === kind) ? null : kind;
@@ -209,7 +210,7 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   </main></IonContent>
     {menu && <MessageMenu message={menu.message} box={menu.box} canWrite={canWrite} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
       onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onDelete={() => { void remove(menu.message); setMenu(null); }} onReport={() => { setReporting(menu.message.id); setMenu(null); }} />}
-    <IonActionSheet isOpen={source} onDidDismiss={() => setSource(false)} buttons={[{ text: 'Tomar foto', handler: () => { void sendPhoto('camera'); } }, { text: 'Elegir foto', handler: () => { void sendPhoto('photos'); } }, { text: 'Cancelar', role: 'cancel' }]} />
+    <PhotoSourceSheet isOpen={source} onClose={() => setSource(false)} onPick={(from) => void sendPhoto(from)} />
     <IonActionSheet isOpen={options} onDidDismiss={() => setOptions(false)} buttons={[{ text: chat?.muted ? 'Activar avisos de este chat' : 'Silenciar este chat', handler: () => { void setting({ muted: !chat?.muted }, chat?.muted ? 'Avisos activados.' : 'Chat silenciado.'); } }, { text: 'Vaciar chat para mí', role: 'destructive', handler: () => { void setting({ clear: true }, 'Vaciaste el chat. La otra persona conserva el suyo.'); } }, { text: 'Cancelar', role: 'cancel' }]} />
     <IonModal className="full-modal" isOpen={Boolean(photo)} onDidDismiss={() => setPhoto(null)}>{photo && <button type="button" className="photo-viewer" aria-label="Cerrar" onClick={() => setPhoto(null)}><img src={photo} alt="Foto del chat" /></button>}</IonModal>
     {reporting && <ReportSheet open type="message" id={reporting} onClose={() => setReporting(null)} onDone={() => { setReporting(null); say('Gracias por avisarnos. Lo vamos a revisar.'); }} />}{toast}</IonPage>;

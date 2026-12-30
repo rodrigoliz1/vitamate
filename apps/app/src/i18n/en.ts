@@ -70,6 +70,7 @@ export const english: Dictionary = {
   'Apagar linterna': 'Turn off flashlight',
   'Encender linterna': 'Turn on flashlight',
   'El código detectado no corresponde a un producto EAN o UPC válido.': 'The detected code isn\'t a valid EAN or UPC product.',
+  'Permite el acceso a Cámara para VITAMATE en Ajustes.': 'Allow Camera access for VITAMATE in Settings.',
   'No pudimos abrir el escáner. Permite el acceso a Cámara para VITAMATE en Ajustes.': 'We couldn\'t open the scanner. Allow Camera access for VITAMATE in Settings.',
   'La cámara requiere una conexión segura HTTPS. También puedes ingresar el número impreso bajo el código.': 'The camera needs a secure HTTPS connection. You can also enter the number printed under the barcode.',
   'Este dispositivo no expone una cámara al navegador. Ingresa el número impreso bajo el código.': 'This device doesn\'t offer a camera to the browser. Enter the number printed under the barcode.',

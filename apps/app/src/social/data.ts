@@ -75,6 +75,7 @@ export async function pickPhoto(source: NativePhotoSource = 'photos', max = 1_44
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
+    if (source === 'camera') input.capture = 'environment';
     input.oncancel = () => resolve(null);
     input.onchange = () => {
       const file = input.files?.[0];

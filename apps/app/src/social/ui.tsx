@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { IonIcon } from '@ionic/react';
+import { IonActionSheet, IonIcon } from '@ionic/react';
 import { barbell, closeOutline, flame, happy, heart, thumbsUp } from 'ionicons/icons';
 import { uiLocale, type ReactionKind, type SocialPerson } from '@vitamate/domain';
 import { reducedMotion } from '../components/Celebration';
+import type { NativePhotoSource } from '../services/nativeCamera';
 import { stableUrl } from './data';
+
+/** Cámara o álbum: la misma pregunta en todos los lugares donde se sube una foto. */
+export function PhotoSourceSheet({ isOpen, onClose, onPick }: { isOpen: boolean; onClose(): void; onPick(source: NativePhotoSource): void }) {
+  return <IonActionSheet isOpen={isOpen} onDidDismiss={onClose} buttons={[
+    { text: 'Tomar foto', handler: () => { onPick('camera'); } },
+    { text: 'Elegir foto', handler: () => { onPick('photos'); } },
+    { text: 'Cancelar', role: 'cancel' },
+  ]} />;
+}
 
 /** Color estable por persona, para reconocerla sin foto. */
 export const toneOf = (id: string): number => [...id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 6;

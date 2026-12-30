@@ -3,13 +3,14 @@ import { IonButton, IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { barbell, flame, moon, ribbon, shareOutline, thumbsUp, trophy } from 'ionicons/icons';
 import { CHALLENGE_DAYS, CHALLENGE_METRICS, CHEERS, isUsername, normalizeUsername, suggestedTarget, t, translate, uiLocale, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type QuietGroup, type SocialConnection, type SocialFriend, type SocialOverview, type SocialPerson, type SocialProfile, type SocialRequestCard } from '@vitamate/domain';
 import { UsernameForm } from '../components/UsernameGate';
+import type { NativePhotoSource } from '../services/nativeCamera';
 import { networkApi } from '../services/network';
 import { shareInvite } from '../services/share';
 import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { InviteResult, SocialState } from '../state/useSocial';
 import { pickPhoto, squarePhoto, uploadPhoto } from './data';
-import { Avatar, burst, centerOf, Name, SheetFrame, useSubmit } from './ui';
+import { Avatar, burst, centerOf, Name, PhotoSourceSheet, SheetFrame, useSubmit } from './ui';
 
 export type Me = NonNullable<SocialOverview['me']>;
 export const errorText = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
@@ -144,10 +145,11 @@ export function EditProfile({ profile, onSaved, onClose }: { profile: SocialProf
   const [bio, setBio] = useState(profile.bio);
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const { busy, error, setError, submit } = useSubmit();
-  const pick = async () => { try { const next = await pickPhoto('photos', 1_024); if (next) setPhoto(await squarePhoto(next)); } catch (reason) { setError(errorText(reason)); } };
+  const [source, setSource] = useState(false);
+  const pick = async (from: NativePhotoSource) => { try { const next = await pickPhoto(from, 1_024); if (next) setPhoto(await squarePhoto(next)); } catch (reason) { setError(errorText(reason)); } };
   const shown = photo === undefined ? profile : { ...profile, avatar: photo };
   return <SheetFrame title="Editar perfil" onClose={onClose}>
-    <div className="profile-photo"><button type="button" onClick={() => void pick()} aria-label="Cambiar foto de perfil"><Avatar person={shown} size={104} /></button><div><button type="button" className="pill-button" onClick={() => void pick()}>Cambiar foto</button>{shown.avatar && <button type="button" className="text-button" onClick={() => setPhoto(null)}>Quitar</button>}</div></div>
+    <div className="profile-photo"><button type="button" onClick={() => setSource(true)} aria-label="Cambiar foto de perfil"><Avatar person={shown} size={104} /></button><div><button type="button" className="pill-button" onClick={() => setSource(true)}>Cambiar foto</button>{shown.avatar && <button type="button" className="text-button" onClick={() => setPhoto(null)}>Quitar</button>}</div></div>
     <label className="field"><span>Sobre ti</span><textarea rows={3} maxLength={160} value={bio} placeholder="Qué entrenas, qué buscas…" onChange={(event) => { setBio(event.target.value); setError(''); }} /><small>{t`${160 - bio.length} caracteres`}</small></label>
     <p className="social-privacy">Tu foto, nombre, username y esta descripción los puede ver cualquier persona en VITAMATE que te encuentre.</p>
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -155,6 +157,7 @@ export function EditProfile({ profile, onSaved, onClose }: { profile: SocialProf
       await networkApi.updateProfile({ bio: bio.trim(), ...(photo === undefined ? {} : { avatar: photo ? await uploadPhoto(photo) : null }) });
       await onSaved();
     })}>{busy ? <IonSpinner /> : 'Guardar'}</IonButton>
+    <PhotoSourceSheet isOpen={source} onClose={() => setSource(false)} onPick={(from) => void pick(from)} />
   </SheetFrame>;
 }
 

@@ -14,6 +14,8 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
 
 export async function pickNativePhoto(source: NativePhotoSource): Promise<string | null> {
   if (!Capacitor.isNativePlatform()) return null;
+  // Se pide aquí para que, si se niega, el aviso salga en el idioma de la app.
+  if (source === 'camera' && (await Camera.requestPermissions({ permissions: ['camera'] })).camera === 'denied') throw new Error('Permite el acceso a Cámara para VITAMATE en Ajustes.');
   const media = source === 'camera'
     ? await Camera.takePhoto({ quality: 80, targetWidth: 1280, targetHeight: 1280, correctOrientation: true })
     : (await Camera.chooseFromGallery({ quality: 80, targetWidth: 1280, targetHeight: 1280, correctOrientation: true, limit: 1 })).results[0];

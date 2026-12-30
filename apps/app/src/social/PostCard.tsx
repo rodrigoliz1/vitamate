@@ -4,9 +4,10 @@ import { addOutline, chatbubbleOutline, closeOutline, ellipsisHorizontal, heart,
 import { t, timeAgo, uiLocale, weeklyRatio, type ReportedContent, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost } from '@vitamate/domain';
 import { Flame, Medal } from '../components/Medal';
 import { networkApi } from '../services/network';
+import type { NativePhotoSource } from '../services/nativeCamera';
 import { workoutHaptics } from '../services/workoutActivity';
 import { pickPhoto, stableUrl, uploadPhoto } from './data';
-import { Avatar, burst, centerOf, Name, Ring, Segments, SheetFrame, useSubmit } from './ui';
+import { Avatar, burst, centerOf, Name, PhotoSourceSheet, Ring, Segments, SheetFrame, useSubmit } from './ui';
 
 export const ago = (iso: string) => timeAgo(iso, uiLocale() === 'en-US');
 
@@ -87,12 +88,13 @@ export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, on
   const [photos, setPhotos] = useState<Draft[]>([]);
   const [card, setCard] = useState<SocialCard | null>(initialCard ?? null);
   const [choosing, setChoosing] = useState(false);
+  const [source, setSource] = useState(false);
   const [audience, setAudience] = useState<SocialAudience>('followers');
   const { busy, error, setError, submit } = useSubmit();
   const uploading = photos.some(({ path, error: failed }) => !path && !failed);
-  const add = async () => {
+  const add = async (from: NativePhotoSource) => {
     try {
-      const preview = await pickPhoto();
+      const preview = await pickPhoto(from);
       if (!preview) return;
       const id = Date.now();
       setPhotos((current) => [...current, { id, preview }]);
@@ -108,13 +110,14 @@ export function PostComposer({ me, isOpen: profileOpen, choices, initialCard, on
     <div className="post-write"><Avatar person={me} /><textarea aria-label="Escribe tu publicación" placeholder="¿Qué quieres compartir?" maxLength={1_000} rows={4} value={body} autoFocus onChange={(event) => { setBody(event.target.value); setError(''); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div>
     {card && <div className="post-attached"><CardArt card={card} /><button type="button" className="photo-remove" aria-label="Quitar logro" onClick={() => setCard(null)}><IonIcon icon={closeOutline} /></button></div>}
     {photos.length > 0 && <div className="post-previews">{photos.map((photo) => <span key={photo.id}><img src={photo.preview} alt="Foto por publicar" />{!photo.path && <IonSpinner />}<button type="button" className="photo-remove" aria-label="Quitar foto" onClick={() => setPhotos((current) => current.filter(({ id }) => id !== photo.id))}><IonIcon icon={closeOutline} /></button></span>)}
-      {photos.length < 4 && <button type="button" className="post-add" aria-label="Agregar otra foto" onClick={() => void add()}><IonIcon icon={addOutline} /></button>}</div>}
+      {photos.length < 4 && <button type="button" className="post-add" aria-label="Agregar otra foto" onClick={() => setSource(true)}><IonIcon icon={addOutline} /></button>}</div>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="post-tools"><button type="button" className="pill-button" disabled={photos.length >= 4} onClick={() => void add()}><IonIcon icon={imagesOutline} />Foto</button>{choices.length > 0 && <button type="button" className="pill-button" aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}><IonIcon icon={ribbonOutline} />Logro</button>}{body.length > 900 && <small>{1_000 - body.length}</small>}</div>
+    <div className="post-tools"><button type="button" className="pill-button" disabled={photos.length >= 4} onClick={() => setSource(true)}><IonIcon icon={imagesOutline} />Foto</button>{choices.length > 0 && <button type="button" className="pill-button" aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}><IonIcon icon={ribbonOutline} />Logro</button>}{body.length > 900 && <small>{1_000 - body.length}</small>}</div>
     {choosing && <div className="card-choices">{choices.map((choice) => <button type="button" key={choice.label} onClick={() => { setCard(choice.card); setChoosing(false); }}><CardArt card={choice.card} small /></button>)}</div>}
     <h3>¿Quién la ve?</h3>
     <Segments<SocialAudience> label="¿Quién la ve?" value={audience} onChange={setAudience} options={[{ value: 'followers', label: profileOpen ? 'Todos' : 'Seguidores' }, { value: 'friends', label: 'Sólo amigos' }]} />
     <p className="social-note">{audience === 'friends' ? 'Sólo quienes aceptaste como amigos.' : profileOpen === undefined ? 'La ven tus amigos y quienes te siguen.' : profileOpen ? 'Tu perfil es abierto: cualquiera en VITAMATE puede verla.' : 'Tu perfil es privado: la ven tus amigos y quienes ya te siguen.'}</p>
+    <PhotoSourceSheet isOpen={source} onClose={() => setSource(false)} onPick={(from) => void add(from)} />
   </form>;
 }
 
