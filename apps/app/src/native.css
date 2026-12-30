@@ -579,6 +579,9 @@ input[type='checkbox'] { width: 22px; height: 22px; }
 .settings-row--link { text-decoration: none; }
 .settings-row--link > ion-icon { color: var(--vita-muted); }
 .settings-row:is(button, a):active { background: var(--fill); }
+button.settings-row.is-danger { background: transparent; text-align: start; }
+button.settings-row.is-danger .settings-label { color: #b3392f; }
+:root[data-theme='dark'] button.settings-row.is-danger .settings-label { color: #f09c94; }
 .settings-row--days { padding: 14px 12px; }
 .settings-row--days .weekday-picker { width: 100%; }
 .weekday-picker button, :root[data-theme='dark'] .weekday-picker button { aspect-ratio: auto; min-height: 44px; border: 0; border-radius: 12px; color: var(--vita-ink); background: var(--fill); font-size: 1rem; font-weight: 600; transition: transform var(--press), background-color 160ms ease; }
@@ -798,6 +801,7 @@ input[type='checkbox'] { width: 22px; height: 22px; }
 .social-page > section > h2 { margin: 0 0 10px; font-size: 1.25rem; font-weight: 650; letter-spacing: -.012em; }
 .social-page .page-title { margin-bottom: 16px; }
 button.header-icon { border: 0; background: transparent; }
+.header-icon + .header-icon { margin-left: -14px; }
 .social-avatar { display: grid; flex: 0 0 auto; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: white; background: #5a7a16; font-size: 1.0625rem; font-weight: 700; }
 .social-avatar.tone-1 { background: #b0603a; }
 .social-avatar.tone-2 { background: #45729c; }
@@ -902,7 +906,7 @@ button.header-icon { border: 0; background: transparent; }
 
 .social-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 48px; margin: -4px 0; padding: 4px 0; border: 0; color: inherit; background: transparent; text-align: left; transition: opacity var(--press); }
 .social-open:active { opacity: .55; }
-.social-open > span:not(.social-avatar) { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.social-open > span:not(.social-avatar):not(.insight-face) { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .request-person { display: grid; justify-items: center; gap: 2px; margin: 4px 0 18px; text-align: center; }
 .request-person .social-avatar { width: 72px; height: 72px; margin-bottom: 8px; font-size: 1.875rem; }
 .request-person strong { max-width: 100%; font-size: 1.25rem; overflow-wrap: anywhere; }

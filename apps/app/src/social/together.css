@@ -1,0 +1,72 @@
+/* Ejercicio con amigos y registro privado */
+.activity-form { display: grid; gap: 18px; min-width: 0; }
+.activity-form > p, .activity-form section p { margin: 0; line-height: 1.42; }
+.activity-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.activity-form legend { margin-bottom: 9px; padding: 0; font-size: .9375rem; font-weight: 600; }
+.activity-form .field, .activity-form .segmented { margin: 0 !important; }
+.activity-form fieldset > * + *:not(legend) { margin-top: 10px !important; }
+.activity-form fieldset > * + .field { margin-top: 10px !important; }
+.activity-form fieldset > legend + * { margin-top: 0 !important; }
+.sport-picker { display: grid; gap: 18px; }
+.sport-picker h3 { margin: 0 0 8px; color: var(--vita-muted); font-size: .875rem; font-weight: 600; }
+.sport-picker section > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.sport-picker section button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 15px 0 12px; border: 0; border-radius: 22px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 550; transition: transform var(--press); }
+.sport-picker section button:active { transform: scale(.96); }
+.sport-picker section ion-icon { color: var(--accent-text); font-size: 1.1875rem; }
+.intimate-link, .add-activity { width: 100%; text-align: left; }
+.intimate-link > ion-icon:first-child { color: #d9534a; font-size: 1.375rem; }
+.intimate-link small { display: flex; align-items: center; gap: 4px; }
+.add-activity { margin: 4px 0 22px; }
+.add-activity > ion-icon:first-child { color: var(--accent-text); font-size: 1.625rem; }
+.activity-sport { display: flex; align-items: center; gap: 10px; justify-self: start; min-height: 44px; padding: 0 16px 0 12px; border: 0; border-radius: 22px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 550; }
+.activity-sport ion-icon { color: var(--accent-text); font-size: 1.25rem; }
+.minutes-field > div { display: flex; align-items: center; gap: 6px; }
+.minutes-field .field { position: relative; flex: 1; min-width: 92px; }
+.minutes-field .field input { width: 100%; padding-right: 44px; font-size: 1.25rem !important; font-weight: 650; }
+.minutes-field .field b { position: absolute; right: 14px; bottom: 50%; color: var(--vita-muted); font-weight: 500; transform: translateY(50%); }
+.minutes-field button { min-width: 46px; min-height: 46px; padding: 0; border: 0; border-radius: 13px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 600; }
+.minutes-field button[aria-pressed='true'] { color: var(--on-action); background: var(--vita-action); }
+.effort-picker > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.effort-picker button { display: grid; align-content: start; justify-items: start; gap: 4px; min-width: 0; padding: 12px; border: 1.5px solid transparent; border-radius: 16px; color: var(--vita-ink); background: var(--fill); text-align: left; transition: transform var(--press); }
+.effort-picker button:active { transform: scale(.97); }
+.effort-picker button[aria-pressed='true'] { border-color: var(--accent-text); }
+.effort-picker small { color: var(--vita-muted); font-size: .8125rem; line-height: 1.3; }
+.effort-picker i { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+.effort-picker i b { width: 5px; height: 8px; border-radius: 2px; background: var(--fill-strong); }
+.effort-picker i b:nth-child(2) { height: 13px; } .effort-picker i b:nth-child(3) { height: 18px; }
+.effort-picker i[data-level='1'] b:nth-child(1), .effort-picker i[data-level='2'] b:nth-child(-n + 2), .effort-picker i[data-level='3'] b { background: var(--accent-text); }
+.activity-estimate { display: grid; gap: 2px; }
+.activity-estimate strong { font-size: 1.5rem; letter-spacing: -.02em; }
+.activity-estimate span { color: var(--vita-muted); font-size: .875rem; }
+.private-note { display: flex; align-items: flex-start; gap: 8px; color: var(--vita-muted); font-size: .9375rem; }
+.private-note ion-icon { flex: none; margin-top: 3px; }
+.intimate-saved { display: flex; align-items: center; gap: 12px; }
+.intimate-saved > ion-icon { color: var(--accent-text); font-size: 2.25rem; }
+.intimate-saved span { display: grid; }
+.intimate-saved small { color: var(--vita-muted); font-size: .9375rem; }
+.intimate-advice { display: grid; gap: 10px; padding: 16px; border-radius: 18px; background: var(--fill); }
+.intimate-advice h3, .private-space h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.0625rem; }
+.intimate-advice small, .intimate-help { color: var(--vita-muted); font-size: .8125rem; line-height: 1.4; }
+.private-space section { display: grid; gap: 10px; }
+.private-points { display: grid; gap: 10px; margin: 0; padding-left: 20px; line-height: 1.42; }
+.text-button.is-danger { color: #b3392f; }
+:root[data-theme='dark'] .text-button.is-danger { color: #ff8a80; }
+.move-card { display: grid; gap: 9px; width: 244px; max-width: 100%; padding: 4px 0 2px; }
+.move-card header { display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin: 0; }
+.move-card header i { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--fill); font-size: 1.25rem; }
+.is-mine .move-card header i { background: rgba(16, 18, 20, .1); }
+.move-card header span { display: grid; min-width: 0; }
+.move-card header small, .card-state { display: flex; align-items: center; gap: 4px; opacity: .78; font-size: .8125rem; }
+.bubble .move-card p { margin: 0; font-size: .9375rem; }
+.move-card-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.move-card-facts b { font-size: 1.25rem; letter-spacing: -.01em; }
+.card-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.card-choice button, .card-action { min-height: 44px; padding: 0 12px; border: 0; border-radius: 13px; color: var(--vita-ink); background: var(--fill-strong); font-size: .9375rem; font-weight: 600; transition: transform var(--press); }
+.is-mine .card-action { color: inherit; background: rgba(16, 18, 20, .1); }
+.card-choice button:active, .card-action:active { transform: scale(.97); }
+.card-choice .is-primary { color: var(--on-action); background: var(--vita-action); }
+.message-menu .move-card { pointer-events: none; }
+.chat-tools { display: flex; gap: 6px; }
+.profile-actions.is-four { display: grid; grid-template-columns: repeat(4, 1fr); }
+.profile-actions.is-four .pill-button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 2px; font-size: .8125rem; }
+.profile-actions.is-four ion-icon { margin: 0; font-size: 1.25rem; }

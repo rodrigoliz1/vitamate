@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { bookmarkOutline, chatbubbleOutline, ellipsisHorizontal, flagOutline, lockClosedOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline } from 'ionicons/icons';
+import { bookmarkOutline, chatbubbleOutline, ellipsisHorizontal, fitnessOutline, flagOutline, lockClosedOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, uiLocale, weeklyRatio, type SocialConnection, type SocialProfile } from '@vitamate/domain';
 import { Flame } from '../components/Medal';
@@ -9,6 +9,8 @@ import { networkApi } from '../services/network';
 import { shareInvite } from '../services/share';
 import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
+import type { Training } from './Chats';
+import { ActivityForm } from './ActivityForm';
 import type { SocialState } from '../state/useSocial';
 import { useCardChoices } from './cards';
 import { PhotoViewer } from '../media/Zoom';
@@ -21,9 +23,9 @@ import { PostComposer } from './PostCard';
 import { BlockSheet, ChallengeForm, CheerGrid, EditProfile, errorText, Sheet, SocialSettings } from './Sheets';
 import { Avatar, CountUp, Name, Ring, SheetFrame, Verified } from './ui';
 
-type Open = 'followers' | 'following' | 'edit' | 'settings' | 'block' | 'remove' | 'cheer' | 'challenge' | 'post' | 'photo' | null;
+type Open = 'followers' | 'following' | 'edit' | 'settings' | 'block' | 'remove' | 'cheer' | 'challenge' | 'post' | 'photo' | 'move' | null;
 
-export function ProfilePage({ social, snapshot }: { social: SocialState; snapshot: VitamateSnapshot }) {
+export function ProfilePage({ social, snapshot, training }: { social: SocialState; snapshot: VitamateSnapshot; training: Training }) {
   const { id } = useParams<{ id: string }>();
   const router = useIonRouter();
   const [say, toast] = useToast();
@@ -62,7 +64,7 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
           {!mine && commonNames(person) && <p className="profile-common"><CommonLine person={person} /></p>}
           {!mine && person.followsYou && <em>Te sigue</em>}
           <div className="profile-counts"><span><strong>{person.posts}</strong><small>Publicaciones</small></span><button type="button" disabled={!person.visible} onClick={() => setSheet('followers')}><strong>{person.followers}</strong><small>Seguidores</small></button><button type="button" disabled={!person.visible} onClick={() => setSheet('following')}><strong>{person.followed}</strong><small>Seguidos</small></button></div>
-          <ProfileActions person={person} busy={busy} onEdit={() => setSheet('edit')} onPost={() => setSheet('post')} onMessage={() => router.push(`/social/mensajes/${id}`)} onCheer={() => setSheet('cheer')} onChallenge={() => setSheet('challenge')} onFollow={(on) => void follow(on)}
+          <ProfileActions person={person} busy={busy} onEdit={() => setSheet('edit')} onPost={() => setSheet('post')} onMessage={() => router.push(`/social/mensajes/${id}`)} onCheer={() => setSheet('cheer')} onChallenge={() => setSheet('challenge')} onMove={() => setSheet('move')} onFollow={(on) => void follow(on)}
             onAdd={() => void act(async () => { await social.run(() => socialApi.requestFriend(person.username)); workoutHaptics.done(); })} onCancel={() => void act(() => social.run(() => socialApi.removeFriend(id)))} onAccept={() => void act(async () => { await social.run(() => socialApi.acceptFriend(id)); workoutHaptics.done(); }, t`Tú y ${person.name} ya son amigos.`)} />
         </section>
         {person.sessions !== undefined && <section className="profile-week"><span><Flame lit={Boolean(person.streak)} size={34} /><strong><CountUp value={person.streak ?? 0} /></strong><small>racha</small></span><span><strong>{person.sessions}/{person.weeklyTarget}</strong><small>entrenamientos</small></span><span><strong><CountUp value={person.activeDays ?? 0} /></strong><small>días activos</small></span><span><strong><CountUp value={person.level ?? 0} /></strong><small>nivel</small></span></section>}
@@ -83,6 +85,7 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
       <Sheet open={sheet === 'settings'} onClose={() => { close(); void profile.refresh(); }}><SocialSettings social={social} onMessage={say} onClose={close} /></Sheet>
       <Sheet open={sheet === 'cheer'} onClose={close}><SheetFrame title={t`Ánimo para ${person.name}`} onClose={close}><CheerGrid person={person} onSent={(text) => { say(text); window.setTimeout(close, 650); }} /></SheetFrame></Sheet>
       <Sheet open={sheet === 'challenge'} onClose={close}><ChallengeForm friends={friends} initialFriend={id} onClose={close} onSave={async (challenge) => { await social.run(() => socialApi.createChallenge(challenge)); say('Reto creado. Les llegó la invitación.'); close(); }} /></Sheet>
+      <Sheet open={sheet === 'move'} onClose={close}><ActivityForm weightKg={training.weightKg} friends={friends} initialFriend={id} onClose={close} onSave={(activity, count) => { training.add(activity); close(); say(count ? 'Guardado en tu historial y enviado.' : 'Guardado en tu historial.'); }} /></Sheet>
       <Sheet open={sheet === 'remove'} onClose={close}><SheetFrame title={t`¿Eliminar a ${person.name}?`} onClose={close}><p>Dejarán de ver sus semanas, de seguirse y de poder escribirse. Los retos que ya empezaron siguen. No le avisamos.</p><IonButton expand="block" color="danger" disabled={busy} onClick={() => { close(); void act(() => social.run(() => socialApi.removeFriend(id)), 'Ya no son amigos.'); }}>Eliminar de mis amigos</IonButton></SheetFrame></Sheet>
       <Sheet open={sheet === 'block'} onClose={close}><BlockSheet person={person} onClose={close} onBlocked={async (text) => { say(text); await social.refresh(); close(); window.setTimeout(() => router.push('/social', 'back', 'replace'), 700); }} /></Sheet>
       {me && <Sheet open={sheet === 'post'} onClose={close}><PostComposer me={me} friends={friends} isOpen={person.isOpen} choices={choices} onClose={close} onPosted={(post) => { posts.update((current) => [post, ...current]); void profile.refresh(); close(); say('Publicado.'); }} /></Sheet>}
@@ -90,10 +93,10 @@ export function ProfilePage({ social, snapshot }: { social: SocialState; snapsho
     </>}{toast}</IonPage>;
 }
 
-function ProfileActions({ person, busy, onEdit, onPost, onMessage, onCheer, onChallenge, onFollow, onAdd, onCancel, onAccept }: { person: SocialProfile; busy: boolean; onEdit(): void; onPost(): void; onMessage(): void; onCheer(): void; onChallenge(): void; onFollow(on: boolean): void; onAdd(): void; onCancel(): void; onAccept(): void }) {
+function ProfileActions({ person, busy, onEdit, onPost, onMessage, onCheer, onChallenge, onMove, onFollow, onAdd, onCancel, onAccept }: { person: SocialProfile; busy: boolean; onEdit(): void; onPost(): void; onMessage(): void; onCheer(): void; onChallenge(): void; onMove(): void; onFollow(on: boolean): void; onAdd(): void; onCancel(): void; onAccept(): void }) {
   if (person.relation === 'self') return <div className="profile-actions"><button type="button" className="pill-button is-primary" onClick={onPost}>Publicar</button><button type="button" className="pill-button" onClick={onEdit}>Editar perfil</button></div>;
   if (person.official) return <div className="profile-actions"><button type="button" className={`pill-button${person.following ? '' : ' is-primary'}`} disabled={busy} onClick={() => onFollow(!person.following)}>{person.following ? 'Siguiendo' : 'Seguir'}</button></div>;
-  if (person.relation === 'friend') return <div className="profile-actions is-three"><button type="button" className="pill-button is-primary" onClick={onMessage}><IonIcon icon={chatbubbleOutline} />Mensaje</button><button type="button" className="pill-button" onClick={onCheer}><IonIcon icon={sparklesOutline} />Animar</button><button type="button" className="pill-button" onClick={onChallenge}><IonIcon icon={flagOutline} />Retar</button></div>;
+  if (person.relation === 'friend') return <div className="profile-actions is-four"><button type="button" className="pill-button is-primary" onClick={onMessage}><IonIcon icon={chatbubbleOutline} />Mensaje</button><button type="button" className="pill-button" onClick={onMove}><IonIcon icon={fitnessOutline} />Ejercicio</button><button type="button" className="pill-button" onClick={onCheer}><IonIcon icon={sparklesOutline} />Animar</button><button type="button" className="pill-button" onClick={onChallenge}><IonIcon icon={flagOutline} />Retar</button></div>;
   return <div className="profile-actions">
     {person.relation === 'incoming' ? <button type="button" className="pill-button is-primary" disabled={busy} onClick={onAccept}>{busy ? <IonSpinner /> : 'Aceptar amistad'}</button>
       : person.relation === 'requested' ? <button type="button" className="pill-button" disabled={busy} onClick={onCancel}>Cancelar solicitud</button>

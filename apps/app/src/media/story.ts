@@ -1,4 +1,4 @@
-import { t, translate, uiLocale, weeklyRatio, type Placement, type SocialCard, type StorySticker } from '@vitamate/domain';
+import { t, translate, uiLocale, weeklyRatio, type Placement, type SocialCard, type SocialPost, type StoryMedia, type SocialStory, type StorySticker } from '@vitamate/domain';
 import { flameSvg, medalSvg } from '../components/medalArt';
 import { isPlain, paintLook, PLAIN, type FilterId, type Look } from './look';
 
@@ -22,7 +22,10 @@ export type LayerKind =
   | { kind: 'time' | 'date'; look: number; at: number }
   | { kind: 'card'; card: SocialCard; look: number }
   | { kind: 'music'; title: string; artist: string; look: number }
+  | { kind: 'post'; post: PostStamp; look: number }
   | { kind: 'mention' | 'poll' | 'question'; sticker: StorySticker };
+/** Publicación lista para dibujarse: sus imágenes ya se cargaron. */
+export interface PostStamp { id: string; name: string; username: string; body: string; ratio: number; video: boolean; avatar: HTMLCanvasElement | null; photo: HTMLCanvasElement | null; card: SocialCard | null }
 export type Layer = Placement & LayerKind & { id: number };
 
 const light = (color: string) => { const value = parseInt(color.slice(1), 16); return (value >> 16) * .299 + (value >> 8 & 255) * .587 + (value & 255) * .114 > 150; };
@@ -190,6 +193,110 @@ function paintCard(card: SocialCard, look: number, density: number): Painted {
   return { canvas, width, height };
 }
 
+// ---------- Publicación dentro de una historia ----------
+
+const loadImage = async (url: string | null | undefined, side: number): Promise<HTMLCanvasElement | null> => {
+  if (!url) return null;
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  // Otra dirección para no reutilizar la copia sin permiso de lectura que guardó el navegador.
+  image.src = /^https?:/.test(url) ? `${url}${url.includes('?') ? '&' : '?'}lienzo=1` : url;
+  try { await image.decode(); } catch { return null; }
+  const scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = canvasOf(image.naturalWidth * scale, image.naturalHeight * scale);
+  contextOf(canvas).drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+};
+export async function stampOf(post: SocialPost): Promise<PostStamp> {
+  const [avatar, photo] = await Promise.all([loadImage(post.author.avatar, 160), loadImage(post.photos[0], 1_400), post.card ? loadCardArt(post.card) : null]);
+  return { id: post.id, name: post.author.name, username: post.author.username, body: post.body.trim(), ratio: Math.min(1.8, Math.max(.7, post.ratio ?? (photo ? photo.width / photo.height : 1))), video: Boolean(post.video), avatar, photo, card: post.card };
+}
+function clip(context: CanvasRenderingContext2D, text: string, max: number): string {
+  let shown = text;
+  while (context.measureText(shown).width > max && shown.length > 2) shown = `${shown.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
+  return shown;
+}
+function paintPost(post: PostStamp, look: number, density: number): Painted {
+  const width = 820;
+  const pad = 32;
+  const bare = look % 3 === 2 && Boolean(post.photo);
+  const [fill, ink, soft] = look % 3 === 1 ? ['#101214', '#ffffff', 'rgba(255, 255, 255, .72)'] : ['#ffffff', '#101214', '#5d6462'];
+  const art = post.photo ? width / post.ratio : post.card ? 236 : 0;
+  const measure = contextOf(canvasOf(1, 1));
+  const size = post.photo || post.card ? 34 : 46;
+  const font = `${post.photo || post.card ? 500 : 600} ${size}px ${SANS}`;
+  measure.font = font;
+  const all = bare ? [] : post.body ? wrap(measure, post.body.replace(/\n{2,}/g, '\n'), width - pad * 2) : [];
+  const limit = post.photo || post.card ? 2 : 7;
+  const lines = all.slice(0, limit);
+  if (all.length > limit) lines[limit - 1] = clip(measure, `${lines[limit - 1]} …`, width - pad * 2);
+  const head = bare ? 0 : 128;
+  const text = lines.length ? lines.length * size * 1.32 + 44 : bare ? 0 : art ? 0 : 20;
+  const height = head + art + text;
+  const canvas = canvasOf(width * density, height * density);
+  const context = contextOf(canvas);
+  context.scale(density, density);
+  context.beginPath(); context.roundRect(0, 0, width, height, 44); context.clip();
+  context.fillStyle = fill; context.fillRect(0, 0, width, height);
+  if (post.photo) {
+    const scale = Math.max(width / post.photo.width, art / post.photo.height);
+    context.save(); context.beginPath(); context.rect(0, head, width, art); context.clip();
+    context.drawImage(post.photo, (width - post.photo.width * scale) / 2, head + (art - post.photo.height * scale) / 2, post.photo.width * scale, post.photo.height * scale);
+    context.restore();
+    if (post.video) {
+      context.fillStyle = 'rgba(16, 18, 20, .55)'; context.beginPath(); context.arc(width / 2, head + art / 2, 66, 0, Math.PI * 2); context.fill();
+      context.fillStyle = '#ffffff'; context.beginPath(); context.moveTo(width / 2 - 20, head + art / 2 - 32); context.lineTo(width / 2 + 36, head + art / 2); context.lineTo(width / 2 - 20, head + art / 2 + 32); context.closePath(); context.fill();
+    }
+  } else if (post.card) { const painted = paintCard(post.card, look % 3 === 1 ? 0 : 1, density); context.drawImage(painted.canvas, (width - painted.width) / 2, head - 6, painted.width, painted.height); }
+  if (bare) {
+    context.font = `650 34px ${SANS}`; context.textBaseline = 'alphabetic'; context.fillStyle = '#ffffff';
+    context.shadowColor = 'rgba(0, 0, 0, .7)'; context.shadowBlur = 14 * density;
+    context.fillText(clip(context, `@${post.username}`, width - pad * 2), pad, height - 30);
+  } else {
+    context.save(); context.beginPath(); context.arc(pad + 36, head / 2, 36, 0, Math.PI * 2); context.clip();
+    if (post.avatar) { const side = Math.min(post.avatar.width, post.avatar.height); context.drawImage(post.avatar, (post.avatar.width - side) / 2, (post.avatar.height - side) / 2, side, side, pad, head / 2 - 36, 72, 72); }
+    else { context.fillStyle = '#2f4509'; context.fillRect(pad, head / 2 - 36, 72, 72); context.fillStyle = '#dff1a5'; context.font = `700 36px ${SANS}`; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText(post.name.slice(0, 1).toUpperCase(), pad + 36, head / 2 + 2); }
+    context.restore();
+    context.textAlign = 'left'; context.textBaseline = 'alphabetic';
+    context.font = `700 36px ${SANS}`; context.fillStyle = ink; context.fillText(clip(context, post.name, width - 180), pad + 94, head / 2 - 2);
+    context.font = `500 28px ${SANS}`; context.fillStyle = soft; context.fillText(clip(context, `@${post.username}`, width - 180), pad + 94, head / 2 + 34);
+    context.font = font; context.fillStyle = ink; context.textBaseline = 'top';
+    lines.forEach((line, index) => context.fillText(line, pad, head + art + (art ? 20 : 0) + index * size * 1.32));
+  }
+  return { canvas, width, height };
+}
+
+/** Mención, encuesta o pregunta como imagen fija, para el archivo que se guarda en Fotos. */
+function paintSticker(sticker: StorySticker, density: number): Painted | null {
+  if (sticker.type === 'post') return null;
+  const measure = contextOf(canvasOf(1, 1));
+  const font = (weight: number, size: number) => `${weight} ${size}px ${SANS}`;
+  const start = (width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] => { const canvas = canvasOf(width * density, height * density); const context = contextOf(canvas); context.scale(density, density); context.textAlign = 'center'; context.textBaseline = 'middle'; return [canvas, context]; };
+  const box = (context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number, fill: string | CanvasGradient) => { context.fillStyle = fill; context.beginPath(); context.roundRect(x, y, width, height, radius); context.fill(); };
+  if (sticker.type === 'mention') {
+    measure.font = font(750, 69);
+    const name = `@${sticker.username}`;
+    const width = measure.measureText(name).width + 86;
+    const [canvas, context] = start(width, 127);
+    const shade = context.createLinearGradient(0, 0, width, 0); shade.addColorStop(0, '#dff1a5'); shade.addColorStop(1, '#afd83a');
+    box(context, 0, 0, width, 127, 37, shade);
+    context.font = font(750, 69); context.fillStyle = '#101214'; context.fillText(name, width / 2, 66);
+    return { canvas, width, height: 127 };
+  }
+  const width = 713;
+  measure.font = font(750, 60);
+  const title = sticker.question ? wrap(measure, sticker.question, width - 108) : [];
+  const rows = sticker.type === 'poll' ? sticker.options : [translate('Escribe algo…')];
+  const top = 54 + title.length * 71 + (title.length ? 35 : 0);
+  const height = top + rows.length * 140 + (rows.length - 1) * 22 + 54;
+  const [canvas, context] = start(width, height);
+  box(context, 0, 0, width, height, 65, 'rgba(255, 255, 255, .96)');
+  context.fillStyle = '#101214'; context.font = font(750, 60);
+  title.forEach((line, index) => context.fillText(line, width / 2, 54 + 71 * (index + .5)));
+  rows.forEach((row, index) => { const y = top + index * 162; box(context, 54, y, width - 108, 140, 39, 'rgba(16, 18, 20, .08)'); context.fillStyle = sticker.type === 'poll' ? '#101214' : '#5d6462'; context.font = font(650, 50); context.fillText(clip(context, row, width - 170), width / 2, y + 72); });
+  return { canvas, width, height };
+}
+
 /** Los elementos interactivos no se pintan: se muestran encima para poder tocarlos. */
 export const interactive = (layer: Layer): layer is Layer & { sticker: StorySticker } => 'sticker' in layer;
 export function paintLayer(layer: Layer, density = 1): Painted | null {
@@ -197,6 +304,7 @@ export function paintLayer(layer: Layer, density = 1): Painted | null {
   if (layer.kind === 'time' || layer.kind === 'date') return paintChip(layer.kind, layer.look, layer.at, density);
   if (layer.kind === 'music') return paintMusic(layer, density);
   if (layer.kind === 'card') return paintCard(layer.card, layer.look, density);
+  if (layer.kind === 'post') return paintPost(layer.post, layer.look, density);
   return null;
 }
 
@@ -281,7 +389,8 @@ function paintBase(context: CanvasRenderingContext2D, base: Base, frame: Placeme
   context.drawImage(source, -width / 2, -height / 2, width, height);
   context.restore();
 }
-function paintLayers(context: CanvasRenderingContext2D, strokes: Stroke[], layers: Layer[]): boolean {
+/** Con `all` también se dibujan menciones, encuestas y preguntas: es para guardar, no para publicar. */
+function paintLayers(context: CanvasRenderingContext2D, strokes: Stroke[], layers: Layer[], all = false): boolean {
   let used = false;
   if (strokes.length) {
     const sheet = canvasOf(WIDTH, HEIGHT);
@@ -290,31 +399,63 @@ function paintLayers(context: CanvasRenderingContext2D, strokes: Stroke[], layer
     used = true;
   }
   for (const layer of layers) {
-    const painted = paintLayer(layer, Math.min(3, Math.max(.6, layer.scale)));
+    const density = Math.min(3, Math.max(.6, layer.scale));
+    const painted = interactive(layer) ? all ? paintSticker(layer.sticker, density) : null : paintLayer(layer, density);
     if (!painted) continue;
-    context.save();
-    context.translate(layer.x * WIDTH, layer.y * HEIGHT);
-    context.rotate(layer.rotation * Math.PI / 180);
-    context.scale(layer.scale, layer.scale);
-    context.drawImage(painted.canvas, -painted.width / 2, -painted.height / 2, painted.width, painted.height);
-    context.restore();
+    place(context, painted, layer);
     used = true;
   }
   return used;
 }
 
+function place(context: CanvasRenderingContext2D, { canvas, width, height }: Painted, { x, y, rotation, scale }: Placement): void {
+  context.save();
+  context.translate(x * WIDTH, y * HEIGHT);
+  context.rotate(rotation * Math.PI / 180);
+  context.scale(scale, scale);
+  context.drawImage(canvas, -width / 2, -height / 2, width, height);
+  context.restore();
+}
+
 export interface Scene { base: Base; frame: Placement; filter: FilterId; colors: [string, string]; strokes: Stroke[]; layers: Layer[] }
 /** La historia como imagen, igual a como se veía en el editor. */
-export function renderScene({ base, frame, filter, colors, strokes, layers }: Scene): string {
+export function renderScene({ base, frame, filter, colors, strokes, layers }: Scene, all = false): string {
   const canvas = canvasOf(WIDTH, HEIGHT);
   const context = contextOf(canvas);
   paintBackground(context, colors);
   paintBase(context, base, frame, filter);
-  paintLayers(context, strokes, layers);
+  paintLayers(context, strokes, layers, all);
   return canvas.toDataURL('image/jpeg', .87);
 }
 /** Sólo lo que va encima de un video, sobre transparente. `null` si no hay nada. */
-export function renderOverlay({ strokes, layers }: Pick<Scene, 'strokes' | 'layers'>): string | null {
+export function renderOverlay({ strokes, layers }: Pick<Scene, 'strokes' | 'layers'>, all = false): string | null {
   const canvas = canvasOf(WIDTH, HEIGHT);
-  return paintLayers(contextOf(canvas), strokes, layers) ? canvas.toDataURL('image/png') : null;
+  return paintLayers(contextOf(canvas), strokes, layers, all) ? canvas.toDataURL('image/png') : null;
+}
+
+// ---------- Guardar lo ya publicado ----------
+
+const stickersOver = (context: CanvasRenderingContext2D, media: StoryMedia | null | undefined) => (media?.stickers ?? []).forEach((sticker) => { const painted = paintSticker(sticker, Math.min(3, Math.max(.6, sticker.scale))); if (painted) place(context, painted, sticker); });
+/** Lo que va encima de un video ya publicado, con sus menciones y encuestas. */
+export async function publishedOverlay(media: StoryMedia): Promise<string | null> {
+  const over = await loadImage(media.overlay, HEIGHT);
+  if (media.overlay && !over) throw new Error('No pudimos preparar la historia. Revisa tu conexión e inténtalo de nuevo.');
+  if (!over && !media.stickers?.length) return null;
+  const canvas = canvasOf(WIDTH, HEIGHT);
+  const context = contextOf(canvas);
+  if (over) context.drawImage(over, 0, 0, WIDTH, HEIGHT);
+  stickersOver(context, media);
+  return canvas.toDataURL('image/png');
+}
+export async function publishedPhoto(story: SocialStory): Promise<string> {
+  const photo = await loadImage(story.photo, HEIGHT);
+  if (story.photo && !photo) throw new Error('No pudimos preparar la historia. Revisa tu conexión e inténtalo de nuevo.');
+  const canvas = canvasOf(WIDTH, HEIGHT);
+  const context = contextOf(canvas);
+  paintBackground(context, photo ? edgeColors(photo) : TONES[story.tone] ?? TONES[0]);
+  if (photo) { const scale = (story.media ? Math.max : Math.min)(WIDTH / photo.width, HEIGHT / photo.height); context.drawImage(photo, (WIDTH - photo.width * scale) / 2, (HEIGHT - photo.height * scale) / 2, photo.width * scale, photo.height * scale); }
+  // Las historias sin editor guardan su texto aparte; en las demás ya va en la imagen.
+  if (!story.media && story.body) { const painted = paintText({ text: story.body, font: 'clasica', color: '#ffffff', back: photo ? 'soft' : 'none', align: 'center', size: photo ? 48 : 84 }, 1); place(context, painted, { x: .5, y: photo ? .88 : .5, rotation: 0, scale: 1 }); }
+  stickersOver(context, story.media);
+  return canvas.toDataURL('image/jpeg', .92);
 }

@@ -8,13 +8,16 @@ import { NOTICE_SOUND, notificationPermission, reminderSlotCount, stableNotifica
 
 const storedIdsKey = 'vitamate.engagement.notification-ids.v1';
 let queue: Promise<void> = Promise.resolve();
+let withCoach = false;
+/** Sólo quien tiene VITACOACH recibe el aviso de su resumen semanal. */
+export const setCoachNotices = (on: boolean): void => { withCoach = on; };
 
 async function replaceNotices(snapshot: VitamateSnapshot | null): Promise<void> {
   const stored = await Preferences.get({ key: storedIdsKey });
   const previousIds = stored.value ? JSON.parse(stored.value) as number[] : [];
   if (previousIds.length) await LocalNotifications.cancel({ notifications: previousIds.map((id) => ({ id })) });
   const notices = snapshot?.profile && await notificationPermission() === 'granted'
-    ? planNotices({ ...snapshot, profile: snapshot.profile }, routineFor(snapshot.profile), new Date(), NOTICE_LIMIT - reminderSlotCount(snapshot.reminders))
+    ? planNotices({ ...snapshot, profile: snapshot.profile }, routineFor(snapshot.profile), new Date(), NOTICE_LIMIT - reminderSlotCount(snapshot.reminders), withCoach)
     : [];
   const training = activeWorkoutRepository.isOpen();
   const notifications = notices.filter((notice) => !(training && notice.kind === 'training' && localDateKey(notice.at) === localDateKey())).map((notice) => ({

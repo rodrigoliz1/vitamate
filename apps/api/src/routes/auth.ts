@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { BrevoAuthEmailProvider, BrevoDeliveryError } from '../providers/brevoAuthEmail.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { removeAllPhotos } from '../services/socialMedia.js';
+import { PROGRESS_BUCKET } from '../services/progressPhotos.js';
 import { requireUser } from '../services/auth.js';
 import { requireSupabase } from '../services/supabase.js';
 
@@ -35,7 +36,7 @@ export async function authRoutes(app: FastifyInstance) {
     const db = requireSupabase();
     // La base borra en cascada; las fotos viven en el almacén y se quitan aparte, antes que nada:
     // si falla, la cuenta sigue completa y se puede volver a intentar.
-    await removeAllPhotos(userId);
+    await Promise.all([removeAllPhotos(userId), removeAllPhotos(userId, PROGRESS_BUCKET)]);
     const { data: billingCustomer, error: billingError } = await db.from('billing_customers').select('stripe_customer_id').eq('user_id', userId).maybeSingle();
     if (billingError) throw billingError;
     if (billingCustomer?.stripe_customer_id && config.STRIPE_SECRET_KEY) {
@@ -45,6 +46,8 @@ export async function authRoutes(app: FastifyInstance) {
     }
     const { error } = await db.auth.admin.deleteUser(userId);
     if (error) throw error;
+    // Por si una foto terminó de subir mientras se borraba la cuenta.
+    await Promise.all([removeAllPhotos(userId), removeAllPhotos(userId, PROGRESS_BUCKET)]).catch((reason: unknown) => request.log.warn({ err: reason }, 'late photo sweep failed'));
     return reply.code(200).send({ deleted: true });
   });
 

@@ -2,8 +2,10 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { STORY_SECONDS } from '@vitamate/domain';
 import { networkApi } from './network';
 
-interface VideoToolsPlugin { trim(options: { path: string; start: number; duration: number; muted: boolean }): Promise<{ path: string }>; append(options: { path?: string; data: string }): Promise<{ path: string }>; discard(options: { path: string }): Promise<void> }
-const VideoTools = registerPlugin<VideoToolsPlugin>('VideoTools');
+interface VideoToolsPlugin { trim(options: { path: string; start: number; duration: number; muted: boolean }): Promise<{ path: string }>; append(options: { path?: string; data: string }): Promise<{ path: string }>; discard(options: { path: string }): Promise<void>;
+  savePhoto(options: { data: string }): Promise<void>;
+  saveVideo(options: { path: string; start: number; duration: number; muted: boolean; flip: boolean; x: number; y: number; scale: number; rotation: number; colors: [string, string]; matrix?: number[]; overlay?: string; music?: { url: string; start: number } }): Promise<void> }
+export const VideoTools = registerPlugin<VideoToolsPlugin>('VideoTools');
 const MAX_BYTES = 45_000_000;
 export interface VideoClip { url: string; path?: string; file?: Blob; width: number; height: number; duration: number; flip?: boolean; /** Ampliación con la que se grabó, si la cámara no la aplicó. */ zoom?: number }
 
@@ -69,7 +71,7 @@ export async function grabFrames(url: string, times: number[], side = 640, each?
 export const plainFetch: typeof fetch = (input, init) => ((window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? window.fetch).call(window, input, init);
 
 /** Pasa una grabación hecha en la app a un archivo temporal, por partes para no llenar la memoria. */
-async function stage(file: Blob): Promise<string> {
+export async function stageVideo(file: Blob): Promise<string> {
   let path: string | undefined;
   for (let from = 0; from < file.size; from += 1_500_000) {
     const part = file.slice(from, from + 1_500_000);
@@ -89,7 +91,7 @@ export async function uploadVideo(clip: VideoClip, start: number, duration: numb
     // Lo recortado y el sonido que se quitó no salen del teléfono.
     if (Capacitor.isNativePlatform()) {
       let source = clip.path;
-      if (!source) { source = await stage(clip.file ?? await (await plainFetch(clip.url)).blob()); temporary.push(source); }
+      if (!source) { source = await stageVideo(clip.file ?? await (await plainFetch(clip.url)).blob()); temporary.push(source); }
       const trimmed = (await VideoTools.trim({ path: source, start, duration, muted })).path;
       temporary.push(trimmed);
       body = await (await plainFetch(Capacitor.convertFileSrc(trimmed))).blob();

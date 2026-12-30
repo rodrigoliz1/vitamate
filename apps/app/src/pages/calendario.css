@@ -1,0 +1,94 @@
+/* Calendario: el relleno es un día completo; el punto y el rombo, la mitad. */
+.app-page { --cal-workout: #6d9114; --cal-food: #c9652c; --cal-flame: #d9534a; }
+:root[data-theme='dark'] .app-page, :root[data-theme='dark'] ion-modal { --cal-workout: #afd83a; --cal-food: #f0a36b; --cal-flame: #ff8175; }
+ion-modal { --cal-workout: #6d9114; --cal-food: #c9652c; --cal-flame: #d9534a; }
+.calendar-page { display: grid; align-content: start; gap: 16px; }
+.calendar-page > .nav-bar { margin-bottom: -4px; }
+.calendar-page > .social-note, .progress-photos .social-note { margin: 0; }
+.calendar-card { min-width: 0; padding: 12px 0 14px; border: .5px solid var(--card-line); border-radius: 22px; background: var(--card); }
+.calendar-card > header { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 6px; }
+.calendar-card h2 { margin: 0; font-size: 1.125rem; font-weight: 650; }
+.calendar-card h2::first-letter { text-transform: uppercase; }
+.calendar-card > header button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--accent-text); background: none; font-size: 1.25rem; }
+.calendar-card > header button:disabled { opacity: .25; }
+.calendar-pager { display: flex; overflow-x: auto; overflow-y: hidden; direction: rtl; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.calendar-pager::-webkit-scrollbar { display: none; }
+.calendar-pager > div { flex: 0 0 100%; min-width: 0; padding: 0 12px; box-sizing: border-box; direction: ltr; scroll-snap-align: start; scroll-snap-stop: always; }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: 24px repeat(6, 48px); justify-items: center; align-items: center; }
+.month-grid > b { color: var(--vita-muted); font-size: .8125rem; font-weight: 600; }
+.month-grid button { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; color: var(--vita-ink); background: none; font-size: 1.0625rem; font-variant-numeric: tabular-nums; transition: transform var(--press); }
+.month-grid button:active { transform: scale(.9); }
+.month-grid button:disabled { opacity: .32; }
+.month-grid .is-both { color: #101214; background: #afd83a; font-weight: 650; }
+.month-grid .is-today { box-shadow: inset 0 0 0 1.5px var(--vita-ink); }
+.month-grid .is-workout time, .month-grid .is-food time { transform: translateY(-3px); }
+.month-grid .mark:not(.is-flame) { position: absolute; bottom: 5px; left: 50%; margin-left: -3.5px; }
+.month-grid .mark.is-flame { position: absolute; top: -3px; right: -3px; }
+.mark { display: inline-block; flex: none; width: 7px; height: 7px; }
+.mark.is-workout { border-radius: 50%; background: var(--cal-workout); }
+.mark.is-food { border-radius: 1.5px; background: var(--cal-food); transform: rotate(45deg); }
+.mark.is-both { width: 14px; height: 14px; border-radius: 50%; background: #afd83a; }
+.mark.is-flame, .year-grid .has-flame::after { width: 15px; height: 15px; background: var(--cal-flame); -webkit-mask: var(--flame) center / contain no-repeat; mask: var(--flame) center / contain no-repeat; }
+.calendar-page, .day-detail { --flame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M13 1.5c.6 4-1.2 5.7-2.9 7.9C8.500 11.300 6 13.300 6 16.300 6 20 8.700 22.500 12 22.500s6-2.500 6-6.200c0-2.300-1-4.300-2.300-6-.3 1.300-.9 2.100-1.800 2.500C14.800 8.700 14.900 4.200 13 1.500z'/%3E%3C/svg%3E"); }
+.calendar-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 10px 12px 0; padding: 0; list-style: none; color: var(--vita-muted); font-size: .8125rem; }
+.calendar-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.calendar-totals { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; margin: 0; }
+.calendar-totals > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; text-align: center; }
+.calendar-totals dt { color: var(--vita-muted); font-size: .8125rem; }
+.calendar-totals dd { margin: 0; font-size: 1.625rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.year-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 14px; padding: 6px 2px; }
+.year-grid button { display: grid; align-content: start; gap: 5px; min-width: 0; padding: 0; border: 0; color: var(--vita-ink); background: none; text-align: left; }
+.year-grid button:disabled { opacity: .3; }
+.year-grid strong { font-size: .875rem; text-transform: capitalize; }
+.year-grid span { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, auto); gap: 2px; }
+.year-grid i { position: relative; aspect-ratio: 1; border-radius: 50%; background: var(--fill); }
+.year-grid .is-gap { background: none; }
+.year-grid .is-both { background: #afd83a; }
+.year-grid i.is-workout { background: radial-gradient(circle, var(--cal-workout) 0 46%, var(--fill) 50%); }
+.year-grid i.is-food { background: linear-gradient(45deg, transparent 0), var(--fill); }
+.year-grid i.is-food::before { content: ''; position: absolute; inset: 27%; border-radius: 1px; background: var(--cal-food); transform: rotate(45deg); }
+.year-grid .is-today { box-shadow: 0 0 0 1px var(--vita-ink); }
+.year-grid .has-flame::after { content: ''; position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; }
+.progress-photos { display: grid; gap: 12px; margin-top: 8px; }
+.photos-empty { display: flex; align-items: center; gap: 14px; padding: 18px; border: 1.5px dashed var(--vita-line); border-radius: 18px; color: var(--vita-ink); background: none; text-align: left; }
+.photos-empty > ion-icon { flex: none; color: var(--accent-text); font-size: 1.875rem; }
+.photos-empty span { display: grid; gap: 3px; }
+.photos-empty small { color: var(--vita-muted); font-size: .9375rem; line-height: 1.38; }
+.photo-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; overflow: hidden; border-radius: 20px; }
+.photo-compare figure, .day-photos figure { margin: 0; }
+.photo-compare img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--fill); }
+.photo-compare figcaption { display: grid; padding: 8px 4px 0; color: var(--vita-muted); font-size: .8125rem; }
+.photo-compare figcaption strong { color: var(--vita-ink); font-size: .9375rem; }
+.photo-strip { display: flex; gap: 8px; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter) 4px; overflow-x: auto; scrollbar-width: none; }
+.photo-strip button { display: grid; flex: 0 0 84px; gap: 4px; padding: 0; border: 0; color: var(--vita-muted); background: none; }
+.photo-strip img { width: 84px; height: 112px; border-radius: 12px; object-fit: cover; background: var(--fill); }
+.photo-strip small { font-size: .75rem; }
+.day-detail { display: grid; gap: 12px; }
+.day-detail > p { margin: 0; line-height: 1.42; }
+.day-mark { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.day-detail > article { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.day-detail > article > i { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 13px; color: var(--accent-text); background: var(--fill); font-size: 1.25rem; }
+.day-detail > article > i.is-food { color: var(--cal-food); }
+.day-detail > .is-intimate > i { color: var(--cal-flame); }
+.day-detail > article span { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.day-detail > article small { color: var(--vita-muted); font-size: .875rem; line-height: 1.35; }
+.day-detail > .is-intimate .social-open { flex: 1; }
+.day-locked { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 0; border-radius: 14px; color: var(--vita-ink); background: var(--fill); font-size: 1rem; font-weight: 600; }
+.day-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.day-photos figure > button { width: 100%; padding: 0; border: 0; background: none; }
+.day-photos img { display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 12px; object-fit: cover; background: var(--fill); }
+.day-photos figcaption { display: flex; align-items: center; justify-content: space-between; color: var(--vita-muted); font-size: .8125rem; }
+.day-photos figcaption button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; color: var(--vita-muted); background: none; font-size: 1.0625rem; }
+.day-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.day-actions .pill-button { flex: 1 1 auto; min-height: 46px; padding-inline: 12px; white-space: nowrap; }
+@media (min-width: 900px) { .calendar-page { max-width: 640px; margin-inline: auto; } .year-grid { gap: 22px 26px; } }
+
+/* Resumen semanal en VITACOACH */
+.week-review { display: grid; gap: 12px; width: min(420px, 100%); margin: 2px 0 10px 42px; padding: 14px; border: .5px solid var(--card-line); border-radius: 18px; background: var(--card); }
+.week-review ol { display: grid; grid-template-columns: repeat(7, 1fr); margin: 0; padding: 0; list-style: none; }
+.week-review li { display: grid; justify-items: center; gap: 6px; color: var(--vita-muted); font-size: .75rem; font-weight: 600; }
+.week-review li > i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); }
+.week-review li > i.is-both { background: #afd83a; }
+.week-review .week-review-actions { display: grid; gap: 8px; }
+.week-review .pill-button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; text-decoration: none; }
+@media (max-width: 480px) { .week-review { width: auto; margin-left: 0; } }

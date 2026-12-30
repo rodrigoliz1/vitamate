@@ -1,4 +1,4 @@
-import type { AppLocale, CoachChatMessage, CoachMemory, CoachMemoryUpdate, FoodCatalogItem, GroceryEstimate, GroceryEstimateRequest, HealthDocumentSummary, MealEntry, MealPlanOption, NutritionTarget, SleepEntry, UserProfile, WeightEntry, WorkoutSession } from '@vitamate/domain';
+import type { AppLocale, CoachChatMessage, WeekStats, CoachMemory, CoachMemoryUpdate, FoodCatalogItem, GroceryEstimate, GroceryEstimateRequest, HealthDocumentSummary, MealEntry, MealPlanOption, NutritionTarget, SleepEntry, UserProfile, WeightEntry, WorkoutSession } from '@vitamate/domain';
 import { supabase } from './supabase';
 import { fetchJsonResponse, responseError } from './http';
 
@@ -552,6 +552,8 @@ export async function fetchCoachHistory(limit = 100): Promise<CoachHistory> {
   if (!session) return { messages: [] };
   return request<CoachHistory>(`/v1/coach/history?limit=${Math.max(1, Math.min(100, limit))}`);
 }
+
+export const sendWeeklyReview = async (content: string, week: WeekStats): Promise<CoachChatMessage> => (await request<{ message: CoachChatMessage }>('/v1/coach/weekly', { method: 'POST', body: JSON.stringify({ content, week }) })).message;
 
 export async function clearCoachMessages(forget: boolean): Promise<void> {
   await request(`/v1/coach/messages?forget=${forget}`, { method: 'DELETE' });

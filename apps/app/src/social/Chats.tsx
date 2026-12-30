@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillLeave } from '@ionic/react';
-import { alertCircle, arrowUndo, arrowUp, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, copyOutline, createOutline, ellipsisHorizontal, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
+import { alertCircle, arrowUndo, arrowUp, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, copyOutline, createOutline, ellipsisHorizontal, fitnessOutline, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { canEdit, localDateKey, mergeMessages, t, translate, uiLocale, VOICE_SECONDS, type Chat, type ChatEvent, type ChatMessage, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
+import { canEdit, localDateKey, mergeMessages, sportOf, t, translate, uiLocale, VOICE_SECONDS, type Chat, type ChatEvent, type ChatMessage, type SharedWorkout, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
 import { setBadge } from '../services/inbox';
 import { connectTyping, isLive, listenLive } from '../services/live';
 import { setKeyboardAccessory, setNativeTheme } from '../services/nativePlatform';
 import { networkApi } from '../services/network';
 import { workoutHaptics } from '../services/workoutActivity';
+import type { PrivateLog } from '../state/usePrivate';
 import type { SocialState } from '../state/useSocial';
+import type { WorkoutSession } from '@vitamate/domain';
 import { PhotoFlow } from '../media/PhotoFlow';
 import { RecordBar, VoicePlayer } from '../media/VoiceNote';
 import { useVoiceNote, type Recording } from '../media/voice';
@@ -17,13 +19,15 @@ import { stableUrl, useRemote } from './data';
 import { GroupInfo, membersText, NewGroup } from './Groups';
 import { dropOutgoing, sendOutgoing, useOutbox } from './outbox';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
+import { AcceptWorkout, ActivityForm, WorkoutCard, type NewActivity } from './ActivityForm';
+import { PrivateCard, PrivateSpace } from './PrivateSpace';
 import { ago, CardArt, ReportSheet, Rich } from './PostCard';
 import { errorText, Sheet } from './Sheets';
 import { Avatar, burst, Name, REACTIONS, SheetFrame, toneOf, Verified } from './ui';
 import { usePullToToggle } from './usePullToToggle';
 import { useHiddenTabs } from './useHiddenTabs';
 
-const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.event ? eventText(message, message.event) : message.temporary ? 'Mensaje temporal' : message.once ? 'Foto para ver una vez' : message.body ? message.body : message.voice ? 'Nota de voz' : message.photos ? t`${message.photos.length} fotos` : message.photo ? 'Foto' : message.ref?.type === 'post' ? message.ref.post?.reel ? 'Reel' : 'Publicación' : 'Historia';
+const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.event ? eventText(message, message.event) : message.temporary ? 'Mensaje temporal' : message.ref?.type === 'workout' ? message.ref.workout ? t`Ejercicio: ${translate(sportOf(message.ref.workout.sport).name)}` : 'Ejercicio juntos' : message.ref?.type === 'private' ? 'Mensaje privado' : message.once ? 'Foto para ver una vez' : message.body ? message.body : message.voice ? 'Nota de voz' : message.photos ? t`${message.photos.length} fotos` : message.photo ? 'Foto' : message.ref?.type === 'post' ? message.ref.post?.reel ? 'Reel' : 'Publicación' : 'Historia';
 /** Sólo lo que escribió una persona se deja sin traducir. */
 const isWritten = (message: ChatMessage) => Boolean(message.body && !message.deleted && !message.temporary && !message.once);
 function eventText(message: ChatMessage, event: ChatEvent): string {
@@ -80,12 +84,15 @@ const POLL_MS = 4_000;
 const TYPING_MS = 4_000;
 const PAGE = 40;
 
-export function ChatPage({ social }: { social: SocialState }) {
+/** Lo que el chat necesita del historial propio para el ejercicio con amigos. */
+export interface Training { weightKg: number; sessions: WorkoutSession[]; add(activity: NewActivity): void }
+
+export function ChatPage({ social, training, log }: { social: SocialState; training: Training; log: PrivateLog }) {
   const { id } = useParams<{ id: string }>();
-  return <Conversation key={id} id={id} social={social} />;
+  return <Conversation key={id} id={id} social={social} training={training} log={log} />;
 }
 
-function Conversation({ id, social }: { id: string; social: SocialState }) {
+function Conversation({ id, social, training, log }: { id: string; social: SocialState; training: Training; log: PrivateLog }) {
   const router = useIonRouter();
   const [say, toast] = useToast();
   const me = social.userId ?? '';
@@ -109,6 +116,8 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   const [reporting, setReporting] = useState<string | null>(null);
   const [away, setAway] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [moving, setMoving] = useState<'new' | SharedWorkout | null>(null);
+  const [secret, setSecret] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const channel = useRef<ReturnType<typeof connectTyping> | null>(null);
@@ -247,6 +256,26 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
     try { await networkApi.chatOptions(id, changes); if (changes.clear) { setOlder([]); setEnded(true); update((current) => ({ ...current, messages: [] })); } await refresh(); say(done); } catch (reason) { say(errorText(reason)); }
   };
   const person: SocialPerson | undefined = chat?.person ?? known;
+  const savedWorkouts = useMemo(() => new Set(training.sessions.flatMap(({ shared }) => shared ? [shared.id] : [])), [training.sessions]);
+  // Lo que ya está aceptado y falta guardar se recoge una vez.
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!log.settings.on) return;
+    const fresh = (chat?.messages ?? []).filter(({ mine, ref }) => !mine && ref?.type === 'private' && ref.kind === 'entry' && ref.status === 'accepted' && !asked.current.has(ref.id));
+    if (!fresh.length) return;
+    for (const { ref } of fresh) if (ref?.type === 'private') asked.current.add(ref.id);
+    void log.sync();
+  }, [chat, log]);
+  const answerPrivate = async (message: ChatMessage, accept: boolean) => {
+    if (message.ref?.type !== 'private') return;
+    const { kind, id: key } = message.ref;
+    if (kind === 'couple') await networkApi.answerCouple(id, accept); else await networkApi.answerPrivate(key, accept);
+    if (accept) { if (!log.settings.on) log.set({ on: true }); await log.sync(); say(kind === 'couple' ? 'Listo, ya está activo.' : 'Guardado en tu calendario.'); workoutHaptics.done(); }
+    await refresh();
+  };
+  const cardFor = (message: ChatMessage): ReactNode => message.deleted ? null : message.ref?.type === 'workout' ? <WorkoutCard workout={message.ref.workout} mine={message.mine} saved={savedWorkouts.has(message.ref.id)} onAccept={() => { if (message.ref?.type === 'workout' && message.ref.workout) setMoving(message.ref.workout); }}
+      onDecline={() => { if (message.ref?.type === 'workout') void networkApi.answerWorkout(message.ref.id, false).then(refresh).catch((reason) => say(errorText(reason))); }} />
+    : message.ref?.type === 'private' ? <PrivateCard item={message.ref} mine={message.mine} name={person?.name ?? ''} onAnswer={(accept) => answerPrivate(message, accept)} onBlock={async () => { await networkApi.mutePrivate(id, true); await refresh(); say('Bloqueado. Ya no recibirás solicitudes privadas de esta persona.'); }} /> : null;
   const canWrite = chat ? chat.open : Boolean(known);
 
   return <IonPage className={`app-page chat-page${temporary ? ' is-temporary' : ''}`}><IonContent fullscreen scrollY={false}><main className="chat-shell">
@@ -261,7 +290,7 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
         const joins = (other?: ChatMessage) => Boolean(other && other.mine === message.mine && !other.event && other.from?.id === message.from?.id && Math.abs(Date.parse(other.createdAt) - Date.parse(message.createdAt)) < 120_000);
         const waiting = pending.find((item) => item.message.id === message.id);
         return <div key={message.id} className="chat-item">{newDay && <p className="chat-day">{dayLabel(day)}</p>}
-          {message.event ? <p className="chat-event">{eventText(message, message.event)}</p> : <Bubble message={message} name={person?.name ?? ''} group={isGroup} opening={opening === message.id} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} state={waiting ? waiting.state : 'sent'} hidden={menu?.message.id === message.id}
+          {message.event ? <p className="chat-event">{eventText(message, message.event)}</p> : <Bubble message={message} card={cardFor(message)} name={person?.name ?? ''} group={isGroup} opening={opening === message.id} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} state={waiting ? waiting.state : 'sent'} hidden={menu?.message.id === message.id}
             onMenu={(box) => { workoutHaptics.tap(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setMenu({ message, box }); }} onReply={() => { setReply(message); field.current?.focus(); }} onHeart={(origin) => { if (!message.reactions?.some((item) => item.mine && item.kind === 'heart')) burst(origin, heart); void react(message, 'heart'); }} onRetry={() => { if (waiting) void deliver(waiting); }} onPhoto={(url, all) => setPhoto({ list: all, index: Math.max(0, all.indexOf(url)) })} onOnce={() => void see(message)} onPerson={(other) => router.push(`/social/persona/${other}`)} onPost={(post, reel) => router.push(reel ? `/social/reels/${post}` : `/social/publicacion/${post}`)} />}</div>;
       })}
       {typing && <div className="bubble-row"><div className="bubble typing" aria-label="Escribiendo…"><i /><i /><i /></div></div>}
@@ -272,18 +301,22 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
     {canWrite ? voice.recording ? <div className="chat-composer"><RecordBar voice={voice} /></div> : <form className="chat-composer" onSubmit={submit}>
       {editing ? <div className="chat-reply"><span><strong>Editar mensaje</strong><small translate="no">{editing.body}</small></span><button type="button" aria-label="Dejar de editar" onClick={() => { setEditing(null); clearField(); }}><IonIcon icon={closeOutline} /></button></div>
         : reply && <div className="chat-reply"><span><strong translate="no">{reply.mine ? translate('Tú') : reply.from?.name ?? person?.name}</strong><small translate="no">{isWritten(reply) ? reply.body : translate(preview(reply))}</small></span><button type="button" aria-label="Quitar respuesta" onClick={() => setReply(null)}><IonIcon icon={closeOutline} /></button></div>}
-      <button type="button" className="chat-tool" aria-label="Mandar fotos" disabled={Boolean(editing)} onClick={() => setSource(true)}><IonIcon icon={cameraOutline} /></button>
+      <span className="chat-tools"><button type="button" className="chat-tool" aria-label="Mandar fotos" disabled={Boolean(editing)} onClick={() => setSource(true)}><IonIcon icon={cameraOutline} /></button>
+      {canFade && !temporary && !text && !editing && <button type="button" className="chat-tool" aria-label="Registrar ejercicio juntos" onClick={() => setMoving('new')}><IonIcon icon={fitnessOutline} /></button>}</span>
       <div className="chat-field"><textarea ref={field} rows={1} maxLength={2_000} value={text} aria-label="Escribe un mensaje" placeholder={temporary ? 'Mensaje temporal' : 'Mensaje'} onChange={(event) => { setText(event.target.value); if (event.target.value) channel.current?.typing(); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} onKeyDown={(event) => { if (event.key === 'Escape' && editing) { setEditing(null); clearField(); } }} /></div>
       {text.trim() || editing ? <button type="submit" className={`chat-send${text.trim() ? ' is-ready' : ''}`} aria-label={editing ? 'Guardar cambios' : 'Enviar'} disabled={!text.trim()} onPointerDown={(event) => event.preventDefault()}><IonIcon icon={editing ? checkmark : arrowUp} /></button>
         : <button type="button" className="chat-tool chat-mic" aria-label="Grabar nota de voz" onPointerDown={voice.press} onClick={(event) => { if (event.detail === 0) void voice.start(); }}><IonIcon icon={micOutline} /></button>}</form>
       : chat && <p className="chat-closed">Sólo pueden escribirse quienes son amigos.</p>}
   </main></IonContent>
-    {menu && <MessageMenu message={menu.message} box={menu.box} group={isGroup} canWrite={canWrite} onEdit={() => { edit(menu.message); setMenu(null); }} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
+    {menu && <MessageMenu message={menu.message} card={cardFor(menu.message)} box={menu.box} group={isGroup} canWrite={canWrite} onEdit={() => { edit(menu.message); setMenu(null); }} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
       onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onDelete={() => { void remove(menu.message); setMenu(null); }} onReport={() => { setReporting(menu.message.id); setMenu(null); }} />}
     <PhotoFlow open={source} onClose={() => setSource(false)} limit={10} mode="free" action="Continuar" onError={say} onDone={({ photos }) => setSending(photos)} />
     <Sheet open={Boolean(sending)} onClose={() => setSending(null)}>{sending && <SendPhotos photos={sending} name={person?.name ?? ''} canOnce={!isGroup} caption={text} onClose={() => setSending(null)} onSend={(body, single) => { setSending(null); compose({ body, images: sending, single }); if (text) setText(''); }} />}</Sheet>
+    <Sheet open={moving !== null} onClose={() => setMoving(null)}>{moving === 'new' ? person && <ActivityForm weightKg={training.weightKg} friends={[person]} initialFriend={id} onClose={() => setMoving(null)} onSave={(activity, count) => { training.add(activity); setMoving(null); say(count ? 'Guardado en tu historial y enviado.' : 'Guardado en tu historial.'); void refresh(); }} />
+      : moving && <AcceptWorkout workout={moving} weightKg={training.weightKg} myId={me} onClose={() => setMoving(null)} onSave={(activity) => { training.add(activity); setMoving(null); say('Quedó en tu historial.'); void refresh(); }} />}</Sheet>
+    {chat?.private && person && <Sheet open={secret} onClose={() => setSecret(false)}><PrivateSpace person={person} state={chat.private} log={log} onChanged={async (done) => { await refresh(); if (done) say(done); }} onClose={() => setSecret(false)} /></Sheet>}
     {chat?.group && <Sheet open={info} onClose={() => setInfo(false)}><GroupInfo chat={chat} myId={me} friends={social.overview?.friends ?? []} onClose={() => setInfo(false)} onChanged={refresh} onMessage={say} onMuted={() => void setting({ muted: !chat.muted }, chat.muted ? 'Avisos activados.' : 'Chat silenciado.')} onLeft={() => { setInfo(false); window.setTimeout(() => router.push('/social/mensajes', 'back', 'replace'), 300); }} /></Sheet>}
-    <IonActionSheet isOpen={options} onDidDismiss={() => setOptions(false)} buttons={[...(isGroup ? [{ text: 'Información del grupo', handler: () => { window.setTimeout(() => setInfo(true), 250); } }] : []), ...(canFade ? [{ text: temporary ? 'Apagar chat temporal' : 'Activar chat temporal', handler: () => { void fade(); } }] : []), { text: chat?.muted ? 'Activar avisos de este chat' : 'Silenciar este chat', handler: () => { void setting({ muted: !chat?.muted }, chat?.muted ? 'Avisos activados.' : 'Chat silenciado.'); } }, { text: 'Vaciar chat para mí', role: 'destructive', handler: () => { void setting({ clear: true }, isGroup ? 'Vaciaste el chat. Los demás conservan el suyo.' : 'Vaciaste el chat. La otra persona conserva el suyo.'); } }, { text: 'Cancelar', role: 'cancel' }]} />
+    <IonActionSheet isOpen={options} onDidDismiss={() => setOptions(false)} buttons={[...(isGroup ? [{ text: 'Información del grupo', handler: () => { window.setTimeout(() => setInfo(true), 250); } }] : []), ...(canFade ? [{ text: 'Registrar ejercicio juntos', handler: () => { window.setTimeout(() => setMoving('new'), 250); } }] : []), ...(canFade && chat?.private?.adult ? [{ text: 'Privado', handler: () => { window.setTimeout(() => setSecret(true), 250); } }] : []), ...(canFade ? [{ text: temporary ? 'Apagar chat temporal' : 'Activar chat temporal', handler: () => { void fade(); } }] : []), { text: chat?.muted ? 'Activar avisos de este chat' : 'Silenciar este chat', handler: () => { void setting({ muted: !chat?.muted }, chat?.muted ? 'Avisos activados.' : 'Chat silenciado.'); } }, { text: 'Vaciar chat para mí', role: 'destructive', handler: () => { void setting({ clear: true }, isGroup ? 'Vaciaste el chat. Los demás conservan el suyo.' : 'Vaciaste el chat. La otra persona conserva el suyo.'); } }, { text: 'Cancelar', role: 'cancel' }]} />
     <PhotoViewer photo={photo ? photo.list[photo.index] : null} alt="Foto del chat" place={photo && photo.list.length > 1 ? { index: photo.index, count: photo.list.length, onStep: (by) => setPhoto((current) => current && { ...current, index: Math.max(0, Math.min(current.list.length - 1, current.index + by)) }) } : undefined} onClose={() => setPhoto(null)} />
     <IonModal className="full-modal is-photo" isOpen={Boolean(once)} onDidDismiss={() => setOnce(null)}>{once && <div className="once-view" onContextMenu={(event) => event.preventDefault()}><img src={once} alt="Foto para ver una vez" draggable={false} /><p>Al cerrar ya no se puede volver a abrir.</p><button type="button" className="media-round" aria-label="Cerrar" onClick={() => setOnce(null)}><IonIcon icon={closeOutline} /></button></div>}</IonModal>
     {reporting && <ReportSheet open type="message" id={reporting} onClose={() => setReporting(null)} onDone={() => { setReporting(null); say('Gracias por avisarnos. Lo vamos a revisar.'); }} />}{toast}</IonPage>;
@@ -297,7 +330,7 @@ function dayLabel(day: string): string {
 }
 
 const SWIPE = 56;
-function Bubble({ message, name, group, opening, first, last, readAt, state, hidden, onMenu, onReply, onHeart, onRetry, onPhoto, onOnce, onPerson, onPost }: { message: ChatMessage; name: string; group: boolean; opening: boolean; first: boolean; last: boolean; readAt: string | null; state: 'sent' | 'sending' | 'failed'; hidden: boolean; onMenu(box: DOMRect): void; onReply(): void; onHeart(origin: { x: number; y: number }): void; onRetry(): void; onPhoto(url: string, all: string[]): void; onOnce(): void; onPerson(id: string): void; onPost(id: string, reel: boolean): void }) {
+function Bubble({ message, card, name, group, opening, first, last, readAt, state, hidden, onMenu, onReply, onHeart, onRetry, onPhoto, onOnce, onPerson, onPost }: { message: ChatMessage; card: ReactNode; name: string; group: boolean; opening: boolean; first: boolean; last: boolean; readAt: string | null; state: 'sent' | 'sending' | 'failed'; hidden: boolean; onMenu(box: DOMRect): void; onReply(): void; onHeart(origin: { x: number; y: number }): void; onRetry(): void; onPhoto(url: string, all: string[]): void; onOnce(): void; onPerson(id: string): void; onPost(id: string, reel: boolean): void }) {
   const row = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const gesture = useRef({ on: false, x: 0, y: 0, dx: 0, side: false, held: false, timer: 0, tapped: 0 });
@@ -345,7 +378,7 @@ function Bubble({ message, name, group, opening, first, last, readAt, state, hid
   return <div ref={row} className={`bubble-row${from ? ' has-face' : ''}${message.mine ? ' is-mine' : ''}${first ? ' is-first' : ''}${last ? ' is-last' : ''}${message.reactions?.length ? ' has-reactions' : ''}`} style={{ visibility: hidden ? 'hidden' : undefined }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onContextMenu={(event) => { event.preventDefault(); if (usable && bubble.current && !gesture.current.held) onMenu(bubble.current.getBoundingClientRect()); }}>
     <span className="bubble-pull" aria-hidden="true"><IonIcon icon={arrowUndo} /></span>
     {from && last && <button type="button" className="bubble-face" aria-label={t`Abrir a ${from.name}`} onClick={() => onPerson(from.id)}><Avatar person={from} size={28} /></button>}
-    <div ref={bubble} className={`bubble${photos.length && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.temporary ? ' is-fleeting' : ''}${message.deleted ? ' is-deleted' : ''}${state === 'failed' ? ' is-failed' : ''}`}>{from && first && <strong className={`bubble-name tone-${toneOf(from.id)}`} translate="no">{from.name}</strong>}<BubbleBody message={message} name={name} photos={photos} post={post} opening={opening} onOnce={() => { if (usable) onOnce(); }} onPhoto={(url) => { if (usable) onPhoto(url, photos); }} onPost={onPost} />
+    <div ref={bubble} className={`bubble${photos.length && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.temporary ? ' is-fleeting' : ''}${message.deleted ? ' is-deleted' : ''}${state === 'failed' ? ' is-failed' : ''}`}>{from && first && <strong className={`bubble-name tone-${toneOf(from.id)}`} translate="no">{from.name}</strong>}{card ?? <BubbleBody message={message} name={name} photos={photos} post={post} opening={opening} onOnce={() => { if (usable) onOnce(); }} onPhoto={(url) => { if (usable) onPhoto(url, photos); }} onPost={onPost} />}
       <span className="bubble-meta">{message.edited && !message.deleted && <span>Editado</span>}<time>{clock(message.createdAt)}</time>{message.mine && !message.deleted && (state === 'sending' ? <IonIcon icon={timeOutline} aria-label="Enviando" /> : state === 'failed' ? <IonIcon icon={alertCircle} aria-label="No se envió" /> : <Ticks message={message} readAt={readAt} />)}</span>
       {message.reactions && message.reactions.length > 0 && <span className="bubble-reactions">{message.reactions.map((reaction, index) => <IonIcon key={`${reaction.kind}-${index}`} className={`is-${reaction.kind}`} icon={REACTIONS[reaction.kind].icon} aria-label={REACTIONS[reaction.kind].label} />)}</span>}</div>
     {state === 'failed' && <button type="button" className="bubble-retry" onClick={onRetry}>No se envió. Reintentar</button>}</div>;
@@ -357,7 +390,7 @@ function BubbleBody({ message, name, photos, post, opening, onOnce, onPhoto, onP
   if (message.deleted) return <p>Mensaje eliminado</p>;
   const { replyTo } = message;
   const shown = photos.slice(0, 4);
-  return <>{replyTo && <span className="bubble-quote"><strong translate="no">{replyTo.mine ? translate('Tú') : replyTo.name ?? name}</strong><small translate="no">{replyTo.deleted ? translate('Mensaje eliminado') : replyTo.body || translate(replyTo.hasPhoto ? 'Foto' : replyTo.hasVoice ? 'Nota de voz' : 'Publicación')}</small></span>}
+  return <>{replyTo && <span className="bubble-quote"><strong translate="no">{replyTo.mine ? translate('Tú') : replyTo.name ?? name}</strong><small translate="no">{replyTo.deleted ? translate('Mensaje eliminado') : replyTo.body || translate(replyTo.hasPhoto ? 'Foto' : replyTo.hasVoice ? 'Nota de voz' : 'Mensaje')}</small></span>}
     {message.ref?.type === 'story' && <span className="bubble-quote"><small>{message.mine ? 'Respondiste a su historia' : 'Respondió a tu historia'}</small></span>}
     {post && (post.post ? <button type="button" className={`bubble-post${post.post.reel ? ' is-reel' : ''}`} onClick={() => onPost?.(post.id, Boolean(post.post?.reel))}><span className="bubble-post-head"><Avatar person={post.post.author} size={24} /><strong translate="no">{post.post.author.name}<Verified person={post.post.author} /></strong></span>{post.post.photo && <img src={stableUrl(post.post.photo)} alt="Foto de la publicación" draggable={false} />}{post.post.card && !post.post.photo && <CardArt card={post.post.card} small />}{post.post.body && <small translate="no">{post.post.body}</small>}</button> : <span className="bubble-quote"><small>Esta publicación ya no está disponible.</small></span>)}
     {message.once && <button type="button" className="bubble-once" disabled={message.mine || message.once.opened || opening} onClick={onOnce}>{opening ? <IonSpinner /> : <IonIcon icon={message.once.opened ? eyeOffOutline : eyeOutline} />}<span>{message.once.opened ? message.mine ? 'La abrió' : 'Ya la abriste' : message.mine ? 'Foto para ver una vez' : 'Toca para ver una vez'}</span></button>}
@@ -379,7 +412,7 @@ function SendPhotos({ photos, name, canOnce, caption, onSend, onClose }: { photo
 }
 
 /** El mensaje se levanta en su lugar, con reacciones arriba y acciones abajo. */
-function MessageMenu({ message, box, group, canWrite, onEdit, onReact, onReply, onCopy, onDelete, onReport, onClose }: { message: ChatMessage; box: DOMRect; group: boolean; canWrite: boolean; onEdit(): void; onReact(kind: ReactionKind): void; onReply(): void; onCopy(): void; onDelete(): void; onReport(): void; onClose(): void }) {
+function MessageMenu({ message, card, box, group, canWrite, onEdit, onReact, onReply, onCopy, onDelete, onReport, onClose }: { message: ChatMessage; card: ReactNode; box: DOMRect; group: boolean; canWrite: boolean; onEdit(): void; onReact(kind: ReactionKind): void; onReply(): void; onCopy(): void; onDelete(): void; onReport(): void; onClose(): void }) {
   const actions = [
     ...(canWrite ? [{ label: 'Responder', icon: arrowUndo, run: onReply, danger: false }] : []),
     ...(canWrite && canEdit(message) ? [{ label: 'Editar', icon: pencilOutline, run: onEdit, danger: false }] : []),
@@ -394,7 +427,7 @@ function MessageMenu({ message, box, group, canWrite, onEdit, onReact, onReply, 
   return <div className={`message-menu${message.mine ? ' is-mine' : ''}`} role="dialog" aria-label="Opciones del mensaje" onClick={onClose}>
     <div style={{ top, [message.mine ? 'right' : 'left']: message.mine ? window.innerWidth - box.right : box.left, '--from': `${box.top - top}px` } as CSSProperties}>
       {canWrite && <div className="reaction-bar">{(Object.keys(REACTIONS) as ReactionKind[]).map((kind, index) => <button type="button" key={kind} style={{ '--i': index } as CSSProperties} className={`is-${kind}${message.reactions?.some((item) => item.mine && item.kind === kind) ? ' is-on' : ''}`} aria-label={REACTIONS[kind].label} onClick={(event) => { event.stopPropagation(); onReact(kind); }}><IonIcon icon={REACTIONS[kind].icon} /></button>)}</div>}
-      <div className={`bubble-row is-last${message.mine ? ' is-mine' : ''}`}><div className={`bubble${photos.length && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.temporary ? ' is-fleeting' : ''}`} style={{ width: box.width, maxWidth: 'none', maxHeight: height, overflow: 'hidden' }}><BubbleBody message={message} name="" photos={photos} post={message.ref?.type === 'post' ? message.ref : null} /></div></div>
+      <div className={`bubble-row is-last${message.mine ? ' is-mine' : ''}`}><div className={`bubble${photos.length && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.temporary ? ' is-fleeting' : ''}`} style={{ width: box.width, maxWidth: 'none', maxHeight: height, overflow: 'hidden' }}>{card ?? <BubbleBody message={message} name="" photos={photos} post={message.ref?.type === 'post' ? message.ref : null} />}</div></div>
       <div className="message-actions">{actions.map(({ label, icon, run, danger }) => <button type="button" key={label} className={danger ? 'is-danger' : ''} onClick={(event) => { event.stopPropagation(); run(); }}>{label}<IonIcon icon={icon} /></button>)}</div>
     </div></div>;
 }

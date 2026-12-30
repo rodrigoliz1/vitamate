@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
 import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, peopleCircleOutline, playCircleOutline, searchOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
-import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic } from '@vitamate/domain';
+import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic, type SocialPost } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { networkApi } from '../services/network';
 import { noticeStatus } from '../services/inbox';
@@ -35,6 +35,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const [storying, setStorying] = useState(false);
   const [watching, setWatching] = useState<number | null>(null);
   const [music, setMusic] = useState<PostMusic | null>(null);
+  const [telling, setTelling] = useState<SocialPost | null>(null);
   const [target, setTarget] = useState<string>();
   const [say, toast] = useToast();
   const me = overview?.me ?? null;
@@ -79,6 +80,13 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
       if (story) setStorying(true); else setComposing(true);
     }, (reason: Error) => say(reason.message));
   }, [visible, location.pathname, location.search, router, say]);
+  // «Agregar a tu historia» abre el editor con la publicación puesta.
+  useEffect(() => {
+    const id = location.pathname === '/social' ? new URLSearchParams(location.search).get('contar') : null;
+    if (!visible || !id) return;
+    router.push('/social', 'none', 'replace');
+    void networkApi.post(id).then((post) => { setTelling(post); setStorying(true); }, (reason: Error) => say(reason.message));
+  }, [visible, location.pathname, location.search, router, say]);
   useEffect(() => {
     if (!visible) return undefined;
     const timer = window.setInterval(() => { if (!document.hidden) { void refresh(); void reloadStories(); } }, REFRESH_MS);
@@ -117,7 +125,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
 
   {me && <>
     <Sheet open={composing} onClose={() => { setComposing(false); setMusic(null); }}><PostComposer initialMusic={music} me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
-    <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => { setStorying(false); setMusic(null); }}>{storying && <StoryStudio music={music} friends={overview?.friends ?? []} choices={choices} onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
+    <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => { setStorying(false); setMusic(null); setTelling(null); }}>{storying && <StoryStudio music={music} post={telling} friends={overview?.friends ?? []} choices={choices} onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
     <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); setTarget(undefined); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} storyId={target} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
     <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {
       const person = overview?.outgoing.find(({ username }) => username === social.invite?.username);

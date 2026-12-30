@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
-import { barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, shareOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { buildWeeklyWorkoutBalance, convertText, formatLoad, generateStarterWorkoutPlan, getLocalWeekKey, getProgressivePrescription, recentSessions, sessionsThisWeek, trainingDayKey, trainingWeek, weekMessage, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
+import { addCircle, barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, chevronForward, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, shareOutline, timeOutline, trashOutline } from 'ionicons/icons';
+import { buildWeeklyWorkoutBalance, convertText, formatLoad, generateStarterWorkoutPlan, getLocalWeekKey, getProgressivePrescription, recentSessions, sessionsThisWeek, trainingDayKey, trainingWeek, weekMessage, type SocialPerson, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { ExerciseGuide } from '../components/ExerciseGuide';
 import { GuidedWorkout, GuidedWorkoutBoundary } from '../components/GuidedWorkout';
 import type { VitamateSnapshot } from '../data/localRepository';
+import { ActivityForm, type NewActivity } from '../social/ActivityForm';
+import { sharedLine } from '../social/sports';
+import { IntimacyForm } from '../care/IntimacyForm';
+import { PrivateIntro } from '../social/PrivateSpace';
+import { Sheet } from '../social/Sheets';
+import type { PrivateLog } from '../state/usePrivate';
 import { exerciseGuideUrls } from '../data/staticMedia';
 import { activeWorkoutRepository, createActiveWorkout, elapsedSecondsAt, formatClock, resumeWorkout, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
 import { requestWorkoutNotifications } from '../services/workoutActivity';
@@ -32,9 +38,12 @@ interface Props {
   ): void;
   onDeleteWorkout(id: string): void;
   onAddManualWorkout(workout: { workoutDayId: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }): unknown;
+  onAddActivity(activity: NewActivity): void;
+  friends: SocialPerson[];
+  log: PrivateLog;
 }
 
-const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout, onAddManualWorkout }: Props) => {
+const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout, onAddManualWorkout, onAddActivity, friends, log }: Props) => {
   const units = useUnits();
   const profile = snapshot.profile;
   const [fullHistory, setFullHistory] = useState(false);
@@ -51,6 +60,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
   const [message, setMessage] = useState('');
   const [marking, setMarking] = useState<WorkoutDay | null>(null);
   const [editing, setEditing] = useState<WorkoutSession | null>(null);
+  const [adding, setAdding] = useState<'activity' | 'intro' | 'intimate' | null>(null);
   const [environment, setEnvironment] = useState<TrainingEnvironment>(() => (profile?.trainingPreference === 'home' ? 'home' : 'gym'));
   const plan = useMemo(() => (profile ? generateStarterWorkoutPlan(profile, new Date(), environment) : snapshot.workoutPlan), [profile, environment, snapshot.workoutPlan]);
   const weekly = sessionsThisWeek(snapshot.workoutSessions);
@@ -283,6 +293,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
               </Link>
             </section>
           )}
+          {profile && <button type="button" className="settings-group settings-row add-activity" onClick={() => setAdding('activity')}><IonIcon icon={addCircle} /><span className="settings-label">Registrar otra actividad<small>Tenis, futbol, caminata… a solas o con amigos</small></span><IonIcon icon={chevronForward} /></button>}
           {snapshot.workoutSessions.length > 0 && (
             <section className="history-section">
               <h2>{fullHistory ? 'Todas tus sesiones' : 'Sesiones recientes'}</h2>
@@ -295,6 +306,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   <div>
                     <strong>{session.workoutTitle}</strong>
                     <small>{new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small>
+                    {session.shared && <small translate="no">{sharedLine(session)}</small>}
                   </div>
                   <b>
                     {session.durationMinutes} min{session.source === 'apple_health' ? t`${session.caloriesBurned ? t` · ${session.caloriesBurned} kcal` : ''} · Salud` : t` · RPE ${session.perceivedEffort}`}
@@ -444,6 +456,8 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
           )}
         </div>
       </IonModal>
+      <Sheet open={adding !== null} onClose={() => setAdding(null)}>{adding === 'activity' ? <ActivityForm weightKg={profile?.weightKg ?? 70} friends={friends} onClose={() => setAdding(null)} onIntimate={log.adult ? () => setAdding(log.settings.on ? 'intimate' : 'intro') : undefined} onSave={(activity, count) => { onAddActivity(activity); setAdding(null); setMessage(count ? 'Guardado en tu historial y enviado.' : 'Actividad guardada.'); }} />
+        : adding === 'intro' ? <PrivateIntro onClose={() => setAdding(null)} onStart={() => { log.set({ on: true }); setAdding('intimate'); }} /> : <IntimacyForm log={log} onClose={() => setAdding(null)} />}</Sheet>
     </IonPage>
   );
 };

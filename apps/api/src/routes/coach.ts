@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OpenAiCoachProvider } from '../providers/openaiCoach.js';
 import { compactRealtimeCoachContext, compactCoachContext, selectRelevantMemories } from '../providers/coachContext.js';
-import { clearCoachConversation, coachClearedAt, listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, seedCoachMemories } from '../repositories/coachRepository.js';
+import { clearCoachConversation, coachClearedAt, listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, persistWeeklyMessage, seedCoachMemories } from '../repositories/coachRepository.js';
 import { requireUser } from '../services/auth.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { recalculateMealFromSources } from '../services/coachDeterministic.js';
@@ -291,6 +291,15 @@ const callEventSchema = z.object({
     })
     .optional(),
 });
+const whole = (max: number) => z.number().int().min(0).max(max);
+export const weeklySchema = z.object({
+  content: z.string().trim().min(20).max(3_000),
+  week: z.object({
+    week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => { const days = (Date.now() - Date.parse(`${value}T12:00:00Z`)) / 86_400_000; return days > 4 && days < 12; }),
+    sessions: whole(100), planned: whole(7), minutes: whole(10_080), previousSessions: whole(100), foodDays: whole(7), loggedDays: whole(7), days: z.array(z.enum(['none', 'workout', 'food', 'both'])).length(7),
+    averageKcal: finiteNumber.nullable(), targetKcal: finiteNumber.nullable(), sleepMinutes: whole(1_440).nullable(), weightKg: finiteNumber.nullable(), weightChangeKg: finiteNumber.nullable(),
+  }),
+});
 const callSessionSchema = z.object({ callSessionId: z.string().uuid() });
 const recalculateMealSchema = z.object({
   description: z.string().trim().min(2).max(500),
@@ -382,6 +391,15 @@ export async function coachRoutes(app: FastifyInstance) {
       request.log.error({ error, userId }, 'No fue posible cargar el historial remoto de VITACOACH; se continuará con el historial local.');
       return { messages: [], persisted: false };
     }
+  });
+
+  // El teléfono hace las cuentas con su historial; aquí sólo se guarda en la conversación, una vez por semana.
+  app.post('/v1/coach/weekly', async (request) => {
+    const { userId } = await requireUser(request);
+    await requirePremium(userId);
+    if (!(await allowPersistentRequest(`coach-weekly:${userId}`, 6))) throw Object.assign(new Error('Vas muy rápido. Espera un momento e inténtalo de nuevo.'), { statusCode: 429, code: 'RATE_LIMITED' });
+    const { content, week } = weeklySchema.parse(request.body);
+    return { message: await persistWeeklyMessage(userId, content, week) };
   });
 
   app.post('/v1/coach/chat', async (request, reply) => {

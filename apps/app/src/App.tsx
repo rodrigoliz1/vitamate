@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
@@ -59,11 +59,17 @@ import { useSocial } from './state/useSocial';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
 import { syncWorkoutActivity } from './services/workoutActivity';
 import { useVitamate } from './state/useVitamate';
+import { usePrivate } from './state/usePrivate';
+import { useCoachWeek } from './state/useCoachWeek';
+import { CalendarioPage } from './pages/Calendario';
+import type { NewActivity } from './social/ActivityForm';
 import './App.css';
 import './features.css';
 import './native.css';
 import './social/social.css';
 import './media/media.css';
+import './social/together.css';
+import './pages/calendario.css';
 import './wide.css';
 
 // El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
@@ -252,6 +258,10 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice && !social.needsUsername && splashGone);
   useWidgets(snapshot, actions.cloud.sessionReady, Boolean(actions.cloud.email && snapshot.profile), actions.health.summary?.activeCaloriesToday);
   const achievements = useAchievements(snapshot, ready, units, actions.recordAchievements);
+  const log = usePrivate(snapshot, actions, Boolean(actions.cloud.userId && actions.cloud.snapshotReady && snapshot.profile));
+  const { addManualWorkout } = actions;
+  const training = useMemo(() => ({ weightKg: snapshot.profile?.weightKg ?? 70, sessions: snapshot.workoutSessions, add: (activity: NewActivity) => { addManualWorkout(activity); } }), [snapshot.profile?.weightKg, snapshot.workoutSessions, addManualWorkout]);
+  useCoachWeek(snapshot, ready && actions.billing.isPremium, actions);
   // BrandSplash cubre la pantalla mientras no se sabe a dónde ir.
   const loaded = actions.cloud.sessionReady && (!actions.cloud.email || actions.cloud.snapshotReady || actions.cloud.failed);
   useEffect(() => { onReady(loaded); }, [loaded, onReady]);
@@ -317,7 +327,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/habitos/dejar/:id" render={() => <QuitPage snapshot={snapshot} actions={actions} />} />
             <Route exact path="/nutricion" render={() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />} />
             <Route exact path="/plan-semanal" render={() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onReplaceMealPlanOption={actions.replaceMealPlanOption} />)} />
-            <Route exact path="/entrenar" render={() => <Entrenar snapshot={snapshot} onCompleteWorkout={actions.completeGuidedWorkout} onAddManualWorkout={actions.addManualWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />} />
+            <Route exact path="/entrenar" render={() => <Entrenar snapshot={snapshot} friends={social.overview?.friends ?? []} log={log} onAddActivity={training.add} onCompleteWorkout={actions.completeGuidedWorkout} onAddManualWorkout={actions.addManualWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />} />
             <Route
               exact
               path="/coach"
@@ -328,8 +338,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social" render={() => <Social social={social} snapshot={snapshot} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/social/avisos" render={() => <NoticesPage social={social} />} />
             <Route exact path="/social/mensajes" render={() => <ChatsPage social={social} />} />
-            <Route exact path="/social/mensajes/:id" render={() => <ChatPage social={social} />} />
-            <Route exact path="/social/persona/:id" render={() => <ProfilePage social={social} snapshot={snapshot} />} />
+            <Route exact path="/social/mensajes/:id" render={() => <ChatPage social={social} training={training} log={log} />} />
+            <Route exact path="/social/persona/:id" render={() => <ProfilePage social={social} snapshot={snapshot} training={training} />} />
             <Route exact path="/social/u/:username" render={() => <MentionPage social={social} />} />
             <Route exact path="/social/reels" render={() => <ReelsPage social={social} />} />
             <Route exact path="/social/reels/:id" render={() => <ReelsPage social={social} />} />
@@ -337,8 +347,9 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/buscar" render={() => <PeoplePage social={social} />} />
             <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />
+            <Route exact path="/calendario" render={() => <CalendarioPage snapshot={snapshot} log={log} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />} />
             <Route exact path="/logros" render={() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />} />
-            <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
+            <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} log={log} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/recordatorios" render={() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/">
               <Redirect to="/hoy" />

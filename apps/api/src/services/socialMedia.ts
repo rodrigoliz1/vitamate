@@ -125,8 +125,8 @@ export async function sweepUnused(user: string): Promise<void> {
 }
 
 /** Si algo no se puede borrar, falla: la cuenta no se elimina dejando fotos sin dueño. */
-export async function removeAllPhotos(user: string): Promise<void> {
-  const folder = requireSupabase().storage.from(BUCKET);
+export async function removeAllPhotos(user: string, bucket = BUCKET): Promise<void> {
+  const folder = requireSupabase().storage.from(bucket);
   for (let turn = 0; turn < 50; turn += 1) {
     const { data, error } = await folder.list(user, { limit: 1_000 });
     if (error) throw error;

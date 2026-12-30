@@ -1,4 +1,4 @@
-import { localDateKey, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
+import { localDateKey, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -72,5 +72,15 @@ export const networkApi = {
   shownNotices: (ids: string[]) => send('POST', '/notices/shown', { ids }),
   revokeInboxes: () => send('DELETE', '/inbox'),
   inboxKey: async (english: boolean) => (await send<{ token: string }>('POST', '/inbox', { english })).token,
+  shareWorkout: (workout: NewSharedWorkout) => send('POST', '/workouts', workout),
+  answerWorkout: async (id: string, accept: boolean) => (await send<{ workout: SharedWorkout }>('POST', `/workouts/${id}/answer`, { accept })).workout,
+  privateInbox: () => get<PrivateInbox>('/private'),
+  privateTaken: (ids: string[]) => send('POST', '/private/taken', { ids }),
+  askCouple: (id: string) => send('POST', `/private/couples/${id}`),
+  answerCouple: (id: string, accept: boolean) => send('PUT', `/private/couples/${id}`, { accept }),
+  endCouple: (id: string) => send('DELETE', `/private/couples/${id}`),
+  sharePrivate: (person: string, entry: { id: string; at: string; minutes: number; intensity: EffortLevel }) => send('POST', `/private/people/${person}/entries`, entry),
+  answerPrivate: (id: string, accept: boolean) => send('POST', `/private/entries/${id}/answer`, { accept }),
+  mutePrivate: (person: string, on: boolean) => send('PUT', `/private/people/${person}/mute`, { on }),
   report: (type: ReportedContent, id: string, reason: ReportReason) => send('POST', '/reports', { type, id, reason }),
 };

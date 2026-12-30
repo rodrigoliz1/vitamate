@@ -1,12 +1,12 @@
-import { randomUUID } from 'node:crypto';
-import type { VoiceNote } from '@vitamate/domain';
+import { createHash, randomUUID } from 'node:crypto';
+import type { VoiceNote, WeekStats } from '@vitamate/domain';
 import type { CoachConversationMessage, CoachMemoryUpdate } from '../providers/openaiCoach.js';
 import { requireSupabase } from '../services/supabase.js';
 
 export interface StoredCoachMessage extends CoachConversationMessage {
   id: string;
   createdAt: string;
-  metadata: { source: 'TEXT' | 'CALL'; callId?: string; startedAt?: string; endedAt?: string; voice?: VoiceNote };
+  metadata: { source: 'TEXT' | 'CALL'; callId?: string; startedAt?: string; endedAt?: string; voice?: VoiceNote; week?: WeekStats };
 }
 
 export interface StoredCoachMemory {
@@ -158,7 +158,20 @@ export async function listCoachMessages(userId: string, limit: number, before?: 
   if (before) query = query.lt('created_at', before);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}), ...((row.metadata as { voice?: VoiceNote } | null)?.voice ? { voice: (row.metadata as { voice: VoiceNote }).voice } : {}) } }));
+  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}), ...((row.metadata as { voice?: VoiceNote } | null)?.voice ? { voice: (row.metadata as { voice: VoiceNote }).voice } : {}), ...((row.metadata as { week?: WeekStats } | null)?.week ? { week: (row.metadata as { week: WeekStats }).week } : {}) } }));
+}
+
+/** Un resumen por semana aunque lo pidan dos teléfonos: el id sale de la persona y la semana. */
+export async function persistWeeklyMessage(userId: string, content: string, week: WeekStats): Promise<StoredCoachMessage> {
+  const thread = await ensureThread(userId);
+  const hash = createHash('sha256').update(`weekly:${userId}:${week.week}`).digest('hex');
+  const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+  const message: StoredCoachMessage = { id, role: 'assistant', content, createdAt: new Date().toISOString(), metadata: { source: 'TEXT', week } };
+  const db = requireSupabase();
+  const { error } = await db.from('coach_messages').upsert({ id, user_id: userId, thread_id: thread.id, role: 'assistant', content, created_at: message.createdAt, source: 'TEXT', metadata: message.metadata }, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) throw error;
+  const { data } = await db.from('coach_messages').select('content,created_at').eq('id', id).eq('user_id', userId).maybeSingle();
+  return data ? { ...message, content: String(data.content), createdAt: String(data.created_at) } : message;
 }
 
 export async function persistCoachCallTranscript(input: {

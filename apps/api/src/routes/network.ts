@@ -30,6 +30,7 @@ export const stickerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mention'), userId: id, username: z.string().max(20), ...placement }),
   z.object({ type: z.literal('poll'), question: text(80).default(''), options: z.array(text(28).refine(Boolean)).min(2).max(4), ...placement }),
   z.object({ type: z.literal('question'), question: text(80).refine(Boolean), ...placement }),
+  z.object({ type: z.literal('post'), postId: id, width: z.number().min(50).max(1_080), height: z.number().min(50).max(1_920), ...placement }),
 ]);
 export const musicSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('track'), id: z.string().regex(/^[a-z0-9-]{2,60}$/), start: z.number().min(0).max(900), seconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1) }),
@@ -41,7 +42,7 @@ export const storyMediaSchema = (user: string) => {
   return z.object({
     video: file('mp4'), overlay: file('png'), duration: z.number().min(.3).max(STORY_SECONDS + 1).optional(), start: z.number().min(0).max(600).optional(),
     muted: z.boolean().optional(), flip: z.boolean().optional(), filter: z.string().regex(/^[a-z]{1,20}$/).optional(),
-    frame: z.object(placement).optional(), colors: z.tuple([color, color]).optional(), stickers: z.array(stickerSchema).max(6).optional(), music: musicSchema.nullable().optional(),
+    frame: z.object(placement).optional(), colors: z.tuple([color, color]).optional(), stickers: z.array(stickerSchema).max(7).optional(), music: musicSchema.nullable().optional(),
   }).refine(({ video, duration }) => !video || duration);
 };
 
@@ -211,7 +212,7 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/stories', async (request) => {
     const user = await socialMember(request, 'post', 10);
     const story = z.object({ photo: own(user).nullable().default(null), body: text(200).default(''), tone: small(5).default(0), audience, media: storyMediaSchema(user).nullable().default(null) }).refine(({ photo, body, media }) => photo || (body && !media)).parse(request.body);
-    const words = (story.media?.stickers ?? []).flatMap((sticker) => sticker.type === 'mention' ? [] : sticker.type === 'poll' ? [sticker.question, ...sticker.options] : [sticker.question]);
+    const words = (story.media?.stickers ?? []).flatMap((sticker) => sticker.type === 'mention' || sticker.type === 'post' ? [] : sticker.type === 'poll' ? [sticker.question, ...sticker.options] : [sticker.question]);
     await Promise.all([checkContent({ text: [story.body, ...words, ...musicWords(story.media?.music)].join('\n') }), story.media?.video ? confirmVideo(story.media.video) : null]);
     const storyId = await network.createStory(user, story);
     await network.purgeStories(user).then(removePhotos).catch(() => undefined);

@@ -2,7 +2,8 @@ import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect,
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
 import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, ellipsisHorizontal, folderOpenOutline, hourglassOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
-import { COACH_VOICE_SECONDS, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
+import { WeekReview } from '../components/WeekReview';
+import { COACH_VOICE_SECONDS, talksAboutWeight, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
 import { CoachOptions } from '../components/CoachOptions';
 import { RecordBar, VoicePlayer } from '../media/VoiceNote';
 import { uploadVoice, useVoiceNote, type Recording } from '../media/voice';
@@ -65,6 +66,7 @@ type PendingCoachRecord = { id: string; replacesId?: string } & (
   | { kind: 'profile'; changes: ProfileChanges }
   | { kind: 'meal'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; meal: Extract<CoachAction, { type: 'log_meal' }>['meal']; sourceChecked: boolean }
   | { kind: 'workout'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; workout: Extract<CoachAction, { type: 'log_workout' }>['workout'] });
+const WEEK_REPLIES = ['Me sentí con energía', 'Normal, una semana más', 'Terminé con cansancio', 'Me costó cumplir'];
 /** Con esta pausa, la conversación vuelve a abrir con ideas. */
 const QUIET_MS = 3 * 3_600_000;
 
@@ -129,7 +131,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const documentRef = useRef<HTMLInputElement>(null);
   const lastMessage = messages[messages.length - 1];
   const opening = !lastMessage || Date.now() - Date.parse(lastMessage.createdAt) > QUIET_MS;
-  const suggestions = busy || pendingRecord ? [] : quickReplies.length ? quickReplies : opening ? coachSuggestions(snapshot) : [];
+  const suggestions = busy || pendingRecord ? [] : quickReplies.length ? quickReplies : messages[messages.length - 1]?.metadata?.week ? WEEK_REPLIES.map((reply) => translate(reply)) : opening ? coachSuggestions(snapshot) : [];
   const startFresh = () => {
     setPendingQueue([]);
     setLastActions([]);
@@ -833,6 +835,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                       <p>{message.content}</p>
                     </div>
                   </article>
+                  {message.metadata?.week && <WeekReview week={message.metadata.week} adult={talksAboutWeight(profile)} />}
                 </Fragment>
               );
             })}

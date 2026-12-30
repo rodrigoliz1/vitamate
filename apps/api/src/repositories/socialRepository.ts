@@ -36,6 +36,17 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   MEET_ADULTS: [403, 'Esta sección es sólo para mayores de 18 años.'],
   MEET_ZONE: [429, 'Ya cambiaste tu zona varias veces hoy. Mañana puedes volver a hacerlo.'],
   MEET_OFF: [409, 'Primero activa tu perfil para conocer gente.'],
+  WORKOUT_NOT_FOUND: [404, 'Ese ejercicio ya no está disponible.'],
+  PRIVATE_ADULTS: [403, 'Esta sección es sólo para mayores de 18 años.'],
+  // Un solo mensaje para cualquier motivo: no se dice si es por edad, por decisión de la persona o por otra causa.
+  PRIVATE_UNAVAILABLE: [409, 'Con esta persona no está disponible.'],
+  PRIVATE_PENDING: [409, 'Ya le mandaste una solicitud. Espera su respuesta.'],
+  PRIVATE_SOON: [409, 'Hoy ya le mandaste una solicitud. Puedes intentarlo mañana.'],
+  PRIVATE_WAIT: [409, 'Esta persona ya respondió que no. Por ahora no se puede volver a enviar.'],
+  PRIVATE_GONE: [404, 'Esa solicitud ya no está disponible.'],
+  PROGRESS_ADULTS: [403, 'Las fotos de progreso son sólo para mayores de 18 años.'],
+  PROGRESS_LIMIT: [409, 'Llegaste a 500 fotos. Borra alguna para agregar otra.'],
+  STORY_POST: [403, 'Sólo se pueden agregar a tu historia publicaciones de perfiles abiertos o tuyas.'],
   MESSAGE_NOT_FOUND: [404, 'Ese mensaje ya no está disponible.'],
   CHALLENGE_NOT_FOUND: [404, 'Ese reto ya no está disponible.'],
 };

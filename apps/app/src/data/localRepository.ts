@@ -1,4 +1,6 @@
-import { generateStarterWorkoutPlan, type
+import { generateStarterWorkoutPlan, INTIMACY_OFF, type
+  IntimacyEntry,
+  IntimacySettings,
   CoachChatMessage,
   CoachMemory,
   Habit,
@@ -31,6 +33,9 @@ export interface AppPreferences {
   /** Contar cada repetición con un toque; apagado, se marca la serie completa. */
   countEveryRep: boolean;
   routineReviewed: boolean;
+  intimacy: IntimacySettings;
+  /** Lunes de la última semana que VITACOACH ya resumió. */
+  coachWeek: string;
 }
 
 export interface VitamateSnapshot {
@@ -54,6 +59,8 @@ export interface VitamateSnapshot {
   /** Lo que se quiere dejar. Privado: no sale a Social y VITACOACH sólo lo ve con permiso. */
   quits: Quit[];
   quitEvents: QuitEvent[];
+  /** Actividad sexual. Sólo para su dueña o dueño: no cuenta en rachas, trofeos, widgets, Amigos ni VITACOACH. */
+  intimacy: IntimacyEntry[];
   planSelectionCompleted: boolean;
   engagement: EngagementState;
   preferences: AppPreferences;
@@ -84,9 +91,10 @@ const EMPTY: VitamateSnapshot = {
   habitLogs: [],
   quits: [],
   quitEvents: [],
+  intimacy: [],
   planSelectionCompleted: false,
   engagement: { trophies: {}, goals: [], level: 1 },
-  preferences: { countEveryRep: false, routineReviewed: false },
+  preferences: { countEveryRep: false, routineReviewed: false, intimacy: INTIMACY_OFF, coachWeek: '' },
 };
 
 function normalizeMealPlans(plans: WeeklyMealPlan[] | undefined): WeeklyMealPlan[] {
@@ -145,16 +153,17 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
     habitLogs: value.habitLogs ?? [],
     quits: value.quits ?? [],
     quitEvents: value.quitEvents ?? [],
+    intimacy: value.intimacy ?? [],
     mealPlans: mealPlans.slice(-KEPT_MENUS),
     engagement: { ...EMPTY.engagement, ...value.engagement },
-    preferences: { ...EMPTY.preferences, ...value.preferences },
+    preferences: { ...EMPTY.preferences, ...value.preferences, intimacy: { ...INTIMACY_OFF, ...value.preferences?.intimacy } },
     planSelectionCompleted: value.planSelectionCompleted ?? (Boolean(value.profile) && (value.schemaVersion ?? 0) < 5),
   };
 }
 
 export const browserLocalRepository = {
   empty(): VitamateSnapshot {
-    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], mealPlans: [], habits: [], habitLogs: [], quits: [], quitEvents: [], engagement: { trophies: {}, goals: [], level: 1 } };
+    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], mealPlans: [], habits: [], habitLogs: [], quits: [], quitEvents: [], intimacy: [], engagement: { trophies: {}, goals: [], level: 1 } };
   },
   load(): VitamateSnapshot {
     if (typeof window === 'undefined') return EMPTY;

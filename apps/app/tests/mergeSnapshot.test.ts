@@ -47,3 +47,9 @@ test('los hábitos y registros de dos teléfonos se juntan y un día no se dupli
   assert.deepEqual(merged.habitLogs.map(({ day }) => day).sort(), ['2026-12-28', '2026-12-29']);
   assert.deepEqual(merged.quitEvents.map(({ id }) => id).sort(), ['a', 'b']);
 });
+test('lo íntimo de dos teléfonos se conserva y lo borrado no revive', () => {
+  const entry = (id: string) => ({ id, at: '2026-12-29T12:00:00.000Z', createdAt: '2026-12-29T12:00:00.000Z' }) as unknown as VitamateSnapshot['intimacy'][number];
+  const start = snapshotBase('yo', copy('2026-12-30T00:00:00.000Z', [], { intimacy: [entry('a')] }));
+  const merged = mergeSnapshots(start, copy('2026-12-30T01:00:00.000Z', [], { intimacy: [entry('aquí')] }), copy('2026-12-30T02:00:00.000Z', [], { intimacy: [entry('a'), entry('allá')] }));
+  assert.deepEqual(merged.intimacy.map(({ id }) => id).sort(), ['allá', 'aquí']);
+});

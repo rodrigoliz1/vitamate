@@ -3,6 +3,7 @@ import type { RoutineSchedule } from './engagement/routine.js';
 import type { MeasurementUnits } from './units.js';
 import { isTrainingSession } from './activity.js';
 
+import type { WeekStats } from './calendar.js';
 export * from './i18n.js';
 export * from './units.js';
 export * from './activity.js';
@@ -234,6 +235,10 @@ export interface WorkoutSession {
   activityType?: 'strength' | 'cardio' | 'mobility' | 'sport' | 'other';
   caloriesBurned?: number;
   requirementCreditMinutes?: number;
+  /** Actividad del catálogo de deportes. */
+  sport?: string;
+  /** Ejercicio que se registró junto con amistades. */
+  shared?: { id: string; with: string[]; outcome: 'won' | 'lost' | 'draw' | null; score: string; together: boolean };
 }
 
 export interface WorkoutExerciseResult {
@@ -295,6 +300,8 @@ export interface CoachChatMessage {
     endedAt?: string;
     /** La nota de voz que se transcribió. `clip` es su lugar en el almacén, no un enlace. */
     voice?: { clip: string; seconds: number; peaks: number[] };
+    /** Resumen semanal: lleva los datos de esa semana. */
+    week?: WeekStats;
   };
 }
 /** Lo hablado en este tiempo cabe en un mensaje. */
@@ -950,3 +957,6 @@ export function percentage(value: number, target: number | null): number {
 }
 export * from './music.js';
 export * from './meet.js';
+export * from './together.js';
+export * from './intimacy.js';
+export * from './calendar.js';

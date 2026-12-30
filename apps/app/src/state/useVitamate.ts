@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, reconcileCloudSnapshot } from '../services/cloudRepository';
@@ -14,7 +14,7 @@ import { useToday } from './today';
 import { buildMenu, needsMenu, withMenu } from './menu';
 import { syncReminderNotifications } from '../services/reminders';
 import { clearInbox, closeInbox } from '../services/inbox';
-import { syncEngagementNotices } from '../services/engagementNotices';
+import { setCoachNotices, syncEngagementNotices } from '../services/engagementNotices';
 import { disableRemoteNotifications, enableRemoteNotifications } from '../services/pushNotifications';
 
 const localSnapshotOwnerKey = 'vitamate.snapshot.owner.v1';
@@ -493,7 +493,7 @@ export function useVitamate() {
   );
 
   const addManualWorkout = useCallback(
-    (workout: { id?: string; workoutDayId?: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }) => {
+    (workout: { id?: string; workoutDayId?: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number; sport?: string; shared?: WorkoutSession['shared'] }) => {
       const id = workout.id ?? createId();
       const session: WorkoutSession = {
         id,
@@ -507,11 +507,14 @@ export function useVitamate() {
         activityType: workout.activityType,
         caloriesBurned: workout.caloriesBurned,
         requirementCreditMinutes: workout.durationMinutes,
-        feedback: workout.workoutDayId ? undefined : t`Actividad registrada por VITACOACH: ${workout.durationMinutes} min y ${workout.caloriesBurned} kcal estimadas.`,
+        ...(workout.sport ? { sport: workout.sport } : {}),
+        ...(workout.shared ? { shared: workout.shared } : {}),
+        feedback: workout.workoutDayId || workout.sport ? undefined : t`Actividad registrada por VITACOACH: ${workout.durationMinutes} min y ${workout.caloriesBurned} kcal estimadas.`,
       };
-      update((current) => ({
+      // Aceptar dos veces lo mismo no lo cuenta dos veces.
+      update((current) => session.shared && current.workoutSessions.some(({ shared }) => shared?.id === session.shared!.id) ? current : ({
         ...current,
-        workoutSessions: [session, ...current.workoutSessions],
+        workoutSessions: [session, ...current.workoutSessions].sort((left, right) => right.completedAt.localeCompare(left.completedAt)),
       }));
       return id;
     },
@@ -770,6 +773,15 @@ export function useVitamate() {
   const deleteQuit = useCallback((id: string) => update((current) => ({ ...current, quits: current.quits.filter((quit) => quit.id !== id), quitEvents: current.quitEvents.filter(({ quitId }) => quitId !== id) })), [update]);
   const addQuitEvent = useCallback((event: QuitEvent) => update((current) => ({ ...current, quitEvents: [event, ...current.quitEvents.filter(({ id }) => id !== event.id)].slice(0, 4_000) })), [update]);
   const deleteQuitEvent = useCallback((id: string) => update((current) => ({ ...current, quitEvents: current.quitEvents.filter((event) => event.id !== id) })), [update]);
+
+  /** Agrega o corrige. Lo que ya estaba con el mismo id se reemplaza sólo si `replace`. */
+  const saveIntimacy = useCallback((entries: IntimacyEntry[], replace = true) => update((current) => {
+    const fresh = replace ? entries : entries.filter(({ id }) => !current.intimacy.some((item) => item.id === id));
+    if (!fresh.length) return current;
+    const ids = new Set(fresh.map(({ id }) => id));
+    return { ...current, intimacy: [...fresh, ...current.intimacy.filter(({ id }) => !ids.has(id))].sort((left, right) => right.at.localeCompare(left.at)).slice(0, 4_000) };
+  }), [update]);
+  const deleteIntimacy = useCallback((id: string | null) => update((current) => ({ ...current, intimacy: id === null ? [] : current.intimacy.filter((entry) => entry.id !== id) })), [update]);
 
   /** Devuelve a su lista algo que se acaba de borrar. */
   const restoreEntry = useCallback(
@@ -1341,6 +1353,10 @@ export function useVitamate() {
 
   const billingPeriodActive = !billing?.currentPeriodEnd || Date.parse(billing.currentPeriodEnd) > Date.now();
   const isPremium = billing?.userId === cloudUserId && billing?.plan === 'premium' && ['active', 'trialing'].includes(billing.status) && billingPeriodActive;
+  useEffect(() => {
+    setCoachNotices(isPremium);
+    if (noticesFor === 'account') void syncEngagementNotices(latestSnapshot.current);
+  }, [isPremium, noticesFor]);
 
   return {
     snapshot,
@@ -1350,6 +1366,8 @@ export function useVitamate() {
     saveRoutine,
     saveMeasurement,
     savePreferences,
+    saveIntimacy,
+    deleteIntimacy,
     addGoal,
     deleteGoal,
     recordAchievements,

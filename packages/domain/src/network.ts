@@ -1,4 +1,6 @@
 import type { PostMusic } from './music.js';
+import type { PrivateRef, PrivateState } from './intimacy.js';
+import type { SharedWorkout } from './together.js';
 import { CHEERS, type CheerKind, type SocialActivity, type SocialPerson } from './social.js';
 
 export type SocialRelation = 'self' | 'friend' | 'requested' | 'incoming' | 'none';
@@ -48,7 +50,9 @@ export interface Placement { x: number; y: number; scale: number; rotation: numb
 export type StorySticker = Placement & (
   | { type: 'mention'; userId: string; username: string }
   | { type: 'poll'; question: string; options: string[] }
-  | { type: 'question'; question: string });
+  | { type: 'question'; question: string }
+  /** Publicación compartida: ya va pintada en la imagen; esto sólo es el lugar que se toca. */
+  | { type: 'post'; postId: string; width: number; height: number });
 export interface StoryMedia {
   video?: string | null; overlay?: string | null; duration?: number; start?: number; muted?: boolean; flip?: boolean;
   filter?: string; frame?: Placement; colors?: [string, string]; stickers?: StorySticker[]; guide?: GuideCard; music?: PostMusic | null;
@@ -68,7 +72,7 @@ export const EDIT_MINUTES = 15;
 export const GROUP_LIMIT = 50;
 export interface ChatReply { id: string; mine: boolean; name?: string; body: string; hasPhoto: boolean; hasVoice?: boolean; deleted: boolean }
 export type ChatEvent = { type: 'created' | 'left' | 'photo' } | { type: 'added' | 'removed'; name: string } | { type: 'renamed'; name: string };
-export type ChatRef = { type: 'story' } | { type: 'post'; id: string; post: { author: SocialPerson; body: string; photo: string | null; card: SocialCard | null; reel?: boolean } | null };
+export type ChatRef = { type: 'story' } | { type: 'workout'; id: string; workout: SharedWorkout | null } | PrivateRef | { type: 'post'; id: string; post: { author: SocialPerson; body: string; photo: string | null; card: SocialCard | null; reel?: boolean } | null };
 export interface ChatMessage {
   id: string; mine: boolean; createdAt: string; deleted: boolean;
   body?: string; photo?: string | null; ref?: ChatRef | null; replyTo?: ChatReply | null;
@@ -83,10 +87,10 @@ export interface ChatMessage {
   from?: SocialPerson; event?: ChatEvent;
 }
 export type GroupMember = SocialPerson & { admin: boolean };
-export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; group?: { admin: boolean; members: GroupMember[] } }
+export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
 export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'message' | 'cheer' | 'challenge' | 'challenge_joined';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
@@ -103,6 +107,9 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     if (extra === '#once') return english ? 'Sent you a view-once photo' : 'Te mandó una foto para ver una vez';
     if (extra === '#temporary') return english ? 'Sent you a temporary message' : 'Te mandó un mensaje temporal';
     if (extra === '#post') return english ? 'Shared a post with you' : 'Te compartió una publicación';
+    if (extra === '#workout') return english ? 'Added you to a workout' : 'Te agregó a un ejercicio';
+    // Lo privado no se anuncia: el teléfono puede estar a la vista de cualquiera.
+    if (extra === '#private') return english ? 'Sent you a message' : 'Te mandó un mensaje';
     return extra ?? (english ? 'Sent you a message' : 'Te mandó un mensaje');
   }
   if (kind === 'cheer') return (english ? CHEERS_EN : CHEERS)[extra as CheerKind] ?? (english ? 'Cheered you on' : 'Te mandó ánimo');
@@ -110,9 +117,10 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     comment: ['Comentó:', 'Commented:'], reply: ['Te respondió:', 'Replied to you:'], comment_like: ['Le gustó tu comentario:', 'Liked your comment:'],
     mention: ['Te mencionó:', 'Mentioned you:'], story_answer: ['Respondió en tu historia:', 'Answered your story:'],
   };
+  if (kind === 'workout_accepted') return english ? 'Confirmed your workout together' : 'Confirmó el ejercicio que hicieron';
   const lead = quoted[kind];
   if (lead) return `${lead[english ? 1 : 0]} ${extra ?? ''}`.trim();
-  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_answer'>, [string, string]> = {
+  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_answer' | 'workout_accepted'>, [string, string]> = {
     request: ['Quiere ser tu amistad', 'Wants to be your friend'],
     accepted: ['Aceptó tu solicitud', 'Accepted your request'],
     follow: ['Empezó a seguirte', 'Started following you'],
@@ -130,6 +138,7 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
   if (notice.kind === 'message') return `/social/mensajes/${notice.group?.id ?? notice.actor.id}`;
   if (['like', 'comment', 'reply', 'comment_like', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
   if (['story_like', 'story_mention', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
+  if (notice.kind === 'workout_accepted') return `/social/mensajes/${notice.actor.id}`;
   if (notice.kind === 'accepted' || notice.kind === 'follow') return `/social/persona/${notice.actor.id}`;
   if (notice.kind === 'challenge' || notice.kind === 'challenge_joined' || notice.kind === 'cheer') return '/social?ver=retos';
   return '/social';

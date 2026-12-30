@@ -1,9 +1,10 @@
 import { useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
-import { addOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, filmOutline, heart, heartOutline, imagesOutline, linkOutline, lockClosed, musicalNotesOutline, optionsOutline, paperPlaneOutline, ribbonOutline, shareOutline, star, videocam, videocamOutline } from 'ionicons/icons';
+import { addCircleOutline, addOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, filmOutline, heart, heartOutline, imagesOutline, linkOutline, lockClosed, musicalNotesOutline, optionsOutline, paperPlaneOutline, ribbonOutline, shareOutline, star, videocam, videocamOutline } from 'ionicons/icons';
 import { POST_MUSIC_SECONDS, splitLinks, splitMentions, t, timeAgo, uiLocale, safeLink, weeklyRatio, type ReportedContent, type PostMusic, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost } from '@vitamate/domain';
 import { Flame, Medal } from '../components/Medal';
 import { networkApi } from '../services/network';
+import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { Shot, EditorStart } from '../media/PhotoEditor';
 import { PhotoFlow } from '../media/PhotoFlow';
@@ -218,7 +219,16 @@ export function SharePost({ post, friends, onClose, onSent }: { post: SocialPost
   const { data: chats } = useRemote('share-chats', networkApi.chats);
   const talked = (chats ?? []).filter((chat) => chat.group || friends.some(({ id }) => id === chat.person.id));
   const people = [...talked.map((chat) => ({ ...chat.person, group: Boolean(chat.group) })), ...friends.filter(({ id }) => !talked.some((chat) => chat.person.id === id)).map((person) => ({ ...person, group: false }))];
-  return <SheetFrame title="Mandar a" onClose={onClose}><button type="button" className="settings-group settings-row group-action" onClick={() => void sharePost(post.id).then((copied) => { if (copied) onSent('Copiamos el enlace.'); }).catch(() => onSent('No pudimos abrir el menú para compartir.'))}><IonIcon icon={shareOutline} />Compartir fuera de VITAMATE</button>{error && <p className="form-error" role="alert">{error}</p>}
+  const router = useIonRouter();
+  // Sólo se lleva a una historia lo propio o lo que su autor dejó a la vista de cualquiera.
+  const toStory = () => void submit(async () => {
+    const open = post.audience === 'everyone' || (post.audience === 'followers' && Boolean((await networkApi.profile(post.author.id)).isOpen));
+    const { me } = await socialApi.overview();
+    if (!open && me?.id !== post.author.id) throw new Error('Esa publicación es sólo para quienes eligió su autor.');
+    onClose();
+    window.setTimeout(() => router.push(`/social?contar=${post.id}`), 260);
+  });
+  return <SheetFrame title="Mandar a" onClose={onClose}><button type="button" className="settings-group settings-row group-action" disabled={busy} onClick={toStory}><IonIcon icon={addCircleOutline} />Agregar a tu historia</button><button type="button" className="settings-group settings-row group-action" onClick={() => void sharePost(post.id).then((copied) => { if (copied) onSent('Copiamos el enlace.'); }).catch(() => onSent('No pudimos abrir el menú para compartir.'))}><IonIcon icon={shareOutline} />Compartir fuera de VITAMATE</button>{error && <p className="form-error" role="alert">{error}</p>}
     {people.length ? <div className="settings-group">{people.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person}>{person.group ? 'Grupo' : undefined}</Name><button type="button" className={`pill-button${sent.includes(person.id) ? '' : ' is-primary'}`} disabled={busy || sent.includes(person.id)} onClick={() => void submit(async () => {
       await networkApi.sendMessage(person.id, { id: crypto.randomUUID(), body: '', photo: null, replyTo: null, ref: { type: 'post', id: post.id } });
       setSent((current) => [...current, person.id]);

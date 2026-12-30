@@ -74,7 +74,7 @@ function planCare({ habits = [], habitLogs = [], quits = [], quitEvents = [] }: 
  * cada cambio: los que dejan de hacer falta desaparecen y, si nadie abre la app,
  * los de rutina se apagan solos y quedan pocos, espaciados.
  */
-export function planNotices(history: EngagementHistory, routine: RoutineSchedule, now = new Date(), limit = NOTICE_LIMIT): PlannedNotice[] {
+export function planNotices(history: EngagementHistory, routine: RoutineSchedule, now = new Date(), limit = NOTICE_LIMIT, coach = false): PlannedNotice[] {
   const { profile } = history;
   const { notices: enabled } = routine;
   const active = activeDayKeys(history, now);
@@ -109,7 +109,7 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
       const evening = atTime(day, '21:15');
       if (day.getDay() === 0) {
         const sessions = sessionsThisWeek(history.workoutSessions, now).length;
-        add('evening', 'week', evening, 'Tu semana en VITAMATE', offset === 0 ? t`Llevas ${sessions} de ${profile.weeklyTrainingDays} sesiones. Mira tu resumen y prepara la que sigue.` : 'Mira cómo te fue y prepara la que sigue.', '/logros');
+        add('evening', 'week', atTime(day, '18:30'), coach ? 'VITACOACH te dejó tu resumen' : 'Así te fue esta semana', !coach ? 'Mira en tu calendario los días que cumpliste.' : offset === 0 && sessions ? t`Llevas ${sessions} de ${profile.weeklyTrainingDays} sesiones. Mira cómo te fue y cuéntale cómo te sentiste.` : 'Mira cómo te fue esta semana y cuéntale cómo te sentiste.', coach ? '/coach' : '/calendario');
       } else if (offset === 0 ? !streak.activeToday : true) {
         // Solo para hoy se conoce la racha exacta; más adelante el texto no promete números.
         if (offset === 0 && streak.current >= 2) add('evening', 'streak', evening, t`Tu racha de ${streak.current} días sigue viva`, 'Registra algo antes de dormir para conservarla.', '/hoy');

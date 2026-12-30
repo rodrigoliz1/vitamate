@@ -14,6 +14,11 @@ VITAMATE junta lo útil de varias redes alrededor de una sola cosa: cumplir tu p
 - **Verificación.** Exclusiva y sin anunciarse: la opción de pedirla sólo aparece a quien cumple los requisitos, que se calculan en la base. La decide una persona.
 - **Música.** Pistas propias que suenan en historias y publicaciones, y canciones conocidas como mención con enlace a Apple Music. Ver `MUSICA.md`.
 - **Cuenta VITAMATE.** Publica una historia al día y tres publicaciones por semana, tomadas de un banco revisado (`social_official_*`). No recibe mensajes.
+- **Historias.** Se guardan en el teléfono desde el editor o ya publicadas. En la propia, al deslizar hacia arriba se ve quién la vio y a quién le gustó. Una publicación abierta o propia se puede llevar a una historia; la ve sólo quien podría ver la original.
+- **Ejercicio juntos.** Más de 30 deportes, desde el chat o el perfil, con tiempo, resultado y marcador. Cada quien lo confirma y elige su intensidad: las calorías salen de su propio peso y no se comparten.
+- **Privado.** Sólo mayores de 18. Las relaciones sexuales se registran como actividad física en `intimacy`, dentro de la cuenta de cada quien. Compartir manda sólo fecha, tiempo e intensidad, y requiere aceptación o pareja activa. Un «no» vale 30 días y lo que no se contesta se puede pedir una vez al día (`social_private_limits`). Nunca llega a VITACOACH, avisos, rachas, retos, trofeos ni widgets.
+- **Calendario y fotos de progreso.** `/calendario`, por mes o por año. Las fotos viven en `progress-photos`, un almacén privado que no usa ninguna IA.
+- **Resumen semanal.** Desde el domingo a las 18:00 y hasta el miércoles, VITACOACH escribe el resumen con las cuentas hechas en el teléfono. Se crea al abrir la app.
 - **Seguridad.** Bloquear, reportar, borrar y revisión automática de lo que se publica. Peso, comidas, calorías, correo y salud nunca se comparten solos.
 
 ## Avisos sin cuenta de paga de Apple

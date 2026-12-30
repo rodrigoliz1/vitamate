@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IonContent, IonIcon, IonPage } from '@ionic/react';
+import { IonAlert, IonContent, IonIcon, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { chevronBack, chevronForward, notificationsOutline } from 'ionicons/icons';
 import { isTime, METRIC_UNITS, routineFor, type MeasurementUnits, type RoutineSchedule } from '@vitamate/domain';
@@ -9,9 +9,12 @@ import { RoutineEditor, Switch } from '../components/RoutineEditor';
 import type { ThemePreference } from '../config/appFeatures';
 import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
 import type { LanguagePreference } from '../state/language';
+import type { PrivateLog } from '../state/usePrivate';
+import { canLock, unlock } from '../services/deviceLock';
 import { notificationPermission } from '../services/reminders';
 
 interface Props {
+  log: PrivateLog;
   snapshot: VitamateSnapshot;
   theme: ThemePreference;
   onSetTheme(theme: ThemePreference): void;
@@ -30,7 +33,7 @@ const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime'
   ['followUp', 'Seguimiento', 'Cierre del día, racha en juego y si dejas de entrar'],
 ];
 
-const Ajustes = ({ snapshot, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
+const Ajustes = ({ snapshot, log, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
   const profile = snapshot.profile!;
   const routine = routineFor(profile);
   const units = profile.measurement ?? METRIC_UNITS;
@@ -77,6 +80,8 @@ const Ajustes = ({ snapshot, theme, onSetTheme, language, onSetLanguage, onSaveR
       <div className="settings-group"><div className="settings-row"><span className="settings-label">Contar cada repetición<small>Apagado, marcas la serie completa con un toque</small></span><Switch checked={snapshot.preferences.countEveryRep} label="Contar cada repetición" onChange={(countEveryRep) => onSavePreferences({ countEveryRep })} /></div></div>
     </section>
 
+    {log.adult && <PrivateSettings log={log} />}
+
     <section><h2>Unidades</h2>
       <div className="settings-group">
         <div className="settings-row"><span className="settings-label">Peso y cargas</span><Segmented label="Peso y cargas" value={units.weight} options={[['kg', 'kg'], ['lb', 'lb']]} onChange={(value) => setUnit('weight', value)} /></div>
@@ -92,5 +97,23 @@ const Ajustes = ({ snapshot, theme, onSetTheme, language, onSetLanguage, onSaveR
     <section><h2>Apariencia</h2><Segmented label="Tema" value={theme} options={[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']]} onChange={onSetTheme} /><p className="settings-note">Automático sigue el modo de tu iPhone.</p></section>
   </main></IonContent></IonPage>;
 };
+
+function PrivateSettings({ log }: { log: PrivateLog }) {
+  const { settings, entries } = log;
+  const [lockable, setLockable] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  useEffect(() => { void canLock().then(setLockable); }, []);
+  // Quitar el candado o apagarlo todo también pide desbloquear.
+  const change = async (changes: Partial<typeof settings>) => { if ((!settings.lock && !changes.lock) || await unlock('Cambiar la protección de tu registro privado')) log.set(changes); };
+  return <section><h2>Registro íntimo</h2>
+    <div className="settings-group">
+      <div className="settings-row"><span className="settings-label">Llevar registro<small>Relaciones sexuales como actividad física y salud</small></span><Switch checked={settings.on} label="Llevar registro íntimo" onChange={(on) => void change({ on })} /></div>
+      {settings.on && <div className="settings-row"><span className="settings-label">Flama en el calendario<small>Apágala si alguien más ve tu teléfono</small></span><Switch checked={settings.flame} label="Flama en el calendario" onChange={(flame) => void change({ flame })} /></div>}
+      {settings.on && lockable && <div className="settings-row"><span className="settings-label">Pedir Face ID o código<small>Para ver o quitar lo registrado</small></span><Switch checked={settings.lock} label="Pedir Face ID o código" onChange={(lock) => void change({ lock })} /></div>}
+      {entries.length > 0 && <button type="button" className="settings-row settings-row--link is-danger" onClick={() => void (async () => { if (!settings.lock || await unlock('Borrar tu registro privado')) setErasing(true); })()}><span className="settings-label">Borrar todo el registro</span></button>}
+    </div>
+    <p className="settings-note">Sólo lo ves tú y se guarda en tu cuenta. No cuenta en rachas, trofeos ni widgets, y VITACOACH no lo ve. Al apagarlo, tus registros se conservan hasta que los borres.</p>
+    <IonAlert isOpen={erasing} onDidDismiss={() => setErasing(false)} header="¿Borrar todo el registro íntimo?" message="No se puede recuperar." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Borrar todo', role: 'destructive', handler: () => { log.remove(null); } }]} /></section>;
+}
 
 export default Ajustes;
