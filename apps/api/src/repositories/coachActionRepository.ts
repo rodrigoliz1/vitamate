@@ -46,10 +46,13 @@ const sleepPayload = z.object({
   note: z.string().max(500).optional(),
 }).refine((value) => Date.parse(value.endedAt) > Date.parse(value.startedAt), 'El fin del sueño debe ser posterior al inicio.');
 
+const weightPayload = z.object({ weightKg: z.number().finite().min(20).max(500), recordedAt: z.string().datetime() });
+
 export const coachActionInputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('log_meal'), meal: mealPayload }),
   z.object({ type: z.literal('log_workout'), workout: workoutPayload }),
   z.object({ type: z.literal('log_sleep'), sleep: sleepPayload }),
+  z.object({ type: z.literal('log_weight'), weight: weightPayload }),
 ]);
 
 export type PersistableCoachAction = z.infer<typeof coachActionInputSchema>;
@@ -99,6 +102,8 @@ export async function executeCoachAction(input: {
     action = { intent: 'LOG_FOOD', payload: meal };
   } else if (input.action.type === 'log_sleep') {
     action = { intent: 'LOG_SLEEP', payload: input.action.sleep };
+  } else if (input.action.type === 'log_weight') {
+    action = { intent: 'LOG_WEIGHT', payload: input.action.weight };
   } else {
     const metrics = await userMetrics.get(input.userId);
     const energy = calculateEnergyExpenditure({

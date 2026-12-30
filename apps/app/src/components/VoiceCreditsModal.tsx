@@ -50,7 +50,7 @@ export function VoiceCreditsModal({ isOpen, balance, offers, busy, message, onDi
         </span>
         <p className="eyebrow">Tiempo con VITACOACH</p>
         <h2>Continúa la conversación</h2>
-        <p>Premium incluye 30 minutos cada mes. Los minutos adicionales no caducan y se conservan para los meses siguientes.</p>
+        <p>Premium incluye 15 minutos cada mes. Los minutos adicionales no caducan y se conservan para los meses siguientes.</p>
         {balance && (
           <div className="voice-credits-balance">
             <IonIcon icon={timeOutline} />

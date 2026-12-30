@@ -1,13 +1,14 @@
 import Capacitor
 import UIKit
 
-/// Abre el menú de compartir de iOS con una imagen creada en la app.
+/// Abre el menú de compartir de iOS con una imagen creada en la app o con un enlace.
 @objc(ShareSheetPlugin)
 final class ShareSheetPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ShareSheetPlugin"
     let jsName = "ShareSheet"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "shareImage", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "shareImage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareLink", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func shareImage(_ call: CAPPluginCall) {
@@ -21,14 +22,28 @@ final class ShareSheetPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("No pudimos preparar la imagen.")
             return
         }
+        present([url], for: call) { try? FileManager.default.removeItem(at: url) }
+    }
+
+    @objc func shareLink(_ call: CAPPluginCall) {
+        guard let value = call.getString("url"), let url = URL(string: value), url.scheme == "https" else {
+            call.reject("El enlace no es válido.")
+            return
+        }
+        let text = call.getString("text") ?? ""
+        present(text.isEmpty ? [url] : [text, url], for: call) {}
+    }
+
+    private func present(_ items: [Any], for call: CAPPluginCall, cleanup: @escaping () -> Void) {
         DispatchQueue.main.async {
             guard let presenter = self.bridge?.viewController else {
+                cleanup()
                 call.reject("No hay una pantalla disponible.")
                 return
             }
-            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, completed, _, _ in
-                try? FileManager.default.removeItem(at: url)
+                cleanup()
                 call.resolve(["completed": completed])
             }
             sheet.popoverPresentationController?.sourceView = presenter.view

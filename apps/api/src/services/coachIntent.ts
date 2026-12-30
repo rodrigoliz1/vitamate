@@ -24,6 +24,8 @@ export function intentFromReply(reply: CoachReply): CoachIntent {
   if (reply.action?.type === 'log_meal') return 'LOG_FOOD';
   if (reply.action?.type === 'log_workout') return 'LOG_WORKOUT';
   if (reply.action?.type === 'log_sleep') return 'LOG_SLEEP';
+  if (reply.action?.type === 'log_weight') return 'LOG_WEIGHT';
+  if (reply.action?.type === 'add_goal') return 'SET_GOAL';
   if (reply.task === 'nutrition') return 'QUERY_NUTRITION';
   if (reply.task === 'training') return 'QUERY_WORKOUT';
   if (reply.task === 'progress') return 'QUERY_PROGRESS';

@@ -1,4 +1,4 @@
-import type { NewChallenge, SocialActivityUpdate, SocialOverview } from '@vitamate/domain';
+import type { NewChallenge, SocialActivityUpdate, SocialOverview, SocialPerson, SocialRequestCard } from '@vitamate/domain';
 import { requireSupabase } from '../services/supabase.js';
 
 /** Las reglas viven en la base (migración 0019); aquí sólo se nombran sus errores. */
@@ -38,7 +38,18 @@ export const socialRepository = {
   setUsername: (user: string, username: string) => call('social_set_username', { p_user: user, p_username: username }),
   setSharing: (user: string, sharing: boolean) => call('social_set_sharing', { p_user: user, p_sharing: sharing }),
   publish: (user: string, activity: SocialActivityUpdate) => call('social_publish', { p_user: user, p_activity: activity }),
-  overview: (user: string, today: string) => call<SocialOverview>('social_overview', { p_user: user, p_today: today }),
+  setEmailNotices: (user: string, enabled: boolean) => call('social_set_email_notices', { p_user: user, p_enabled: enabled }),
+  async overview(user: string, today: string): Promise<SocialOverview> {
+    const [overview, preference] = await Promise.all([
+      call<SocialOverview>('social_overview', { p_user: user, p_today: today }),
+      requireSupabase().from('social_profiles').select('email_notices').eq('user_id', user).maybeSingle(),
+    ]);
+    // Sin la migración 0020 la app simplemente no muestra ese ajuste.
+    const emailNotices = (preference.data as { email_notices?: boolean } | null)?.email_notices;
+    return overview.me && emailNotices !== undefined ? { ...overview, me: { ...overview.me, emailNotices } } : overview;
+  },
+  requestCard: (user: string, other: string, today: string) => call<SocialRequestCard>('social_request_card', { p_user: user, p_other: other, p_today: today }),
+  claimRequestEmail: (sender: string, recipient: string) => call<{ email: string; locale: string | null; sender: SocialPerson; recipient: SocialPerson } | null>('social_claim_request_email', { p_sender: sender, p_recipient: recipient }),
   request: (user: string, username: string) => call<{ status: 'pending' | 'accepted'; userId: string; isNew: boolean }>('social_request_friend', { p_user: user, p_username: username }),
   accept: (user: string, other: string) => call('social_accept_friend', { p_user: user, p_other: other }),
   remove: (user: string, other: string) => call('social_remove_friend', { p_user: user, p_other: other }),

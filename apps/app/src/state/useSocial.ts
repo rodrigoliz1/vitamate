@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localDateKey, socialActivity, type SocialOverview } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { clearPendingUsername, pendingUsername, socialApi } from '../services/social';
+import { captureInvite, clearInvite, clearPendingUsername, INVITE_EVENT, pendingInvite, pendingUsername, socialApi } from '../services/social';
 
 const PUBLISH_DELAY_MS = 1_500;
+
+/** Qué pasó al abrir el enlace de alguien. */
+export type InviteResult = { username: string; status: 'pending' | 'accepted' | 'self' } | { username: string; status: 'error'; message: string };
 
 /** Amigos, retos y ánimos. Vive en el servidor: aquí sólo se muestra lo último que respondió. */
 export function useSocial(userId: string | null, email: string | null, snapshot: VitamateSnapshot, enabled: boolean) {
@@ -74,8 +77,42 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
     return result;
   }, [refresh]);
 
+  const [invite, setInvite] = useState<InviteResult | null>(null);
+  const [inviteTurn, setInviteTurn] = useState(0);
+  const inviting = useRef(false);
+  const myUsername = overview?.me?.username;
+  useEffect(() => {
+    const received = () => setInviteTurn((turn) => turn + 1);
+    window.addEventListener(INVITE_EVENT, received);
+    if (window.location.pathname === '/social') captureInvite(new URL(window.location.href));
+    return () => window.removeEventListener(INVITE_EVENT, received);
+  }, []);
+  useEffect(() => {
+    const username = pendingInvite();
+    if (!myUsername || !username || inviting.current) return;
+    inviting.current = true;
+    const finish = (result: InviteResult) => {
+      clearInvite();
+      setInvite(result);
+      const elsewhere = window.location.pathname !== '/social';
+      window.history.replaceState({}, '', '/social');
+      // Si venía de iniciar sesión estará en otra pantalla.
+      if (elsewhere) window.dispatchEvent(new PopStateEvent('popstate'));
+    };
+    void (async () => {
+      try {
+        if (username === myUsername) finish({ username, status: 'self' });
+        else finish({ username, status: (await run(() => socialApi.requestFriend(username))).status });
+      } catch (reason) {
+        // Sin conexión se conserva y se reintenta al volver; un rechazo del servidor es definitivo.
+        const status = (reason as { status?: number }).status;
+        if (status && status < 500 && status !== 429) finish({ username, status: 'error', message: reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.' });
+      } finally { inviting.current = false; }
+    })();
+  }, [myUsername, inviteTurn, overview, run]);
+
   const pending = overview ? overview.incoming.length + overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0;
-  return { overview, error, loading, refresh, run, pending, needsUsername: Boolean(overview && !overview.me) };
+  return { overview, error, loading, refresh, run, pending, invite, dismissInvite: () => setInvite(null), needsUsername: Boolean(overview && !overview.me) };
 }
 
 export type SocialState = ReturnType<typeof useSocial>;

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { socialRepository as social } from '../repositories/socialRepository.js';
 import { requireUser } from '../services/auth.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
+import { emailFriendRequest } from '../services/friendRequestEmail.js';
 import { notifySocial } from '../services/socialNotices.js';
 
 const id = z.string().uuid();
@@ -67,13 +68,26 @@ export async function socialRoutes(app: FastifyInstance) {
     await social.setSharing(user, sharing);
     return { sharing };
   });
+  app.put('/v1/social/email-notices', async (request) => {
+    const user = await member(request, 'sharing', 20);
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(request.body);
+    await social.setEmailNotices(user, enabled);
+    return { enabled };
+  });
 
   app.post('/v1/social/friends', async (request) => {
     const user = await member(request, 'request', 15);
     const body = z.object({ username }).parse(request.body);
     const { status, userId, isNew } = await social.request(user, body.username);
-    if (isNew) await notifySocial(user, [userId], { type: status === 'accepted' ? 'accepted' : 'request' });
+    if (isNew) await Promise.all([
+      notifySocial(user, [userId], { type: status === 'accepted' ? 'accepted' : 'request' }),
+      status === 'pending' ? emailFriendRequest(user, userId) : undefined,
+    ]);
     return { status };
+  });
+  app.get('/v1/social/requests/:id', async (request) => {
+    const user = await member(request, 'read');
+    return social.requestCard(user, other(request), today.parse((request.query as { today?: string }).today));
   });
   app.post('/v1/social/friends/:id/accept', async (request) => {
     const user = await member(request, 'friends');

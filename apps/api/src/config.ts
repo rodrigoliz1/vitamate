@@ -18,6 +18,8 @@ const schema = z.object({
   APP_ORIGIN: z.string().default('http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:5173,http://localhost:5173'),
   NATIVE_APP_ORIGIN: z.string().default('capacitor://app.vitamate.mx'),
   PUBLIC_APP_URL: z.string().url().default('http://127.0.0.1:5173'),
+  /** Dirección pública de esta API: la usan los enlaces de los correos. */
+  PUBLIC_API_URL: z.string().url().default('https://api.vitamate.mx'),
   OPEN_FOOD_FACTS_BASE_URL: z.string().url().default('https://world.openfoodfacts.org'),
   OPEN_FOOD_FACTS_USER_AGENT: z.string().min(12).default('VITAMATE/1.0 (https://vitamate.mx; contacto@vitamate.mx)'),
   USDA_FDC_API_KEY: z.string().optional(),

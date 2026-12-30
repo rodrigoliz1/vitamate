@@ -1,8 +1,8 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { translate } from '@vitamate/domain';
+import { friendInviteUrl, translate } from '@vitamate/domain';
 import { medalSvg, flameSvg } from '../components/medalArt';
 
-interface ShareSheetPlugin { shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }> }
+interface ShareSheetPlugin { shareLink(options: { url: string; text: string }): Promise<{ completed: boolean }>; shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }> }
 const ShareSheet = registerPlugin<ShareSheetPlugin>('ShareSheet');
 
 export interface ShareCard {
@@ -133,4 +133,17 @@ export async function shareCard(source: ShareCard): Promise<void> {
   link.download = file.name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** Comparte tu enlace de amistad. Devuelve true si sólo se pudo copiar. */
+export async function shareInvite(username: string): Promise<boolean> {
+  const url = friendInviteUrl(username);
+  const text = translate('Agrégame en VITAMATE y entrenemos juntos.');
+  if (Capacitor.isNativePlatform()) { await ShareSheet.shareLink({ url, text }); return false; }
+  if (navigator.share) {
+    await navigator.share({ url, text }).catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) throw error; });
+    return false;
+  }
+  await navigator.clipboard.writeText(url);
+  return true;
 }

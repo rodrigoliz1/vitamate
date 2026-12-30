@@ -1,4 +1,4 @@
-import type { AppLocale, CoachChatMessage, CoachMemory, CoachMemoryUpdate, FoodCatalogItem, GroceryEstimate, GroceryEstimateRequest, HealthDocumentSummary, MealPlanOption, NutritionTarget, SleepEntry, UserProfile, WorkoutSession } from '@vitamate/domain';
+import type { AppLocale, CoachChatMessage, CoachMemory, CoachMemoryUpdate, FoodCatalogItem, GroceryEstimate, GroceryEstimateRequest, HealthDocumentSummary, MealEntry, MealPlanOption, NutritionTarget, SleepEntry, UserProfile, WeightEntry, WorkoutSession } from '@vitamate/domain';
 import { supabase } from './supabase';
 import { fetchJsonResponse, responseError } from './http';
 
@@ -354,6 +354,19 @@ export interface CoachChatContext {
     averageMinutes7Days?: number;
     recent: Array<Pick<SleepEntry, 'startedAt' | 'endedAt' | 'durationMinutes' | 'quality' | 'source'>>;
   };
+  actionsVersion: number;
+  records: {
+    meals: Array<Pick<MealEntry, 'id' | 'name' | 'mealType' | 'occurredAt' | 'calories' | 'proteinG'>>;
+    workouts: Array<{ id: string; title: string; completedAt: string; durationMinutes: number; editable: boolean }>;
+    sleep: Array<Pick<SleepEntry, 'id' | 'endedAt' | 'durationMinutes'>>;
+    weights: Array<Pick<WeightEntry, 'id' | 'weightKg' | 'recordedAt'>>;
+  };
+  pendingDrafts: Array<{ id: string; kind: string; name: string }>;
+  minimumGoalWeightKg: number;
+  reminders: Array<{ id: string; title: string; times: string[]; weekdays: number[]; enabled: boolean }>;
+  goals: Array<{ id: string; kind: string; target: number; progress: number; deadline?: string; done: boolean }>;
+  streak: { days: number; activeToday: boolean };
+  routine: { trainingDays: number[]; trainingTime: string; mealTimes: string[] };
   mealPlanContext?: string;
   planChangeTarget?: {
     type: 'replace_meal' | 'replace_ingredient';
@@ -362,9 +375,26 @@ export interface CoachChatContext {
   };
 }
 
+export interface ProfileChanges {
+  primaryGoal?: UserProfile['primaryGoal'];
+  activityLevel?: UserProfile['activityLevel'];
+  trainingDays?: number[];
+  trainingTime?: string;
+  trainingMinutes?: number;
+  trainingPreference?: UserProfile['trainingPreference'];
+  dietaryPattern?: UserProfile['dietaryPattern'];
+  mealsPerDay?: number;
+  weeklyFoodBudgetMxn?: number;
+  coachStyle?: UserProfile['coachStyle'];
+  allergies?: string[];
+  dislikedFoods?: string[];
+  favoriteFoods?: string[];
+}
 export type CoachAction =
   | {
       type: 'log_meal';
+      /** Registro o borrador que esta versión corrige. */
+      replacesId?: string;
       meal: {
         name: string;
         mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -383,6 +413,7 @@ export type CoachAction =
     }
   | {
       type: 'log_workout';
+      replacesId?: string;
       workout: {
         title: string;
         activityType: 'strength' | 'cardio' | 'mobility' | 'sport' | 'other';
@@ -402,6 +433,11 @@ export type CoachAction =
         note?: string;
       };
     }
+  | { type: 'log_weight'; weight: { weightKg: number; recordedAt: string } }
+  | { type: 'delete_entry'; entry: { kind: 'meal' | 'workout' | 'sleep' | 'weight' | 'reminder' | 'goal'; id: string } }
+  | { type: 'set_reminder'; reminder: { id?: string; kind: 'water' | 'medication' | 'meal' | 'workout' | 'custom'; title: string; details: string; times: string[]; weekdays: number[] } }
+  | { type: 'add_goal'; goal: { kind: 'sessions' | 'mealDays' | 'streak' | 'weight'; target: number; deadline?: string } }
+  | { type: 'update_profile'; changes: ProfileChanges }
   | {
       type: 'replace_plan_meal';
       change: { slotId: string; option: MealPlanOption };
@@ -429,6 +465,7 @@ export interface CoachReply {
   response: string;
   action: CoachAction | null;
   actions?: CoachAction[];
+  quickReplies?: string[];
   assistantMessage: CoachChatMessage;
   memoryUpdated: boolean;
   memoryUpdates: CoachMemoryUpdate[];
@@ -444,13 +481,19 @@ export interface ExecutedCoachAction {
 }
 
 export function executeCoachAction(input: {
-  action: Extract<CoachAction, { type: 'log_meal' | 'log_workout' | 'log_sleep' }>;
+  action: Extract<CoachAction, { type: 'log_meal' | 'log_workout' | 'log_sleep' | 'log_weight' }>;
   source: 'TEXT' | 'CALL';
   sourceMessageId?: string;
   sourceCallTurnId?: string;
   callId?: string;
 }): Promise<ExecutedCoachAction> {
   return request('/v1/coach/actions/execute', { method: 'POST', body: JSON.stringify(input) });
+}
+
+/** La llamada: el servidor valida lo que pidió el modelo y lo devuelve listo para aplicar. */
+export async function resolveCoachTool(name: string, rawArguments: string, timezone: string): Promise<CoachAction> {
+  const { action } = await request<{ action: CoachAction }>('/v1/coach/actions/resolve', { method: 'POST', body: JSON.stringify({ name, arguments: JSON.parse(rawArguments || '{}'), timezone }) });
+  return action;
 }
 
 export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = []): Promise<CoachReply> {

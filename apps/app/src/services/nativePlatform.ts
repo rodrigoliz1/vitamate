@@ -4,6 +4,7 @@ import { Keyboard, KeyboardStyle } from '@capacitor/keyboard';
 import { Network } from '@capacitor/network';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { captureInvite } from './social';
 import { supabase } from './supabase';
 import { initializeReminderNotifications } from './reminders';
 
@@ -53,7 +54,8 @@ async function handleDeepLink(urlString: string): Promise<void> {
     ? (url.host === 'auth' ? '/hoy' : `/${url.host}${url.pathname}`)
     : url.pathname;
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes']);
+  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social']);
+  if (path === '/social') captureInvite(url);
   const destination = allowed.has(path) ? path : '/hoy';
   window.history.replaceState({}, '', `${destination}${url.searchParams.has('checkout') || url.searchParams.has('sesion') ? url.search : ''}`);
   window.dispatchEvent(new PopStateEvent('popstate'));

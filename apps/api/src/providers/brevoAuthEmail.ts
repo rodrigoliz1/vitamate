@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { escapeHtml } from '../services/html.js';
 
 export class BrevoDeliveryError extends Error {
   readonly statusCode = 503;
@@ -9,10 +10,6 @@ export class BrevoDeliveryError extends Error {
       ? 'El servidor de correo no autorizó este entorno. Usaremos un enlace de acceso seguro como respaldo.'
       : 'El servicio de correo no pudo entregar el acceso. Intenta de nuevo en unos minutos.');
   }
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character] ?? character);
 }
 
 export class BrevoAuthEmailProvider {

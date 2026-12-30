@@ -2,12 +2,19 @@ import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect,
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
 import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, folderOpenOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
-import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, METRIC_UNITS, movementAllowance, summarizeNutritionDay, weeklyMealPlanForDate, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type SleepEntry, type WorkoutSession, t, uiLocale } from '@vitamate/domain';
+import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
+import { executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
 import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
+import { coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
+import { confirmsDraft } from '../services/confirmsDraft';
+import { goalTitle } from '../components/goalText';
+import type { ProfileChanges } from '../services/api';
+import type { WellnessReminder } from '../models/reminders';
+import { useEngagement } from '../state/useAchievements';
+import type { RestorableEntry } from '../state/useVitamate';
 import { prepareFoodPhoto } from '../services/imageCompression';
 
 interface CoachProps {
@@ -34,14 +41,27 @@ interface CoachProps {
   onDeleteWorkout(id: string): void;
   onAddSleep(sleep: Omit<SleepEntry, 'id' | 'createdAt'> & { id?: string }): string;
   onDeleteSleep(id: string): void;
+  onAddWeight(weightKg: number, details?: { id?: string; recordedAt?: string }): string;
+  onDeleteWeight(id: string): void;
+  onSaveReminder(reminder: Omit<WellnessReminder, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): string;
+  onDeleteReminder(id: string): void;
+  onEnableNotifications(): Promise<unknown>;
+  onAddGoal(goal: Omit<PersonalGoal, 'id' | 'createdAt'>): string;
+  onDeleteGoal(id: string): void;
+  onApplyProfileChanges(changes: ProfileChanges): void;
+  onRestoreEntry(entry: RestorableEntry): void;
   onAddHealthDocument(document: Omit<HealthDocumentSummary, 'id' | 'uploadedAt'>): string;
   onReplaceMealPlanOption(slotId: string, option: MealPlanOption): void;
   onReplaceMealPlanIngredient(ingredientToReplace: string, replacementIngredient: string, slotId?: string): void;
 }
 
-type PendingCoachRecord =
+interface DoneAction { id: string; title: string; label: string; undo?(): void }
+type PendingCoachRecord = { id: string; replacesId?: string } & (
+  | { kind: 'profile'; changes: ProfileChanges }
   | { kind: 'meal'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; meal: Extract<CoachAction, { type: 'log_meal' }>['meal']; sourceChecked: boolean }
-  | { kind: 'workout'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; workout: Extract<CoachAction, { type: 'log_workout' }>['workout'] };
+  | { kind: 'workout'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; workout: Extract<CoachAction, { type: 'log_workout' }>['workout'] });
+/** Con esta pausa, la conversación vuelve a abrir con ideas. */
+const QUIET_MS = 3 * 3_600_000;
 
 function createId(): string {
   const cryptoApi = globalThis.crypto as Crypto | undefined;
@@ -65,8 +85,9 @@ const MEAL_LABELS: Record<MealType, string> = {
   snack: 'Colación',
 };
 
-const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
+const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddWeight, onDeleteWeight, onSaveReminder, onDeleteReminder, onEnableNotifications, onAddGoal, onDeleteGoal, onApplyProfileChanges, onRestoreEntry, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
   const profile = snapshot.profile!;
+  const units = profile.measurement ?? METRIC_UNITS;
   const location = useLocation();
   const locale = uiLocale();
   const english = locale === 'en-US';
@@ -80,30 +101,32 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
-  const [lastAction, setLastAction] = useState<{
-    kind: 'meal' | 'workout' | 'sleep' | 'plan';
-    id?: string;
-    label: string;
-  } | null>(null);
+  const [lastActions, setLastActions] = useState<DoneAction[]>([]);
+  const done = (action: Omit<DoneAction, 'id'>) => setLastActions((current) => [...current, { ...action, id: createId() }]);
+  const [quickReplies, setQuickReplies] = useState<string[]>([]);
+  const { history: engagement, streak } = useEngagement(snapshot);
+  const current = useRef(snapshot);
+  current.current = snapshot;
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const conversationRef = useRef<HTMLElement>(null);
   const photoAlbumRef = useRef<HTMLInputElement>(null);
   const photoCameraRef = useRef<HTMLInputElement>(null);
   const photoFileRef = useRef<HTMLInputElement>(null);
   const documentRef = useRef<HTMLInputElement>(null);
-  const suggestions = english ? ['Plan my day', 'How can I reach my protein goal?', 'Be honest about my progress'] : ['Planea mi día', '¿Cómo alcanzo mi proteína?', 'Sé honesto con mi progreso'];
+  const lastMessage = snapshot.coachMessages[snapshot.coachMessages.length - 1];
+  const opening = !lastMessage || Date.now() - Date.parse(lastMessage.createdAt) > QUIET_MS;
+  const suggestions = busy || pendingRecord ? [] : quickReplies.length ? quickReplies : opening ? coachSuggestions(snapshot) : [];
   const openVoice = () => {
     void onRefreshVoice();
     if (voiceBalance && voiceBalance.totalRemainingSeconds <= 0) setVoiceCatalogOpen(true);
     else setVoiceOpen(true);
   };
 
-  const context = (message = '', includeActionContext = false): CoachChatContext => {
+  const context = (message = ''): CoachChatContext => {
     const todayNutrition = summarizeNutritionDay(snapshot.meals);
     const weeklyNutrition = buildWeeklyNutritionBalance(snapshot.meals, snapshot.nutritionTarget);
     const weeklyWorkout = buildWeeklyWorkoutBalance(profile, snapshot.workoutSessions);
     const latestWeight = snapshot.weightEntries[0];
-    const currentMealPlan = weeklyMealPlanForDate(snapshot.mealPlans);
     const recentSleep = snapshot.sleepEntries.slice(0, 7);
     const parameters = new URLSearchParams(location.search);
     const planAction = parameters.get('planAction');
@@ -120,7 +143,6 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             }
           : undefined;
     const normalizedMessage = message.toLocaleLowerCase('es-MX');
-    const needsPlan = includeActionContext || Boolean(planChangeTarget) || /(cambia|reemplaza|sustituye|intercambia).*(plan|menú|menu|comida|ingrediente)|(swap|replace|substitute|change|switch|adjust).*(plan|menu|meal|ingredient|breakfast|lunch|dinner|snack)/.test(normalizedMessage);
     const needsHealthDocuments = /laboratorio|análisis|analisis|estudio|documento|pdf|resultado|glucosa|colesterol|\blab\b|results?|blood|document|glucose|cholesterol/.test(normalizedMessage);
     const needsWorkoutCatalog = !message || /entren|ejercicio|rutina|serie|repetición|repeticion|gym|fuerza|cardio|workout|exercise|routine|train|strength|\bsets?\b|\breps?\b/.test(normalizedMessage);
     return {
@@ -220,7 +242,8 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           source,
         })),
       },
-      mealPlanContext: needsPlan && currentMealPlan ? JSON.stringify(currentMealPlan) : undefined,
+      ...coachAssistantContext(snapshot, engagement, streak),
+      pendingDrafts: pendingQueue.slice(0, 10).map((record) => ({ id: record.id, kind: record.kind, name: record.kind === 'meal' ? record.meal.name : record.kind === 'workout' ? record.workout.title : describeChanges(record.changes).map(({ label, value }) => `${label}: ${value}`).join('; ').slice(0, 200) })),
       planChangeTarget,
     };
   };
@@ -268,7 +291,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   useEffect(() => {
     const element = conversationRef.current;
     if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-  }, [snapshot.coachMessages.length, busy, pendingQueue.length, lastAction]);
+  }, [snapshot.coachMessages.length, busy, pendingQueue.length, lastActions.length]);
 
   useIonViewWillEnter(() => setKeyboardAccessory(false));
   useIonViewWillLeave(() => setKeyboardAccessory(true));
@@ -286,87 +309,166 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     if (draft) field.style.height = `${field.scrollHeight}px`;
   }, [draft]);
 
+  /** Quita algo por id y devuelve cómo recuperarlo. */
+  const removeEntry = (kind: Extract<CoachAction, { type: 'delete_entry' }>['entry']['kind'], id: string): { label: string; undo(): void } => {
+    const { meals, workoutSessions, sleepEntries, weightEntries, reminders, engagement: { goals } } = current.current;
+    const missing = () => new Error('No encontré ese registro. Puede que ya no exista.');
+    if (kind === 'meal') {
+      const item = meals.find((entry) => entry.id === id);
+      if (!item) throw missing();
+      onDeleteMeal(id);
+      return { label: item.name, undo: () => onRestoreEntry({ list: 'meals', item }) };
+    }
+    if (kind === 'workout') {
+      const item = workoutSessions.find((entry) => entry.id === id);
+      if (!item) throw missing();
+      if (item.source === 'apple_health') throw new Error('Esa actividad viene de Salud. Bórrala ahí y desaparecerá aquí.');
+      onDeleteWorkout(id);
+      return { label: item.workoutTitle, undo: () => onRestoreEntry({ list: 'workoutSessions', item }) };
+    }
+    if (kind === 'sleep') {
+      const item = sleepEntries.find((entry) => entry.id === id);
+      if (!item) throw missing();
+      onDeleteSleep(id);
+      return { label: sleepLabel(item.durationMinutes), undo: () => onRestoreEntry({ list: 'sleepEntries', item }) };
+    }
+    if (kind === 'weight') {
+      const item = weightEntries.find((entry) => entry.id === id);
+      if (!item) throw missing();
+      onDeleteWeight(id);
+      return { label: formatWeight(item.weightKg, units.weight), undo: () => onRestoreEntry({ list: 'weightEntries', item }) };
+    }
+    if (kind === 'reminder') {
+      const item = reminders.find((entry) => entry.id === id);
+      if (!item) throw missing();
+      onDeleteReminder(id);
+      return { label: item.title, undo: () => onRestoreEntry({ list: 'reminders', item }) };
+    }
+    const item = goals.find((entry) => entry.id === id);
+    if (!item) throw missing();
+    onDeleteGoal(id);
+    return { label: goalTitle(item, units), undo: () => onRestoreEntry({ list: 'goals', item }) };
+  };
+
   const applyCoachAction = async (
     action: CoachAction,
     operation?: { source: 'TEXT' | 'CALL'; sourceMessageId?: string; sourceCallTurnId?: string; callId?: string },
   ): Promise<{ success: true; message: string }> => {
-    const persistable = action.type === 'log_meal' || action.type === 'log_workout' || action.type === 'log_sleep';
+    const persistable = action.type === 'log_meal' || action.type === 'log_workout' || action.type === 'log_sleep' || action.type === 'log_weight';
     const persisted = persistable && operation
       ? await persistCoachAction({ action, ...operation })
       : null;
-    if (action.type === 'log_meal') {
-      const id = onAddMeal({ ...action.meal, id: persisted?.entityId, source: action.meal.entrySource === 'photo' ? 'photo' : 'manual' });
-      setLastAction({ kind: 'meal', id, label: action.meal.name });
-      return {
-        success: true,
-        message: english ? `${action.meal.name} was registered.` : `${action.meal.name} quedó registrada.`,
-      };
-    }
-    if (action.type === 'log_workout') {
-      const storedCalories = Number(persisted?.record.calories_burned);
-      const id = onAddManualWorkout({
-        id: persisted?.entityId,
-        title: action.workout.title,
-        activityType: action.workout.activityType,
-        completedAt: action.workout.occurredAt,
-        durationMinutes: action.workout.durationMinutes,
-        caloriesBurned: Number.isFinite(storedCalories) ? storedCalories : action.workout.caloriesBurned,
-        perceivedEffort: action.workout.perceivedEffort,
-      });
-      setLastAction({ kind: 'workout', id, label: action.workout.title });
-      return {
-        success: true,
-        message: english ? `${action.workout.title} was registered.` : `${action.workout.title} quedó registrada.`,
-      };
-    }
-    if (action.type === 'log_sleep') {
-      const id = onAddSleep({ ...action.sleep, id: persisted?.entityId, source: 'vitacoach' });
-      const label = t`${Math.floor(action.sleep.durationMinutes / 60)} h ${action.sleep.durationMinutes % 60} min`;
-      setLastAction({ kind: 'sleep', id, label });
-      return {
-        success: true,
-        message: english ? `${label} of sleep was registered.` : `Se registraron ${label} de sueño.`,
-      };
-    }
-    if (action.type === 'replace_plan_meal') {
-      onReplaceMealPlanOption(action.change.slotId, action.change.option);
-      setLastAction({
-        kind: 'plan',
-        label: t`${action.change.option.name} · plan y súper actualizados`,
-      });
-      return {
-        success: true,
-        message: english ? 'The meal plan and grocery list were updated.' : 'El plan y la lista del súper quedaron actualizados.',
-      };
-    }
-    onReplaceMealPlanIngredient(action.change.ingredientToReplace, action.change.replacementIngredient, action.change.slotId);
-    setLastAction({
-      kind: 'plan',
-      label: `${action.change.ingredientToReplace} → ${action.change.replacementIngredient}`,
-    });
-    return {
-      success: true,
-      message: english ? 'The ingredient was replaced in the plan and grocery list.' : 'El ingrediente se sustituyó en el plan y la lista del súper.',
+    const finish = (title: string, label: string, undo?: () => void) => {
+      done({ title, label, undo });
+      return { success: true as const, message: `${translate(title)}: ${label}` };
     };
+    // La versión nueva ya quedó guardada: ahora sí se quita la que corrige.
+    const replaced = (id?: string) => {
+      if (!id) return undefined;
+      try { return removeEntry(action.type === 'log_meal' ? 'meal' : 'workout', id).undo; } catch { return undefined; }
+    };
+    switch (action.type) {
+      case 'log_meal': {
+        const id = onAddMeal({ ...action.meal, id: persisted?.entityId, source: action.meal.entrySource === 'photo' ? 'photo' : 'manual' });
+        const recover = replaced(action.replacesId);
+        return finish(action.replacesId ? 'Comida corregida' : 'Comida registrada', action.meal.name, () => { onDeleteMeal(id); recover?.(); });
+      }
+      case 'log_workout': {
+        const storedCalories = Number(persisted?.record.calories_burned);
+        const id = onAddManualWorkout({
+          id: persisted?.entityId,
+          title: action.workout.title,
+          activityType: action.workout.activityType,
+          completedAt: action.workout.occurredAt,
+          durationMinutes: action.workout.durationMinutes,
+          caloriesBurned: Number.isFinite(storedCalories) ? storedCalories : action.workout.caloriesBurned,
+          perceivedEffort: action.workout.perceivedEffort,
+        });
+        const recover = replaced(action.replacesId);
+        return finish(action.replacesId ? 'Actividad corregida' : 'Actividad registrada', action.workout.title, () => { onDeleteWorkout(id); recover?.(); });
+      }
+      case 'log_sleep': {
+        const id = onAddSleep({ ...action.sleep, id: persisted?.entityId, source: 'vitacoach' });
+        return finish('Sueño registrado', sleepLabel(action.sleep.durationMinutes), () => onDeleteSleep(id));
+      }
+      case 'log_weight': {
+        const before = current.current.nutritionTarget?.calories;
+        const id = onAddWeight(action.weight.weightKg, { id: persisted?.entityId, recordedAt: action.weight.recordedAt });
+        const after = calculateNutritionTarget({ ...current.current.profile!, weightKg: action.weight.weightKg }).calories;
+        const latest = !current.current.weightEntries.some((entry) => entry.recordedAt > action.weight.recordedAt);
+        const target = latest && before && after && before !== after ? t` · tu meta ahora es de ${after} kcal` : '';
+        return finish('Peso registrado', `${formatWeight(action.weight.weightKg, units.weight)}${target}`, () => onDeleteWeight(id));
+      }
+      case 'delete_entry': {
+        const { label, undo } = removeEntry(action.entry.kind, action.entry.id);
+        return finish(savedLabel(action.entry.kind), label, undo);
+      }
+      case 'set_reminder': {
+        const { id: requestedId, ...reminder } = action.reminder;
+        const previous = current.current.reminders.find(({ id }) => id === requestedId);
+        const id = onSaveReminder({ ...reminder, id: previous?.id, enabled: true });
+        const label = `${reminder.title} · ${reminder.times.join(', ')} · ${weekdaysText(reminder.weekdays)}`;
+        const result = finish(previous ? 'Recordatorio actualizado' : 'Recordatorio creado', label, () => (previous ? onRestoreEntry({ list: 'reminders', item: previous }) : onDeleteReminder(id)));
+        // El estado se guarda en el siguiente render; el permiso se pide después.
+        window.setTimeout(() => { void onEnableNotifications().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Activa las notificaciones para recibir este recordatorio.')); }, 400);
+        return result;
+      }
+      case 'add_goal': {
+        const { goal } = action;
+        const startWeight = current.current.weightEntries[0]?.weightKg ?? profile.weightKg;
+        if (goal.kind === 'weight') {
+          if (profile.safetyFlags.length) throw new Error('Por tu situación de salud, una meta de peso conviene verla con un profesional.');
+          const minimum = minimumGoalWeightKg(profile.heightCm);
+          if (goal.target < minimum) throw new Error(t`Para tu estatura, la meta más baja que manejamos es ${formatWeight(minimum, units.weight)}.`);
+          if (Math.abs(goal.target - startWeight) < 0.3) throw new Error('Ese es casi tu peso actual.');
+        }
+        const id = onAddGoal({ ...goal, ...(goal.kind === 'weight' ? { start: startWeight } : {}) });
+        return finish('Meta creada', goalTitle(goal, units), () => onDeleteGoal(id));
+      }
+      case 'update_profile':
+        onApplyProfileChanges(action.changes);
+        return finish('Plan actualizado', describeChanges(action.changes).map(({ label, value }) => `${translate(label)}: ${value}`).join(' · '));
+      case 'replace_plan_meal':
+        if (!planHasSlot(current.current, action.change.slotId)) throw new Error('No encontré esa comida en tu plan de esta semana.');
+        onReplaceMealPlanOption(action.change.slotId, action.change.option);
+        return finish('Plan alimenticio actualizado', t`${action.change.option.name} · plan y súper actualizados`);
+      case 'replace_plan_ingredient':
+        onReplaceMealPlanIngredient(action.change.ingredientToReplace, action.change.replacementIngredient, action.change.slotId);
+        return finish('Plan alimenticio actualizado', `${action.change.ingredientToReplace} → ${action.change.replacementIngredient}`);
+      default:
+        throw new Error('Actualiza VITAMATE para hacer este cambio.');
+    }
   };
 
   const stageCoachAction = async (action: CoachAction, sourceMessageId: string, source: 'chat' | 'photo' = 'chat', preview?: string) => {
+    // Corregir o quitar una tarjeta que aún no se guarda sólo cambia la tarjeta.
+    const stage = (record: PendingCoachRecord) => setPendingQueue((queue) => {
+      const index = queue.findIndex(({ id }) => id === record.replacesId);
+      return index < 0 ? [...queue, record] : queue.map((item, position) => (position === index ? { ...record, replacesId: item.replacesId } : item));
+    });
+    if (action.type === 'delete_entry' && action.entry.id.startsWith('draft-')) {
+      setPendingQueue((queue) => queue.filter(({ id }) => id !== action.entry.id));
+      return;
+    }
+    const id = `draft-${createId()}`;
     if (action.type === 'log_meal') {
       // El servidor ya calculó porciones y totales cuando manda el desglose.
       const resolved = Boolean(action.meal.components?.length);
-      setPendingQueue((queue) => [...queue, { kind: 'meal', source, preview, sourceMessageId, meal: { ...action.meal, entrySource: source }, sourceChecked: resolved }]);
-      return;
+      return stage({ id, replacesId: action.replacesId, kind: 'meal', source, preview, sourceMessageId, meal: { ...action.meal, entrySource: source }, sourceChecked: resolved });
     }
-    if (action.type === 'log_workout') {
-      setPendingQueue((queue) => [...queue, { kind: 'workout', source, preview, sourceMessageId, workout: action.workout }]);
-      return;
-    }
+    if (action.type === 'log_workout') return stage({ id, replacesId: action.replacesId, kind: 'workout', source, preview, sourceMessageId, workout: action.workout });
+    if (action.type === 'update_profile') return stage({ id, kind: 'profile', changes: action.changes });
     await applyCoachAction(action);
   };
 
-  const stageReply = async (reply: { action?: CoachAction | null; actions?: CoachAction[] | null }, sourceMessageId: string, source: 'chat' | 'photo' = 'chat', preview?: string) => {
+  const stageReply = async (reply: { action?: CoachAction | null; actions?: CoachAction[] | null; quickReplies?: string[] }, sourceMessageId: string, source: 'chat' | 'photo' = 'chat', preview?: string) => {
+    setQuickReplies(reply.quickReplies ?? []);
     const actions = reply.actions?.length ? reply.actions : reply.action ? [reply.action] : [];
-    for (const action of actions) await stageCoachAction(action, sourceMessageId, source, preview);
+    const problems: string[] = [];
+    for (const action of actions) {
+      try { await stageCoachAction(action, sourceMessageId, source, preview); } catch (reason) { problems.push(translate(reason instanceof Error ? reason.message : 'No se pudo aplicar ese cambio.')); }
+    }
+    if (problems.length) setError([...new Set(problems)].join(' '));
   };
 
   const recalculatePendingMeal = async () => {
@@ -400,6 +502,8 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   ): Promise<string | null> => {
     if (!content.trim() || busy) return null;
     setError('');
+    setLastActions([]);
+    setQuickReplies([]);
     setBusy(true);
     const appendUser = options?.appendUser ?? true;
     const userMessage: CoachChatMessage = {
@@ -436,6 +540,10 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     const content = (suggestion ?? draft).trim();
     if (!content || busy) return;
     setDraft('');
+    if (pendingRecord && confirmsDraft(content)) {
+      onAppendMessages([{ id: createId(), role: 'user', content, createdAt: new Date().toISOString() }]);
+      return void confirmPendingRecord();
+    }
     await ask(content);
   };
 
@@ -448,10 +556,12 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       createdAt: new Date().toISOString(),
     };
     onAppendMessages([photoMessage]);
+    setLastActions([]);
+    setQuickReplies([]);
     setBusy(true);
     setError('');
     try {
-      const prompt = `Analiza la imagen antes de asumir qué contiene. Si muestra una caminadora, reloj, bicicleta, máquina o resumen de actividad física ya realizada, lee únicamente las métricas visibles y devuelve log_workout. Si muestra comida o bebida ya consumida, devuelve log_meal. Si no es posible identificar un registro real, no devuelvas acción. En actividad usa el tiempo, calorías, distancia, velocidad e inclinación visibles para titular y estimar; no inventes datos ilegibles. En comida estima con prudencia. En ambos casos explica brevemente que preparaste un borrador editable que el usuario debe confirmar; todavía no digas que quedó registrado.`;
+      const prompt = 'Te mando esta foto. Mira qué es y ayúdame con ella: si es comida, ejercicio ya hecho o una báscula, prepáralo como registro.';
       const reply = await sendCoachMessage(context(prompt), snapshot.coachMessages, prompt, preview, photoMessage, snapshot.coachMemories);
       await stageReply(reply, photoMessage.id, 'photo', preview);
       onAppendMessages([
@@ -494,14 +604,19 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     setBusy(true);
     setError('');
     try {
+      if (pendingRecord.kind === 'profile') {
+        await applyCoachAction({ type: 'update_profile', changes: pendingRecord.changes });
+        setPendingRecord(null);
+        return;
+      }
       if (pendingRecord.kind === 'workout') {
-        await applyCoachAction({ type: 'log_workout', workout: pendingRecord.workout }, { source: 'TEXT', sourceMessageId: pendingRecord.sourceMessageId });
+        await applyCoachAction({ type: 'log_workout', replacesId: pendingRecord.replacesId, workout: pendingRecord.workout }, { source: 'TEXT', sourceMessageId: pendingRecord.sourceMessageId });
         setPendingRecord(null);
         return;
       }
       const pendingMeal = pendingRecord;
       await applyCoachAction(
-        { type: 'log_meal', meal: { ...pendingMeal.meal, entrySource: pendingMeal.source } },
+        { type: 'log_meal', replacesId: pendingMeal.replacesId, meal: { ...pendingMeal.meal, entrySource: pendingMeal.source } },
         { source: 'TEXT', sourceMessageId: pendingMeal.sourceMessageId },
       );
       setPendingRecord(null);
@@ -541,7 +656,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
 
   const composer = (
     <div className="coach-footer">
-      {snapshot.coachMessages.length < 3 && !draft && <div className="suggestion-grid">
+      {suggestions.length > 0 && !draft && <div className="suggestion-grid">
         {suggestions.map((suggestion) => (
           <button key={suggestion} type="button" disabled={busy} onClick={() => void submit(undefined, suggestion)}>
             {suggestion}
@@ -645,10 +760,13 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             })}
             {pendingRecord && (
               <article className="coach-food-confirmation">
-                {pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}
+                {pendingRecord.kind !== 'profile' && pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}
                 <div>
-                  <small>{pendingRecord.kind === 'meal' ? t`Borrador de alimento${pendingRecord.sourceChecked ? '' : ' · estimación'}` : 'Borrador de actividad física'}{pendingQueue.length > 1 ? t` · 1 de ${pendingQueue.length}` : ''}</small>
-                  {pendingRecord.kind === 'meal' ? <>
+                  <small>{pendingRecord.kind === 'profile' ? 'Cambios a tu plan' : pendingRecord.kind === 'meal' ? t`Borrador de alimento${pendingRecord.sourceChecked ? '' : ' · estimación'}` : 'Borrador de actividad física'}{pendingQueue.length > 1 ? t` · 1 de ${pendingQueue.length}` : ''}</small>
+                  {pendingRecord.kind === 'profile' ? <>
+                    <dl className="coach-changes">{describeChanges(pendingRecord.changes).map(({ key, label, value }) => <div key={key}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+                    <p className="coach-changes-note">Al confirmar se ajusta sólo lo que depende de estos cambios.</p>
+                  </> : pendingRecord.kind === 'meal' ? <>
                     <label className="field"><span>Alimento y porciones</span><input value={pendingRecord.meal.name} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, name: event.target.value, components: [], confidence: 'LOW', sourceReference: null, estimationNote: 'Descripción modificada por el usuario; se volverá a consultar antes de guardar.' }, sourceChecked: false })} /></label>
                     <div className="form-grid">
                       <label className="field"><span>Momento</span><select value={pendingRecord.meal.mealType} onChange={(event) => setPendingRecord({ ...pendingRecord, meal: { ...pendingRecord.meal, mealType: event.target.value as MealType } })}>{Object.entries(MEAL_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
@@ -675,7 +793,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                   </>}
                   <div>
                     <IonButton size="small" className="primary-button" disabled={busy} onClick={() => void confirmPendingRecord()}>
-                      Confirmar y registrar
+                      {pendingRecord.kind === 'profile' ? 'Aplicar cambios' : pendingRecord.replacesId ? 'Confirmar corrección' : 'Confirmar y registrar'}
                     </IonButton>
                     <IonButton size="small" fill="clear" color="medium" onClick={() => setPendingRecord(null)}>
                       Descartar
@@ -693,27 +811,16 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                 </div>
               </article>
             )}
-            {lastAction && (
-              <article className="coach-action-confirmed">
+            {lastActions.map((action) => (
+              <article className="coach-action-confirmed" key={action.id}>
                 <IonIcon icon={checkmarkCircleOutline} />
                 <div>
-                  <strong>{lastAction.kind === 'meal' ? 'Comida registrada' : lastAction.kind === 'workout' ? 'Actividad registrada' : lastAction.kind === 'sleep' ? 'Sueño registrado' : 'Plan alimenticio actualizado'}</strong>
-                  <span>{lastAction.label}</span>
+                  <strong>{action.title}</strong>
+                  <span>{action.label}</span>
                 </div>
-                {lastAction.kind !== 'plan' && lastAction.id && (
-                  <button
-                    onClick={() => {
-                      if (lastAction.kind === 'meal') onDeleteMeal(lastAction.id!);
-                      else if (lastAction.kind === 'workout') onDeleteWorkout(lastAction.id!);
-                      else onDeleteSleep(lastAction.id!);
-                      setLastAction(null);
-                    }}
-                  >
-                    Deshacer
-                  </button>
-                )}
+                {action.undo && <button type="button" onClick={() => { action.undo!(); setLastActions((items) => items.filter(({ id }) => id !== action.id)); }}>Deshacer</button>}
               </article>
-            )}
+            ))}
           </section>
         </main>
       </IonContent>
@@ -755,7 +862,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       <VoiceCall
         open={voiceOpen}
         english={english}
-        getContext={() => context('', true)}
+        getContext={() => context('')}
         onClose={() => setVoiceOpen(false)}
         onExhausted={() => {
           setVoiceOpen(false);
@@ -844,117 +951,8 @@ function accumulateRealtimeUsage(current: RealtimeCallUsage, usage?: RealtimeRes
   };
 }
 
-function realtimeString(value: unknown, field: string, maxLength = 240): string {
-  if (typeof value !== 'string' || !value.trim()) throw new Error(t`Falta ${field}`);
-  return value.trim().slice(0, maxLength);
-}
-
-function realtimeNumber(value: unknown, field: string, minimum: number, maximum: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(t`Falta ${field}`);
-  return Math.max(minimum, Math.min(maximum, value));
-}
-
-function realtimeDate(value: unknown): string {
-  if (typeof value === 'string' && Number.isFinite(Date.parse(value))) return new Date(value).toISOString();
-  return new Date().toISOString();
-}
-
-function realtimeStringArray(value: unknown, field: string, maxItems: number): string[] {
-  if (!Array.isArray(value)) throw new Error(t`Falta ${field}`);
-  const items = value
-    .map((item) => (typeof item === 'string' ? item.trim().slice(0, 400) : ''))
-    .filter(Boolean)
-    .slice(0, maxItems);
-  if (!items.length) throw new Error(t`Falta ${field}`);
-  return items;
-}
-
-function realtimeToolAction(name: string, rawArguments: string): CoachAction {
-  const args = JSON.parse(rawArguments || '{}') as Record<string, unknown>;
-  if (name === 'log_meal') {
-    const mealType = realtimeString(args.mealType, 'mealType', 20);
-    if (!['breakfast', 'lunch', 'dinner', 'snack'].includes(mealType)) throw new Error('mealType inválido');
-    return {
-      type: 'log_meal',
-      meal: {
-        name: realtimeString(args.name, 'name', 180),
-        mealType: mealType as MealType,
-        occurredAt: realtimeDate(args.occurredAt),
-        calories: Math.round(realtimeNumber(args.calories, 'calories', 0, 10_000)),
-        proteinG: Math.round(realtimeNumber(args.proteinG, 'proteinG', 0, 1_000) * 10) / 10,
-        carbohydratesG: Math.round(realtimeNumber(args.carbohydratesG, 'carbohydratesG', 0, 1_000) * 10) / 10,
-        fatG: Math.round(realtimeNumber(args.fatG, 'fatG', 0, 1_000) * 10) / 10,
-      },
-    };
-  }
-  if (name === 'log_workout') {
-    const activityType = realtimeString(args.activityType, 'activityType', 20);
-    if (!['strength', 'cardio', 'mobility', 'sport', 'other'].includes(activityType)) throw new Error('activityType inválido');
-    return {
-      type: 'log_workout',
-      workout: {
-        title: realtimeString(args.title, 'title', 180),
-        activityType: activityType as NonNullable<WorkoutSession['activityType']>,
-        occurredAt: realtimeDate(args.occurredAt),
-        durationMinutes: Math.round(realtimeNumber(args.durationMinutes, 'durationMinutes', 1, 1_440)),
-        caloriesBurned: Math.round(realtimeNumber(args.caloriesBurned, 'caloriesBurned', 0, 20_000)),
-        perceivedEffort: Math.round(realtimeNumber(args.perceivedEffort, 'perceivedEffort', 1, 10)),
-      },
-    };
-  }
-  if (name === 'log_sleep') {
-    const startedAt = realtimeDate(args.startedAt);
-    const endedAt = realtimeDate(args.endedAt);
-    const durationMinutes = Math.round(realtimeNumber(args.durationMinutes, 'durationMinutes', 30, 1_440));
-    const quality = typeof args.quality === 'number' ? (Math.round(realtimeNumber(args.quality, 'quality', 1, 5)) as SleepEntry['quality']) : undefined;
-    return {
-      type: 'log_sleep',
-      sleep: {
-        startedAt,
-        endedAt,
-        durationMinutes,
-        quality,
-        note: typeof args.note === 'string' ? args.note.trim().slice(0, 300) : undefined,
-      },
-    };
-  }
-  if (name === 'replace_plan_meal') {
-    const mealType = realtimeString(args.mealType, 'mealType', 20);
-    const difficulty = realtimeString(args.difficulty, 'difficulty', 20);
-    if (!['breakfast', 'lunch', 'dinner', 'snack'].includes(mealType)) throw new Error('mealType inválido');
-    if (!['basic', 'intermediate', 'advanced'].includes(difficulty)) throw new Error('difficulty inválido');
-    return {
-      type: 'replace_plan_meal',
-      change: {
-        slotId: realtimeString(args.slotId, 'slotId', 160),
-        option: {
-          id: typeof args.optionId === 'string' && args.optionId.trim() ? args.optionId.trim().slice(0, 160) : `vitacoach-${Date.now()}`,
-          name: realtimeString(args.name, 'name', 180),
-          mealType: mealType as MealType,
-          calories: Math.round(realtimeNumber(args.calories, 'calories', 0, 5_000)),
-          proteinG: Math.round(realtimeNumber(args.proteinG, 'proteinG', 0, 500)),
-          carbohydratesG: Math.round(realtimeNumber(args.carbohydratesG, 'carbohydratesG', 0, 500)),
-          fatG: Math.round(realtimeNumber(args.fatG, 'fatG', 0, 500)),
-          ingredients: realtimeStringArray(args.ingredients, 'ingredients', 20),
-          steps: realtimeStringArray(args.steps, 'steps', 12),
-          prepMinutes: Math.round(realtimeNumber(args.prepMinutes, 'prepMinutes', 1, 600)),
-          difficulty: difficulty as MealPlanOption['difficulty'],
-          imageUrl: null,
-        },
-      },
-    };
-  }
-  if (name === 'replace_plan_ingredient') {
-    return {
-      type: 'replace_plan_ingredient',
-      change: {
-        slotId: typeof args.slotId === 'string' && args.slotId.trim() ? args.slotId.trim().slice(0, 160) : undefined,
-        ingredientToReplace: realtimeString(args.ingredientToReplace, 'ingredientToReplace'),
-        replacementIngredient: realtimeString(args.replacementIngredient, 'replacementIngredient'),
-      },
-    };
-  }
-  throw new Error('Acción no autorizada');
+function sleepLabel(minutes: number): string {
+  return t`${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
 type VoiceCallState = 'IDLE' | 'CONNECTING' | 'LISTENING' | 'USER_SPEAKING' | 'PROCESSING' | 'COACH_SPEAKING' | 'INTERRUPTED' | 'RECONNECTING' | 'ENDING' | 'ERROR';
@@ -979,6 +977,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const channelRef = useRef<RTCDataChannel | null>(null);
+  const timezoneRef = useRef('UTC');
   const completedToolCallsRef = useRef(new Set<string>());
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const startedAtRef = useRef<string | null>(null);
@@ -1085,6 +1084,7 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
     }
     try {
       const callContext = getContext();
+      timezoneRef.current = callContext.timezone;
       const secret = await fetchRealtimeToken(callContext);
       callSessionIdRef.current = secret.callSessionId;
       setMaxDurationSeconds(secret.maxDurationSeconds);
@@ -1165,14 +1165,14 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
         setCallState('PROCESSING');
         let output: Record<string, unknown>;
         try {
-          const action = realtimeToolAction(name, rawArguments);
+          const action = await resolveCoachTool(name, rawArguments, timezoneRef.current);
           const currentCallId = callSessionIdRef.current;
           if (!currentCallId) throw new Error(english ? 'The call reference was lost.' : 'Se perdió la referencia de la llamada.');
           output = await onAction(action, { source: 'CALL', callId: currentCallId, sourceCallTurnId: callId });
         } catch (error) {
           output = {
             success: false,
-            message: error instanceof Error ? error.message : english ? 'The request could not be applied.' : 'No se pudo aplicar la solicitud.',
+            message: error instanceof Error ? translate(error.message) : english ? 'The request could not be applied.' : 'No se pudo aplicar la solicitud.',
           };
         }
         if (!channelRef.current || channelRef.current.readyState !== 'open') return;
@@ -1186,7 +1186,6 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
             },
           }),
         );
-        channelRef.current.send(JSON.stringify({ type: 'response.create' }));
       };
       channel.onmessage = (event) => {
         try {
@@ -1257,22 +1256,22 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
           if (payload.type === 'response.output_audio_transcript.done' && payload.transcript) {
             appendFinalTranscript(`assistant:${payload.response_id ?? payload.item_id ?? createId()}`, 'assistant', payload.transcript);
           }
-          if (payload.type === 'response.function_call_arguments.done' && payload.call_id && payload.name) {
-            void resolveToolCall(payload.call_id, payload.name, payload.arguments ?? '{}');
-          }
           if (payload.type === 'response.done') {
             usageRef.current = accumulateRealtimeUsage(usageRef.current, payload.response?.usage);
-            let hasToolCall = false;
+            // Todas las herramientas del turno, y una sola respuesta al terminar.
+            const toolCalls: Array<Promise<void>> = [];
             for (const output of payload.response?.output ?? []) {
               const finalTranscript = output.content?.find((content) => content.transcript || content.text);
               if (output.type === 'message' && finalTranscript) {
                 appendFinalTranscript(`assistant:${output.id ?? createId()}`, 'assistant', finalTranscript.transcript ?? finalTranscript.text ?? '');
               }
               if (output.type !== 'function_call' || !output.name || !output.call_id) continue;
-              hasToolCall = true;
-              void resolveToolCall(output.call_id, output.name, output.arguments ?? '{}');
+              toolCalls.push(resolveToolCall(output.call_id, output.name, output.arguments ?? '{}'));
             }
-            if (!hasToolCall) {
+            if (toolCalls.length) void Promise.all(toolCalls).then(() => {
+              if (channelRef.current?.readyState === 'open') channelRef.current.send(JSON.stringify({ type: 'response.create' }));
+            });
+            else {
               speakingRef.current = false;
               setSpeaking(false);
               setListening(!mutedRef.current);

@@ -1,3 +1,4 @@
+import { localNow } from './coachActions.js';
 import type { CoachAttachment, CoachContext, CoachLongTermMemory } from './openaiCoach.js';
 
 export type CoachTask = 'general' | 'nutrition' | 'meal_log' | 'training' | 'workout_log' | 'photo_log' | 'sleep_log' | 'progress' | 'health' | 'plan_change';
@@ -52,11 +53,9 @@ export function classifyCoachTask(message: string, attachment: CoachAttachment =
   return 'general';
 }
 
-export function compactCoachContext(context: CoachContext, task: CoachTask): Record<string, unknown> {
-  const base: Record<string, unknown> = {
+function userContext(context: CoachContext): Record<string, unknown> {
+  return {
     locale: context.locale,
-    currentDateTime: context.currentDateTime,
-    timezone: context.timezone,
     user: {
       preferredName: context.profile.preferredName,
       primaryGoal: context.profile.primaryGoal,
@@ -68,6 +67,10 @@ export function compactCoachContext(context: CoachContext, task: CoachTask): Rec
       ...(context.profile.measurement ? { units: context.profile.measurement } : {}),
     },
   };
+}
+
+export function compactCoachContext(context: CoachContext, task: CoachTask): Record<string, unknown> {
+  const base: Record<string, unknown> = userContext(context);
   const nutritionProfile = {
     dislikedFoods: context.profile.dislikedFoods,
     favoriteFoods: context.profile.favoriteFoods,
@@ -87,65 +90,41 @@ export function compactCoachContext(context: CoachContext, task: CoachTask): Rec
     preferredSport: context.profile.preferredSport,
   };
 
-  if (task === 'nutrition' || task === 'meal_log' || task === 'photo_log' || task === 'plan_change' || task === 'progress' || task === 'health') {
-    base.nutrition = {
-      profile: nutritionProfile,
-      target: context.nutritionTarget,
-      today: context.todayNutrition,
-      ...(task === 'progress' ? { week: context.weeklyNutrition, weightTrend: context.weightTrend } : {}),
-    };
-  }
-  if (task === 'training' || task === 'workout_log' || task === 'photo_log' || task === 'progress' || task === 'health') {
-    base.training = {
-      profile: trainingProfile,
-      recent: context.recentWorkouts.slice(0, 3),
-      ...(task === 'training' ? { available: context.availableWorkouts.slice(0, 4) } : {}),
-      week: context.weeklyWorkout,
-    };
-  }
-  // Lo medido por el teléfono o el reloj importa al hablar de comida, carga y avance.
-  if (context.healthSummary && ['nutrition', 'meal_log', 'plan_change', 'training', 'workout_log', 'progress', 'general'].includes(task)) base.activity = context.healthSummary;
-  if (task === 'health' || task === 'sleep_log') {
-    base.health = {
-      healthSummary: context.healthSummary,
-      sleep: context.sleepSummary,
-      ...(task === 'health' ? { documents: context.healthDocuments.slice(0, 3).map((document) => ({ ...document, summary: document.summary.slice(0, 1200) })) } : {}),
-    };
-  }
-  if (task === 'plan_change' && context.mealPlanContext) {
-    base.currentMealPlan = compactMealPlan(context.mealPlanContext, context.planChangeTarget);
-    base.planChangeTarget = context.planChangeTarget;
-  }
+  const at = (iso: string) => localNow(iso, context.timezone).slice(0, 16);
+  // Todo lo del día va siempre: la pregunta más simple suele depender de ello.
+  Object.assign(base, dailyContext(context, at));
+  (base.nutrition as Record<string, unknown>).profile = nutritionProfile;
+  (base.training as Record<string, unknown>).profile = trainingProfile;
+  if (context.availableWorkouts.length) (base.training as Record<string, unknown>).available = context.availableWorkouts.slice(0, 4);
+  if (task === 'health') base.documents = context.healthDocuments.slice(0, 3).map((document) => ({ ...document, summary: document.summary.slice(0, 1200) }));
+  if (context.mealPlanContext) base.currentMealPlan = compactMealPlan(context.mealPlanContext, context.planChangeTarget, task === 'plan_change');
+  if (context.planChangeTarget) base.planChangeTarget = context.planChangeTarget;
   return base;
+}
+
+function dailyContext(context: CoachContext, at: (iso: string) => string): Record<string, unknown> {
+  return {
+    nutrition: { target: context.nutritionTarget, today: context.todayNutrition, week: context.weeklyNutrition },
+    training: { week: context.weeklyWorkout, recent: context.recentWorkouts.slice(0, 3).map(({ completedAt, ...workout }) => ({ ...workout, completedAt: at(completedAt) })) },
+    weightTrend: context.weightTrend,
+    activity: context.healthSummary,
+    sleep: context.sleepSummary && { latestMinutes: context.sleepSummary.latestMinutes, averageMinutes7Days: context.sleepSummary.averageMinutes7Days },
+    streak: context.streak, goals: context.goals, minimumGoalWeightKg: context.minimumGoalWeightKg, pendingDrafts: context.pendingDrafts, reminders: context.reminders, routine: context.routine,
+    records: context.records && {
+      meals: context.records.meals.map((item) => ({ ...item, occurredAt: at(item.occurredAt) })),
+      workouts: context.records.workouts.map((item) => ({ ...item, completedAt: at(item.completedAt) })),
+      sleep: context.records.sleep.map((item) => ({ ...item, endedAt: at(item.endedAt) })),
+      weights: context.records.weights.map((item) => ({ ...item, recordedAt: at(item.recordedAt) })),
+    },
+  };
 }
 
 export function compactRealtimeCoachContext(context: CoachContext): Record<string, unknown> {
   return {
-    locale: context.locale,
-    currentDateTime: context.currentDateTime,
-    timezone: context.timezone,
-    user: {
-      preferredName: context.profile.preferredName,
-      primaryGoal: context.profile.primaryGoal,
-      coachStyle: context.profile.coachStyle,
-      safetyFlags: context.profile.safetyFlags,
-      // Siempre: un «dame un snack» sin contexto llegó a recomendar un alérgeno.
-      allergies: context.profile.allergies,
-      dietaryPattern: context.profile.dietaryPattern,
-      ...(context.profile.measurement ? { units: context.profile.measurement } : {}),
-    },
-    nutrition: {
-      target: context.nutritionTarget,
-      today: context.todayNutrition,
-    },
-    training: {
-      week: context.weeklyWorkout,
-      recent: context.recentWorkouts.slice(0, 2),
-    },
-    weightTrend: context.weightTrend,
-    healthSummary: context.healthSummary,
-    sleepSummary: context.sleepSummary,
-    ...(context.mealPlanContext ? { currentMealPlan: compactMealPlan(context.mealPlanContext) } : {}),
+    now: localNow(context.currentDateTime, context.timezone),
+    ...userContext(context),
+    ...dailyContext(context, (iso) => localNow(iso, context.timezone).slice(0, 16)),
+    ...(context.mealPlanContext ? { currentMealPlan: compactMealPlan(context.mealPlanContext, undefined, true) } : {}),
   };
 }
 
@@ -176,7 +155,7 @@ export function selectRelevantMemories(message: string, task: CoachTask, memorie
     .map(({ memory }) => memory);
 }
 
-function compactMealPlan(value: string, target?: CoachContext['planChangeTarget']): unknown {
+function compactMealPlan(value: string, target: CoachContext['planChangeTarget'], detailed: boolean): unknown {
   try {
     const plan = JSON.parse(value) as {
       weekStart?: string;
@@ -192,6 +171,7 @@ function compactMealPlan(value: string, target?: CoachContext['planChangeTarget'
         .filter((slot) => !target?.slotId || slot.id === target.slotId)
         .map((slot) => {
           const selected = slot.options?.[slot.selectedOptionIndex ?? 0] ?? {};
+          if (!detailed) return { slotId: slot.id, mealType: slot.mealType, name: selected.name, calories: selected.calories };
           return {
             slotId: slot.id,
             label: slot.label,

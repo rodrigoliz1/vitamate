@@ -1,16 +1,16 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, IonToast, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
 import { addOutline, checkmark, closeOutline, exitOutline, flagOutline, flameOutline, lockClosedOutline, peopleOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline, trophyOutline } from 'ionicons/icons';
-import { CHALLENGE_DAYS, CHALLENGE_METRICS, challengeStanding, CHEERS, daysLeft, isUsername, normalizeUsername, rankWeek, suggestedTarget, t, translate, uiLocale, weeklyRatio, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type SocialChallenge, type SocialFriend, type SocialOverview, type SocialPerson } from '@vitamate/domain';
+import { CHALLENGE_DAYS, CHALLENGE_METRICS, challengeStanding, CHEERS, daysLeft, isUsername, normalizeUsername, rankWeek, suggestedTarget, t, translate, uiLocale, weeklyRatio, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type SocialChallenge, type SocialFriend, type SocialOverview, type SocialPerson, type SocialRequestCard } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { Flame } from '../components/Medal';
 import { UsernameForm } from '../components/UsernameGate';
-import { shareCard } from '../services/share';
+import { shareInvite } from '../services/share';
 import { socialApi } from '../services/social';
-import type { SocialState } from '../state/useSocial';
+import type { InviteResult, SocialState } from '../state/useSocial';
 
 const REFRESH_MS = 30_000;
-type Sheet = { type: 'add' } | { type: 'challenge'; friendId?: string } | { type: 'settings' } | { type: 'username' } | { type: 'friend'; id: string } | { type: 'leave'; challenge: SocialChallenge } | null;
+type Sheet = { type: 'add' } | { type: 'challenge'; friendId?: string } | { type: 'settings' } | { type: 'username' } | { type: 'friend'; id: string } | { type: 'request'; person: SocialPerson } | { type: 'leave'; challenge: SocialChallenge } | null;
 type Me = NonNullable<SocialOverview['me']>;
 
 const Social = ({ social }: { social: SocialState }) => {
@@ -33,7 +33,7 @@ const Social = ({ social }: { social: SocialState }) => {
     setBusy(key);
     try { await social.run(action); if (done) setMessage(done); } catch (reason) { setMessage(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } finally { setBusy(''); }
   };
-  const shareUsername = (me: Me) => void shareCard({ art: 'flame', value: `@${me.username}`, title: 'Agrégame en VITAMATE', detail: 'Entrenemos juntos: retos, rachas y ánimos.' }).catch(() => setMessage('No pudimos abrir el menú para compartir.'));
+  const shareUsername = (me: Me) => void shareInvite(me.username).then((copied) => { if (copied) setMessage('Copiamos tu enlace.'); }).catch(() => setMessage('No pudimos abrir el menú para compartir.'));
 
   const me = overview?.me;
   const friend = sheet?.type === 'friend' ? overview?.friends.find(({ id }) => id === sheet.id) : undefined;
@@ -51,16 +51,16 @@ const Social = ({ social }: { social: SocialState }) => {
         <section className="social-me">
           <Avatar person={me} />
           <div><strong>{`@${me.username}`}</strong><small><IonIcon icon={flameOutline} />{me.streak === 1 ? '1 día de racha' : t`${me.streak} días de racha`} · {t`Nivel ${me.level}`}</small></div>
-          <button type="button" className="round-share" aria-label="Compartir mi username" onClick={() => shareUsername(me)}><IonIcon icon={shareOutline} /></button>
+          <button type="button" className="round-share" aria-label="Compartir mi enlace" onClick={() => shareUsername(me)}><IonIcon icon={shareOutline} /></button>
         </section>
 
         {unread.length > 0 && <section><header className="section-head"><h2>Te mandaron ánimos</h2><button type="button" disabled={Boolean(busy)} onClick={() => void act('cheers', socialApi.readCheers)}><IonIcon icon={checkmark} />Vistos</button></header>
           <div className="settings-group">{unread.map((cheer) => <div className="settings-row social-row" key={cheer.id}><Avatar person={cheer.from} /><span><strong>{CHEERS[cheer.kind]}</strong><small>{cheer.from.name}</small></span>
             {overview.friends.some(({ id }) => id === cheer.from.id) && <button type="button" className="pill-button" onClick={() => setSheet({ type: 'friend', id: cheer.from.id })}>Responder</button>}</div>)}</div></section>}
 
-        {overview.incoming.length > 0 && <section><h2>Solicitudes</h2><div className="settings-group">{overview.incoming.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person} />
+        {overview.incoming.length > 0 && <section><h2>Solicitudes</h2><div className="settings-group">{overview.incoming.map((person) => <div className="settings-row social-row" key={person.id}><button type="button" className="social-open" aria-label={t`Ver quién es ${person.name}`} onClick={() => setSheet({ type: 'request', person })}><Avatar person={person} /><Name person={person} /></button>
           <button type="button" className="icon-button" aria-label={t`Rechazar a ${person.name}`} disabled={Boolean(busy)} onClick={() => void act(person.id, () => socialApi.removeFriend(person.id))}><IonIcon icon={closeOutline} /></button>
-          <button type="button" className="pill-button is-primary" disabled={Boolean(busy)} onClick={() => void act(person.id, () => socialApi.acceptFriend(person.id), t`Ya puedes ver la semana de ${person.name}.`)}>{busy === person.id ? <IonSpinner /> : 'Aceptar'}</button></div>)}</div></section>}
+          <button type="button" className="pill-button is-primary" disabled={Boolean(busy)} onClick={() => void act(person.id, () => socialApi.acceptFriend(person.id), t`Ya puedes ver la semana de ${person.name}.`)}>{busy === person.id ? <IonSpinner /> : 'Aceptar'}</button></div>)}</div><p className="social-note">Toca a la persona para ver quién es antes de aceptar.</p></section>}
 
         {invited.length > 0 && <section><h2>Te invitaron a un reto</h2>{invited.map((challenge) => <article className="challenge-card" key={challenge.id}>
           <ChallengeHead challenge={challenge} />
@@ -93,12 +93,23 @@ const Social = ({ social }: { social: SocialState }) => {
       onCheer={async (kind) => { await socialApi.cheer(friend.id, kind); setMessage(t`Le mandaste ánimo a ${friend.name}.`); close(); }}
       onRemove={async () => { await social.run(() => socialApi.removeFriend(friend.id)); setMessage('Ya no son amigos.'); close(); }}
       onBlock={async (reason) => { await social.run(() => socialApi.block(friend.id, reason)); setMessage(reason ? 'Gracias por avisarnos. Bloqueamos a esa persona.' : 'Bloqueamos a esa persona.'); close(); }} />}</IonModal>
+    <IonModal isOpen={sheet?.type === 'request'} onDidDismiss={() => setSheet((current) => current?.type === 'request' ? null : current)}>{sheet?.type === 'request' && <RequestSheet person={sheet.person} onClose={close}
+      onAccept={async () => { await social.run(() => socialApi.acceptFriend(sheet.person.id)); setMessage(t`Ya puedes ver la semana de ${sheet.person.name}.`); close(); }}
+      onReject={async () => { await social.run(() => socialApi.removeFriend(sheet.person.id)); setMessage('Rechazaste la solicitud. No le avisamos.'); close(); }}
+      onBlock={async (reason) => { await social.run(() => socialApi.block(sheet.person.id, reason)); setMessage(reason ? 'Gracias por avisarnos. Bloqueamos a esa persona.' : 'Bloqueamos a esa persona.'); close(); }} />}</IonModal>
+    <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {
+      const person = overview.outgoing.find(({ username }) => username === social.invite?.username);
+      if (person) await social.run(() => socialApi.removeFriend(person.id));
+      social.dismissInvite();
+      setMessage('Cancelamos la solicitud.');
+    }} />}</IonModal>
     <IonModal isOpen={sheet?.type === 'settings'} onDidDismiss={() => setSheet((current) => current?.type === 'settings' ? null : current)}>{sheet?.type === 'settings' && <SheetFrame title="Ajustes de amigos" onClose={close}>
       <div className="settings-group">
         <button type="button" className="settings-row settings-row--action" onClick={() => { close(); window.setTimeout(() => setSheet({ type: 'username' }), 350); }}><span className="social-setting"><strong>Cambiar username</strong><small>{`@${me.username}`}</small></span></button>
         <div className="settings-row"><span className="social-setting"><strong>Compartir mi semana</strong><small>Racha, nivel, días activos y entrenamientos cumplidos.</small></span><button type="button" role="switch" className="switch" aria-label="Compartir mi semana" aria-checked={me.sharing} disabled={Boolean(busy)} onClick={() => void act('sharing', () => socialApi.setSharing(!me.sharing))}><i /></button></div>
+        {me.emailNotices !== undefined && <div className="settings-row"><span className="social-setting"><strong>Avisarme por correo</strong><small>Cuando alguien te mande una solicitud.</small></span><button type="button" role="switch" className="switch" aria-label="Avisarme por correo" aria-checked={me.emailNotices} disabled={Boolean(busy)} onClick={() => void act('email', () => socialApi.setEmailNotices(!me.emailNotices))}><i /></button></div>}
       </div>
-      <p className="social-privacy">Sólo tus amigos ven esto. Tu correo, peso, comidas, calorías y datos de salud nunca se comparten; un entrenamiento que llega de Salud sólo suma al conteo. En un reto, quienes participan ven tu avance de ese reto.</p>
+      <p className="social-privacy">Sólo tus amigos ven tu semana. A quien le mandes solicitud verá tu nombre, desde cuándo estás aquí, sus amistades en común y, si compartes tu semana, tu racha y nivel. Tu correo, peso, comidas, calorías y datos de salud nunca se comparten; un entrenamiento que llega de Salud sólo suma al conteo. En un reto, quienes participan ven tu avance de ese reto.</p>
       {overview.blocked.length > 0 && <><h3>Personas bloqueadas</h3><div className="settings-group">{overview.blocked.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person} /><button type="button" className="pill-button" disabled={Boolean(busy)} onClick={() => void act(person.id, () => socialApi.unblock(person.id))}>Desbloquear</button></div>)}</div></>}
     </SheetFrame>}</IonModal>
     <IonModal isOpen={sheet?.type === 'username'} onDidDismiss={close}>{sheet?.type === 'username' && <UsernameForm title="Cambiar username" initial={me.username} current={me.username} onSave={async (username) => { await social.run(() => socialApi.setUsername(username)); setMessage('Username actualizado.'); close(); }}><p>Puedes cambiarlo una vez cada 14 días. El anterior quedará libre.</p></UsernameForm>}</IonModal>
@@ -183,17 +194,63 @@ function AddFriend({ me, outgoing, onAdd, onCancel, onShare, onClose }: { me: Me
       {error && <p className="form-error" role="alert">{error}</p>}
       <IonButton type="submit" expand="block" className="primary-button" disabled={busy || !isUsername(username)}>{busy ? <IonSpinner /> : 'Enviar solicitud'}</IonButton>
     </form>
-    <button type="button" className="social-share-row" onClick={onShare}><span><strong>{`@${me.username}`}</strong><small>Comparte el tuyo para que te agreguen.</small></span><IonIcon icon={shareOutline} /></button>
+    <button type="button" className="social-share-row" onClick={onShare}><span><strong>{`@${me.username}`}</strong><small>Comparte tu enlace: al abrirlo te llega su solicitud.</small></span><IonIcon icon={shareOutline} /></button>
     {outgoing.length > 0 && <><h3>Esperando respuesta</h3><div className="settings-group">{outgoing.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><span><strong>{`@${person.username}`}</strong></span><button type="button" className="pill-button" onClick={() => void onCancel(person)}>Cancelar</button></div>)}</div></>}
   </SheetFrame>;
 }
 
-function FriendSheet({ friend, onCheer, onChallenge, onRemove, onBlock, onClose }: { friend: SocialFriend; onCheer(kind: CheerKind): Promise<void>; onChallenge(): void; onRemove(): Promise<void>; onBlock(reason: 'username' | 'harassment' | null): Promise<void>; onClose(): void }) {
+type BlockReason = 'username' | 'harassment' | null;
+function BlockOptions({ busy, onBlock }: { busy: boolean; onBlock(reason: BlockReason): void }) {
+  return <div className="social-options"><button type="button" disabled={busy} onClick={() => onBlock(null)}>Sólo bloquear</button><button type="button" disabled={busy} onClick={() => onBlock('harassment')}>Bloquear y reportar: me molesta</button><button type="button" disabled={busy} onClick={() => onBlock('username')}>Bloquear y reportar: nombre ofensivo</button></div>;
+}
+
+/** Quién te mandó solicitud, con lo que esa persona deja ver antes de aceptarla. */
+function RequestSheet({ person, onAccept, onReject, onBlock, onClose }: { person: SocialPerson; onAccept(): Promise<void>; onReject(): Promise<void>; onBlock(reason: BlockReason): Promise<void>; onClose(): void }) {
+  const [card, setCard] = useState<SocialRequestCard | null>(null);
+  const [failed, setFailed] = useState('');
+  const [blocking, setBlocking] = useState(false);
+  const { busy, error, submit } = useSubmit();
+  useEffect(() => {
+    let active = true;
+    socialApi.requestCard(person.id).then((next) => { if (active) setCard(next); }, (reason: unknown) => { if (active) setFailed(reason instanceof Error ? reason.message : 'No pudimos cargar más datos.'); });
+    return () => { active = false; };
+  }, [person.id]);
+  if (blocking) return <SheetFrame title={t`Bloquear a ${person.name}`} onClose={onClose}><p>No podrá encontrarte ni mandarte solicitudes. No le avisamos.</p>{error && <p className="form-error" role="alert">{error}</p>}
+    <BlockOptions busy={busy} onBlock={(reason) => void submit(() => onBlock(reason))} /><button type="button" className="text-button" onClick={() => setBlocking(false)}>Volver</button></SheetFrame>;
+  const others = card ? card.mutualCount - card.mutual.length : 0;
+  return <SheetFrame title="Solicitud de amistad" onClose={onClose}>
+    <div className="request-person"><Avatar person={person} /><strong>{person.name}</strong><small>{`@${person.username}`}</small></div>
+    {card ? <dl className="request-facts">
+      <div><dt>En VITAMATE desde</dt><dd>{new Date(card.memberSince).toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' })}</dd></div>
+      <div><dt>Amistades en común</dt><dd>{card.mutualCount ? `${card.mutual.join(', ')}${others > 0 ? ` +${others}` : ''}` : 'Ninguna'}</dd></div>
+      {card.sharing && <><div><dt>Racha</dt><dd>{card.streak === 1 ? '1 día' : t`${card.streak} días`}</dd></div><div><dt>Nivel</dt><dd>{card.level}</dd></div></>}
+    </dl> : failed ? <p className="social-note">{failed}</p> : <div className="request-loading"><IonSpinner aria-label="Cargando" /></div>}
+    <p className="social-privacy">El nombre lo escribe cada quien. Si no sabes quién es, mejor pregúntale antes por otro medio. Al aceptar, verán la semana de ambos.</p>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <IonButton expand="block" className="primary-button" disabled={busy} onClick={() => void submit(onAccept)}>{busy ? <IonSpinner /> : 'Aceptar'}</IonButton>
+    <footer className="social-sheet-links"><button type="button" disabled={busy} onClick={() => void submit(onReject)}>Rechazar</button><button type="button" onClick={() => setBlocking(true)}>Bloquear o reportar</button></footer>
+  </SheetFrame>;
+}
+
+function InviteSheet({ invite, onCancel, onClose }: { invite: InviteResult; onCancel(): Promise<void>; onClose(): void }) {
+  const { busy, error, submit } = useSubmit();
+  const title = { pending: 'Solicitud enviada', accepted: 'Ya son amigos', self: 'Este es tu enlace', error: 'No se pudo enviar' }[invite.status];
+  return <SheetFrame title={title} onClose={onClose}>
+    <p>{invite.status === 'pending' ? t`Le mandamos tu solicitud a @${invite.username}. Cuando acepte, verán la semana de ambos.`
+      : invite.status === 'accepted' ? t`Tú y @${invite.username} ya pueden mandarse ánimos y retarse.`
+      : invite.status === 'error' ? invite.message : 'Compártelo para que otras personas te agreguen.'}</p>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <IonButton expand="block" className="primary-button" onClick={onClose}>Listo</IonButton>
+    {invite.status === 'pending' && <button type="button" className="text-button" disabled={busy} onClick={() => void submit(onCancel)}>Cancelar solicitud</button>}
+  </SheetFrame>;
+}
+
+function FriendSheet({ friend, onCheer, onChallenge, onRemove, onBlock, onClose }: { friend: SocialFriend; onCheer(kind: CheerKind): Promise<void>; onChallenge(): void; onRemove(): Promise<void>; onBlock(reason: BlockReason): Promise<void>; onClose(): void }) {
   const [view, setView] = useState<'main' | 'remove' | 'block'>('main');
   const { busy, error, submit } = useSubmit();
   if (view === 'remove') return <SheetFrame title={t`¿Eliminar a ${friend.name}?`} onClose={onClose}><p>Dejarán de ver sus semanas. Los retos que ya empezaron siguen. No le avisamos.</p>{error && <p className="form-error" role="alert">{error}</p>}<IonButton expand="block" color="danger" disabled={busy} onClick={() => void submit(onRemove)}>Eliminar de mis amigos</IonButton><button type="button" className="text-button" onClick={() => setView('main')}>Volver</button></SheetFrame>;
   if (view === 'block') return <SheetFrame title={t`Bloquear a ${friend.name}`} onClose={onClose}><p>No podrá encontrarte, mandarte ánimos ni invitarte. Saldrás de los retos que comparten. No le avisamos.</p>{error && <p className="form-error" role="alert">{error}</p>}
-    <div className="social-options"><button type="button" disabled={busy} onClick={() => void submit(() => onBlock(null))}>Sólo bloquear</button><button type="button" disabled={busy} onClick={() => void submit(() => onBlock('harassment'))}>Bloquear y reportar: me molesta</button><button type="button" disabled={busy} onClick={() => void submit(() => onBlock('username'))}>Bloquear y reportar: nombre ofensivo</button></div><button type="button" className="text-button" onClick={() => setView('main')}>Volver</button></SheetFrame>;
+    <BlockOptions busy={busy} onBlock={(reason) => void submit(() => onBlock(reason))} /><button type="button" className="text-button" onClick={() => setView('main')}>Volver</button></SheetFrame>;
   return <SheetFrame title={friend.name} onClose={onClose}>
     <p className="social-handle">{`@${friend.username}`}</p>
     {friend.sessions !== undefined ? <div className="social-stats"><span><Flame lit={Boolean(friend.streak)} size={30} /><strong>{friend.streak}</strong><small>racha</small></span><span><strong>{friend.sessions}/{friend.weeklyTarget}</strong><small>entrenamientos</small></span><span><strong>{friend.activeDays}</strong><small>días activos</small></span><span><strong>{friend.level}</strong><small>nivel</small></span></div> : <p>Prefiere no compartir su semana. Puedes mandarle ánimo o invitarle a un reto.</p>}

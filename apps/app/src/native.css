@@ -507,7 +507,7 @@ ion-button[fill='outline'], ion-button.button-outline { --border-color: transpar
 :root[data-theme='dark'] .brand-symbol { background: linear-gradient(145deg, #2f5233, #5a7d5e); box-shadow: none; }
 :root[data-theme='dark'] .native-welcome-page, :root[data-theme='dark'] .native-welcome-page ion-content { --background: var(--vita-cream); }
 :root[data-theme='dark'] :is(.subscription-shell, .celebration-shell) { background: var(--vita-surface); }
-.coach-food-confirmation .form-grid:not(.coach-record-macros) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.coach-food-confirmation .form-grid:not(.coach-record-macros) { grid-template-columns: minmax(0, 1fr); }
 input[type='checkbox'], input[type='range'] { accent-color: var(--vita-sage); }
 input[type='checkbox'] { width: 22px; height: 22px; }
 .form-grid { align-items: end; }
@@ -855,3 +855,22 @@ button.header-icon { border: 0; background: transparent; }
 .social-form .field { margin-bottom: 14px; }
 :root[data-theme='dark'] .form-error { color: #ffb9b1; background: rgba(200, 85, 75, .18); }
 :root[data-theme='dark'] .field.username-field > div input { background: transparent; }
+
+.social-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 48px; margin: -4px 0; padding: 4px 0; border: 0; color: inherit; background: transparent; text-align: left; transition: opacity var(--press); }
+.social-open:active { opacity: .55; }
+.social-open > span:not(.social-avatar) { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.request-person { display: grid; justify-items: center; gap: 2px; margin: 4px 0 18px; text-align: center; }
+.request-person .social-avatar { width: 72px; height: 72px; margin-bottom: 8px; font-size: 1.875rem; }
+.request-person strong { max-width: 100%; font-size: 1.25rem; overflow-wrap: anywhere; }
+.request-person small { color: var(--vita-muted); font-size: 1rem; }
+.request-facts, .coach-changes { margin: 0; padding: 0 16px; border-radius: 16px; background: var(--fill); }
+.request-facts > div, .coach-changes > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; }
+.request-facts > div + div, .coach-changes > div + div { border-top: .5px solid var(--vita-line); }
+.request-facts dt, .coach-changes dt { flex: 0 0 auto; color: var(--vita-muted); }
+.request-facts dd, .coach-changes dd { min-width: 0; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.request-loading { display: grid; place-items: center; min-height: 120px; }
+.coach-changes-note { margin: 10px 2px 0; color: var(--vita-muted); font-size: .875rem; }
+
+/* iOS da a los campos de fecha su ancho natural y se salían de la tarjeta. */
+input:is([type='date'], [type='datetime-local'], [type='time']) { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
+.field input:is([type='date'], [type='datetime-local'])::-webkit-date-and-time-value { text-align: left; }

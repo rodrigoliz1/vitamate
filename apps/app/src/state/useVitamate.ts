@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, mergeHealthWorkouts, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, generateWeeklyMealPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, weeklyMealPlanForDate, type AppLocale, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, reconcileCloudSnapshot } from '../services/cloudRepository';
 import { supabase, supabaseConfigured } from '../services/supabase';
-import { claimPromotionalTrial as claimRemotePromotionalTrial, deleteAccount as deleteRemoteAccount, fetchBillingStatus, reconcileCheckout as reconcileStripeCheckout, reconcileVoiceCheckout as reconcileStripeVoiceCheckout, registerAccount, requestAuthOtp, requestPasswordReset, resendRegistrationOtp, type BillingEntitlement, type BillingOffer, type OtpVerificationType, type PromotionalTrialOffer, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
+import { claimPromotionalTrial as claimRemotePromotionalTrial, deleteAccount as deleteRemoteAccount, fetchBillingStatus, reconcileCheckout as reconcileStripeCheckout, reconcileVoiceCheckout as reconcileStripeVoiceCheckout, registerAccount, requestAuthOtp, requestPasswordReset, resendRegistrationOtp, type BillingEntitlement, type BillingOffer, type OtpVerificationType, type ProfileChanges, type PromotionalTrialOffer, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, purchaseVoiceTime, restoreSubscriptions, startSubscription } from '../services/nativeBilling';
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
 import type { WellnessReminder } from '../models/reminders';
@@ -43,6 +43,26 @@ function matchRoutine(profile: UserProfile, previous: UserProfile | null): UserP
     },
   };
 }
+
+/** El último pesaje manda: actualiza el peso del perfil y las metas, sin rehacer el menú. */
+function withWeights(current: VitamateSnapshot, entries: WeightEntry[]): VitamateSnapshot {
+  const weightEntries = [...entries].sort((left, right) => right.recordedAt.localeCompare(left.recordedAt));
+  const weightKg = weightEntries[0]?.weightKg;
+  if (!current.profile || weightKg === undefined || weightKg === current.profile.weightKg) return { ...current, weightEntries };
+  const profile = { ...current.profile, weightKg };
+  return { ...current, weightEntries, profile, nutritionTarget: calculateNutritionTarget(profile) };
+}
+
+export type RestorableEntry =
+  | { list: 'meals'; item: MealEntry }
+  | { list: 'workoutSessions'; item: WorkoutSession }
+  | { list: 'sleepEntries'; item: SleepEntry }
+  | { list: 'weightEntries'; item: WeightEntry }
+  | { list: 'reminders'; item: WellnessReminder }
+  | { list: 'goals'; item: PersonalGoal };
+
+const MENU_CHANGES: Array<keyof ProfileChanges> = ['primaryGoal', 'activityLevel', 'dietaryPattern', 'mealsPerDay', 'weeklyFoodBudgetMxn', 'allergies', 'dislikedFoods', 'favoriteFoods'];
+const WORKOUT_CHANGES: Array<keyof ProfileChanges> = ['primaryGoal', 'trainingDays', 'trainingMinutes', 'trainingPreference'];
 
 export function useVitamate() {
   const [snapshot, setSnapshot] = useState<VitamateSnapshot>(() => browserLocalRepository.load());
@@ -548,6 +568,31 @@ export function useVitamate() {
     [update],
   );
 
+  /** Cambios sueltos pedidos a VITACOACH: rehace sólo lo que depende de ellos. */
+  const applyProfileChanges = useCallback(
+    ({ trainingDays, trainingTime, ...changes }: ProfileChanges) => {
+      const touched = (keys: Array<keyof ProfileChanges>) => keys.some((key) => (key === 'trainingDays' ? trainingDays : (changes as ProfileChanges)[key]) !== undefined);
+      update((current) => {
+        if (!current.profile) return current;
+        const days = trainingDays?.length ? trainingDays : undefined;
+        const merged: UserProfile = { ...current.profile, ...changes, ...(days ? { weeklyTrainingDays: days.length } : {}) };
+        if (days || trainingTime) {
+          const routine = routineFor(current.profile);
+          merged.routine = { ...routine, trainingDays: days ?? routine.trainingDays, trainingTime: trainingTime ?? routine.trainingTime };
+        }
+        const profile = matchRoutine(merged, current.profile);
+        const nutritionTarget = calculateNutritionTarget(profile);
+        const menu = touched(MENU_CHANGES) ? generateWeeklyMealPlan(profile, nutritionTarget) : null;
+        return {
+          ...current, profile, nutritionTarget,
+          workoutPlan: touched(WORKOUT_CHANGES) ? generateStarterWorkoutPlan(profile) : current.workoutPlan,
+          mealPlans: menu ? [...current.mealPlans.filter((plan) => plan.weekStart !== menu.weekStart), menu].slice(-8) : current.mealPlans,
+        };
+      });
+    },
+    [update],
+  );
+
   /** Horarios y unidades: no recalculan metas ni menús. */
   const saveRoutine = useCallback(
     (routine: RoutineSchedule) => {
@@ -583,6 +628,7 @@ export function useVitamate() {
     (goal: Omit<PersonalGoal, 'id' | 'createdAt'>) => {
       const entry: PersonalGoal = { ...goal, id: createId(), createdAt: new Date().toISOString() };
       update((current) => ({ ...current, engagement: { ...current.engagement, goals: [entry, ...current.engagement.goals].slice(0, 30) } }));
+      return entry.id;
     },
     [update],
   );
@@ -646,16 +692,37 @@ export function useVitamate() {
   );
 
   const addWeight = useCallback(
-    (weightKg: number) => {
+    (weightKg: number, details: { id?: string; recordedAt?: string } = {}) => {
       const entry: WeightEntry = {
-        id: createId(),
+        id: details.id ?? createId(),
         weightKg,
-        recordedAt: new Date().toISOString(),
+        recordedAt: details.recordedAt ?? new Date().toISOString(),
       };
-      update((current) => ({
-        ...current,
-        weightEntries: [entry, ...current.weightEntries],
-      }));
+      update((current) => withWeights(current, [entry, ...current.weightEntries]));
+      return entry.id;
+    },
+    [update],
+  );
+
+  const deleteWeight = useCallback(
+    (id: string) => {
+      update((current) => withWeights(current, current.weightEntries.filter((entry) => entry.id !== id)));
+    },
+    [update],
+  );
+
+  /** Devuelve a su lista algo que se acaba de borrar. */
+  const restoreEntry = useCallback(
+    (entry: RestorableEntry) => {
+      const back = <T extends { id: string }>(list: T[], item: T) => [item, ...list.filter(({ id }) => id !== item.id)];
+      update((current) => {
+        if (entry.list === 'weightEntries') return withWeights(current, back(current.weightEntries, entry.item));
+        if (entry.list === 'goals') return { ...current, engagement: { ...current.engagement, goals: back(current.engagement.goals, entry.item) } };
+        if (entry.list === 'meals') return { ...current, meals: back(current.meals, entry.item) };
+        if (entry.list === 'workoutSessions') return { ...current, workoutSessions: back(current.workoutSessions, entry.item).sort((left, right) => right.completedAt.localeCompare(left.completedAt)) };
+        if (entry.list === 'sleepEntries') return { ...current, sleepEntries: back(current.sleepEntries, entry.item).sort((left, right) => right.endedAt.localeCompare(left.endedAt)) };
+        return { ...current, reminders: back(current.reminders, entry.item) };
+      });
     },
     [update],
   );
@@ -693,11 +760,12 @@ export function useVitamate() {
       },
     ) => {
       const now = new Date().toISOString();
+      const id = input.id ?? createId();
       update((current) => {
         const existing = input.id ? current.reminders.find((reminder) => reminder.id === input.id) : undefined;
         const reminder: WellnessReminder = {
           ...input,
-          id: input.id ?? createId(),
+          id,
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         };
@@ -706,6 +774,7 @@ export function useVitamate() {
           reminders: existing ? current.reminders.map((item) => (item.id === reminder.id ? reminder : item)) : [reminder, ...current.reminders],
         };
       });
+      return id;
     },
     [update],
   );
@@ -1192,6 +1261,9 @@ export function useVitamate() {
     updateWorkoutSession,
     deleteWorkoutSession,
     addWeight,
+    deleteWeight,
+    restoreEntry,
+    applyProfileChanges,
     addSleep,
     deleteSleep,
     saveReminder,

@@ -1,6 +1,6 @@
 # Configuración de minutos de VITACOACH
 
-El backend ya incluye 30 minutos mensuales por usuario Premium y paquetes acumulables que no caducan. Para habilitar las compras en producción faltan únicamente las configuraciones de las tiendas.
+El backend ya incluye 15 minutos mensuales por usuario Premium y paquetes acumulables que no caducan. Para habilitar las compras en producción faltan únicamente las configuraciones de las tiendas.
 
 ## App Store Connect
 
@@ -25,6 +25,6 @@ No hacen falta Price IDs adicionales: Checkout crea el cargo único con el impor
 2. En Xcode ejecuta **Product > Clean Build Folder**, compila otra vez y prueba una compra con un usuario Sandbox.
 3. Confirma que una llamada sin intervención del usuario no reste segundos y que la primera frase sí inicie el contador.
 4. Compra un paquete, termina una llamada y confirma en Mi cuenta que primero disminuyen los minutos mensuales y después los extra.
-5. Prueba una renovación mensual: los 30 minutos del plan deben reponerse y el saldo extra debe conservarse.
+5. Prueba una renovación mensual: los 15 minutos del plan deben reponerse y el saldo extra debe conservarse.
 
 Las operaciones son idempotentes: repetir un webhook o la verificación de una misma transacción no duplica minutos.

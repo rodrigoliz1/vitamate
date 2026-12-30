@@ -11,6 +11,8 @@ export interface SocialActivity {
   activeDays: number;
   activeToday: boolean;
 }
+/** Lo que ve quien recibió tu solicitud, antes de aceptarla. */
+export type SocialRequestCard = SocialPerson & { memberSince: string; mutual: string[]; mutualCount: number; sharing: boolean; streak?: number; level?: number };
 export type SocialFriend = SocialPerson & { sharing: boolean } & Partial<SocialActivity>;
 export type CheerKind = 'great' | 'streak' | 'train' | 'steady' | 'congrats' | 'rest';
 export interface SocialCheer { id: string; kind: CheerKind; createdAt: string; read: boolean; from: SocialPerson }
@@ -30,7 +32,7 @@ export interface SocialChallenge {
   members: ChallengeMember[];
 }
 export interface SocialOverview {
-  me: (SocialPerson & SocialActivity & { sharing: boolean }) | null;
+  me: (SocialPerson & SocialActivity & { sharing: boolean; emailNotices?: boolean }) | null;
   friends: SocialFriend[];
   incoming: SocialPerson[];
   outgoing: SocialPerson[];
@@ -39,6 +41,9 @@ export interface SocialOverview {
   challenges: SocialChallenge[];
 }
 export interface NewChallenge { mode: ChallengeMode; metric: ChallengeMetric; target: number | null; days: number; friendIds: string[] }
+
+/** Al abrirlo, la app manda la solicitud a esa persona. */
+export const friendInviteUrl = (username: string): string => `https://api.vitamate.mx/amigo/${username}`;
 
 export const CHEERS: Record<CheerKind, string> = {
   great: '¡Vas muy bien!',
