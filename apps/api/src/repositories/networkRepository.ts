@@ -1,8 +1,8 @@
-import type { ArchiveKind, MomentsToday, NewMoment, SocialMoment, ChatFilmFile, MeetChanges, MeetFilters, MeetPerson, MeetProfile, VoiceNote, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
+import type { ArchiveKind, ChatKey, KeyBackup, MyKey, ReportEvidence, Sealed, MomentsToday, NewMoment, SocialMoment, MeetChanges, MeetFilters, MeetPerson, MeetProfile, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
 export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[]; keepStories?: boolean }
-export interface NewMessage { id: string; body: string; photo: string | null; photos?: string[] | null; voice?: VoiceNote | null; film?: ChatFilmFile | null; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post'; id: string } | { type: 'story'; id: string } | null }
+export interface NewMessage { id: string; sealed: Sealed | null; files: string[]; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
 type Paths = string[];
 
 /** Reglas y permisos viven en la base (migración 0021). */
@@ -57,7 +57,12 @@ export const networkRepository = {
   deleteMessage: (user: string, message: string) => call<Paths>('social_delete_message', { p_user: user, p_message: message }),
   chatOptions: (user: string, other: string, options: { muted?: boolean; clear?: boolean }) => call('social_chat_options', { p_user: user, p_other: other, p_muted: options.muted ?? null, p_clear: options.clear ?? false }),
   chatPeople: (user: string, other: string) => call<string[]>('social_chat_people', { p_user: user, p_other: other }),
-  editMessage: (user: string, message: string, body: string) => call<ChatMessage>('social_edit_message', { p_user: user, p_message: message, p_body: body }),
+  editMessage: (user: string, message: string, sealed: Sealed) => call<ChatMessage>('social_edit_message', { p_user: user, p_message: message, p_sealed: sealed }),
+  myKey: (user: string) => call<MyKey | null>('social_my_key', { p_user: user }),
+  setKey: (user: string, id: string, value: string, backup: KeyBackup, replace: boolean) => call<MyKey>('social_set_key', { p_user: user, p_id: id, p_public: value, p_backup: backup, p_replace: replace }),
+  chatKeys: (user: string, other: string) => call<ChatKey[]>('social_chat_keys', { p_user: user, p_other: other }),
+  plainMessages: (user: string) => call<Array<ChatMessage & { chat: string }>>('social_plain_messages', { p_user: user }),
+  sealMessage: (user: string, message: string, sealed: Sealed, files: string[]) => call<Paths>('social_seal_message', { p_user: user, p_message: message, p_sealed: sealed, p_files: files }),
   openOnce: (user: string, message: string) => call<string>('social_open_once', { p_user: user, p_message: message }),
   setTemporary: (user: string, other: string, on: boolean) => call('social_set_temporary', { p_user: user, p_other: other, p_on: on }),
   leaveChat: (user: string, other: string) => call<Paths>('social_leave_chat', { p_user: user, p_other: other }),
@@ -86,5 +91,5 @@ export const networkRepository = {
   inboxUser: (hash: string) => call<{ userId: string; english: boolean } | null>('social_inbox_user', { p_hash: hash }),
   revokeInbox: (hash: string) => call('social_inbox_revoke', { p_hash: hash }),
   revokeInboxes: (user: string) => call('social_inbox_revoke_all', { p_user: user }),
-  report: (user: string, type: ReportedContent, id: string, reason: ReportReason) => call('social_report', { p_user: user, p_type: type, p_id: id, p_reason: reason }),
+  report: (user: string, type: ReportedContent, id: string, reason: ReportReason, evidence: ReportEvidence | null) => call('social_report', { p_user: user, p_type: type, p_id: id, p_reason: reason, p_evidence: evidence }),
 };

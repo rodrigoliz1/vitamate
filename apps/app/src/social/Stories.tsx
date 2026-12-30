@@ -9,6 +9,7 @@ import { savePhoto, saveVideo } from '../services/gallery';
 import { StoryInsights } from './StoryInsights';
 import { placed, StageFrame, StickerView, useStage } from '../media/Stage';
 import { useCoverFeed, useSound } from '../media/music';
+import { sendSealed } from '../seal/chats';
 import { networkApi } from '../services/network';
 import { setNativeTheme } from '../services/nativePlatform';
 import { workoutHaptics } from '../services/workoutActivity';
@@ -163,7 +164,7 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, onClo
     event.preventDefault();
     const body = text.trim();
     if (body) void submit(async () => {
-      try { await networkApi.sendMessage(group.person.id, { id: crypto.randomUUID(), body, photo: null, replyTo: null, ref: { type: 'story', id: story.id } }); setText(''); setNote('Mensaje enviado'); }
+      try { await sendSealed(group.person.id, { id: crypto.randomUUID(), body, replyTo: null, ref: { type: 'story', id: story.id } }); setText(''); setNote('Mensaje enviado'); }
       catch (reason) { setNote(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); }
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });

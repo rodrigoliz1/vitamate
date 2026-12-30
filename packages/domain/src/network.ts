@@ -97,6 +97,17 @@ export interface CallRef { type: 'call'; video: boolean; state: 'missed' | 'decl
 /** Video del chat: archivo, qué parte se ve y su forma. La portada viaja como foto. */
 export interface ChatFilmFile { video: string; seconds: number; start?: number; ratio?: number; flip?: boolean; muted?: boolean }
 export type ChatRef = { type: 'story' } | CallRef | { type: 'workout'; id: string; workout: SharedWorkout | null } | PrivateRef | { type: 'post'; id: string; post: { author: SocialPerson; body: string; photo: string | null; card: SocialCard | null; reel?: boolean } | null };
+/** Mensaje cerrado en el teléfono. `s` y `p`: llave de quien lo manda; `w`: la llave del mensaje, cerrada para cada persona. */
+export interface Sealed { v: 1; s: string; n: string; i: string; c: string; w: Record<string, { i: string; k: string }>; p?: string | null }
+export interface KeyBackup { v: 1; n: string; i: string; c: string }
+export interface MyKey { id: string; public: string; backup: KeyBackup | null }
+export interface ChatKey { user: string; id: string; public: string }
+/** Copia que manda quien reporta un mensaje: es lo único de un chat que puede ver quien modera. */
+export interface ReportEvidence { text: string; photos: string[] }
+export interface StaffState { staff: boolean; owner: boolean; open: number }
+export type StaffPerson = SocialPerson & { owner: boolean };
+export type ModerationType = 'post' | 'comment' | 'story' | 'moment' | 'message' | 'person' | 'product' | 'question' | 'ad' | 'username';
+export interface ModerationItem { type: ModerationType; id: string; count: number; at: string; outcome?: 'kept' | 'removed' | null; reasons: string[]; excerpt?: string | null; evidence: ReportEvidence[]; person: SocialPerson | null; username: string; suspended: boolean; before?: number; content: { body: string; photos?: string[]; video?: string | null; hidden: boolean } | null }
 export interface ChatMessage {
   id: string; mine: boolean; createdAt: string; deleted: boolean;
   body?: string; photo?: string | null; ref?: ChatRef | null; replyTo?: ChatReply | null;
@@ -109,6 +120,11 @@ export interface ChatMessage {
   temporary?: boolean;
   /** En grupos, quién lo mandó. */
   from?: SocialPerson; event?: ChatEvent;
+  sealed?: Sealed; files?: Array<string | null>;
+  /** No se pudo abrir: falta la llave en este teléfono, o el mensaje llegó alterado. */
+  unreadable?: 'locked' | 'broken';
+  /** Se escribió antes del cifrado y todavía no se cierra. */
+  plain?: boolean;
 }
 export type GroupMember = SocialPerson & { admin: boolean };
 /** Lo que hay en el chat temporal con una persona: cuántos, cuántos sin leer y desde cuándo. */

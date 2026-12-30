@@ -771,3 +771,51 @@ button.settings-group.group-action { margin-bottom: 14px; padding: 0 16px; backg
 .coach-hearing button { position: relative; min-height: 32px; padding: 0; border: 0; color: inherit; background: none; font-weight: 650; text-decoration: underline; }
 .coach-composer > .record-bar { grid-column: 1 / -1; }
 .meet-page .social-share-row + .empty-state { margin-top: 16px; }
+
+/* ---------- Cifrado de los chats ---------- */
+.seal-note { display: flex; align-items: flex-start; gap: 8px; max-width: 320px; margin: 10px auto 16px; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--vita-surface-soft); color: var(--vita-muted); font: inherit; font-size: 12px; line-height: 1.4; text-align: left; }
+.seal-note ion-icon { flex: none; margin-top: 2px; font-size: 13px; }
+.seal-card { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 14px; padding: 14px; border: 0; border-radius: 16px; background: var(--card); color: var(--vita-ink); font: inherit; text-align: left; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.seal-card:active { transform: scale(.98); }
+.seal-card > ion-icon { flex: none; font-size: 22px; }
+.seal-card > ion-icon:last-child { font-size: 16px; color: var(--vita-muted); }
+.seal-card span { flex: 1; min-width: 0; }
+.seal-card strong, .seal-card small { display: block; }
+.seal-card small { margin-top: 2px; color: var(--vita-muted); line-height: 1.35; }
+.chat-shell .seal-card { width: auto; margin: 8px 14px; }
+.seal-changed { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 8px 14px; padding: 12px 14px; border-radius: 16px; background: var(--card); }
+.seal-changed > ion-icon { margin-top: 2px; font-size: 18px; }
+.seal-changed strong, .seal-changed small { display: block; }
+.seal-changed small { margin-top: 2px; color: var(--vita-muted); line-height: 1.35; }
+.seal-actions { grid-column: 2; display: flex; gap: 18px; }
+.seal-actions button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--vita-ink); font: inherit; font-weight: 650; }
+.seal-code { margin: 14px 0; padding: 18px; border-radius: 16px; background: var(--vita-surface-soft); font: 650 20px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-align: center; word-spacing: .15em; user-select: text; -webkit-user-select: text; }
+.seal-field { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; }
+.seal-numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; margin: 14px 0; padding: 18px 10px; border-radius: 16px; background: var(--vita-surface-soft); font: 650 17px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+.seal-ok { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.bubble-sealed { display: flex; align-items: flex-start; gap: 6px; font-style: italic; opacity: .75; }
+.bubble-sealed ion-icon { flex: none; margin-top: 3px; }
+.photo-wait { display: grid; place-items: center; min-width: 150px; min-height: 190px; padding: 12px; background: rgba(127, 127, 127, .16); }
+.bubble-album .photo-wait { min-width: 0; min-height: 0; width: 100%; height: 100%; }
+.film-view .photo-wait { position: absolute; inset: 0; background: none; color: #fff; }
+
+/* ---------- Moderación ---------- */
+.mod-list { display: grid; gap: 14px; margin-top: 14px; }
+.mod-item { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--card); }
+.mod-item header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mod-item time { flex: none; color: var(--vita-muted); font-size: 12px; }
+.mod-person { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.mod-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.mod-tags span { padding: 4px 9px; border-radius: 99px; background: var(--vita-surface-soft); font-size: 12px; }
+.mod-tags .is-reason { font-weight: 650; }
+.mod-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.mod-cover { min-height: 84px; border: 0; border-radius: 14px; background: var(--vita-surface-soft); color: var(--vita-ink); font: inherit; font-weight: 600; }
+.mod-media { display: flex; gap: 8px; overflow-x: auto; }
+.mod-media img, .mod-media video { max-width: 100%; max-height: 420px; border-radius: 14px; }
+.mod-item footer { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (hover: hover) { .seal-note:hover, .mod-cover:hover { filter: brightness(1.06); } }
+.mod-list + .empty-state, .slide-tabs + .empty-state { margin-top: 14px; }
+.mod-person .social-name small, .mod-person small { margin-left: 6px; }
+.social-form .settings-group + form { margin-top: 18px; }
+.modal-card .pill-button + .social-note { margin-top: 14px; }
+.modal-card .pill-button + .pill-button { margin-top: 8px; }

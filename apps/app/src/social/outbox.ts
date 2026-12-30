@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import type { ChatMessage } from '@vitamate/domain';
-import { uploadVoice, type Recording } from '../media/voice';
+import type { Recording } from '../media/voice';
 import type { ChatFilm } from '../media/ChatCamera';
-import { uploadVideo } from '../services/video';
-import { networkApi, type NewChatMessage } from '../services/network';
+import { sendSealed, type Draft } from '../seal/chats';
+import { uploadSealed } from '../seal/files';
+import { plainFetch, prepareVideo } from '../services/video';
 
-export interface Outgoing { message: ChatMessage; draft: NewChatMessage; /** Fotos por subir. */ previews: string[]; voice?: Recording; film?: ChatFilm; state: 'sending' | 'failed' | 'sent' }
+export interface Outgoing { message: ChatMessage; draft: Draft; /** Fotos por subir. */ previews: string[]; voice?: Recording; film?: ChatFilm; state: 'sending' | 'failed' | 'sent' }
 
 /** Los mensajes por enviar viven fuera de la pantalla: salir del chat no los pierde. */
 const STORE_KEY = 'vitamate.outbox.v1';
@@ -52,18 +53,20 @@ export function sendOutgoing(me: string, other: string, item: Outgoing): Promise
     if (session !== boxes) return null;
     try {
       let { draft } = item;
-      if ((item.previews.length && !draft.photo) || (item.voice && !draft.voice)) {
-        if (item.voice) draft = { ...draft, voice: await uploadVoice(item.voice) };
+      if ((item.previews.length && !draft.photos) || (item.voice && !draft.voice)) {
+        const photo = async (preview: string) => uploadSealed(new Blob([await (await plainFetch(preview)).arrayBuffer()], { type: 'image/jpeg' }));
+        if (item.voice) { const { blob, kind, seconds, peaks } = item.voice; draft = { ...draft, voice: { file: await uploadSealed(new Blob([blob], { type: kind === 'wav' ? 'audio/wav' : 'audio/mp4' })), seconds, peaks } }; }
         else if (item.film) {
           const { clip, start, length, muted } = item.film;
-          const [sent, cover] = await Promise.all([uploadVideo(clip, start, length, muted), networkApi.uploadPhoto(item.previews[0])]);
-          draft = { ...draft, photo: cover, film: { video: sent.path, start: sent.start, seconds: length, ratio: clip.width / clip.height, flip: Boolean(clip.flip), muted } };
-        } else { const photos = await Promise.all(item.previews.map(networkApi.uploadPhoto)); draft = { ...draft, photo: photos[0], ...(photos.length > 1 ? { photos } : {}) }; }
+          const video = await prepareVideo(clip, start, length, muted);
+          const [file, cover] = await Promise.all([uploadSealed(video.body), photo(item.previews[0])]);
+          draft = { ...draft, photos: [cover], film: { file, start: video.start, seconds: length, ratio: clip.width / clip.height, flip: Boolean(clip.flip), muted } };
+        } else draft = { ...draft, photos: await Promise.all(item.previews.map(photo)) };
         // Si falla el envío, no se vuelve a subir el archivo.
         patch({ draft });
         if (session !== boxes) return null;
       }
-      const message = await networkApi.sendMessage(other, draft);
+      const message = await sendSealed(other, draft);
       patch({ message, state: 'sent' });
       return null;
     } catch (reason) {

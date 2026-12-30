@@ -1,8 +1,9 @@
 import { useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
 import { addCircleOutline, addOutline, bagHandleOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, filmOutline, heart, heartOutline, imagesOutline, linkOutline, lockClosed, musicalNotesOutline, optionsOutline, paperPlaneOutline, ribbonOutline, shareOutline, star, videocam, videocamOutline } from 'ionicons/icons';
-import { POST_MUSIC_SECONDS, splitLinks, splitMentions, t, timeAgo, uiLocale, safeLink, weeklyRatio, type ReportedContent, type PostMusic, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost, type ShopCard } from '@vitamate/domain';
+import { POST_MUSIC_SECONDS, splitLinks, splitMentions, t, timeAgo, uiLocale, safeLink, weeklyRatio, type ReportedContent, type PostMusic, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost, type ShopCard, type ChatMessage } from '@vitamate/domain';
 import { Flame, Medal } from '../components/Medal';
+import { evidenceOf, openChats, sendSealed } from '../seal/chats';
 import { networkApi } from '../services/network';
 import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
@@ -138,10 +139,10 @@ function EditPost({ post, open, onClose, onSaved }: { post: SocialPost; open: bo
 }
 
 const REASONS: Record<ReportReason, string> = { harassment: 'Me molesta o acosa', spam: 'Es spam o engaño', sexual: 'Contenido sexual', violence: 'Violencia o amenazas', self_harm: 'Alguien puede hacerse daño', other: 'Otra cosa' };
-export function ReportSheet({ open, type, id, onClose, onDone }: { open: boolean; type: ReportedContent; id: string; onClose(): void; onDone(): void }) {
+export function ReportSheet({ open, type, id, message, onClose, onDone }: { open: boolean; type: ReportedContent; id: string; /** Al reportar un mensaje, se manda una copia: el servidor no puede leerlo. */ message?: ChatMessage; onClose(): void; onDone(): void }) {
   const { busy, error, submit } = useSubmit();
-  return <IonModal isOpen={open} onDidDismiss={onClose}>{open && <SheetFrame title="¿Qué está mal?" onClose={onClose}><p>No le diremos a esa persona que fuiste tú.</p>{error && <p className="form-error" role="alert">{error}</p>}
-    <div className="social-options">{(Object.keys(REASONS) as ReportReason[]).map((reason) => <button type="button" key={reason} disabled={busy} onClick={() => void submit(async () => { await networkApi.report(type, id, reason); onDone(); })}>{REASONS[reason]}</button>)}</div></SheetFrame>}</IonModal>;
+  return <IonModal isOpen={open} onDidDismiss={onClose}>{open && <SheetFrame title="¿Qué está mal?" onClose={onClose}><p>No le diremos a esa persona que fuiste tú.</p>{message && <p className="social-note">Se enviará a moderación una copia de este mensaje, y nada más de la conversación. El resto del chat sigue cifrado.</p>}{error && <p className="form-error" role="alert">{error}</p>}
+    <div className="social-options">{(Object.keys(REASONS) as ReportReason[]).map((reason) => <button type="button" key={reason} disabled={busy} onClick={() => void submit(async () => { await networkApi.report(type, id, reason, message ? await evidenceOf(message) : null); onDone(); })}>{REASONS[reason]}</button>)}</div></SheetFrame>}</IonModal>;
 }
 
 export interface CardChoice { label: string; card: SocialCard }
@@ -226,7 +227,7 @@ export function SharePost({ post, friends, onClose, onSent }: { post: SocialPost
   const [sent, setSent] = useState<string[]>([]);
   const { busy, error, submit } = useSubmit();
   // Los grupos y con quien se platica van primero.
-  const { data: chats } = useRemote('share-chats', networkApi.chats);
+  const { data: chats } = useRemote('share-chats', openChats);
   const talked = (chats ?? []).filter((chat) => chat.group || friends.some(({ id }) => id === chat.person.id));
   const people = [...talked.map((chat) => ({ ...chat.person, group: Boolean(chat.group) })), ...friends.filter(({ id }) => !talked.some((chat) => chat.person.id === id)).map((person) => ({ ...person, group: false }))];
   const router = useIonRouter();
@@ -240,7 +241,7 @@ export function SharePost({ post, friends, onClose, onSent }: { post: SocialPost
   });
   return <SheetFrame title="Mandar a" onClose={onClose}><button type="button" className="settings-group settings-row group-action" disabled={busy} onClick={toStory}><IonIcon icon={addCircleOutline} />Agregar a tu historia</button><button type="button" className="settings-group settings-row group-action" onClick={() => void sharePost(post.id).then((copied) => { if (copied) onSent('Copiamos el enlace.'); }).catch(() => onSent('No pudimos abrir el menú para compartir.'))}><IonIcon icon={shareOutline} />Compartir fuera de VITAMATE</button>{error && <p className="form-error" role="alert">{error}</p>}
     {people.length ? <div className="settings-group">{people.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person}>{person.group ? 'Grupo' : undefined}</Name><button type="button" className={`pill-button${sent.includes(person.id) ? '' : ' is-primary'}`} disabled={busy || sent.includes(person.id)} onClick={() => void submit(async () => {
-      await networkApi.sendMessage(person.id, { id: crypto.randomUUID(), body: '', photo: null, replyTo: null, ref: { type: 'post', id: post.id } });
+      await sendSealed(person.id, { id: crypto.randomUUID(), body: '', replyTo: null, ref: { type: 'post', id: post.id } });
       setSent((current) => [...current, person.id]);
       onSent(t`Se la mandaste a ${person.name}.`);
     })}>{sent.includes(person.id) ? 'Enviada' : 'Enviar'}</button></div>)}</div> : <p>Agrega a alguien para poder mandarle publicaciones.</p>}

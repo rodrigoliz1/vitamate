@@ -1,4 +1,4 @@
-import { localDateKey, type ArchiveKind, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type ChatFilmFile, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
+import { localDateKey, type ArchiveKind, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -8,7 +8,7 @@ const query = (values: Record<string, string | null | undefined>) => {
   return entries.length ? `?${new URLSearchParams(entries)}` : '';
 };
 
-export interface NewChatMessage { id: string; body: string; photo: string | null; photos?: string[]; voice?: VoiceNote; film?: ChatFilmFile; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
+export interface SealedMessage { id: string; sealed: Sealed | null; files: string[]; once: boolean; temporary: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
 
 export const networkApi = {
   uploadPhoto: async (photo: string) => (await send<{ path: string }>('POST', '/media', { photo })).path,
@@ -39,7 +39,7 @@ export const networkApi = {
   tracks: async () => (await get<{ tracks: MusicTrack[] }>('/tracks')).tracks,
   songs: async (value: string) => (await get<{ songs: SongResult[] }>(`/songs${query({ q: value })}`)).songs,
   stories: async () => (await get<{ groups: StoryGroup[] }>('/stories')).groups,
-  videoTicket: (frames: string[]) => send<{ path: string; url: string }>('POST', '/media/video', { frames }),
+  videoTicket: () => send<{ path: string; url: string }>('POST', '/media/video'),
   answerStory: async (id: string, author: string, answer: { sticker: number; choice?: number; body?: string }) => (await send<{ results: Record<string, StoryResult> }>('POST', `/stories/${id}/answer`, { author, ...answer })).results,
   createStory: (story: NewStory) => send<{ id: string }>('POST', '/stories', story),
   deleteStory: (id: string) => send('DELETE', `/stories/${id}`),
@@ -56,13 +56,19 @@ export const networkApi = {
   storyViewers: async (id: string) => (await get<{ people: StoryViewerPerson[] }>(`/stories/${id}/views`)).people,
   chats: async () => (await get<{ chats: ChatSummary[] }>('/chats')).chats,
   chat: (id: string, before: string | null = null) => get<Chat>(`/chats/${id}${query({ before })}`),
-  sendMessage: (id: string, message: NewChatMessage) => send<ChatMessage>('POST', `/chats/${id}/messages`, message),
+  sendMessage: (id: string, message: SealedMessage) => send<ChatMessage>('POST', `/chats/${id}/messages`, message),
   readChat: (id: string, at: string) => send('POST', `/chats/${id}/read`, { at }),
   chatOptions: (id: string, options: { muted?: boolean; clear?: boolean }) => send('PUT', `/chats/${id}`, options),
   react: (id: string, kind: ReactionKind | null) => send('PUT', `/messages/${id}/reaction`, { kind }),
   deleteMessage: (id: string) => send('DELETE', `/messages/${id}`),
-  editMessage: (id: string, body: string) => send<ChatMessage>('PUT', `/messages/${id}`, { body }),
-  openOnce: async (id: string) => (await send<{ photo: string }>('POST', `/messages/${id}/open`)).photo,
+  editMessage: (id: string, sealed: Sealed) => send<ChatMessage>('PUT', `/messages/${id}`, { sealed }),
+  openOnce: (id: string) => send<{ file: string }>('POST', `/messages/${id}/open`),
+  myKey: () => get<{ key: MyKey | null }>('/keys'),
+  setKey: (id: string, open: string, backup: KeyBackup, replace: boolean) => send<{ key: MyKey }>('PUT', '/keys', { id, public: open, backup, replace }),
+  chatKeys: (id: string) => get<{ keys: ChatKey[] }>(`/chats/${id}/keys`),
+  sealedTicket: () => send<{ path: string; url: string }>('POST', '/media/sealed'),
+  plainMessages: () => get<{ messages: Array<ChatMessage & { chat: string }> }>('/messages/plain'),
+  sealMessage: (id: string, sealed: Sealed, files: string[]) => send('PUT', `/messages/${id}/seal`, { sealed, files }),
   temporaryChat: (id: string) => get<Chat>(`/chats/${id}/temporary`),
   readTemporary: (id: string, at: string) => send('POST', `/chats/${id}/temporary/read`, { at }),
   clearTemporary: (id: string) => send('DELETE', `/chats/${id}/temporary`),
@@ -101,5 +107,15 @@ export const networkApi = {
   sharePrivate: (person: string, entry: { id: string; at: string; minutes: number; intensity: EffortLevel }) => send('POST', `/private/people/${person}/entries`, entry),
   answerPrivate: (id: string, accept: boolean) => send('POST', `/private/entries/${id}/answer`, { accept }),
   mutePrivate: (person: string, on: boolean) => send('PUT', `/private/people/${person}/mute`, { on }),
-  report: (type: ReportedContent, id: string, reason: ReportReason) => send('POST', '/reports', { type, id, reason }),
+  report: (type: ReportedContent, id: string, reason: ReportReason, evidence: ReportEvidence | null = null) => send('POST', '/reports', { type, id, reason, evidence }),
+};
+
+const mod = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/moderation${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+export const moderationApi = {
+  me: async () => (await mod<{ me: StaffState | null }>('GET', '')).me,
+  items: async (list: 'open' | 'closed' | 'recent', before: string | null = null) => (await mod<{ items: ModerationItem[] }>('GET', `/items${query({ list, before })}`)).items,
+  close: (type: ModerationType, id: string, remove: boolean) => mod('POST', '/close', { type, id, remove }),
+  suspend: (person: string, days: number | null, note = '') => mod('POST', '/suspend', { person, days, note }),
+  staff: async () => (await mod<{ people: StaffPerson[] }>('GET', '/staff')).people,
+  setStaff: (username: string, on: boolean) => mod('PUT', '/staff', { username, on }),
 };

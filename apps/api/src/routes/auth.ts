@@ -25,6 +25,12 @@ function isUnknownEmailError(error: unknown): boolean {
   return error instanceof Error && /not found|no user|not registered|invalid email/i.test(error.message);
 }
 
+/** Además del límite por formulario: ni una conexión reparte códigos a muchos correos, ni un correo los recibe de muchas conexiones. */
+async function mayMail(ip: string, email: string): Promise<boolean> {
+  const [connection, inbox] = await Promise.all([allowPersistentRequest(`auth-mail-ip:${ip}`, 40, 60 * 60_000), allowPersistentRequest(`auth-mail-to:${email}`, 12, 60 * 60_000)]);
+  return connection && inbox;
+}
+
 export async function authRoutes(app: FastifyInstance) {
   app.addHook('onRequest', async (request, reply) => {
     if (request.method !== 'POST') return;
@@ -64,7 +70,7 @@ export async function authRoutes(app: FastifyInstance) {
       email: emailSchema,
       password: passwordSchema,
     }).parse(request.body);
-    if (!await allowPersistentRequest(`auth-register:${request.ip}:${body.email}`, 4, 15 * 60_000)) {
+    if (!await mayMail(request.ip, body.email) || !await allowPersistentRequest(`auth-register:${request.ip}:${body.email}`, 4, 15 * 60_000)) {
       return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de solicitar otro código.' });
     }
     const result = await requireSupabase().auth.admin.generateLink({
@@ -87,7 +93,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/v1/auth/request-password-reset', async (request, reply) => {
     const body = z.object({ email: emailSchema }).parse(request.body);
-    if (!await allowPersistentRequest(`auth-recovery:${request.ip}:${body.email}`, 1, 45_000)) {
+    if (!await mayMail(request.ip, body.email) || !await allowPersistentRequest(`auth-recovery:${request.ip}:${body.email}`, 1, 45_000)) {
       return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera 45 segundos antes de solicitar otro código.' });
     }
     const result = await requireSupabase().auth.admin.generateLink({
@@ -109,7 +115,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/v1/auth/resend-registration-code', async (request, reply) => {
     const body = z.object({ email: emailSchema }).parse(request.body);
-    if (!await allowPersistentRequest(`auth-register-resend:${request.ip}:${body.email}`, 1, 45_000)) {
+    if (!await mayMail(request.ip, body.email) || !await allowPersistentRequest(`auth-register-resend:${request.ip}:${body.email}`, 1, 45_000)) {
       return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera 45 segundos antes de solicitar otro código.' });
     }
     const result = await requireSupabase().auth.admin.generateLink({
@@ -131,7 +137,7 @@ export async function authRoutes(app: FastifyInstance) {
       fullName: z.string().trim().min(3).max(160),
       preferredName: z.string().trim().min(2).max(80),
     }).parse(request.body);
-    if (!await allowPersistentRequest(`auth-otp:${request.ip}:${body.email}`, 4, 15 * 60_000)) {
+    if (!await mayMail(request.ip, body.email) || !await allowPersistentRequest(`auth-otp:${request.ip}:${body.email}`, 4, 15 * 60_000)) {
       return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de solicitar otro código.' });
     }
     const db = requireSupabase();

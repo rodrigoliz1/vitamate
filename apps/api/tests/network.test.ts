@@ -20,6 +20,8 @@ test('perfiles, publicaciones, historias, mensajes y avisos exigen sesión', asy
     ['PUT', `/v1/social/messages/${id}`], ['POST', `/v1/social/messages/${id}/open`], ['PUT', `/v1/social/chats/${id}/temporary`], ['POST', `/v1/social/chats/${id}/leave`], ['POST', '/v1/social/media/voice'],
     ['POST', '/v1/social/groups'], ['PUT', `/v1/social/groups/${id}`], ['POST', `/v1/social/groups/${id}/members`], ['DELETE', `/v1/social/groups/${id}/members/${id}`], ['PUT', `/v1/social/groups/${id}/members/${id}`],
     ['POST', '/v1/social/reels'], ['POST', `/v1/social/reels/${id}/seen`], ['POST', `/v1/social/hide/${id}`], ['GET', '/v1/social/meet'], ['PUT', '/v1/social/meet'], ['POST', '/v1/social/meet/people'],
+    ['GET', '/v1/social/keys'], ['PUT', '/v1/social/keys'], ['GET', `/v1/social/chats/${id}/keys`], ['POST', '/v1/social/media/sealed'], ['GET', '/v1/social/messages/plain'], ['PUT', `/v1/social/messages/${id}/seal`],
+    ['GET', '/v1/moderation'], ['GET', '/v1/moderation/items?list=open'], ['POST', '/v1/moderation/close'], ['POST', '/v1/moderation/suspend'], ['GET', '/v1/moderation/staff'], ['PUT', '/v1/moderation/staff'],
     ['POST', '/v1/coach/voice'], ['POST', '/v1/coach/voice/link'],
     ['GET', '/v1/social/notices'], ['POST', '/v1/social/notices/read'], ['POST', '/v1/social/notices/claim'], ['POST', '/v1/social/notices/shown'], ['POST', '/v1/social/inbox/shown'], ['POST', '/v1/social/inbox'], ['GET', '/v1/social/inbox'], ['DELETE', '/v1/social/inbox'], ['POST', '/v1/social/reports'], ['DELETE', '/v1/coach/messages'],
   ] as const) {

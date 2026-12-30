@@ -3,15 +3,11 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { FalMealMediaProvider } from '../providers/falMealMedia.js';
 import { requireSupabase, supabaseAdmin } from '../services/supabase.js';
-import { requireUser } from '../services/auth.js';
+import { requireAdmin, requireUser } from '../services/auth.js';
 import { requirePremium } from '../repositories/billingRepository.js';
 
 const fal = new FalMealMediaProvider();
 
-function authorize(request: FastifyRequest) {
-  const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
-  if (!config.ADMIN_BOOTSTRAP_TOKEN || token !== config.ADMIN_BOOTSTRAP_TOKEN) throw Object.assign(new Error('No autorizado.'), { statusCode: 401 });
-}
 
 export async function nutritionRoutes(app: FastifyInstance) {
   app.get('/v1/nutrition/meal-images', async (request) => {
@@ -24,7 +20,7 @@ export async function nutritionRoutes(app: FastifyInstance) {
   });
 
   app.post('/v1/admin/nutrition/generate-meal-image', async (request) => {
-    authorize(request);
+    requireAdmin(request);
     const body = z.object({ recipeKey: z.string().regex(/^[a-z0-9-]+$/), name: z.string().min(2).max(160), ingredients: z.array(z.string().min(1).max(160)).min(1).max(20), promptVersion: z.string().default('food-editorial-v1') }).parse(request.body);
     const db = requireSupabase();
     const { data: existing } = await db.from('meal_media').select('*').eq('recipe_key', body.recipeKey).eq('prompt_version', body.promptVersion).maybeSingle();

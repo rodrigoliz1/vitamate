@@ -3,14 +3,10 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { FalExerciseMediaProvider } from '../providers/falExerciseMedia.js';
 import { requireSupabase, supabaseAdmin } from '../services/supabase.js';
-import { requireUser } from '../services/auth.js';
+import { requireAdmin, requireUser } from '../services/auth.js';
 import { requirePremium } from '../repositories/billingRepository.js';
 
 const fal = new FalExerciseMediaProvider();
-function authorize(request: FastifyRequest) {
-  const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
-  if (!config.ADMIN_BOOTSTRAP_TOKEN || token !== config.ADMIN_BOOTSTRAP_TOKEN) throw Object.assign(new Error('No autorizado.'), { statusCode: 401 });
-}
 
 export async function exerciseMediaRoutes(app: FastifyInstance) {
   app.get('/v1/exercises/guides', async (request) => {
@@ -35,7 +31,7 @@ export async function exerciseMediaRoutes(app: FastifyInstance) {
   });
 
   app.post('/v1/admin/exercises/:slug/generate-guide', async (request, reply) => {
-    authorize(request);
+    requireAdmin(request);
     const { slug } = z.object({ slug: z.string().regex(/^[a-z0-9-]+$/) }).parse(request.params);
     const { promptVersion, viewKey } = z.object({ promptVersion: z.string().default('anatomy-v1'), viewKey: z.string().default('start-end') }).parse(request.body ?? {});
     const db = requireSupabase();
@@ -71,7 +67,7 @@ export async function exerciseMediaRoutes(app: FastifyInstance) {
   });
 
   app.post('/v1/admin/exercise-media/:id/review', async (request) => {
-    authorize(request);
+    requireAdmin(request);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z.object({ status: z.enum(['approved', 'rejected']), notes: z.string().max(1000).optional() }).parse(request.body);
     const { data, error } = await requireSupabase().from('exercise_media').update({ review_status: body.status, reviewer_notes: body.notes ?? null, reviewed_at: new Date().toISOString() }).eq('id', id).select('*').single();

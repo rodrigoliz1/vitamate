@@ -1,11 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { GROUP_LIMIT, MEET_GOALS, MEET_INTERESTS, MEET_LOOKING, POST_VIDEO_SECONDS, REEL_PRODUCTS, shopRefusal, songLink, STORY_SECONDS, VOICE_SECONDS, type MeetGoal, type MeetInterest, type MeetLooking } from '@vitamate/domain';
 import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
 import { socialError } from '../repositories/socialRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
-import { checkContent, confirmVideo, confirmVoice, readFile, removePhotos, storePhoto, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
+import { confirmSealed, confirmVideo, readFile, removePhotos, storePhoto, sealedTicket, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
 import { searchSongs } from '../services/songSearch.js';
 import { phoneNotice, pushPending } from '../services/socialNotices.js';
 import { assertSellable } from './shop.js';
@@ -37,7 +37,6 @@ export const musicSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('track'), id: z.string().regex(/^[a-z0-9-]{2,60}$/), start: z.number().min(0).max(900), seconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1) }),
   z.object({ kind: z.literal('song'), title: text(120).refine(Boolean), artist: text(120).refine(Boolean), link: z.string().max(400).transform((value, context) => songLink(value) ?? (context.addIssue({ code: 'custom', message: 'link' }), z.NEVER)) }),
 ]);
-const musicWords = (music?: z.infer<typeof musicSchema> | null) => music?.kind === 'song' ? [music.title, music.artist] : [];
 export const storyMediaSchema = (user: string) => {
   const file = (extension: string) => z.string().regex(new RegExp(`^${user}/[0-9a-f-]{36}\\.${extension}$`)).nullable().optional();
   return z.object({
@@ -46,6 +45,33 @@ export const storyMediaSchema = (user: string) => {
     frame: z.object(placement).optional(), colors: z.tuple([color, color]).optional(), stickers: z.array(stickerSchema).max(7).optional(), music: musicSchema.nullable().optional(),
   }).refine(({ video, duration }) => !video || duration);
 };
+
+/** Sobre cerrado en el teléfono. Aquí sólo se revisa su forma: no hay con qué abrirlo. */
+const base64 = (max: number) => z.string().max(max).regex(/^[A-Za-z0-9+/]+={0,2}$/);
+const keyId = z.string().regex(/^[0-9a-f]{32}$/);
+export const sealedSchema = z.object({
+  v: z.literal(1), s: keyId, n: base64(64), i: base64(24), c: base64(40_000),
+  w: z.record(keyId, z.object({ i: base64(24), k: base64(80) }).strict()).refine((copies) => { const { length } = Object.keys(copies); return length > 0 && length <= GROUP_LIMIT; }),
+}).strict();
+export const messageSchema = (user: string) => z.object({
+  id, sealed: sealedSchema.nullable().default(null), files: z.array(z.string().regex(new RegExp(`^${user}/[0-9a-f-]{36}\\.bin$`))).max(11).default([]),
+  once: z.boolean().default(false), temporary: z.boolean().default(false), replyTo: id.nullable().default(null),
+  ref: z.object({ type: z.enum(['post', 'story']), id }).nullable().default(null),
+}).refine(({ sealed, ref, files }) => sealed || (ref && !files.length));
+/** Las versiones anteriores mandan el texto legible: se rechaza sin guardarlo y se les pide actualizar. */
+function refusePlain(body: unknown): void {
+  const { body: words, photo, voice } = (body ?? {}) as { body?: unknown; photo?: unknown; voice?: unknown };
+  if (words || photo || voice) throw socialError({ message: 'SEAL_REQUIRED' });
+}
+/** La llave pública es un punto de P-256 y su nombre sale de ella: no se puede anunciar una con el nombre de otra. */
+export const keySchema = z.object({
+  id: keyId, public: base64(100), replace: z.boolean().default(false),
+  backup: z.object({ v: z.literal(1), n: base64(64), i: base64(24), c: base64(600) }).strict(),
+}).refine(({ id: name, public: value }) => {
+  const bytes = Buffer.from(value, 'base64');
+  if (bytes.length !== 65 || bytes[0] !== 4 || createHash('sha256').update(bytes).digest('hex').slice(0, 32) !== name) return false;
+  try { createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: bytes.subarray(1, 33).toString('base64url'), y: bytes.subarray(33).toString('base64url') }, format: 'jwk' }); return true; } catch { return false; }
+});
 
 /** Nota de voz que subió la misma persona. */
 export const voiceSchema = (user: string) => z.object({
@@ -75,8 +101,7 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/media/video', { bodyLimit: 4_000_000 }, async (request) => {
     const user = await socialMember(request, 'video', 6);
     if (!await allowPersistentRequest(`social:video-day:${user}`, 30, 86_400_000)) throw Object.assign(new Error('Ya subiste muchos videos hoy. Inténtalo mañana.'), { statusCode: 429, code: 'RATE_LIMITED' });
-    const { frames } = z.object({ frames: z.array(z.string().max(1_200_000)).min(1).max(8) }).parse(request.body);
-    return videoTicket(user, frames);
+    return videoTicket(user);
   });
 
   // Perfiles
@@ -87,7 +112,6 @@ export async function networkRoutes(app: FastifyInstance) {
   app.put('/v1/social/profile', async (request) => {
     const user = await socialMember(request, 'profile', 20);
     const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people'])).max(4), keepStories: z.boolean() }).partial().parse(request.body);
-    if (changes.bio) await checkContent({ text: changes.bio });
     await removePhotos([await network.updateProfile(user, changes)]);
     return { saved: true };
   });
@@ -162,7 +186,6 @@ export async function networkRoutes(app: FastifyInstance) {
     // Lo que promociona un producto sigue las mismas reglas que la tienda.
     if (post.products.length) assertSellable(post.body);
     if (post.video) await confirmVideo(post.video);
-    await checkContent({ text: [post.body, post.card && 'title' in post.card ? post.card.title : '', ...musicWords(post.music)].join('\n') });
     const created = await network.createPost(user, post);
     await sweepUnused(user).catch(() => undefined);
     return withPhotos(created);
@@ -176,7 +199,6 @@ export async function networkRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'post', 20);
     const changes = z.object({ body: text(1_000), audience: postAudience }).parse(request.body);
     if (shopRefusal(changes.body) && (await network.post(user, param(request))).products) assertSellable(changes.body);
-    await checkContent({ text: changes.body });
     return withPhotos(await network.editPost(user, param(request), changes.body, changes.audience));
   });
   app.put('/v1/social/posts/:id/save', async (request) => {
@@ -195,7 +217,6 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/posts/:id/comments', async (request) => {
     const user = await socialMember(request, 'comment', 20);
     const { body, author, parentId, replyTo } = z.object({ body: text(500).refine(Boolean), author: id.optional(), parentId: id.nullable().default(null), replyTo: id.optional() }).parse(request.body);
-    await checkContent({ text: body });
     const comment = await network.comment(user, param(request), body, parentId);
     await pushPending([author, replyTo].filter((person): person is string => Boolean(person)));
     return withPhotos(comment);
@@ -223,8 +244,7 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/stories', async (request) => {
     const user = await socialMember(request, 'post', 10);
     const story = z.object({ photo: own(user).nullable().default(null), body: text(200).default(''), tone: small(5).default(0), audience, media: storyMediaSchema(user).nullable().default(null) }).refine(({ photo, body, media }) => photo || (body && !media)).parse(request.body);
-    const words = (story.media?.stickers ?? []).flatMap((sticker) => sticker.type === 'mention' || sticker.type === 'post' ? [] : sticker.type === 'poll' ? [sticker.question, ...sticker.options] : [sticker.question]);
-    await Promise.all([checkContent({ text: [story.body, ...words, ...musicWords(story.media?.music)].join('\n') }), story.media?.video ? confirmVideo(story.media.video) : null]);
+    if (story.media?.video) await confirmVideo(story.media.video);
     const storyId = await network.createStory(user, story);
     await network.purgeStories(user).then(removePhotos).catch(() => undefined);
     await sweepUnused(user).catch(() => undefined);
@@ -245,7 +265,6 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/stories/:id/answer', async (request) => {
     const user = await socialMember(request, 'message', 60);
     const answer = z.object({ sticker: small(9), choice: small(3).nullable().default(null), body: text(200).nullable().default(null), author: id }).parse(request.body);
-    if (answer.body) await checkContent({ text: answer.body });
     const results = await network.answerStory(user, param(request), answer.sticker, answer.choice, answer.body);
     await pushPending([answer.author]);
     return { results };
@@ -287,7 +306,6 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/moments', async (request) => {
     const user = await socialMember(request, 'post', 10);
     const created = z.object({ day: today, photo: own(user), front: own(user).nullable().default(null), body: text(140).default(''), audience: z.enum(['friends', 'close']).default('friends'), late: small(1_440).nullable().default(null) }).parse(request.body);
-    if (created.body) await checkContent({ text: created.body });
     return withPhotos(await network.createMoment(user, created));
   });
   app.delete('/v1/social/moments/:id', async (request) => {
@@ -299,6 +317,31 @@ export async function networkRoutes(app: FastifyInstance) {
     const author = await network.reactMoment(await socialMember(request, 'like', 90), param(request), kind);
     if (author) await pushPending([author]);
     return { saved: true };
+  });
+
+  // Llaves de los chats. La privada nunca llega: sólo la pública y una copia cerrada con el código de la persona.
+  app.get('/v1/social/keys', async (request) => ({ key: await network.myKey(await socialMember(request, 'read')) }));
+  app.put('/v1/social/keys', async (request) => {
+    const user = await socialMember(request, 'keys', 6);
+    const { id: name, public: value, backup, replace } = keySchema.parse(request.body);
+    if (replace && !await allowPersistentRequest(`social:keys-day:${user}`, 5, 86_400_000)) throw tooMany();
+    return { key: await network.setKey(user, name, value, backup, replace) };
+  });
+  app.get('/v1/social/chats/:id/keys', async (request) => ({ keys: await network.chatKeys(await socialMember(request, 'chat', 120), param(request)) }));
+  app.post('/v1/social/media/sealed', async (request) => {
+    const user = await socialMember(request, 'sealed', 60);
+    if (!await allowPersistentRequest(`social:sealed-day:${user}`, 600, 86_400_000)) throw tooMany();
+    if (Math.random() < .05) await sweepUnused(user).catch(() => undefined);
+    return sealedTicket(user);
+  });
+  // Lo escrito antes del cifrado, para que el teléfono de su autor lo cierre.
+  app.get('/v1/social/messages/plain', async (request) => ({ messages: await withPhotos(await network.plainMessages(await socialMember(request, 'chat', 120))) }));
+  app.put('/v1/social/messages/:id/seal', async (request) => {
+    const user = await socialMember(request, 'seal', 90);
+    const { sealed, files } = z.object({ sealed: sealedSchema, files: z.array(z.string().regex(new RegExp(`^${user}/[0-9a-f-]{36}\\.bin$`))).max(11) }).parse(request.body);
+    if (files.length) await confirmSealed(files);
+    await removePhotos(await network.sealMessage(user, param(request), sealed, files));
+    return { sealed: true };
   });
 
   // Mensajes
@@ -314,16 +357,9 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/chats/:id/messages', async (request) => {
     const user = await socialMember(request, 'message', 60);
-    const message = z.object({
-      id, body: text(2_000).default(''), photo: own(user).nullable().default(null), photos: z.array(own(user)).max(10).nullable().default(null), voice: voiceSchema(user).nullable().default(null),
-      film: z.object({ video: ownVideo(user), seconds: z.number().min(.2).max(POST_VIDEO_SECONDS + 1), start: z.number().min(0).max(7_200).default(0), ratio: z.number().min(.2).max(5).default(.5625), flip: z.boolean().default(false), muted: z.boolean().default(false) }).nullable().default(null),
-      once: z.boolean().default(false), temporary: z.boolean().default(false), replyTo: id.nullable().default(null),
-      ref: z.object({ type: z.enum(['post', 'story']), id }).nullable().default(null),
-    }).refine(({ body, photo, voice, ref }) => body || photo || voice || ref).refine(({ photo, photos }) => !photos?.length || photos[0] === photo)
-      // El video siempre trae su portada y va solo.
-      .refine(({ film, photo, photos, voice }) => !film || (photo && !photos?.length && !voice)).parse(request.body);
-    if (message.voice) await confirmVoice(message.voice.clip);
-    if (message.film) await confirmVideo(message.film.video);
+    refusePlain(request.body);
+    const message = messageSchema(user).parse(request.body);
+    if (message.files.length) await confirmSealed(message.files);
     const other = param(request);
     const sent = await network.send(user, other, message);
     await pushPending(await network.chatPeople(user, other));
@@ -331,8 +367,9 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.put('/v1/social/messages/:id', async (request) => {
     const user = await socialMember(request, 'message', 60);
-    const { body } = z.object({ body: text(2_000).refine(Boolean) }).parse(request.body);
-    return withPhotos(await network.editMessage(user, param(request), body));
+    refusePlain(request.body);
+    const { sealed } = z.object({ sealed: sealedSchema }).parse(request.body);
+    return withPhotos(await network.editMessage(user, param(request), sealed));
   });
   // La foto viaja en la respuesta y el archivo se borra: no queda un enlace que se pueda volver a abrir.
   app.post('/v1/social/messages/:id/open', async (request) => {
@@ -341,7 +378,7 @@ export async function networkRoutes(app: FastifyInstance) {
     // Ya quedó marcada como abierta: un tropiezo del almacén no debe costarle la foto.
     const bytes = await readFile(path).catch(() => readFile(path));
     await removePhotos([path]);
-    return { photo: `data:image/jpeg;base64,${bytes.toString('base64')}` };
+    return { file: bytes.toString('base64') };
   });
   // Espacio temporal: aparte del chat normal, 24 horas, y cada persona vacía lo suyo.
   app.get('/v1/social/chats/:id/temporary', async (request) => withPhotos(await network.temporaryChat(await socialMember(request, 'chat', 120), param(request))));
@@ -379,13 +416,11 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/groups', async (request) => {
     const user = await socialMember(request, 'group', 10);
     const group = z.object({ name: groupName, photo: own(user).nullable().default(null), people }).parse(request.body);
-    await checkContent({ text: group.name });
     return { id: await network.createGroup(user, group.name, group.photo, group.people) };
   });
   app.put('/v1/social/groups/:id', async (request) => {
     const user = await socialMember(request, 'group', 10);
     const changes = z.object({ name: groupName, photo: own(user).nullable() }).partial().parse(request.body);
-    if (changes.name) await checkContent({ text: changes.name });
     await removePhotos([await network.editGroup(user, param(request), changes)]);
     return { saved: true };
   });
@@ -423,7 +458,6 @@ export async function networkRoutes(app: FastifyInstance) {
   app.put('/v1/social/meet', async (request) => {
     const user = await socialMember(request, 'profile', 20);
     const changes = meetSchema.parse(request.body);
-    if (changes.about) await checkContent({ text: changes.about });
     const profile = await network.saveMeet(user, changes);
     if (!profile) throw socialError({ message: 'MEET_ADULTS' });
     return { profile };
@@ -506,8 +540,9 @@ export async function networkRoutes(app: FastifyInstance) {
 
   app.post('/v1/social/reports', async (request) => {
     const user = await socialMember(request, 'report', 20);
-    const { type, id: content, reason } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person', 'moment']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']) }).parse(request.body);
-    await network.report(user, type, content, reason);
+    const { type, id: content, reason, evidence } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person', 'moment']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']),
+      evidence: z.object({ text: text(2_000).default(''), photos: z.array(own(user)).max(10).default([]) }).nullable().default(null) }).parse(request.body);
+    await network.report(user, type, content, reason, type === 'message' ? evidence : null);
     return { reported: true };
   });
 }

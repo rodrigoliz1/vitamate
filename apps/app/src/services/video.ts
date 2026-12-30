@@ -51,7 +51,7 @@ export async function readClip(source: Pick<VideoClip, 'url' | 'path' | 'file' |
   return { ...source, width, height, duration: Number.isFinite(duration) ? duration : STORY_SECONDS };
 }
 
-/** Cuadros del video en esos segundos, para la tira de recorte, la portada y la revisión. */
+/** Cuadros del video en esos segundos, para la tira de recorte y la portada. */
 export async function grabFrames(url: string, times: number[], side = 640, each?: (frame: HTMLCanvasElement, index: number) => void): Promise<HTMLCanvasElement[]> {
   const video = await openVideo(url);
   const frames: HTMLCanvasElement[] = [];
@@ -86,27 +86,32 @@ export async function stageVideo(file: Blob): Promise<string> {
   return path;
 }
 
-/** Recorta y comprime en el teléfono, pide permiso para subirlo y lo manda directo al almacén. */
-export async function uploadVideo(clip: VideoClip, start: number, duration: number, muted = false): Promise<{ path: string; start: number }> {
+/** Recorta y comprime en el teléfono. Lo recortado y el sonido que se quitó no salen de él. */
+export async function prepareVideo(clip: VideoClip, start: number, duration: number, muted = false): Promise<{ body: Blob; start: number }> {
   let body = clip.file;
   let from = start;
   const temporary: string[] = [];
   try {
-    // Lo recortado y el sonido que se quitó no salen del teléfono.
     if (Capacitor.isNativePlatform()) {
       let source = clip.path;
       if (!source) { source = await stageVideo(clip.file ?? await (await plainFetch(clip.url)).blob()); temporary.push(source); }
       const trimmed = (await VideoTools.trim({ path: source, start, duration, muted })).path;
       temporary.push(trimmed);
-      body = await (await plainFetch(Capacitor.convertFileSrc(trimmed))).blob();
+      // Se lee completo aquí: el archivo temporal se borra al salir.
+      body = new Blob([await (await plainFetch(Capacitor.convertFileSrc(trimmed))).arrayBuffer()]);
       from = 0;
     }
     body ??= await (await plainFetch(clip.url)).blob();
     if (body.size > MAX_BYTES) throw new Error('El video pesa demasiado. Recórtalo o elige uno más corto.');
-    const frames = (await grabFrames(clip.url, [start + duration * .1, start + duration * .5, start + duration * .9], 512)).map((frame) => frame.toDataURL('image/jpeg', .7));
-    const ticket = await networkApi.videoTicket(frames);
-    const answer = await plainFetch(ticket.url, { method: 'PUT', headers: { 'content-type': 'video/mp4' }, body: new Blob([body], { type: 'video/mp4' }) }).catch(() => null);
-    if (!answer?.ok) throw new Error('No pudimos subir el video. Revisa tu conexión e inténtalo de nuevo.');
-    return { path: ticket.path, start: from };
+    return { body: new Blob([body], { type: 'video/mp4' }), start: from };
   } finally { for (const path of temporary) void VideoTools.discard({ path }).catch(() => undefined); }
+}
+
+/** Pide permiso para subir el video de una publicación y lo manda directo al almacén. */
+export async function uploadVideo(clip: VideoClip, start: number, duration: number, muted = false): Promise<{ path: string; start: number }> {
+  const { body, start: from } = await prepareVideo(clip, start, duration, muted);
+  const ticket = await networkApi.videoTicket();
+  const answer = await plainFetch(ticket.url, { method: 'PUT', headers: { 'content-type': 'video/mp4' }, body }).catch(() => null);
+  if (!answer?.ok) throw new Error('No pudimos subir el video. Revisa tu conexión e inténtalo de nuevo.');
+  return { path: ticket.path, start: from };
 }

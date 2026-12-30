@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { networkApi } from '../services/network';
+import { forgetSealed } from '../seal/chats';
 import { forgetOutbox } from './outbox';
 
 /** Lo último que respondió el servidor, para abrir cada pantalla sin espera. */
 const cache = new Map<string, unknown>();
-export const forgetSocial = (): void => { cache.clear(); links.clear(); forgetOutbox(); };
+export const forgetSocial = (): void => { cache.clear(); links.clear(); forgetOutbox(); forgetSealed(); };
 
 /** Mientras se abre la sesión no hay a quién preguntarle: la pantalla sigue cargando y se vuelve a pedir al cambiar la clave. */
 export const waiting = <T>(): Promise<T> => new Promise<T>(() => undefined);
@@ -54,7 +55,7 @@ function linkEnd(url: string): number {
 /** Sin enlace (el archivo ya no existe) queda vacío: una foto que falta no debe tirar la pantalla. */
 export function stableUrl(url: string | null | undefined): string {
   if (!url) return '';
-  if (url.startsWith('data:')) return url;
+  if (!url.startsWith('http')) return url;
   const [path] = url.split('?');
   const known = links.get(path);
   if (known && known.until - Date.now() > MARGIN_MS) return known.url;

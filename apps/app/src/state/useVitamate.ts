@@ -6,6 +6,7 @@ import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, keepBase, reconcileCloudSnapshot, syncHistory } from '../services/cloudRepository';
 import { mergeSnapshots, snapshotBase } from '../data/mergeSnapshot';
 import { storedUser, supabase, supabaseConfigured } from '../services/supabase';
+import { forgetVault } from '../seal/keys';
 import { claimPromotionalTrial as claimRemotePromotionalTrial, deleteAccount as deleteRemoteAccount, fetchBillingStatus, reconcileCheckout as reconcileStripeCheckout, reconcileVoiceCheckout as reconcileStripeVoiceCheckout, registerAccount, requestAuthOtp, requestPasswordReset, resendRegistrationOtp, type BillingEntitlement, type BillingOffer, type OtpVerificationType, type ProfileChanges, type PromotionalTrialOffer, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { isCancelled, loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, purchaseVoiceTime, restoreSubscriptions, startSubscription, watchPurchases } from '../services/nativeBilling';
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
@@ -1352,6 +1353,7 @@ export function useVitamate() {
     setCloudMessage('');
     try {
       await deleteRemoteAccount();
+      await forgetVault(cloudUserId);
       await clearInbox();
       await supabase.auth.signOut({ scope: 'local' });
       const empty = browserLocalRepository.empty();

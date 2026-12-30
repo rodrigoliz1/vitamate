@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { IonButton, IonIcon, IonModal, IonSpinner } from '@ionic/react';
+import { IonButton, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
 import { barbell, flame, moon, ribbon, thumbsUp, trophy } from 'ionicons/icons';
-import { CHALLENGE_DAYS, CHALLENGE_METRICS, CHEERS, safeLink, suggestedTarget, t, translate, uiLocale, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type QuietGroup, type SocialFriend, type SocialOverview, type SocialPerson, type SocialProfile, type SocialRequestCard } from '@vitamate/domain';
+import { CHALLENGE_DAYS, CHALLENGE_METRICS, CHEERS, safeLink, suggestedTarget, t, translate, uiLocale, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type QuietGroup, type SocialFriend, type SocialOverview, type SocialPerson, type SocialProfile, type SocialRequestCard, type StaffState } from '@vitamate/domain';
 import { UsernameForm } from '../components/UsernameGate';
-import { networkApi } from '../services/network';
+import { MyCode } from '../seal/SealUi';
+import { moderationApi, networkApi } from '../services/network';
 import { socialApi } from '../services/social';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { InviteResult, SocialState } from '../state/useSocial';
@@ -136,11 +137,14 @@ const QUIET: Array<{ group: QuietGroup; label: string; hint: string }> = [
 export function SocialSettings({ social, onMessage, onClose }: { social: SocialState; onMessage(text: string): void; onClose(): void }) {
   const [profile, setProfile] = useState<SocialProfile | null>(null);
   const [naming, setNaming] = useState(false);
-  const [panel, setPanel] = useState<'close' | 'verify' | null>(null);
+  const [panel, setPanel] = useState<'close' | 'verify' | 'code' | null>(null);
+  const [staff, setStaff] = useState<StaffState | null>(null);
+  const router = useIonRouter();
   const { busy, error, setError, submit } = useSubmit();
   const { overview } = social;
   const me = overview?.me;
   const id = me?.id;
+  useEffect(() => { if (id) moderationApi.me().then(setStaff, () => undefined); }, [id]);
   useEffect(() => {
     let active = true;
     if (id) networkApi.profile(id).then((next) => { if (active) setProfile(next); }, (reason) => { if (active) setError(errorText(reason)); });
@@ -149,6 +153,7 @@ export function SocialSettings({ social, onMessage, onClose }: { social: SocialS
   if (!overview || !me) return null;
   if (naming) return <UsernameForm title="Cambiar username" initial={me.username} current={me.username} onSave={async (username) => { await social.run(() => socialApi.setUsername(username)); onMessage('Username actualizado.'); onClose(); }}><p>Puedes cambiarlo una vez cada 14 días. El anterior quedará libre.</p></UsernameForm>;
   if (panel === 'close') return <CloseFriends onClose={() => setPanel(null)} onSaved={() => { setPanel(null); onMessage('Lista guardada.'); }} />;
+  if (panel === 'code') return <MyCode onClose={() => setPanel(null)} />;
   if (panel === 'verify') return <VerifyForm onClose={() => setPanel(null)} onSent={() => { setPanel(null); setProfile((current) => current && { ...current, canVerify: false }); onMessage('Recibimos tu solicitud. La revisa una persona de VITAMATE.'); }} />;
   const quiet = profile?.quiet ?? [];
   const change = (changes: { isOpen?: boolean; searchable?: boolean; keepStories?: boolean; quiet?: QuietGroup[] }) => void submit(async () => { await networkApi.updateProfile(changes); setProfile((current) => current ? { ...current, ...changes } : current); });
@@ -166,7 +171,9 @@ export function SocialSettings({ social, onMessage, onClose }: { social: SocialS
     <div className="settings-group">{QUIET.map(({ group, label, hint }) => toggle(label, hint, !quiet.includes(group), () => change({ quiet: quiet.includes(group) ? quiet.filter((item) => item !== group) : [...quiet, group] }), busy || !profile))}
       {me.emailNotices !== undefined && toggle('Por correo', 'Cuando alguien te mande una solicitud.', me.emailNotices, () => void submit(() => social.run(() => socialApi.setEmailNotices(!me.emailNotices))))}</div>
     <h3>Privacidad</h3>
-    <p className="social-privacy">Sólo tus amigos ven tu semana y pueden escribirte. Tu correo, peso, comidas, calorías y datos de salud nunca se comparten, salvo lo que tú mismo publiques. Las fotos y publicaciones pasan por una revisión automática contra contenido dañino. Los mensajes viajan cifrados y se guardan en nuestros servidores, pero no llevan cifrado de extremo a extremo. En un reto, quienes participan ven tu avance de ese reto.</p>
+    <div className="settings-group"><button type="button" className="settings-row settings-row--action" onClick={() => setPanel('code')}><span className="social-setting"><strong>Código de tus chats</strong><small>Para leerlos en otro teléfono o en la web.</small></span></button>
+      {staff && <button type="button" className="settings-row settings-row--action" onClick={() => { onClose(); window.setTimeout(() => router.push('/social/moderacion'), 300); }}><span className="social-setting"><strong>Moderación</strong><small>{staff.open ? staff.open === 1 ? '1 reporte por revisar' : t`${staff.open} reportes por revisar` : 'Nada por revisar'}</small></span></button>}</div>
+    <p className="social-privacy">Sólo tus amigos ven tu semana y pueden escribirte. Tu correo, peso, comidas, calorías y datos de salud nunca se comparten, salvo lo que tú mismo publiques. Ningún programa revisa tus fotos ni tus mensajes. Los chats llevan cifrado de extremo a extremo: sólo los abren quienes participan. Lo que publicas lo puede revisar una persona de moderación si alguien lo reporta o si lo compartes con todos. En un reto, quienes participan ven tu avance de ese reto.</p>
     {overview.blocked.length > 0 && <><h3>Personas bloqueadas</h3><div className="settings-group">{overview.blocked.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person} /><button type="button" className="pill-button" disabled={busy} onClick={() => void submit(() => social.run(() => socialApi.unblock(person.id)))}>Desbloquear</button></div>)}</div></>}
   </SheetFrame>;
 }

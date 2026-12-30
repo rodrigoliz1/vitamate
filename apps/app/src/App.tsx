@@ -86,6 +86,7 @@ const MeetPage = later(() => import('./social/Meet').then((m) => m.MeetPage));
 const ReelsPage = later(() => import('./social/Reels').then((m) => m.ReelsPage));
 const QuitPage = later(() => import('./care/QuitPage').then((m) => m.QuitPage));
 const LessonPage = later(() => import('./learn/Reader').then((m) => m.LessonPage));
+const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
 const CalendarioPage = later(() => import('./pages/Calendario').then((m) => m.CalendarioPage));
 
@@ -371,6 +372,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/tienda/vender" render={() => <SellPage social={social} />} />
             <Route exact path="/social/tienda/anuncios" render={() => <AdsPage social={social} />} />
             <Route exact path="/aprende/:id" render={() => <LessonPage lessons={snapshot.lessons} onSave={actions.saveLesson} />} />
+            <Route exact path="/social/moderacion" render={() => <ModerationPage social={social} />} />
             <Route exact path="/social/archivo" render={() => <ArchivePage social={social} />} />
             <Route exact path="/social/momentos" render={() => <MomentsPage social={social} prefs={{ on: Boolean(snapshot.preferences.momentNotices), set: actions.savePreferences, askPermission: actions.enableNotifications }} />} />
             <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />

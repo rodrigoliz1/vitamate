@@ -3,7 +3,7 @@ import { isSport, type PrivateInbox, type SharedWorkout } from '@vitamate/domain
 import { z } from 'zod';
 import { callSocial } from '../repositories/socialRepository.js';
 import { addProgressPhoto, deleteProgressPhoto, listProgressPhotos } from '../services/progressPhotos.js';
-import { checkContent, withPhotos } from '../services/socialMedia.js';
+import { withPhotos } from '../services/socialMedia.js';
 import { pushPending } from '../services/socialNotices.js';
 import { id, socialMember } from './social.js';
 
@@ -24,7 +24,6 @@ export async function togetherRoutes(app: FastifyInstance) {
   app.post('/v1/social/workouts', async (request) => {
     const user = await socialMember(request, 'workout', 12);
     const workout = sharedWorkoutSchema.parse(request.body);
-    if (workout.score) await checkContent({ text: workout.score });
     await callSocial('social_share_workout', { p_user: user, p_workout: workout });
     await pushPending(workout.people);
     return { id: workout.id };

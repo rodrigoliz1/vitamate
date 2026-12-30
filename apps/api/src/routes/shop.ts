@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { callSocial } from '../repositories/socialRepository.js';
 import { escapeHtml } from '../services/html.js';
 import { adCheckout, closeCheckout, orderCheckout, orderMoney, paymentsAreLive, paymentsFor, refundAds, refundOrder, sellerDashboard, sellerLink, sellerStatus, settleMoney, syncAdPayment, syncOrder } from '../services/shopMoney.js';
-import { checkContent, removePhotos, withPhotos } from '../services/socialMedia.js';
+import { removePhotos, withPhotos } from '../services/socialMedia.js';
 import { pushPending } from '../services/socialNotices.js';
 import { checkoutReturnUrl } from './billing.js';
 import { id, socialMember } from './social.js';
@@ -39,7 +39,6 @@ export function assertSellable(text: string): void {
 }
 async function allowed(text: string): Promise<void> {
   assertSellable(text);
-  await checkContent({ text });
 }
 
 /** Página que ve quien paga desde la app: el navegador interno se cierra y la app sigue. */
@@ -87,14 +86,12 @@ export async function shopRoutes(app: FastifyInstance) {
   app.post('/v1/shop/products/:id/questions', async (request) => {
     const user = await socialMember(request, 'shop-ask', 10);
     const question = z.object({ id, body: line(2, 300) }).parse(request.body);
-    await checkContent({ text: question.body });
     await pushPending([await callSocial<string>('shop_ask', { p_user: user, p_product: param(request), p_id: question.id, p_body: question.body })]);
     return { asked: true };
   });
   app.post('/v1/shop/questions/:id/answer', async (request) => {
     const user = await socialMember(request, 'shop-ask', 30);
     const { body } = z.object({ body: line(1, 500) }).parse(request.body);
-    await checkContent({ text: body });
     await pushPending([await callSocial<string>('shop_answer', { p_user: user, p_id: param(request), p_body: body })]);
     return { answered: true };
   });
@@ -111,7 +108,6 @@ export async function shopRoutes(app: FastifyInstance) {
     const order = orderSchema.parse(request.body);
     const payments = paymentsFor(user);
     if (order.pay === 'card' && payments === 'off') throw Object.assign(new Error('Los pagos con tarjeta todavía no están disponibles.'), { statusCode: 503, code: 'SHOP_PAYMENTS_OFF', exposeMessage: true });
-    if (order.note) await checkContent({ text: order.note });
     // Stripe pudo suspender a la tienda después del alta: se comprueba antes de cobrar.
     if (order.pay === 'card' && order.seller !== user && !await sellerStatus(order.seller)) throw Object.assign(new Error('Esta tienda todavía no recibe pagos con tarjeta.'), { statusCode: 409, code: 'SHOP_NO_CARD' });
     const created = await callSocial<ShopOrder>('shop_order_create', { p_user: user, p_order: order, p_fee_percent: config.SHOP_FEE_PERCENT, p_live: order.pay === 'direct' || paymentsAreLive });
@@ -145,7 +141,6 @@ export async function shopRoutes(app: FastifyInstance) {
       // Si alcanzó a pagar, no se cancela: se registra el pago y se pide la devolución.
       if (money.state === 'unpaid' && money.buyer === user && !await closeCheckout(money.stripe_session)) { await syncOrder(user, order); throw Object.assign(new Error('Tu pago ya había entrado. Revisa el pedido: puedes pedir la devolución.'), { statusCode: 409, code: 'ORDER_PAID' }); }
     }
-    if (body.step === 'problem') await checkContent({ text: body.reason });
     const { other } = await callSocial<{ other: string | null }>('shop_order_step', { p_user: user, p_id: order, p_step: body.step, p_data: body });
     if (body.step === 'receive') await settle(request);
     if (other) await pushPending([other]);
@@ -154,14 +149,12 @@ export async function shopRoutes(app: FastifyInstance) {
   app.post('/v1/shop/orders/:id/messages', async (request) => {
     const user = await socialMember(request, 'shop-message', 30);
     const message = z.object({ id, body: line(1, 1_000) }).parse(request.body);
-    await checkContent({ text: message.body });
     await pushPending([await callSocial<string>('shop_order_say', { p_user: user, p_id: param(request), p_message: message.id, p_body: message.body })]);
     return { sent: true };
   });
   app.put('/v1/shop/orders/:id/reviews/:product', async (request) => {
     const user = await socialMember(request, 'shop-ask', 10);
     const review = z.object({ stars: z.number().int().min(1).max(5), body: line(0, 500).default('') }).parse(request.body);
-    if (review.body) await checkContent({ text: review.body });
     await pushPending([await callSocial<string>('shop_review', { p_user: user, p_order: param(request), p_product: id.parse((request.params as { product: string }).product), p_stars: review.stars, p_body: review.body })]);
     return { reviewed: true };
   });

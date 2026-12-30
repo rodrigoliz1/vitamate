@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillLeave } from '@ionic/react';
-import { alertCircle, call as callIcon, callOutline, playSharp, videocam, videocamOutline, arrowUndo, arrowUp, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, copyOutline, createOutline, ellipsisHorizontal, fitnessOutline, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
+import { alertCircle, call as callIcon, callOutline, playSharp, videocam, videocamOutline, arrowUndo, arrowUp, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, copyOutline, createOutline, ellipsisHorizontal, fitnessOutline, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, lockClosedOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
 import { canEdit, localDateKey, mergeMessages, sportOf, t, translate, uiLocale, VOICE_SECONDS, type CallRef, type Chat, type ChatEvent, type ChatMessage, type SharedWorkout, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
 import { setBadge } from '../services/inbox';
 import { connectTyping, isLive, listenLive } from '../services/live';
 import { setKeyboardAccessory, setNativeTheme } from '../services/nativePlatform';
 import { networkApi } from '../services/network';
+import { editSealed, openChat, openChats, openOnce, openTemporary } from '../seal/chats';
+import { openRef, useFile } from '../seal/files';
+import { peerState, useSeal } from '../seal/keys';
+import { ChatSeal, CodeNudge, PeerChanged, SealGate, SealNote } from '../seal/SealUi';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { PrivateLog } from '../state/usePrivate';
 import type { SocialState } from '../state/useSocial';
@@ -30,11 +34,11 @@ import { Avatar, burst, Name, REACTIONS, SheetFrame, toneOf, Verified } from './
 import { useHoldToClear, usePullToToggle } from './usePullToToggle';
 import { useHiddenTabs } from './useHiddenTabs';
 
-const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.event ? eventText(message, message.event) : message.temporary ? 'Mensaje temporal' : message.ref?.type === 'workout' ? message.ref.workout ? t`Ejercicio: ${translate(sportOf(message.ref.workout.sport).name)}` : 'Ejercicio juntos' : message.ref?.type === 'call' ? callText(message.ref, message.mine) : message.ref?.type === 'private' ? 'Mensaje privado' : message.once ? 'Foto para ver una vez' : message.body ? message.body : message.voice ? 'Nota de voz' : message.film ? 'Video' : message.photos ? t`${message.photos.length} fotos` : message.photo ? 'Foto' : message.ref?.type === 'post' ? message.ref.post?.reel ? 'Reel' : 'Publicación' : 'Historia';
+const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.unreadable ? 'Mensaje cifrado' : message.event ? eventText(message, message.event) : message.temporary ? 'Mensaje temporal' : message.ref?.type === 'workout' ? message.ref.workout ? t`Ejercicio: ${translate(sportOf(message.ref.workout.sport).name)}` : 'Ejercicio juntos' : message.ref?.type === 'call' ? callText(message.ref, message.mine) : message.ref?.type === 'private' ? 'Mensaje privado' : message.once ? 'Foto para ver una vez' : message.body ? message.body : message.voice ? 'Nota de voz' : message.film ? 'Video' : message.photos ? t`${message.photos.length} fotos` : message.photo ? 'Foto' : message.ref?.type === 'post' ? message.ref.post?.reel ? 'Reel' : 'Publicación' : 'Historia';
 const callText = ({ video, state }: CallRef, mine: boolean) => state === 'ended' ? video ? 'Videollamada' : 'Llamada' : state === 'declined' ? mine ? 'No contestó' : 'Llamada rechazada' : mine ? 'Sin respuesta' : video ? 'Videollamada perdida' : 'Llamada perdida';
 const lasted = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 /** Sólo lo que escribió una persona se deja sin traducir. */
-const isWritten = (message: ChatMessage) => Boolean(message.body && !message.deleted && !message.temporary && !message.once);
+const isWritten = (message: ChatMessage) => Boolean(message.body && !message.unreadable && !message.deleted && !message.temporary && !message.once);
 function eventText(message: ChatMessage, event: ChatEvent): string {
   const { mine } = message;
   const name = message.from?.name ?? '';
@@ -60,7 +64,10 @@ export function ChatsPage({ social }: { social: SocialState }) {
   const [say, toast] = useToast();
   const [picking, setPicking] = useState(false);
   const [grouping, setGrouping] = useState(false);
-  const { data, error, refresh } = useRemote(`chats:${social.userId}`, networkApi.chats);
+  const { data, error, refresh } = useRemote(`chats:${social.userId}`, openChats);
+  const { status } = useSeal();
+  // Al abrir los chats con el código, lo que estaba cerrado se vuelve a leer.
+  useEffect(() => { if (status === 'ready') void refresh(); }, [status, refresh]);
   useIonViewDidEnter(() => { void refresh(); });
   useEffect(() => listenLive(() => { if (window.location.pathname === '/social/mensajes') void refresh(); }), [refresh]);
   const friends = social.overview?.friends ?? [];
@@ -68,7 +75,7 @@ export function ChatsPage({ social }: { social: SocialState }) {
   const start = () => friends.length ? setPicking(true) : say('Agrega a alguien para poder escribirle.');
   return <IonPage className="app-page"><IonContent fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
-    <main className="page-shell sub-page"><NavBar title="Mensajes"><button type="button" aria-label="Mensaje nuevo" onClick={start}><IonIcon icon={createOutline} /></button></NavBar>
+    <main className="page-shell sub-page"><NavBar title="Mensajes"><button type="button" aria-label="Mensaje nuevo" onClick={start}><IonIcon icon={createOutline} /></button></NavBar><SealGate /><CodeNudge />
       {!data ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={6} /> : data.length ? <div className="chat-list">{data.map((chat) => <ChatRow key={chat.person.id} chat={chat} onOpen={() => open(chat.person.id)} />)}</div>
         : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={chatbubbleEllipsesOutline} /></span><h2>Escríbele a alguien</h2><p>Platica con tus amigos, mándales fotos y pónganse de acuerdo para entrenar.</p><button type="button" className="pill-button is-primary" onClick={start}>Mensaje nuevo</button></section>}
     </main></IonContent>
@@ -107,7 +114,8 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const asked = new URLSearchParams(useLocation().search).get('temporal') === '1';
   const [temporary, setTemporary] = useState(asked);
   useEffect(() => { if (asked) setTemporary(true); }, [asked]);
-  const { data: chat, error, refresh, update } = useRemote<Chat>(`chat:${me}:${id}${temporary ? ':temporal' : ''}`, () => temporary ? networkApi.temporaryChat(id) : networkApi.chat(id));
+  const { data: chat, error, refresh, update } = useRemote<Chat>(`chat:${me}:${id}${temporary ? ':temporal' : ''}`, () => temporary ? openTemporary(id) : openChat(id));
+  const seal = useSeal();
   const [older, setOlder] = useState<ChatMessage[]>([]);
   const [ended, setEnded] = useState(false);
   const outbox = useOutbox(me, id);
@@ -124,11 +132,12 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const [once, setOnce] = useState<string | null>(null);
   const [opening, setOpening] = useState('');
   const [info, setInfo] = useState(false);
-  const [reporting, setReporting] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<ChatMessage | null>(null);
   const [away, setAway] = useState(false);
   const [visible, setVisible] = useState(false);
   const [moving, setMoving] = useState<'new' | SharedWorkout | null>(null);
   const [secret, setSecret] = useState(false);
+  const [sealing, setSealing] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const channel = useRef<ReturnType<typeof connectTyping> | null>(null);
@@ -138,6 +147,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   useHiddenTabs();
   useIonViewDidEnter(() => { setVisible(true); setKeyboardAccessory(false); void refresh(); });
   useIonViewWillLeave(() => { setVisible(false); setKeyboardAccessory(true); });
+  useEffect(() => { if (seal.status === 'ready') { setOlder([]); void refresh(); } }, [seal.status, refresh]);
 
   // Lo nuevo llega por señal; el reloj es el respaldo.
   useEffect(() => {
@@ -196,7 +206,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
     if (temporary || ended || loadingOlder.current || !messages.length || (chat?.messages.length ?? 0) < PAGE) return;
     if (element.scrollHeight + element.scrollTop - element.clientHeight > 500) return;
     loadingOlder.current = true;
-    networkApi.chat(id, messages[0].createdAt).then((next) => { if (next.messages.length < PAGE) setEnded(true); setOlder((current) => mergeMessages(next.messages, current)); loadingOlder.current = false; }, () => window.setTimeout(() => { loadingOlder.current = false; }, 3_000));
+    openChat(id, messages[0].createdAt).then((next) => { if (next.messages.length < PAGE) setEnded(true); setOlder((current) => mergeMessages(next.messages, current)); loadingOlder.current = false; }, () => window.setTimeout(() => { loadingOlder.current = false; }, 3_000));
   };
 
   const deliver = async (item: (typeof pending)[number]) => { const reason = await sendOutgoing(me, id, item); if (reason) say(errorText(reason)); };
@@ -206,7 +216,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
       replyTo: reply ? { id: reply.id, mine: reply.mine, name: reply.from?.name, body: reply.body ?? '', hasPhoto: Boolean(reply.photo), hasVoice: Boolean(reply.voice), hasVideo: Boolean(reply.film), deleted: reply.deleted } : null,
       ...(images.length > 1 ? { photos: images } : {}), ...(voice ? { voice: { clip: voice.url, seconds: voice.seconds, peaks: voice.peaks } } : {}), ...(shot ? { film: { video: shot.clip.url, start: shot.start, seconds: shot.length, ratio: shot.clip.width / shot.clip.height, flip: Boolean(shot.clip.flip), muted: shot.muted } } : {}), ...(single ? { once: { opened: false } } : {}), ...(temporary ? { temporary } : {}) };
     setReply(null);
-    void deliver({ message, previews: images, voice, film: shot, state: 'sending', draft: { id: key, body, photo: null, replyTo: message.replyTo?.id ?? null, ref: null, ...(single ? { once: true } : {}), ...(temporary ? { temporary } : {}) } });
+    void deliver({ message, previews: images, voice, film: shot, state: 'sending', draft: { id: key, body, replyTo: message.replyTo?.id ?? null, ref: null, ...(message.replyTo ? { quote: { body: message.replyTo.body.slice(0, 140), photo: message.replyTo.hasPhoto, voice: message.replyTo.hasVoice, video: message.replyTo.hasVideo } } : {}), ...(single ? { once: true } : {}), ...(temporary ? { temporary } : {}) } });
   };
   const sendMedia = ({ photos, film: shot, body, once: single }: ChatMedia) => { setCamera(false); compose({ body, images: shot ? [shot.cover] : photos, film: shot, single }); if (text) clearField(false); };
   const voice = useVoiceNote({ limit: VOICE_SECONDS, onDone: (recording) => compose({ voice: recording }), onError: say });
@@ -223,7 +233,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
       clearField();
       if (body === before.body) return;
       patch(before.id, (message) => ({ ...message, body, edited: true }));
-      networkApi.editMessage(before.id, body).catch((reason) => { patch(before.id, () => before); say(errorText(reason)); });
+      editSealed(id, before, body).then((saved) => patch(before.id, () => saved)).catch((reason) => { patch(before.id, () => before); say(errorText(reason)); });
       return;
     }
     compose({ body });
@@ -233,7 +243,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const see = async (message: ChatMessage) => {
     if (opening) return;
     setOpening(message.id);
-    try { const image = await networkApi.openOnce(message.id); setOnce(image); patch(message.id, (current) => ({ ...current, once: { opened: true } })); } catch (reason) { say(errorText(reason)); void refresh(); } finally { setOpening(''); }
+    try { const image = await openOnce(message.id); setOnce(image); patch(message.id, (current) => ({ ...current, once: { opened: true } })); } catch (reason) { say(errorText(reason)); void refresh(); } finally { setOpening(''); }
   };
   const canFade = Boolean((chat ? chat.open : known) && !isGroup);
   /** Entrar y salir es sólo de quien lo hace, y no borra nada. */
@@ -282,13 +292,16 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
       onDecline={() => { if (message.ref?.type === 'workout') void networkApi.answerWorkout(message.ref.id, false).then(refresh).catch((reason) => say(errorText(reason))); }} />
     : message.ref?.type === 'call' ? <CallCard item={message.ref} mine={message.mine} onCall={() => { if (person && message.ref?.type === 'call') void placeCall(person, message.ref.video, say); }} />
     : message.ref?.type === 'private' ? <PrivateCard item={message.ref} mine={message.mine} name={person?.name ?? ''} onAnswer={(accept) => answerPrivate(message, accept)} onBlock={async () => { await networkApi.mutePrivate(id, true); await refresh(); say('Bloqueado. Ya no recibirás solicitudes privadas de esta persona.'); }} /> : null;
-  const canWrite = chat ? chat.open : Boolean(known);
+  const canWrite = (chat ? chat.open : Boolean(known)) && seal.status !== 'locked' && seal.status !== 'failed';
+  const changed = chat ? (chat.group?.members ?? [chat.person]).filter((member) => member.id !== me && peerState(member.id).changed) : [];
 
   return <IonPage className={`app-page chat-page${temporary ? ' is-temporary' : ''}`}><IonContent fullscreen scrollY={false}><main className="chat-shell">
     <NavBar back="/social/mensajes" title={person ? <button type="button" className="chat-person" onClick={() => { if (isGroup) setInfo(true); else router.push(`/social/persona/${id}`); }}><Avatar person={person} size={36} /><span><strong translate="no">{person.name}<Verified person={person} /><PairFlame streak={chat?.streak} /></strong><small className={typing ? 'is-typing' : ''}>{typing ? 'Escribiendo…' : chat?.group ? membersText(chat.group.members.length) : known?.activeToday ? 'Hoy ya tuvo actividad' : <span translate="no">{`@${person.username}`}</span>}</small></span></button> : ''}>{canFade && person && <><button type="button" aria-label="Llamar" onClick={() => void placeCall(person, false, say)}><IonIcon icon={callOutline} /></button><button type="button" aria-label="Videollamada" onClick={() => void placeCall(person, true, say)}><IonIcon icon={videocamOutline} /></button></>}{chat && <button type="button" aria-label="Opciones del chat" onClick={() => setOptions(true)}><IonIcon icon={ellipsisHorizontal} /></button>}</NavBar>
     {temporary && <div className="chat-room"><IonIcon icon={hourglassOutline} /><span><strong>Chat temporal</strong><small>Cada mensaje dura 24 horas. Para vaciarlo antes, desliza hacia abajo y sostén 5 segundos.</small></span><button type="button" onClick={fade}>Salir</button></div>}
+    <SealGate />{changed.length > 0 && <PeerChanged people={changed} onCompare={isGroup ? undefined : () => setSealing(true)} />}
     <div className="chat-scroll" ref={list} onScroll={scrolled}><div className="chat-messages" role="log" aria-label="Mensajes">
       {!chat && !messages.length ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <div className="social-loading"><IonSpinner aria-label="Cargando" /></div> : !messages.length && person ? <div className="chat-empty"><Avatar person={person} size={76} /><strong translate="no">{person.name}<Verified person={person} /></strong><p>{temporary ? 'Lo que escriban aquí no aparece en el chat normal y se borra en 24 horas.' : 'Todavía no hay mensajes. Rompe el hielo.'}</p></div> : null}
+      {chat && (temporary || ended || (chat.messages.length < PAGE && older.length < PAGE)) && <SealNote onOpen={() => setSealing(true)} />}
       {messages.map((message, index) => {
         const before = messages[index - 1];
         const after = messages[index + 1];
@@ -314,20 +327,21 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
       <div className="chat-field"><textarea ref={field} rows={1} maxLength={2_000} value={text} aria-label="Escribe un mensaje" placeholder={temporary ? 'Mensaje temporal' : 'Mensaje'} onChange={(event) => { setText(event.target.value); if (event.target.value) channel.current?.typing(); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} onKeyDown={(event) => { if (event.key === 'Escape' && editing) { setEditing(null); clearField(); } }} /></div>
       {text.trim() || editing ? <button type="submit" className={`chat-send${text.trim() ? ' is-ready' : ''}`} aria-label={editing ? 'Guardar cambios' : 'Enviar'} disabled={!text.trim()} onPointerDown={(event) => event.preventDefault()}><IonIcon icon={editing ? checkmark : arrowUp} /></button>
         : <button type="button" className="chat-tool chat-mic" aria-label="Grabar nota de voz" onPointerDown={voice.press} onClick={(event) => { if (event.detail === 0) void voice.start(); }}><IonIcon icon={micOutline} /></button>}</form>
-      : chat && <p className="chat-closed">Sólo pueden escribirse quienes son amigos.</p>}
+      : chat && !chat.open && <p className="chat-closed">Sólo pueden escribirse quienes son amigos.</p>}
   </main></IonContent>
     {menu && <MessageMenu message={menu.message} card={cardFor(menu.message)} box={menu.box} group={isGroup} canWrite={canWrite} onEdit={() => { edit(menu.message); setMenu(null); }} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
-      onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onDelete={() => { void remove(menu.message); setMenu(null); }} onReport={() => { setReporting(menu.message.id); setMenu(null); }} />}
+      onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onDelete={() => { void remove(menu.message); setMenu(null); }} onReport={() => { setReporting(menu.message); setMenu(null); }} />}
     <ChatCamera open={camera} name={person?.name ?? ''} canOnce={!isGroup} caption={text} onClose={() => setCamera(false)} onSend={sendMedia} />
     <Sheet open={moving !== null} onClose={() => setMoving(null)}>{moving === 'new' ? person && <ActivityForm weightKg={training.weightKg} friends={[person]} initialFriend={id} onClose={() => setMoving(null)} onSave={(activity, count) => { training.add(activity); setMoving(null); say(count ? 'Guardado en tu historial y enviado.' : 'Guardado en tu historial.'); void refresh(); }} />
       : moving && <AcceptWorkout workout={moving} weightKg={training.weightKg} myId={me} onClose={() => setMoving(null)} onSave={(activity) => { training.add(activity); setMoving(null); say('Quedó en tu historial.'); void refresh(); }} />}</Sheet>
+    {chat && <Sheet open={sealing} onClose={() => setSealing(false)}><ChatSeal chat={chat} id={id} onClose={() => setSealing(false)} /></Sheet>}
     {chat?.private && person && <Sheet open={secret} onClose={() => setSecret(false)}><PrivateSpace person={person} state={chat.private} log={log} onChanged={async (done) => { await refresh(); if (done) say(done); }} onClose={() => setSecret(false)} /></Sheet>}
     {chat?.group && <Sheet open={info} onClose={() => setInfo(false)}><GroupInfo chat={chat} myId={me} friends={social.overview?.friends ?? []} onClose={() => setInfo(false)} onChanged={refresh} onMessage={say} onMuted={() => void setting({ muted: !chat.muted }, chat.muted ? 'Avisos activados.' : 'Chat silenciado.')} onLeft={() => { setInfo(false); window.setTimeout(() => router.push('/social/mensajes', 'back', 'replace'), 300); }} /></Sheet>}
-    <IonActionSheet isOpen={options} onDidDismiss={() => setOptions(false)} buttons={[...(isGroup ? [{ text: 'Información del grupo', handler: () => { window.setTimeout(() => setInfo(true), 250); } }] : []), ...(canFade && !temporary ? [{ text: 'Registrar ejercicio juntos', handler: () => { window.setTimeout(() => setMoving('new'), 250); } }] : []), ...(canFade && chat?.private?.adult ? [{ text: 'Privado', handler: () => { window.setTimeout(() => setSecret(true), 250); } }] : []), ...(canFade ? [{ text: temporary ? 'Salir del chat temporal' : 'Activar chat temporal', handler: fade }] : []), { text: chat?.muted ? 'Activar avisos de este chat' : 'Silenciar este chat', handler: () => { void setting({ muted: !chat?.muted }, chat?.muted ? 'Avisos activados.' : 'Chat silenciado.'); } }, temporary ? { text: 'Vaciar chat temporal', role: 'destructive', handler: () => { void wipe(); } } : { text: 'Vaciar chat para mí', role: 'destructive', handler: () => { void setting({ clear: true }, isGroup ? 'Vaciaste el chat. Los demás conservan el suyo.' : 'Vaciaste el chat. La otra persona conserva el suyo.'); } }, { text: 'Cancelar', role: 'cancel' }]} />
-    <PhotoViewer photo={photo ? photo.list[photo.index] : null} alt="Foto del chat" place={photo && photo.list.length > 1 ? { index: photo.index, count: photo.list.length, onStep: (by) => setPhoto((current) => current && { ...current, index: Math.max(0, Math.min(current.list.length - 1, current.index + by)) }) } : undefined} onClose={() => setPhoto(null)} />
+    <IonActionSheet isOpen={options} onDidDismiss={() => setOptions(false)} buttons={[...(isGroup ? [{ text: 'Información del grupo', handler: () => { window.setTimeout(() => setInfo(true), 250); } }] : []), ...(canFade && !temporary ? [{ text: 'Registrar ejercicio juntos', handler: () => { window.setTimeout(() => setMoving('new'), 250); } }] : []), { text: 'Cifrado del chat', handler: () => { window.setTimeout(() => setSealing(true), 250); } }, ...(canFade && chat?.private?.adult ? [{ text: 'Privado', handler: () => { window.setTimeout(() => setSecret(true), 250); } }] : []), ...(canFade ? [{ text: temporary ? 'Salir del chat temporal' : 'Activar chat temporal', handler: fade }] : []), { text: chat?.muted ? 'Activar avisos de este chat' : 'Silenciar este chat', handler: () => { void setting({ muted: !chat?.muted }, chat?.muted ? 'Avisos activados.' : 'Chat silenciado.'); } }, temporary ? { text: 'Vaciar chat temporal', role: 'destructive', handler: () => { void wipe(); } } : { text: 'Vaciar chat para mí', role: 'destructive', handler: () => { void setting({ clear: true }, isGroup ? 'Vaciaste el chat. Los demás conservan el suyo.' : 'Vaciaste el chat. La otra persona conserva el suyo.'); } }, { text: 'Cancelar', role: 'cancel' }]} />
+    <PhotoViewer photo={useFile(photo ? photo.list[photo.index] : null) || null} alt="Foto del chat" place={photo && photo.list.length > 1 ? { index: photo.index, count: photo.list.length, onStep: (by) => setPhoto((current) => current && { ...current, index: Math.max(0, Math.min(current.list.length - 1, current.index + by)) }) } : undefined} onClose={() => setPhoto(null)} />
     <IonModal className="full-modal is-photo" isOpen={Boolean(once)} onDidDismiss={() => setOnce(null)}>{once && <div className="once-view" onContextMenu={(event) => event.preventDefault()}><img src={once} alt="Foto para ver una vez" draggable={false} /><p>Al cerrar ya no se puede volver a abrir.</p><button type="button" className="media-round" aria-label="Cerrar" onClick={() => setOnce(null)}><IonIcon icon={closeOutline} /></button></div>}</IonModal>
     <IonModal className="full-modal is-photo" isOpen={Boolean(film)} onDidDismiss={() => setFilm(null)}>{film?.film && <FilmView film={film.film} body={film.body ?? ''} onClose={() => setFilm(null)} />}</IonModal>
-    {reporting && <ReportSheet open type="message" id={reporting} onClose={() => setReporting(null)} onDone={() => { setReporting(null); say('Gracias por avisarnos. Lo vamos a revisar.'); }} />}{toast}</IonPage>;
+    {reporting && <ReportSheet open type="message" id={reporting.id} message={reporting} onClose={() => setReporting(null)} onDone={() => { setReporting(null); say('Gracias por avisarnos. Lo vamos a revisar.'); }} />}{toast}</IonPage>;
 }
 
 function dayLabel(day: string): string {
@@ -387,7 +401,7 @@ function Bubble({ message, card, name, group, opening, first, last, readAt, stat
     <span className="bubble-pull" aria-hidden="true"><IonIcon icon={arrowUndo} /></span>
     {from && last && <button type="button" className="bubble-face" aria-label={t`Abrir a ${from.name}`} onClick={() => onPerson(from.id)}><Avatar person={from} size={28} /></button>}
     <div ref={bubble} className={`bubble${(photos.length || message.film) && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.temporary ? ' is-fleeting' : ''}${message.deleted ? ' is-deleted' : ''}${state === 'failed' ? ' is-failed' : ''}`}>{from && first && <strong className={`bubble-name tone-${toneOf(from.id)}`} translate="no">{from.name}</strong>}{card ?? <BubbleBody message={message} name={name} photos={photos} post={post} opening={opening} onOnce={() => { if (usable) onOnce(); }} onFilm={() => { if (usable) onFilm(); }} onPhoto={(url) => { if (usable) onPhoto(url, photos); }} onPost={onPost} />}
-      <span className="bubble-meta">{message.edited && !message.deleted && <span>Editado</span>}<time>{clock(message.createdAt)}</time>{message.mine && !message.deleted && (state === 'sending' ? <IonIcon icon={timeOutline} aria-label="Enviando" /> : state === 'failed' ? <IonIcon icon={alertCircle} aria-label="No se envió" /> : <Ticks message={message} readAt={readAt} />)}</span>
+      <span className="bubble-meta">{message.plain && !message.deleted && <span>Sin cifrar</span>}{message.edited && !message.deleted && <span>Editado</span>}<time>{clock(message.createdAt)}</time>{message.mine && !message.deleted && (state === 'sending' ? <IonIcon icon={timeOutline} aria-label="Enviando" /> : state === 'failed' ? <IonIcon icon={alertCircle} aria-label="No se envió" /> : <Ticks message={message} readAt={readAt} />)}</span>
       {message.reactions && message.reactions.length > 0 && <span className="bubble-reactions">{message.reactions.map((reaction, index) => <IonIcon key={`${reaction.kind}-${index}`} className={`is-${reaction.kind}`} icon={REACTIONS[reaction.kind].icon} aria-label={REACTIONS[reaction.kind].label} />)}</span>}</div>
     {state === 'failed' && <button type="button" className="bubble-retry" onClick={onRetry}>No se envió. Reintentar</button>}</div>;
 }
@@ -396,17 +410,25 @@ const photosOf = (message: ChatMessage): string[] => message.once || message.fil
 
 function BubbleBody({ message, name, photos, post, opening, onOnce, onFilm, onPhoto, onPost }: { message: ChatMessage; name: string; photos: string[]; post: Extract<ChatMessage['ref'], { type: 'post' }> | null; opening?: boolean; onOnce?(): void; onFilm?(): void; onPhoto?(url: string): void; onPost?(id: string, reel: boolean): void }) {
   if (message.deleted) return <p>Mensaje eliminado</p>;
+  if (message.unreadable) return <p className="bubble-sealed"><IonIcon icon={lockClosedOutline} />{message.unreadable === 'locked' ? 'Se envió para otra llave tuya y no se puede leer en este dispositivo.' : 'No pudimos comprobar este mensaje, así que no lo abrimos.'}</p>;
   const { replyTo } = message;
   const shown = photos.slice(0, 4);
   return <>{replyTo && <span className="bubble-quote"><strong translate="no">{replyTo.mine ? translate('Tú') : replyTo.name ?? name}</strong><small translate="no">{replyTo.deleted ? translate('Mensaje eliminado') : replyTo.body || translate(replyTo.hasVideo ? 'Video' : replyTo.hasPhoto ? 'Foto' : replyTo.hasVoice ? 'Nota de voz' : 'Mensaje')}</small></span>}
     {message.ref?.type === 'story' && <span className="bubble-quote"><small>{message.mine ? 'Respondiste a su historia' : 'Respondió a tu historia'}</small></span>}
     {post && (post.post ? <button type="button" className={`bubble-post${post.post.reel ? ' is-reel' : ''}`} onClick={() => onPost?.(post.id, Boolean(post.post?.reel))}><span className="bubble-post-head"><Avatar person={post.post.author} size={24} /><strong translate="no">{post.post.author.name}<Verified person={post.post.author} /></strong></span>{post.post.photo && <img src={stableUrl(post.post.photo)} alt="Foto de la publicación" draggable={false} />}{post.post.card && !post.post.photo && <CardArt card={post.post.card} small />}{post.post.body && <small translate="no">{post.post.body}</small>}</button> : <span className="bubble-quote"><small>Esta publicación ya no está disponible.</small></span>)}
     {message.once && <button type="button" className="bubble-once" disabled={message.mine || message.once.opened || opening} onClick={onOnce}>{opening ? <IonSpinner /> : <IonIcon icon={message.once.opened ? eyeOffOutline : eyeOutline} />}<span>{message.once.opened ? message.mine ? 'La abrió' : 'Ya la abriste' : message.mine ? 'Foto para ver una vez' : 'Toca para ver una vez'}</span></button>}
-    {message.film && <button type="button" className="bubble-photo bubble-film" aria-label="Ver video" onClick={onFilm}>{message.photo && <img src={stableUrl(message.photo)} alt="" draggable={false} />}<IonIcon icon={playSharp} /><small>{lasted(message.film.seconds)}</small></button>}
-    {message.voice && <VoicePlayer note={{ ...message.voice, clip: message.voice.clip.startsWith('blob:') ? message.voice.clip : stableUrl(message.voice.clip) }} />}
-    {shown.length === 1 ? <button type="button" className="bubble-photo" aria-label="Ver foto" onClick={() => onPhoto?.(shown[0])}><img src={shown[0]} alt="Foto del chat" draggable={false} /></button>
-      : shown.length > 1 && <div className={`bubble-album is-${shown.length}`}>{shown.map((url, index) => <button type="button" key={url} aria-label={t`Foto ${index + 1} de ${photos.length}`} onClick={() => onPhoto?.(url)}><img src={url} alt="" draggable={false} />{index === 3 && photos.length > 4 && <b translate="no">{`+${photos.length - 4}`}</b>}</button>)}</div>}
+    {message.film && <button type="button" className="bubble-photo bubble-film" aria-label="Ver video" onClick={onFilm}>{message.photo && <SealedPhoto src={message.photo} alt="" />}<IonIcon icon={playSharp} /><small>{lasted(message.film.seconds)}</small></button>}
+    {message.voice && <VoicePlayer note={message.voice} link={() => openRef(message.voice!.clip)} />}
+    {shown.length === 1 ? <button type="button" className="bubble-photo" aria-label="Ver foto" onClick={() => onPhoto?.(shown[0])}><SealedPhoto src={shown[0]} alt="Foto del chat" /></button>
+      : shown.length > 1 && <div className={`bubble-album is-${shown.length}`}>{shown.map((url, index) => <button type="button" key={url} aria-label={t`Foto ${index + 1} de ${photos.length}`} onClick={() => onPhoto?.(url)}><SealedPhoto src={url} alt="" />{index === 3 && photos.length > 4 && <b translate="no">{`+${photos.length - 4}`}</b>}</button>)}</div>}
     {message.body && <><p translate="no"><Rich text={message.body} /></p><ProductCardIn text={message.body} /></>}</>;
+}
+
+/** Se abre en el dispositivo; mientras, guarda su lugar. */
+function SealedPhoto({ src, alt }: { src: string; alt: string }) {
+  const url = useFile(src);
+  if (url) return <img src={url} alt={alt} draggable={false} />;
+  return <span className="photo-wait">{url === null ? <small>No se pudo abrir la foto</small> : <IonSpinner aria-label="Cargando" />}</span>;
 }
 
 /** Registro de una llamada; tocarlo vuelve a llamar. */
@@ -418,9 +440,10 @@ function CallCard({ item, mine, onCall }: { item: CallRef; mine: boolean; onCall
 function FilmView({ film, body, onClose }: { film: NonNullable<ChatMessage['film']>; body: string; onClose(): void }) {
   const video = useRef<HTMLVideoElement>(null);
   const { start = 0, seconds } = film;
-  useEffect(() => { const element = video.current; if (!element) return; element.currentTime = start; void element.play().catch(() => undefined); }, [start]);
+  const url = useFile(film.video);
+  useEffect(() => { const element = video.current; if (!element || !url) return; element.currentTime = start; void element.play().catch(() => undefined); }, [start, url]);
   // En la web el archivo puede venir completo: sólo se enseña la parte elegida.
-  return <div className="film-view"><video ref={video} src={film.video.startsWith('blob:') || film.video.startsWith('capacitor') ? film.video : stableUrl(film.video)} controls playsInline muted={film.muted} style={film.flip ? { transform: 'scaleX(-1)' } : undefined} onTimeUpdate={(event) => { const element = event.currentTarget; if (element.currentTime > start + seconds + .15) { element.pause(); element.currentTime = start; } }} />{body && <p translate="no">{body}</p>}<button type="button" className="media-round" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div>;
+  return <div className="film-view">{!url && <span className="photo-wait">{url === null ? <small>No se pudo abrir el video</small> : <IonSpinner aria-label="Cargando" />}</span>}<video ref={video} src={url || undefined} controls playsInline muted={film.muted} style={film.flip ? { transform: 'scaleX(-1)' } : undefined} onTimeUpdate={(event) => { const element = event.currentTarget; if (element.currentTime > start + seconds + .15) { element.pause(); element.currentTime = start; } }} />{body && <p translate="no">{body}</p>}<button type="button" className="media-round" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div>;
 }
 
 /** El mensaje se levanta en su lugar, con reacciones arriba y acciones abajo. */
@@ -428,7 +451,7 @@ function MessageMenu({ message, card, box, group, canWrite, onEdit, onReact, onR
   const actions = [
     ...(canWrite ? [{ label: 'Responder', icon: arrowUndo, run: onReply, danger: false }] : []),
     ...(canWrite && canEdit(message) && !message.film ? [{ label: 'Editar', icon: pencilOutline, run: onEdit, danger: false }] : []),
-    ...(message.body && !message.temporary ? [{ label: 'Copiar', icon: copyOutline, run: onCopy, danger: false }] : []),
+    ...(message.body && !message.unreadable && !message.temporary ? [{ label: 'Copiar', icon: copyOutline, run: onCopy, danger: false }] : []),
     message.ref?.type === 'call' ? null : message.mine ? { label: group ? 'Eliminar para todos' : 'Eliminar para ambos', icon: trashOutline, run: onDelete, danger: true } : { label: 'Reportar', icon: flagOutline, run: onReport, danger: true },
   ].filter((action) => action !== null);
   const below = actions.length * 46 + 12;

@@ -5,6 +5,8 @@ import { captureInvite, clearInvite, clearPendingUsername, INVITE_EVENT, pending
 import { setBadge, setUpInbox, showNotices } from '../services/inbox';
 import { connectLive, emitLive, isLive, listenLive } from '../services/live';
 import { networkApi } from '../services/network';
+import { sealOldMessages } from '../seal/chats';
+import { readySeal, setSealUser } from '../seal/keys';
 import { forgetSocial } from '../social/data';
 
 const PUBLISH_DELAY_MS = 1_500;
@@ -23,6 +25,8 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
   const [loading, setLoading] = useState(false);
   const user = useRef(userId);
   user.current = userId;
+  // Antes de pintar: los chats que se abran ya saben de quién es la llave.
+  useMemo(() => setSealUser(userId), [userId]);
   const order = useRef(0);
   const published = useRef('');
   const overview = state && state.owner === userId ? state.overview : null;
@@ -155,6 +159,13 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
     window.addEventListener('vitamate:native-resume', resume);
     return () => { disconnect(); stop(); window.clearInterval(timer); window.removeEventListener('vitamate:native-resume', resume); };
   }, [hasUsername, userId, check]);
+  // La llave de los chats queda lista al entrar, y lo escrito antes del cifrado se cierra sin estorbar.
+  useEffect(() => {
+    if (!hasUsername || !userId) return undefined;
+    void readySeal().catch(() => undefined);
+    const timer = window.setTimeout(() => void sealOldMessages(), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [hasUsername, userId]);
   useEffect(() => () => { forgetSocial(); setCounts({ notices: 0, chats: 0 }); }, [userId]);
 
   const waiting = overview ? overview.incoming.length + overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0;
