@@ -18,19 +18,20 @@ export interface StoredCoachMemory {
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-async function ensureThread(userId: string): Promise<{ id: string; conversationSummary: string; summarizedMessageCount: number }> {
+async function ensureThread(userId: string): Promise<{ id: string; conversationSummary: string; summarizedMessageCount: number; forgottenAt: string | null }> {
   const supabase = requireSupabase();
   const now = new Date().toISOString();
   const { data, error } = await supabase
     .from('coach_threads')
     .upsert({ user_id: userId, updated_at: now }, { onConflict: 'user_id' })
-    .select('id,conversation_summary,summarized_message_count')
+    .select('id,conversation_summary,summarized_message_count,forgotten_at')
     .single();
   if (error) throw error;
   return {
     id: String(data.id),
     conversationSummary: String(data.conversation_summary ?? ''),
     summarizedMessageCount: Number(data.summarized_message_count ?? 0),
+    forgottenAt: data.forgotten_at ? String(data.forgotten_at) : null,
   };
 }
 
@@ -41,6 +42,7 @@ export async function loadCoachState(userId: string, messageLimit = 10): Promise
   conversationSummary: string;
   totalMessageCount: number;
   summarizedMessageCount: number;
+  forgottenAt: string | null;
 }> {
   const supabase = requireSupabase();
   const thread = await ensureThread(userId);
@@ -74,6 +76,7 @@ export async function loadCoachState(userId: string, messageLimit = 10): Promise
     conversationSummary: thread.conversationSummary,
     totalMessageCount: messageCount ?? 0,
     summarizedMessageCount: thread.summarizedMessageCount,
+    forgottenAt: thread.forgottenAt,
   };
 }
 
@@ -215,4 +218,25 @@ export async function seedCoachMemories(userId: string, memories: Array<{
   }));
   const { error } = await supabase.from('coach_memories').upsert(rows, { onConflict: 'user_id,memory_key' });
   if (error) throw error;
+}
+
+/** La conversación y su resumen se borran juntos: si no, el resumen la seguiría contando. */
+export async function clearCoachConversation(userId: string, forget: boolean): Promise<void> {
+  const supabase = requireSupabase();
+  const now = new Date().toISOString();
+  const { error: threadError } = await supabase.from('coach_threads').upsert({ user_id: userId, conversation_summary: '', summarized_message_count: 0, updated_at: now, cleared_at: now, ...(forget ? { forgotten_at: now } : {}) }, { onConflict: 'user_id' });
+  if (threadError) throw threadError;
+  if (forget) {
+    const { error } = await supabase.from('coach_memories').delete().eq('user_id', userId);
+    if (error) throw error;
+  }
+  const { error } = await supabase.from('coach_messages').delete().eq('user_id', userId);
+  if (error) throw error;
+}
+
+/** Con estas fechas, los otros teléfonos quitan lo que se borró aquí. */
+export async function coachClearedAt(userId: string): Promise<{ clearedAt: string | null; forgottenAt: string | null }> {
+  const { data, error } = await requireSupabase().from('coach_threads').select('cleared_at,forgotten_at').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return { clearedAt: data?.cleared_at ? String(data.cleared_at) : null, forgottenAt: data?.forgotten_at ? String(data.forgotten_at) : null };
 }

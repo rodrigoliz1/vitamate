@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { BrevoAuthEmailProvider, BrevoDeliveryError } from '../providers/brevoAuthEmail.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
+import { removeAllPhotos } from '../services/socialMedia.js';
 import { requireUser } from '../services/auth.js';
 import { requireSupabase } from '../services/supabase.js';
 
@@ -39,6 +40,8 @@ export async function authRoutes(app: FastifyInstance) {
       const subscriptions = await stripe.subscriptions.list({ customer: billingCustomer.stripe_customer_id, status: 'all', limit: 100 });
       await Promise.all(subscriptions.data.filter((subscription) => !['canceled', 'incomplete_expired'].includes(subscription.status)).map((subscription) => stripe.subscriptions.cancel(subscription.id)));
     }
+    // La base borra en cascada; las fotos viven en el almacén y se quitan aparte.
+    await removeAllPhotos(userId);
     const { error } = await db.auth.admin.deleteUser(userId);
     if (error) throw error;
     return reply.code(200).send({ deleted: true });

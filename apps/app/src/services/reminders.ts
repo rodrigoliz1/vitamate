@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications, Weekday, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import { Preferences } from '@capacitor/preferences';
-import { translate } from '@vitamate/domain';
+import { isSocialPath, translate } from '@vitamate/domain';
 import type { WellnessReminder } from '../models/reminders';
 
 const storedIdsKey = 'vitamate.reminder.notification-ids.v1';
@@ -57,7 +57,7 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
 
 function navigateFromNotification(path = '/recordatorios') {
   const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy', '/logros', '/ajustes']);
-  const destination = allowed.has(path) ? path : '/recordatorios';
+  const destination = allowed.has(path) || isSocialPath(path) ? path : '/recordatorios';
   window.history.pushState({}, '', destination);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

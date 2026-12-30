@@ -38,11 +38,6 @@ async function persistNormalizedHistory(userId: string, snapshot: VitamateSnapsh
   }));
   if (sleepEntries.length) { const { error } = await supabase.from('sleep_entries').upsert(sleepEntries); if (error) throw error; }
 
-  const coachMessages = snapshot.coachMessages.filter((message) => uuidPattern.test(message.id)).map((message) => ({
-    id: message.id, user_id: userId, role: message.role, content: message.content, created_at: message.createdAt,
-  }));
-  if (coachMessages.length) { const { error } = await supabase.from('coach_messages').upsert(coachMessages); if (error) throw error; }
-
   const healthDocuments = snapshot.healthDocuments.filter((document) => uuidPattern.test(document.id)).map((document) => ({
     id: document.id, user_id: userId, filename: document.filename, mime_type: document.mimeType,
     summary: document.summary, uploaded_at: document.uploadedAt,

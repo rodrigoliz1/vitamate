@@ -19,7 +19,7 @@ export const socialApi = {
   cheer: (id: string, kind: CheerKind) => send('POST', `/friends/${id}/cheers`, { kind }),
   readCheers: () => send('POST', '/cheers/read'),
   createChallenge: (challenge: NewChallenge) => send('POST', '/challenges', { ...challenge, today: localDateKey() }),
-  joinChallenge: (id: string) => send('POST', `/challenges/${id}/join`, { today: localDateKey() }),
+  joinChallenge: (id: string, creator?: string) => send('POST', `/challenges/${id}/join`, { today: localDateKey(), creator }),
   leaveChallenge: (id: string) => send('DELETE', `/challenges/${id}/membership`),
 };
 

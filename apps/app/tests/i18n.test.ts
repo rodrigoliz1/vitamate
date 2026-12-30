@@ -7,7 +7,7 @@ import { english } from '../src/i18n/en.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Texto para el modelo de IA, errores internos o consultas CSS: nunca se muestran.
-const INTERNAL = /^(Analiza la imagen antes|Descripción modificada|Totales ajustados|mealType|activityType|difficulty|Token efímero|Voz inesperada|This is the opening|VC$|Enter$|Notification$|input, textarea|\(prefers)|<|px |rgba/;
+const INTERNAL = /^(Analiza la imagen antes|Descripción modificada|Totales ajustados|mealType|activityType|difficulty|Token efímero|Voz inesperada|This is the opening|VC$|Enter$|Notification$|input, textarea|\(prefers|transform )|<|px |rgba/;
 const files = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? (entry.name === 'i18n' ? [] : files(`${folder}/${entry.name}`)) : /\.tsx?$/.test(entry.name) && !/\.d\.ts$| 2\./.test(entry.name) ? [`${folder}/${entry.name}`] : []);
 

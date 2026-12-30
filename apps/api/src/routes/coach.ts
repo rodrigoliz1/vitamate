@@ -3,7 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OpenAiCoachProvider } from '../providers/openaiCoach.js';
 import { compactRealtimeCoachContext, compactCoachContext, selectRelevantMemories } from '../providers/coachContext.js';
-import { listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, seedCoachMemories } from '../repositories/coachRepository.js';
+import { clearCoachConversation, coachClearedAt, listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, seedCoachMemories } from '../repositories/coachRepository.js';
+import { requireUser } from '../services/auth.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { recalculateMealFromSources } from '../services/coachDeterministic.js';
 import { estimateMealWithAi } from '../services/mealEstimator.js';
@@ -219,6 +220,10 @@ const bodySchema = z.object({
     .optional(),
   /** Versión de acciones que entiende la app; sin ella, las cinco originales. */
   actionsVersion: z.number().int().min(1).max(100).default(1),
+  /** Chat temporal: ni lee lo anterior ni guarda lo que se diga. */
+  temporary: z.boolean().default(false),
+  /** Voz de la llamada; acompaña a la foto que eligió la persona. */
+  voice: z.enum(['marin', 'cedar']).default('marin'),
   records: z.object({
     meals: z.array(z.object({ id: recordId, name: z.string().max(300), mealType: z.string().max(20), occurredAt: z.string().datetime(), calories: finiteNumber, proteinG: finiteNumber })).max(12),
     workouts: z.array(z.object({ id: recordId, title: z.string().max(200), completedAt: z.string().datetime(), durationMinutes: finiteNumber, editable: z.boolean() })).max(6),
@@ -294,6 +299,7 @@ const executeActionSchema = z.object({
   sourceMessageId: z.string().uuid().optional(),
   sourceCallTurnId: z.string().trim().min(1).max(160).optional(),
   callId: z.string().uuid().optional(),
+  temporary: z.boolean().optional(),
 }).superRefine((value, context) => {
   if (value.source === 'TEXT' && !value.sourceMessageId) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceMessageId'], message: 'La operación de chat requiere sourceMessageId.' });
@@ -363,6 +369,7 @@ export async function coachRoutes(app: FastifyInstance) {
     try {
       return {
         messages: await listCoachMessages(userId, query.limit, query.before),
+        ...(await coachClearedAt(userId)),
         persisted: true,
       };
     } catch (error) {
@@ -392,16 +399,19 @@ export async function coachRoutes(app: FastifyInstance) {
     const body = bodySchema.parse(request.body);
     const safetyIdentifier = createHash('sha256').update(`vitamate:${userId}`).digest('hex');
     let durableState = null;
-    if (userId) {
+    if (userId && !body.temporary) {
       try {
         durableState = await loadCoachState(userId);
       } catch (error) {
         request.log.error({ error, userId }, 'No fue posible cargar el historial durable de VITACOACH; se usará el contexto local.');
       }
     }
-    if (userId && durableState && !durableState.memories.length && body.memory.length) {
-      await seedCoachMemories(userId, body.memory);
-      durableState.memories = body.memory.map((memory) => ({
+    // Otro teléfono puede conservar recuerdos que la persona ya pidió olvidar.
+    const forgottenAt = durableState?.forgottenAt ? Date.parse(durableState.forgottenAt) : 0;
+    const localMemories = body.memory.filter(({ updatedAt }) => Date.parse(updatedAt) > forgottenAt);
+    if (userId && durableState && !durableState.memories.length && localMemories.length) {
+      await seedCoachMemories(userId, localMemories);
+      durableState.memories = localMemories.map((memory) => ({
         key: memory.key,
         category: memory.category,
         content: memory.content,
@@ -416,7 +426,7 @@ export async function coachRoutes(app: FastifyInstance) {
       message: body.message,
       attachment: { imageDataUrl: body.imageDataUrl, document: body.document },
       memories: durableState?.memories ??
-          body.memory.map((memory) => ({
+          (body.temporary ? [] : body.memory).map((memory) => ({
             key: memory.key,
             category: memory.category,
             content: memory.content,
@@ -500,8 +510,16 @@ export async function coachRoutes(app: FastifyInstance) {
       quickReplies: response.quickReplies ?? [],
       assistantMessage: persisted?.assistantMessage ?? fallbackAssistantMessage,
       memoryUpdated: persisted?.memoryUpdated ?? false,
-      memoryUpdates: response.memoryUpdates,
+      memoryUpdates: body.temporary ? [] : response.memoryUpdates,
     };
+  });
+
+  /** Limpia la conversación; `forget` borra también lo que VITACOACH recordaba. */
+  app.delete('/v1/coach/messages', async (request) => {
+    const { userId } = await requireUser(request);
+    const { forget } = z.object({ forget: z.enum(['true', 'false']).default('false') }).parse(request.query);
+    await clearCoachConversation(userId, forget === 'true');
+    return { cleared: true };
   });
 
   app.post('/v1/coach/calls', async (request, reply) => {
@@ -679,7 +697,7 @@ Nunca sugieras alimentos de user.allergies. No diagnostiques ni prescribas, no a
                   interrupt_response: true,
                 },
               },
-              output: { voice: config.OPENAI_REALTIME_VOICE },
+              output: { voice: context.voice },
             },
             tools: actionTools(actionTypesFor(context.actionsVersion)),
             tool_choice: 'auto',

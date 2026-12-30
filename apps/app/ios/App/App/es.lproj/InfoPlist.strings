@@ -1,5 +1,5 @@
-"NSCameraUsageDescription" = "VITAMATE usa la cámara para analizar alimentos, escanear códigos de barras y adjuntar imágenes a VITACOACH.";
+"NSCameraUsageDescription" = "VITAMATE usa la cámara para analizar alimentos, escanear códigos de barras, adjuntar imágenes a VITACOACH y compartir fotos con tus amigos.";
 "NSHealthShareUsageDescription" = "VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento.";
 "NSMicrophoneUsageDescription" = "VITAMATE usa el micrófono durante tus llamadas privadas con VITACOACH.";
 "NSPhotoLibraryAddUsageDescription" = "VITAMATE guarda en tus Fotos las imágenes de logros que decidas compartir.";
-"NSPhotoLibraryUsageDescription" = "VITAMATE accede a las fotos que selecciones para analizar alimentos y compartir imágenes con VITACOACH.";
+"NSPhotoLibraryUsageDescription" = "VITAMATE accede a las fotos que selecciones para analizar alimentos y compartir imágenes con VITACOACH o con tus amigos.";

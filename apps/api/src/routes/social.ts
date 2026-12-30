@@ -5,9 +5,10 @@ import { socialRepository as social } from '../repositories/socialRepository.js'
 import { requireUser } from '../services/auth.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { emailFriendRequest } from '../services/friendRequestEmail.js';
-import { notifySocial } from '../services/socialNotices.js';
+import { withPhotos } from '../services/socialMedia.js';
+import { pushPending } from '../services/socialNotices.js';
 
-const id = z.string().uuid();
+export const id = z.string().uuid();
 const username = z.string().max(40).transform(normalizeUsername).refine(isUsername);
 const dayKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => Number.isFinite(Date.parse(`${value}T00:00:00Z`)));
 /** El día lo pone el teléfono (zona horaria), pero no puede alejarse del real. */
@@ -30,14 +31,17 @@ export const challengeSchema = z.object({
   today,
 }).refine(({ mode, metric, target }) => mode === 'versus' || metric === 'plan' || target !== null);
 
-const tooMany = () => Object.assign(new Error('Vas muy rápido. Espera un momento e inténtalo de nuevo.'), { statusCode: 429, code: 'RATE_LIMITED' });
+export const tooMany = () => Object.assign(new Error('Vas muy rápido. Espera un momento e inténtalo de nuevo.'), { statusCode: 429, code: 'RATE_LIMITED' });
+
+/** Quién llama, con límite por minuto y por tipo de acción. */
+export async function socialMember(request: FastifyRequest, action: string, limit = 120): Promise<string> {
+  const { userId } = await requireUser(request);
+  if (!await allowPersistentRequest(`social:${action}:${userId}`, limit)) throw tooMany();
+  return userId;
+}
 
 export async function socialRoutes(app: FastifyInstance) {
-  const member = async (request: FastifyRequest, action: string, limit = 60) => {
-    const { userId } = await requireUser(request);
-    if (!await allowPersistentRequest(`social:${action}:${userId}`, limit)) throw tooMany();
-    return userId;
-  };
+  const member = socialMember;
   const other = (request: FastifyRequest) => id.parse((request.params as { id: string }).id);
 
   // Sin sesión: se elige antes de crear la cuenta. Sólo dice si está libre.
@@ -55,7 +59,7 @@ export async function socialRoutes(app: FastifyInstance) {
 
   app.get('/v1/social', async (request) => {
     const user = await member(request, 'read');
-    return social.overview(user, today.parse((request.query as { today?: string }).today));
+    return withPhotos(await social.overview(user, today.parse((request.query as { today?: string }).today)));
   });
   app.put('/v1/social/activity', async (request) => {
     const user = await member(request, 'activity', 30);
@@ -80,19 +84,19 @@ export async function socialRoutes(app: FastifyInstance) {
     const body = z.object({ username }).parse(request.body);
     const { status, userId, isNew } = await social.request(user, body.username);
     if (isNew) await Promise.all([
-      notifySocial(user, [userId], { type: status === 'accepted' ? 'accepted' : 'request' }),
+      pushPending([userId]),
       status === 'pending' ? emailFriendRequest(user, userId) : undefined,
     ]);
     return { status };
   });
   app.get('/v1/social/requests/:id', async (request) => {
     const user = await member(request, 'read');
-    return social.requestCard(user, other(request), today.parse((request.query as { today?: string }).today));
+    return withPhotos(await social.requestCard(user, other(request), today.parse((request.query as { today?: string }).today)));
   });
   app.post('/v1/social/friends/:id/accept', async (request) => {
     const user = await member(request, 'friends');
     await social.accept(user, other(request));
-    await notifySocial(user, [other(request)], { type: 'accepted' });
+    await pushPending([other(request)]);
     return { accepted: true };
   });
   app.delete('/v1/social/friends/:id', async (request) => {
@@ -114,7 +118,7 @@ export async function socialRoutes(app: FastifyInstance) {
     const user = await member(request, 'cheer', 20);
     const { kind } = z.object({ kind: z.enum(['great', 'streak', 'train', 'steady', 'congrats', 'rest']) }).parse(request.body);
     await social.cheer(user, other(request), kind);
-    await notifySocial(user, [other(request)], { type: 'cheer', kind });
+    await pushPending([other(request)]);
     return { sent: true };
   });
   app.post('/v1/social/cheers/read', async (request) => {
@@ -126,12 +130,14 @@ export async function socialRoutes(app: FastifyInstance) {
     const user = await member(request, 'challenge', 10);
     const { today: day, ...challenge } = challengeSchema.parse(request.body);
     const challengeId = await social.createChallenge(user, challenge, day);
-    await notifySocial(user, challenge.friendIds, { type: 'challenge' });
+    await pushPending(challenge.friendIds);
     return { id: challengeId };
   });
   app.post('/v1/social/challenges/:id/join', async (request) => {
     const user = await member(request, 'challenge-answer', 20);
     await social.joinChallenge(user, other(request), today.parse((request.body as { today?: string } | undefined)?.today));
+    const { creator } = z.object({ creator: id.optional() }).parse(request.body ?? {});
+    if (creator) await pushPending([creator]);
     return { joined: true };
   });
   app.delete('/v1/social/challenges/:id/membership', async (request) => {

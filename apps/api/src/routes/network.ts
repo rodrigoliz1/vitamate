@@ -1,0 +1,210 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { isUsername, normalizeUsername } from '@vitamate/domain';
+import { z } from 'zod';
+import { networkRepository as network } from '../repositories/networkRepository.js';
+import { allowPersistentRequest } from '../services/rateLimit.js';
+import { checkContent, removePhotos, storePhoto, withPhotos } from '../services/socialMedia.js';
+import { phoneNotice, pushPending } from '../services/socialNotices.js';
+import { id, socialMember, today, tooMany } from './social.js';
+
+const text = (max: number) => z.string().transform((value) => value.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).pipe(z.string().max(max));
+const audience = z.enum(['followers', 'friends']);
+const moment = z.string().datetime({ offset: true }).nullable().default(null);
+const small = (max: number) => z.number().int().min(0).max(max);
+
+export const cardSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('streak'), days: small(100_000) }),
+  z.object({ kind: z.literal('week'), sessions: small(50), target: z.number().int().min(1).max(7) }),
+  z.object({ kind: z.literal('workout'), title: z.string().trim().min(1).max(80), minutes: small(1_440), exercises: small(60) }),
+  z.object({ kind: z.literal('trophy'), title: z.string().trim().min(1).max(80), detail: z.string().trim().max(120), icon: z.string().regex(/^[a-z_-]{1,30}$/i), tier: small(12) }),
+]);
+
+export async function networkRoutes(app: FastifyInstance) {
+  const param = (request: FastifyRequest) => id.parse((request.params as { id: string }).id);
+  /** Sólo se pueden usar fotos que subió la misma persona. */
+  const own = (user: string) => z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/).refine((path) => path.startsWith(`${user}/`));
+
+  app.post('/v1/social/media', { bodyLimit: 5_000_000 }, async (request) => {
+    const user = await socialMember(request, 'media', 20);
+    const { photo } = z.object({ photo: z.string().max(4_800_000) }).parse(request.body);
+    return { path: await storePhoto(user, photo) };
+  });
+
+  // Perfiles
+  app.get('/v1/social/people/:id', async (request) => {
+    const user = await socialMember(request, 'read');
+    return withPhotos(await network.profile(user, param(request), today.parse((request.query as { today?: string }).today)));
+  });
+  app.put('/v1/social/profile', async (request) => {
+    const user = await socialMember(request, 'profile', 20);
+    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people'])).max(4) }).partial().parse(request.body);
+    if (changes.bio) await checkContent({ text: changes.bio });
+    await removePhotos([await network.updateProfile(user, changes)]);
+    return { saved: true };
+  });
+  app.get('/v1/social/people/:id/:kind', async (request) => {
+    const user = await socialMember(request, 'read');
+    const { kind } = z.object({ kind: z.enum(['followers', 'following']) }).parse(request.params);
+    const { offset } = z.object({ offset: z.coerce.number().int().min(0).max(100_000).default(0) }).parse(request.query);
+    return { people: await withPhotos(await network.connections(user, param(request), kind, offset)) };
+  });
+  app.put('/v1/social/follows/:id', async (request) => {
+    const user = await socialMember(request, 'follow', 30);
+    await network.follow(user, param(request), true);
+    await pushPending([param(request)]);
+    return { following: true };
+  });
+  app.delete('/v1/social/follows/:id', async (request) => {
+    await network.follow(await socialMember(request, 'follow', 30), param(request), false);
+    return { following: false };
+  });
+  app.delete('/v1/social/followers/:id', async (request) => {
+    await network.removeFollower(await socialMember(request, 'follow', 30), param(request));
+    return { removed: true };
+  });
+  app.get('/v1/social/search', async (request) => {
+    const user = await socialMember(request, 'search', 40);
+    const query = normalizeUsername((request.query as { q?: string }).q ?? '');
+    if (!query) return { people: await withPhotos(await network.suggestions(user)) };
+    return { people: isUsername(query) ? await withPhotos(await network.search(user, query)) : [] };
+  });
+
+  // Publicaciones
+  app.get('/v1/social/posts', async (request) => {
+    const user = await socialMember(request, 'read');
+    const { author, before } = z.object({ author: id.nullable().default(null), before: moment }).parse(request.query);
+    return { posts: await withPhotos(await network.feed(user, author, before)) };
+  });
+  app.post('/v1/social/posts', async (request) => {
+    const user = await socialMember(request, 'post', 10);
+    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience })
+      .refine(({ body, photos, card }) => body || photos.length || card).parse(request.body);
+    await checkContent({ text: [post.body, post.card && 'title' in post.card ? post.card.title : ''].join('\n') });
+    return withPhotos(await network.createPost(user, post));
+  });
+  app.get('/v1/social/posts/:id', async (request) => withPhotos(await network.post(await socialMember(request, 'read'), param(request))));
+  app.delete('/v1/social/posts/:id', async (request) => {
+    await removePhotos(await network.deletePost(await socialMember(request, 'post', 20), param(request)));
+    return { deleted: true };
+  });
+  app.get('/v1/social/posts/:id/likes', async (request) => ({ people: await withPhotos(await network.likers(await socialMember(request, 'read'), param(request))) }));
+  app.put('/v1/social/posts/:id/like', async (request) => {
+    const { on, author } = z.object({ on: z.boolean(), author: id.optional() }).parse(request.body);
+    await network.like(await socialMember(request, 'like', 90), param(request), on);
+    if (on && author) await pushPending([author]);
+    return { liked: on };
+  });
+  app.post('/v1/social/posts/:id/comments', async (request) => {
+    const user = await socialMember(request, 'comment', 20);
+    const { body, author } = z.object({ body: text(500).refine(Boolean), author: id.optional() }).parse(request.body);
+    await checkContent({ text: body });
+    const comment = await network.comment(user, param(request), body);
+    if (author) await pushPending([author]);
+    return withPhotos(comment);
+  });
+  app.delete('/v1/social/comments/:id', async (request) => {
+    await network.deleteComment(await socialMember(request, 'comment', 30), param(request));
+    return { deleted: true };
+  });
+
+  // Historias
+  app.get('/v1/social/stories', async (request) => ({ groups: await withPhotos(await network.stories(await socialMember(request, 'read'))) }));
+  app.post('/v1/social/stories', async (request) => {
+    const user = await socialMember(request, 'post', 10);
+    const story = z.object({ photo: own(user).nullable().default(null), body: text(200).default(''), tone: small(5).default(0), audience }).refine(({ photo, body }) => photo || body).parse(request.body);
+    await checkContent({ text: story.body });
+    const storyId = await network.createStory(user, story);
+    await network.purgeStories(user).then(removePhotos).catch(() => undefined);
+    return { id: storyId };
+  });
+  app.delete('/v1/social/stories/:id', async (request) => {
+    await removePhotos(await network.deleteStory(await socialMember(request, 'post', 20), param(request)));
+    return { deleted: true };
+  });
+  app.post('/v1/social/stories/:id/view', async (request) => {
+    const user = await socialMember(request, 'story-view', 200);
+    const { liked, author } = z.object({ liked: z.boolean().nullable().default(null), author: id.optional() }).parse(request.body ?? {});
+    await network.seeStory(user, param(request), liked);
+    if (liked && author) await pushPending([author]);
+    return { seen: true };
+  });
+  app.get('/v1/social/stories/:id/views', async (request) => ({ people: await withPhotos(await network.storyViewers(await socialMember(request, 'read'), param(request))) }));
+
+  // Mensajes
+  app.get('/v1/social/chats', async (request) => ({ chats: await withPhotos(await network.chats(await socialMember(request, 'read'))) }));
+  app.get('/v1/social/chats/:id', async (request) => {
+    const user = await socialMember(request, 'chat', 120);
+    const { before } = z.object({ before: moment }).parse(request.query);
+    return withPhotos(await network.chat(user, param(request), before));
+  });
+  app.post('/v1/social/chats/:id/messages', async (request) => {
+    const user = await socialMember(request, 'message', 60);
+    const message = z.object({
+      id, body: text(2_000).default(''), photo: own(user).nullable().default(null), replyTo: id.nullable().default(null),
+      ref: z.object({ type: z.enum(['post', 'story']), id }).nullable().default(null),
+    }).refine(({ body, photo, ref }) => body || photo || ref).parse(request.body);
+    const sent = await network.send(user, param(request), message);
+    await pushPending([param(request)]);
+    return withPhotos(sent);
+  });
+  app.post('/v1/social/chats/:id/read', async (request) => {
+    const { at } = z.object({ at: z.string().datetime({ offset: true }) }).parse(request.body);
+    await network.readChat(await socialMember(request, 'chat', 120), param(request), at);
+    return { read: true };
+  });
+  app.put('/v1/social/chats/:id', async (request) => {
+    const options = z.object({ muted: z.boolean().optional(), clear: z.boolean().optional() }).parse(request.body);
+    await network.chatOptions(await socialMember(request, 'chat', 120), param(request), options);
+    return { saved: true };
+  });
+  app.put('/v1/social/messages/:id/reaction', async (request) => {
+    const { kind } = z.object({ kind: z.enum(['heart', 'strong', 'fire', 'like', 'happy']).nullable() }).parse(request.body);
+    await network.react(await socialMember(request, 'message', 60), param(request), kind);
+    return { kind };
+  });
+  app.delete('/v1/social/messages/:id', async (request) => {
+    await removePhotos(await network.deleteMessage(await socialMember(request, 'message', 60), param(request)));
+    return { deleted: true };
+  });
+
+  // Avisos
+  app.get('/v1/social/notices', async (request) => ({ notices: await withPhotos(await network.notices(await socialMember(request, 'read'))) }));
+  app.post('/v1/social/notices/read', async (request) => { await network.readNotices(await socialMember(request, 'read')); return { read: true }; });
+  app.post('/v1/social/notices/claim', async (request) => {
+    const user = await socialMember(request, 'claim', 60);
+    const [notices, counts] = await Promise.all([network.claimNotices(user), network.counts(user)]);
+    return { notices: await withPhotos(notices), counts };
+  });
+
+  // El teléfono revisa la bandeja en segundo plano con una llave que sólo sirve para esto.
+  const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+  const inboxHash = (request: FastifyRequest) => {
+    const token = /^Inbox ([A-Za-z0-9_-]{43})$/.exec(request.headers.authorization ?? '')?.[1];
+    if (!token) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
+    return hash(token);
+  };
+  app.post('/v1/social/inbox', async (request) => {
+    const user = await socialMember(request, 'inbox-key', 10);
+    const { english } = z.object({ english: z.boolean().default(false) }).parse(request.body ?? {});
+    const token = randomBytes(32).toString('base64url');
+    await network.registerInbox(user, hash(token), english);
+    return { token };
+  });
+  app.get('/v1/social/inbox', async (request) => {
+    const key = inboxHash(request);
+    if (!await allowPersistentRequest(`social:inbox:${key.slice(0, 32)}`, 20)) throw tooMany();
+    const owner = await network.inboxUser(key);
+    if (!owner) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
+    const [notices, counts] = await Promise.all([network.claimNotices(owner.userId), network.counts(owner.userId)]);
+    return { notices: notices.map((notice) => phoneNotice(notice, owner.english)), badge: counts.notices + counts.chats };
+  });
+  app.delete('/v1/social/inbox', async (request) => { await network.revokeInbox(inboxHash(request)); return { revoked: true }; });
+
+  app.post('/v1/social/reports', async (request) => {
+    const user = await socialMember(request, 'report', 20);
+    const { type, id: content, reason } = z.object({ type: z.enum(['post', 'comment', 'story', 'message']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']) }).parse(request.body);
+    await network.report(user, type, content, reason);
+    return { reported: true };
+  });
+}

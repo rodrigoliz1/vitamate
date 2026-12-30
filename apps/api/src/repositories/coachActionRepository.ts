@@ -73,6 +73,8 @@ export async function executeCoachAction(input: {
   sourceMessageId?: string;
   sourceCallTurnId?: string;
   callId?: string;
+  /** El mensaje de un chat temporal no existe en la base: sólo sirve para no repetir la operación. */
+  temporary?: boolean;
 }): Promise<{ intent: string; entityType: string; entityId: string; idempotentReplay: boolean; record: Record<string, unknown> }> {
   const reference = input.source === 'TEXT' ? input.sourceMessageId : `${input.callId}:${input.sourceCallTurnId}`;
   if (!reference) throw Object.assign(new Error('Falta la referencia idempotente de la operación.'), { statusCode: 422, code: 'OPERATION_REFERENCE_REQUIRED' });
@@ -130,7 +132,7 @@ export async function executeCoachAction(input: {
     p_user_id: input.userId,
     p_operation_hash: operationHash,
     p_source: input.source,
-    p_source_message_id: input.sourceMessageId ?? null,
+    p_source_message_id: input.temporary ? null : input.sourceMessageId ?? null,
     p_source_call_turn_id: input.sourceCallTurnId ?? null,
     p_call_id: input.callId ?? null,
     p_action: action,

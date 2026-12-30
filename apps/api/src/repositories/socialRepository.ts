@@ -16,6 +16,13 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   CHEER_LIMIT: [429, 'Ya le mandaste varios ánimos hoy. Mañana puedes mandar más.'],
   CHALLENGE_INVALID: [400, 'Elige de 1 a 9 amigos para el reto.'],
   CHALLENGE_LIMIT: [409, 'Puedes tener hasta 10 retos a la vez.'],
+  PROFILE_PRIVATE: [403, 'Este perfil es privado. Mándale una solicitud de amistad.'],
+  FOLLOW_LIMIT: [409, 'Llegaste al máximo de personas que puedes seguir.'],
+  POST_NOT_FOUND: [404, 'Esto ya no está disponible.'],
+  POST_LIMIT: [429, 'Publicaste mucho hoy. Mañana puedes seguir.'],
+  STORY_NOT_FOUND: [404, 'Esa historia ya no está disponible.'],
+  CHAT_CLOSED: [403, 'Para escribirle, primero tienen que ser amigos.'],
+  MESSAGE_NOT_FOUND: [404, 'Ese mensaje ya no está disponible.'],
   CHALLENGE_NOT_FOUND: [404, 'Ese reto ya no está disponible.'],
 };
 
@@ -27,11 +34,13 @@ export function socialError(error: { code?: string; message?: string }): Error {
   return Object.assign(new Error(error.message ?? 'Error de base de datos'), { cause: error });
 }
 
-async function call<T = null>(name: string, args: Record<string, unknown>): Promise<T> {
+export async function callSocial<T = null>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await requireSupabase().rpc(name, args);
   if (error) throw socialError(error);
   return data as T;
 }
+
+const call = callSocial;
 
 export const socialRepository = {
   available: (username: string) => call<boolean>('social_username_available', { p_username: username }),

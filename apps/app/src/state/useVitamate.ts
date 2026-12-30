@@ -10,6 +10,7 @@ import { loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, 
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
 import type { WellnessReminder } from '../models/reminders';
 import { syncReminderNotifications } from '../services/reminders';
+import { clearInbox } from '../services/inbox';
 import { syncEngagementNotices } from '../services/engagementNotices';
 import { enableRemoteNotifications } from '../services/pushNotifications';
 
@@ -840,6 +841,18 @@ export function useVitamate() {
     [update],
   );
 
+  /** Quita lo que ya se borró, aquí o en otro teléfono. */
+  const clearCoach = useCallback(
+    (clearedAt: string | null, forgottenAt: string | null) => {
+      update((current) => {
+        const coachMessages = clearedAt ? current.coachMessages.filter(({ createdAt }) => Date.parse(createdAt) > Date.parse(clearedAt)) : current.coachMessages;
+        const coachMemories = forgottenAt ? current.coachMemories.filter(({ updatedAt }) => Date.parse(updatedAt) > Date.parse(forgottenAt)) : current.coachMemories;
+        return coachMessages.length === current.coachMessages.length && coachMemories.length === current.coachMemories.length ? current : { ...current, coachMessages, coachMemories };
+      });
+    },
+    [update],
+  );
+
   const applyCoachMemoryUpdates = useCallback(
     (updates: CoachMemoryUpdate[]) => {
       if (!updates.length) return;
@@ -1204,6 +1217,7 @@ export function useVitamate() {
     if (!supabase) return;
     setCloudBusy(true);
     try {
+      await clearInbox();
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       activeWorkoutRepository.clear();
@@ -1219,6 +1233,7 @@ export function useVitamate() {
     setCloudMessage('');
     try {
       await deleteRemoteAccount();
+      await clearInbox();
       await supabase.auth.signOut({ scope: 'local' });
       const empty = browserLocalRepository.empty();
       browserLocalRepository.save(empty);
@@ -1273,6 +1288,7 @@ export function useVitamate() {
     appendCoachMessages,
     mergeCoachMessages,
     applyCoachMemoryUpdates,
+    clearCoach,
     addHealthDocument,
     savePersonalFood,
     deletePersonalFood,

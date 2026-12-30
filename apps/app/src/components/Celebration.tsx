@@ -17,10 +17,10 @@ export interface CelebrationItem {
 }
 
 const COLORS = ['#E2AE3A', '#4F9A63', '#E6C7B2', '#A9CCF0', '#FFFFFF', '#E2703A'];
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Estallido con gravedad y resistencia; se dibuja en un solo canvas y termina solo. */
-function Confetti({ burst }: { burst: string }) {
+export function Confetti({ burst }: { burst: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;

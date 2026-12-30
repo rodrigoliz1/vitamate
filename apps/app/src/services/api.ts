@@ -27,6 +27,9 @@ function apiBaseUrl(): string {
   return configuredBaseUrl.replace(/\/v1$/, '');
 }
 
+/** Dirección completa de una ruta; la necesita lo que corre fuera de la vista web. */
+export const apiUrl = (path: string): string => `${apiBaseUrl()}${path}`;
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const fetchWithToken = async (accessToken?: string) =>
     fetchJsonResponse(`${apiBaseUrl()}${path}`, {
@@ -486,6 +489,7 @@ export function executeCoachAction(input: {
   sourceMessageId?: string;
   sourceCallTurnId?: string;
   callId?: string;
+  temporary?: boolean;
 }): Promise<ExecutedCoachAction> {
   return request('/v1/coach/actions/execute', { method: 'POST', body: JSON.stringify(input) });
 }
@@ -496,12 +500,13 @@ export async function resolveCoachTool(name: string, rawArguments: string, timez
   return action;
 }
 
-export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = []): Promise<CoachReply> {
+export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = [], temporary = false): Promise<CoachReply> {
   return request<CoachReply>('/v1/coach/chat', {
     method: 'POST',
     body: JSON.stringify({
       ...context,
       recentWorkouts: context.recentWorkouts.map(({ workoutTitle, ...workout }) => ({ ...workout, title: workoutTitle })),
+      temporary,
       history: history.slice(-10).map(({ role, content }) => ({ role, content })),
       message,
       clientMessage: clientMessage
@@ -511,7 +516,7 @@ export async function sendCoachMessage(context: CoachChatContext, history: Coach
             createdAt: clientMessage.createdAt,
           }
         : undefined,
-      memory: memory.slice(0, 12).map(({ key, category, content, importance, confidence, expiresAt, updatedAt }) => ({
+      memory: (temporary ? [] : memory).slice(0, 12).map(({ key, category, content, importance, confidence, expiresAt, updatedAt }) => ({
         key,
         category,
         content,
@@ -526,12 +531,17 @@ export async function sendCoachMessage(context: CoachChatContext, history: Coach
   });
 }
 
-export async function fetchCoachHistory(limit = 100): Promise<CoachChatMessage[]> {
-  if (!supabase) return [];
+export interface CoachHistory { messages: CoachChatMessage[]; clearedAt?: string | null; forgottenAt?: string | null }
+
+export async function fetchCoachHistory(limit = 100): Promise<CoachHistory> {
+  if (!supabase) return { messages: [] };
   const session = (await supabase.auth.getSession()).data.session;
-  if (!session) return [];
-  const data = await request<{ messages: CoachChatMessage[] }>(`/v1/coach/history?limit=${Math.max(1, Math.min(100, limit))}`);
-  return data.messages;
+  if (!session) return { messages: [] };
+  return request<CoachHistory>(`/v1/coach/history?limit=${Math.max(1, Math.min(100, limit))}`);
+}
+
+export async function clearCoachMessages(forget: boolean): Promise<void> {
+  await request(`/v1/coach/messages?forget=${forget}`, { method: 'DELETE' });
 }
 
 export interface RealtimeToken {
@@ -560,11 +570,12 @@ export interface RealtimeCallUsage {
   outputAudioTokens: number;
 }
 
-export async function fetchRealtimeToken(context: CoachChatContext): Promise<RealtimeToken> {
+export async function fetchRealtimeToken(context: CoachChatContext, voice: 'marin' | 'cedar'): Promise<RealtimeToken> {
   return request<RealtimeToken>('/v1/coach/realtime-token', {
     method: 'POST',
     body: JSON.stringify({
       ...context,
+      voice,
       recentWorkouts: context.recentWorkouts.map(({ workoutTitle, ...workout }) => ({ ...workout, title: workoutTitle })),
     }),
   });

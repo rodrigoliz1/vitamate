@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { localDateKey, socialActivity, type SocialOverview } from '@vitamate/domain';
+import { localDateKey, socialActivity, type SocialCounts, type SocialOverview } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { captureInvite, clearInvite, clearPendingUsername, INVITE_EVENT, pendingInvite, pendingUsername, socialApi } from '../services/social';
+import { setBadge, setUpInbox, showNotices } from '../services/inbox';
+import { connectLive, emitLive, isLive, listenLive } from '../services/live';
+import { networkApi } from '../services/network';
+import { forgetSocial } from '../social/data';
 
 const PUBLISH_DELAY_MS = 1_500;
+
+/** Con conexión en vivo basta una revisión de respaldo. */
+const CHECK_MS = 15_000;
+const LIVE_CHECK_MS = 60_000;
 
 /** Qué pasó al abrir el enlace de alguien. */
 export type InviteResult = { username: string; status: 'pending' | 'accepted' | 'self' } | { username: string; status: 'error'; message: string };
@@ -111,8 +119,47 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
     })();
   }, [myUsername, inviteTurn, overview, run]);
 
-  const pending = overview ? overview.incoming.length + overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0;
-  return { overview, error, loading, refresh, run, pending, invite, dismissInvite: () => setInvite(null), needsUsername: Boolean(overview && !overview.me) };
+  const [counts, setCounts] = useState<SocialCounts>({ notices: 0, chats: 0 });
+  const checking = useRef(false);
+  const checkAgain = useRef(false);
+  const checkedAt = useRef(0);
+  /** Trae lo nuevo una sola vez y lo muestra como notificación. */
+  const check = useCallback(async (): Promise<void> => {
+    if (!hasUsername || !userId) return;
+    // Lo que cambió durante una revisión se consulta en la siguiente vuelta.
+    if (checking.current) { checkAgain.current = true; return; }
+    checking.current = true;
+    checkedAt.current = Date.now();
+    try {
+      const { notices, counts: next } = await networkApi.claimNotices();
+      if (user.current !== userId) return;
+      setCounts(next);
+      setBadge(next.notices + next.chats);
+      if (!notices.length) return;
+      void showNotices(notices).catch(() => undefined);
+      emitLive({ event: 'poll' });
+      if (notices.some(({ kind }) => !['message', 'like', 'comment', 'story_like', 'follow'].includes(kind))) void refresh();
+    } catch { /* Se vuelve a intentar en la siguiente revisión. */ } finally {
+      checking.current = false;
+      if (checkAgain.current) { checkAgain.current = false; window.setTimeout(() => void check(), 0); }
+    }
+  }, [hasUsername, userId, refresh]);
+  useEffect(() => {
+    if (!hasUsername || !userId) return undefined;
+    void check();
+    void setUpInbox(userId).catch(() => undefined);
+    const disconnect = connectLive(userId);
+    const stop = listenLive(({ event }) => { if (event === 'notice') void check(); });
+    const timer = window.setInterval(() => { if (!document.hidden && Date.now() - checkedAt.current >= (isLive() ? LIVE_CHECK_MS : CHECK_MS)) void check(); }, 5_000);
+    const resume = () => { if (!document.hidden) void check(); };
+    window.addEventListener('vitamate:native-resume', resume);
+    return () => { disconnect(); stop(); window.clearInterval(timer); window.removeEventListener('vitamate:native-resume', resume); };
+  }, [hasUsername, userId, check]);
+  useEffect(() => () => { forgetSocial(); setCounts({ notices: 0, chats: 0 }); }, [userId]);
+
+  const waiting = overview ? overview.incoming.length + overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0;
+  const pending = counts.chats + Math.max(counts.notices, waiting);
+  return { userId, counts, setCounts, check, overview, error, loading, refresh, run, pending, invite, dismissInvite: () => setInvite(null), needsUsername: Boolean(overview && !overview.me) };
 }
 
 export type SocialState = ReturnType<typeof useSocial>;

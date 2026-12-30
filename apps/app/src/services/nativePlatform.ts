@@ -40,7 +40,7 @@ export function setKeyboardAccessory(visible: boolean): void {
 function revealFocusedField(): void {
   const field = document.activeElement;
   if (!(field instanceof HTMLElement) || !field.matches('input, textarea, select')) return;
-  if (field.closest('.coach-composer')) return;
+  if (field.closest('.coach-composer, .chat-composer, .story-viewer')) return;
   field.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 

@@ -1,11 +1,12 @@
 import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
-import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, folderOpenOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
+import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, ellipsisHorizontal, folderOpenOutline, hourglassOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
 import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
+import { CoachOptions } from '../components/CoachOptions';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
+import { clearCoachMessages, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
 import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
 import { coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
@@ -15,6 +16,7 @@ import type { ProfileChanges } from '../services/api';
 import type { WellnessReminder } from '../models/reminders';
 import { useEngagement } from '../state/useAchievements';
 import type { RestorableEntry } from '../state/useVitamate';
+import { COACH_LOOKS, useCoachLook, type CoachVoice } from '../state/coachLook';
 import { prepareFoodPhoto } from '../services/imageCompression';
 
 interface CoachProps {
@@ -30,6 +32,7 @@ interface CoachProps {
   onAppendMessages: (messages: CoachChatMessage[]) => void;
   onMergeMessages: (messages: CoachChatMessage[]) => void;
   onApplyMemoryUpdates: (updates: CoachMemoryUpdate[]) => void;
+  onClear(clearedAt: string | null, forgottenAt: string | null): void;
   onAddMeal(
     meal: Omit<MealEntry, 'id' | 'createdAt' | 'source' | 'confirmed'> & {
       source?: MealEntry['source'];
@@ -85,7 +88,7 @@ const MEAL_LABELS: Record<MealType, string> = {
   snack: 'Colación',
 };
 
-const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddWeight, onDeleteWeight, onSaveReminder, onDeleteReminder, onEnableNotifications, onAddGoal, onDeleteGoal, onApplyProfileChanges, onRestoreEntry, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
+const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onClear, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddWeight, onDeleteWeight, onSaveReminder, onDeleteReminder, onEnableNotifications, onAddGoal, onDeleteGoal, onApplyProfileChanges, onRestoreEntry, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
   const profile = snapshot.profile!;
   const units = profile.measurement ?? METRIC_UNITS;
   const location = useLocation();
@@ -101,6 +104,14 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [voice, setVoice] = useCoachLook();
+  const look = COACH_LOOKS[voice];
+  // El chat temporal vive sólo en esta pantalla: nunca llega al estado que se guarda.
+  const [temporary, setTemporary] = useState(false);
+  const [temporaryMessages, setTemporaryMessages] = useState<CoachChatMessage[]>([]);
+  const messages = temporary ? temporaryMessages : snapshot.coachMessages;
+  const appendMessages = temporary ? (added: CoachChatMessage[]) => setTemporaryMessages((current) => [...current, ...added]) : onAppendMessages;
   const [lastActions, setLastActions] = useState<DoneAction[]>([]);
   const done = (action: Omit<DoneAction, 'id'>) => setLastActions((current) => [...current, { ...action, id: createId() }]);
   const [quickReplies, setQuickReplies] = useState<string[]>([]);
@@ -113,9 +124,27 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const photoCameraRef = useRef<HTMLInputElement>(null);
   const photoFileRef = useRef<HTMLInputElement>(null);
   const documentRef = useRef<HTMLInputElement>(null);
-  const lastMessage = snapshot.coachMessages[snapshot.coachMessages.length - 1];
+  const lastMessage = messages[messages.length - 1];
   const opening = !lastMessage || Date.now() - Date.parse(lastMessage.createdAt) > QUIET_MS;
   const suggestions = busy || pendingRecord ? [] : quickReplies.length ? quickReplies : opening ? coachSuggestions(snapshot) : [];
+  const startFresh = () => {
+    setPendingQueue([]);
+    setLastActions([]);
+    setQuickReplies([]);
+    setError('');
+  };
+  const switchTemporary = (on: boolean) => {
+    if (on === temporary) return;
+    startFresh();
+    setTemporaryMessages([]);
+    setTemporary(on);
+  };
+  const clearConversation = async (forget: boolean) => {
+    await clearCoachMessages(forget);
+    const now = new Date().toISOString();
+    onClear(now, forget ? now : null);
+    if (!temporary) startFresh();
+  };
   const openVoice = () => {
     void onRefreshVoice();
     if (voiceBalance && voiceBalance.totalRemainingSeconds <= 0) setVoiceCatalogOpen(true);
@@ -279,8 +308,9 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
 
   useIonViewDidEnter(() => {
     void fetchCoachHistory(100)
-      .then((messages) => {
-        if (messages.length) onMergeMessages(messages);
+      .then(({ messages: saved, clearedAt, forgottenAt }) => {
+        if (clearedAt || forgottenAt) onClear(clearedAt ?? null, forgottenAt ?? null);
+        if (saved.length) onMergeMessages(saved);
       })
       .catch(() => undefined);
     window.requestAnimationFrame(() => {
@@ -291,7 +321,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   useEffect(() => {
     const element = conversationRef.current;
     if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-  }, [snapshot.coachMessages.length, busy, pendingQueue.length, lastActions.length]);
+  }, [messages.length, temporary, busy, pendingQueue.length, lastActions.length]);
 
   useIonViewWillEnter(() => setKeyboardAccessory(false));
   useIonViewWillLeave(() => setKeyboardAccessory(true));
@@ -356,7 +386,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   ): Promise<{ success: true; message: string }> => {
     const persistable = action.type === 'log_meal' || action.type === 'log_workout' || action.type === 'log_sleep' || action.type === 'log_weight';
     const persisted = persistable && operation
-      ? await persistCoachAction({ action, ...operation })
+      ? await persistCoachAction({ action, ...operation, ...(temporary ? { temporary } : {}) })
       : null;
     const finish = (title: string, label: string, undo?: () => void) => {
       done({ title, label, undo });
@@ -512,12 +542,12 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       content: content.trim(),
       createdAt: new Date().toISOString(),
     };
-    const history = options?.history ?? snapshot.coachMessages;
-    if (appendUser) onAppendMessages([userMessage]);
+    const history = options?.history ?? messages;
+    if (appendUser) appendMessages([userMessage]);
     try {
-      const reply = await sendCoachMessage(context(content.trim()), history, content.trim(), options?.attachment, appendUser ? userMessage : undefined, snapshot.coachMemories);
+      const reply = await sendCoachMessage(context(content.trim()), history, content.trim(), options?.attachment, appendUser ? userMessage : undefined, snapshot.coachMemories, temporary);
       await stageReply(reply, userMessage.id);
-      onAppendMessages([
+      appendMessages([
         reply.assistantMessage ?? {
           id: createId(),
           role: 'assistant',
@@ -525,7 +555,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           createdAt: new Date().toISOString(),
         },
       ]);
-      onApplyMemoryUpdates(reply.memoryUpdates ?? []);
+      if (!temporary) onApplyMemoryUpdates(reply.memoryUpdates ?? []);
       return reply.response;
     } catch (unknownError) {
       setError(unknownError instanceof Error ? unknownError.message : english ? 'Could not contact VITACOACH.' : 'No fue posible contactar a VITACOACH.');
@@ -541,7 +571,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     if (!content || busy) return;
     setDraft('');
     if (pendingRecord && confirmsDraft(content)) {
-      onAppendMessages([{ id: createId(), role: 'user', content, createdAt: new Date().toISOString() }]);
+      appendMessages([{ id: createId(), role: 'user', content, createdAt: new Date().toISOString() }]);
       return void confirmPendingRecord();
     }
     await ask(content);
@@ -555,16 +585,16 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       content: '📷 Foto enviada a VITACOACH',
       createdAt: new Date().toISOString(),
     };
-    onAppendMessages([photoMessage]);
+    appendMessages([photoMessage]);
     setLastActions([]);
     setQuickReplies([]);
     setBusy(true);
     setError('');
     try {
       const prompt = 'Te mando esta foto. Mira qué es y ayúdame con ella: si es comida, ejercicio ya hecho o una báscula, prepáralo como registro.';
-      const reply = await sendCoachMessage(context(prompt), snapshot.coachMessages, prompt, preview, photoMessage, snapshot.coachMemories);
+      const reply = await sendCoachMessage(context(prompt), messages, prompt, preview, photoMessage, snapshot.coachMemories, temporary);
       await stageReply(reply, photoMessage.id, 'photo', preview);
-      onAppendMessages([
+      appendMessages([
         reply.assistantMessage ?? {
           id: createId(),
           role: 'assistant',
@@ -572,7 +602,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           createdAt: new Date().toISOString(),
         },
       ]);
-      onApplyMemoryUpdates(reply.memoryUpdates ?? []);
+      if (!temporary) onApplyMemoryUpdates(reply.memoryUpdates ?? []);
     } catch (unknownError) {
       setError(unknownError instanceof Error ? unknownError.message : 'No pudimos analizar la foto.');
     } finally {
@@ -643,7 +673,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       ? `📄 Review my health document “${file.name}”. Summarize the measured findings, point out which values fall outside the lab's own reference range, and tell me what is worth discussing with a professional. Do not make a diagnosis.`
       : `📄 Revisa mi documento de salud “${file.name}”. Resume los hallazgos medidos, señala qué valores aparecen fuera del rango del propio laboratorio y explícame qué conviene conversar con un profesional. No hagas un diagnóstico.`;
     const reply = await ask(message, {
-      history: snapshot.coachMessages,
+      history: messages,
       attachment: { filename: file.name, mimeType: 'application/pdf', dataUrl },
     });
     if (reply)
@@ -698,7 +728,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             <button type="submit" className="coach-send" disabled={busy} onPointerDown={(event) => event.preventDefault()} aria-label={english ? 'Send message' : 'Enviar mensaje'}>
               <IonIcon icon={arrowUp} />
             </button>
-          ) : (
+          ) : !temporary && (
             <button type="button" className="coach-mic" disabled={busy} aria-label={english ? 'Talk' : 'Hablar por voz'} onClick={(event) => { event.currentTarget.blur(); openVoice(); }}>
               <IonIcon icon={micOutline} />
             </button>
@@ -713,12 +743,17 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       <IonContent scrollY={false}>
         <main className="page-shell coach-shell vitacoach-shell">
           <header className="coach-bar">
-            <span className="coach-avatar" aria-hidden="true">V</span>
-            <div>
-              <h1>VITACOACH</h1>
-              <p>{busy ? (english ? 'Typing…' : 'Escribiendo…') : english ? 'Knows your goals and history' : 'Conoce tus metas y tu historial'}</p>
-            </div>
-            <button
+            <button type="button" className="coach-identity" aria-label={english ? 'VITACOACH options' : 'Opciones de VITACOACH'} onClick={() => setOptionsOpen(true)}>
+              <span className={`coach-avatar${busy ? ' is-thinking' : ''}`}><img src={look.small} alt="" /></span>
+              <span>
+                <h1>VITACOACH</h1>
+                <small>{busy ? (english ? 'Typing…' : 'Escribiendo…') : temporary ? (english ? 'Temporary chat' : 'Chat temporal') : english ? 'Your AI coach' : 'Tu coach con IA'}</small>
+              </span>
+            </button>
+            <button type="button" className="coach-more" aria-label={english ? 'Clear or temporary chat' : 'Limpiar o chat temporal'} onClick={() => setOptionsOpen(true)}>
+              <IonIcon icon={ellipsisHorizontal} />
+            </button>
+            {!temporary && <button
               className="voice-call-button"
               aria-label={english ? 'Call VITACOACH' : 'Llamar a VITACOACH'}
               onClick={(event) => {
@@ -728,17 +763,24 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             >
               <IonIcon icon={callOutline} />
               {voiceBalance && <span>{formatCallDuration(voiceBalance.totalRemainingSeconds)}</span>}
-            </button>
+            </button>}
           </header>
+          {temporary && <div className="coach-temporary" role="status">
+            <IonIcon icon={hourglassOutline} aria-hidden="true" />
+            <p>Esta conversación no se guarda. Lo que registres sí.</p>
+            <button type="button" disabled={busy} onClick={() => switchTemporary(false)}>Salir</button>
+          </div>}
           <section ref={conversationRef} className="coach-conversation" aria-live="polite">
-            {snapshot.coachMessages.length === 0 && (
-              <div className="chat-bubble chat-bubble--coach">
-                <p>{english ? `Hi ${profile.preferredName}. Tell me what you ate, how you trained or how you feel, and I will log it and help you decide what is next.` : `Hola, ${profile.preferredName}. Cuéntame qué comiste, cómo entrenaste o cómo te sientes; lo registro y te ayudo a decidir qué sigue.`}</p>
+            {messages.length === 0 && (
+              <div className="coach-welcome">
+                <img src={look.photo} alt="" />
+                <h2>{temporary ? 'Chat temporal' : english ? `Hi, ${profile.preferredName}` : `Hola, ${profile.preferredName}`}</h2>
+                <p>{temporary ? 'Pregunta lo que quieras. Al salir, esta plática desaparece.' : english ? 'Tell me what you ate, how you trained or how you feel. I will log it and help you decide what is next.' : 'Cuéntame qué comiste, cómo entrenaste o cómo te sientes. Lo registro y te ayudo a decidir qué sigue.'}</p>
               </div>
             )}
-            {snapshot.coachMessages.map((message, index) => {
+            {messages.map((message, index) => {
               const fromCall = message.metadata?.source === 'CALL';
-              const previous = snapshot.coachMessages[index - 1];
+              const previous = messages[index - 1];
               const beginsCall = fromCall && previous?.metadata?.callId !== message.metadata?.callId;
               return (
                 <Fragment key={message.id}>
@@ -751,6 +793,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                     </div>
                   )}
                   <article className={`coach-message coach-message--${message.role}${fromCall ? ' coach-message--call' : ''}`}>
+                    {message.role === 'assistant' && messages[index + 1]?.role !== 'assistant' && <img className="coach-face" src={look.small} alt="" />}
                     <div>
                       <p>{message.content}</p>
                     </div>
@@ -804,6 +847,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             )}
             {busy && (
               <article className="coach-message coach-message--assistant">
+                <img className="coach-face" src={look.small} alt="" />
                 <div>
                   <p className="coach-thinking" role="status" aria-label={english ? 'Thinking' : 'Pensando'}>
                     <IonSpinner name="dots" />
@@ -859,8 +903,10 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           { text: 'Cancelar', role: 'cancel' },
         ]}
       />
+      <CoachOptions open={optionsOpen} voice={voice} temporary={temporary} canClear={snapshot.coachMessages.length > 0} busy={busy} onClose={() => setOptionsOpen(false)} onVoice={setVoice} onTemporary={switchTemporary} onClear={clearConversation} />
       <VoiceCall
         open={voiceOpen}
+        voice={voice}
         english={english}
         getContext={() => context('')}
         onClose={() => setVoiceOpen(false)}
@@ -957,7 +1003,7 @@ function sleepLabel(minutes: number): string {
 
 type VoiceCallState = 'IDLE' | 'CONNECTING' | 'LISTENING' | 'USER_SPEAKING' | 'PROCESSING' | 'COACH_SPEAKING' | 'INTERRUPTED' | 'RECONNECTING' | 'ENDING' | 'ERROR';
 
-function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, onEnded }: { open: boolean; english: boolean; getContext(): CoachChatContext; onClose(): void; onExhausted(): void; onAction(action: CoachAction, operation: { source: 'CALL'; callId: string; sourceCallTurnId: string }): Promise<{ success: true; message: string }>; onEnded(event: { callSessionId: string; durationSeconds: number; startedAt: string; endedAt: string; transcript: CoachChatMessage[]; usage: RealtimeCallUsage }): void | Promise<void> }) {
+function VoiceCall({ open, voice, english, getContext, onClose, onExhausted, onAction, onEnded }: { open: boolean; voice: CoachVoice; english: boolean; getContext(): CoachChatContext; onClose(): void; onExhausted(): void; onAction(action: CoachAction, operation: { source: 'CALL'; callId: string; sourceCallTurnId: string }): Promise<{ success: true; message: string }>; onEnded(event: { callSessionId: string; durationSeconds: number; startedAt: string; endedAt: string; transcript: CoachChatMessage[]; usage: RealtimeCallUsage }): void | Promise<void> }) {
   const connectionFailureMessage = english ? 'The call could not connect with VITACOACH. Try again.' : 'No se logró enlazar la llamada con VITACOACH. Intentalo de nuevo';
   const [listening, setListening] = useState(false);
   const [callActive, setCallActive] = useState(false);
@@ -1085,12 +1131,12 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
     try {
       const callContext = getContext();
       timezoneRef.current = callContext.timezone;
-      const secret = await fetchRealtimeToken(callContext);
+      const secret = await fetchRealtimeToken(callContext, voice);
       callSessionIdRef.current = secret.callSessionId;
       setMaxDurationSeconds(secret.maxDurationSeconds);
       if (!secret.value) throw new Error('Token efímero vacío');
       const configuredVoice = secret.session?.audio?.output?.voice;
-      if (configuredVoice && configuredVoice !== 'marin') throw new Error(`Voz inesperada: ${configuredVoice}`);
+      if (configuredVoice && configuredVoice !== voice) throw new Error(`Voz inesperada: ${configuredVoice}`);
       if (!activeRef.current) {
         await finishReservation();
         return;
@@ -1421,7 +1467,8 @@ function VoiceCall({ open, english, getContext, onClose, onExhausted, onAction, 
           <IonIcon icon={closeOutline} />
         </button>
         <div className={`voice-orb${speaking ? ' is-speaking' : listening ? ' is-listening' : callActive ? ' is-connecting' : ''}`}>
-          <span>VC</span>
+          <i aria-hidden="true" /><i aria-hidden="true" />
+          <img src={COACH_LOOKS[voice].photo} alt="" />
         </div>
         <p className="eyebrow">VITACOACH</p>
         <h2>{english ? 'Voice call' : 'Llamada de voz'}</h2>

@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { isSocialPath, mergeMessages, noticePath, noticeText, timeAgo, type ChatMessage, type SocialNotice } from '@vitamate/domain';
+import { buildApp } from '../src/app.js';
+import { cardSchema } from '../src/routes/network.js';
+import { decodePhoto, withPhotos } from '../src/services/socialMedia.js';
+import { phoneNotice } from '../src/services/socialNotices.js';
+
+const id = '00000000-0000-4000-8000-000000000001';
+
+test('perfiles, publicaciones, historias, mensajes y avisos exigen sesión', async () => {
+  const app = await buildApp({ logger: false });
+  for (const [method, url] of [
+    ['POST', '/v1/social/media'], ['GET', `/v1/social/people/${id}`], ['PUT', '/v1/social/profile'], ['GET', `/v1/social/people/${id}/followers`], ['PUT', `/v1/social/follows/${id}`], ['DELETE', `/v1/social/follows/${id}`], ['DELETE', `/v1/social/followers/${id}`], ['GET', '/v1/social/search?q=ana'],
+    ['GET', '/v1/social/posts'], ['POST', '/v1/social/posts'], ['GET', `/v1/social/posts/${id}`], ['DELETE', `/v1/social/posts/${id}`], ['GET', `/v1/social/posts/${id}/likes`], ['PUT', `/v1/social/posts/${id}/like`], ['POST', `/v1/social/posts/${id}/comments`], ['DELETE', `/v1/social/comments/${id}`],
+    ['GET', '/v1/social/stories'], ['POST', '/v1/social/stories'], ['DELETE', `/v1/social/stories/${id}`], ['POST', `/v1/social/stories/${id}/view`], ['GET', `/v1/social/stories/${id}/views`],
+    ['GET', '/v1/social/chats'], ['GET', `/v1/social/chats/${id}`], ['POST', `/v1/social/chats/${id}/messages`], ['POST', `/v1/social/chats/${id}/read`], ['PUT', `/v1/social/chats/${id}`], ['PUT', `/v1/social/messages/${id}/reaction`], ['DELETE', `/v1/social/messages/${id}`],
+    ['GET', '/v1/social/notices'], ['POST', '/v1/social/notices/read'], ['POST', '/v1/social/notices/claim'], ['POST', '/v1/social/inbox'], ['GET', '/v1/social/inbox'], ['DELETE', '/v1/social/inbox'], ['POST', '/v1/social/reports'], ['DELETE', '/v1/coach/messages'],
+  ] as const) {
+    const needsBody = method === 'POST' || method === 'PUT';
+    const response = await app.inject({ method, url, ...(needsBody ? { payload: { on: true, body: 'x', author: id, kind: null, at: new Date().toISOString() } } : {}) });
+    assert.equal(response.statusCode, 401, `${method} ${url}`);
+  }
+  await app.close();
+});
+
+test('la llave de avisos no sirve si no tiene su forma exacta', async () => {
+  const app = await buildApp({ logger: false });
+  assert.equal((await app.inject({ method: 'GET', url: '/v1/social/inbox', headers: { authorization: 'Inbox corta' } })).statusCode, 401);
+  assert.equal((await app.inject({ method: 'GET', url: '/v1/social/inbox', headers: { authorization: `Bearer ${'a'.repeat(43)}` } })).statusCode, 401);
+  await app.close();
+});
+
+test('sólo se aceptan fotos JPEG de verdad', () => {
+  assert.throws(() => decodePhoto('data:image/svg+xml;base64,PHN2Zz4='));
+  assert.throws(() => decodePhoto(`data:image/jpeg;base64,${Buffer.from('<script>'.repeat(40)).toString('base64')}`));
+  assert.equal(decodePhoto(`data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200)]).toString('base64')}`).length, 203);
+});
+
+test('una ruta de foto con forma rara nunca sale al teléfono', async () => {
+  assert.deepEqual(await withPhotos({ avatar: 'https://malo.example/x.png', nested: [{ photos: ['../../secreto'] }], body: 'x' }), { avatar: null, nested: [{ photos: [] }], body: 'x' });
+});
+
+test('una tarjeta no admite peso ni otros datos', () => {
+  assert.equal(cardSchema.safeParse({ kind: 'weight', kg: 80 }).success, false);
+  assert.deepEqual(cardSchema.parse({ kind: 'streak', days: 4, weightKg: 80 }), { kind: 'streak', days: 4 });
+});
+
+const notice = (kind: SocialNotice['kind'], extra: string | null = null): SocialNotice => ({ id, kind, extra, entity: id, actor: { id, name: 'Ana', username: 'ana' }, createdAt: '', read: false });
+
+test('cada aviso dice qué pasó y abre su pantalla', () => {
+  assert.deepEqual(phoneNotice(notice('message', '¿Entrenamos?'), false), { id, title: 'Ana', body: '¿Entrenamos?', path: `/social/mensajes/${id}`, thread: `chat.${id}` });
+  assert.equal(noticeText(notice('message', '#photo'), true), 'Sent you a photo');
+  assert.equal(noticeText(notice('cheer', 'streak'), false), '¡No sueltes la racha!');
+  for (const kind of ['request', 'accepted', 'follow', 'like', 'comment', 'story_like', 'message', 'cheer', 'challenge', 'challenge_joined'] as const) assert.equal(isSocialPath(noticePath(notice(kind))), true, kind);
+  assert.equal(isSocialPath('/social/mensajes/../../ajustes'), false);
+  assert.equal(isSocialPath('https://malo.example'), false);
+});
+
+test('los mensajes se unen sin repetirse y en orden', () => {
+  const message = (n: number, at: string): ChatMessage => ({ id: String(n), mine: true, createdAt: at, deleted: false });
+  const merged = mergeMessages([message(2, '2026-01-01T00:02:00+00:00')], [message(1, '2026-01-01T00:01:00Z'), { ...message(2, '2026-01-01T00:02:00Z'), deleted: true }]);
+  assert.deepEqual(merged.map(({ id: key, deleted }) => [key, deleted]), [['1', false], ['2', true]]);
+  assert.equal(timeAgo(new Date(Date.now() - 3 * 3_600_000).toISOString(), false), '3 h');
+});

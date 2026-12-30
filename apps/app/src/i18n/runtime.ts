@@ -13,7 +13,8 @@ const child = (value: unknown): unknown =>
 export function localizeProps(type: ElementType, props: Record<string, unknown>): Record<string, unknown> {
   if (uiLanguage() === 'es' || !props) return props;
   const next = { ...props };
-  if ('children' in props) next.children = child(props.children);
+  // translate="no": texto que escribió una persona (mensajes, publicaciones, nombres).
+  if (props.translate !== 'no' && 'children' in props) next.children = child(props.children);
   // Los componentes propios reciben el texto original; se traduce donde se dibuja.
   if (typeof type !== 'function') {
     for (const key of TEXT_PROPS) if (typeof next[key] === 'string') next[key] = translate(next[key] as string);

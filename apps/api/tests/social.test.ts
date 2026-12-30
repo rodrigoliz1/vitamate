@@ -3,7 +3,6 @@ import test from 'node:test';
 import { buildApp } from '../src/app.js';
 import { socialError } from '../src/repositories/socialRepository.js';
 import { challengeSchema, today } from '../src/routes/social.js';
-import { noticeText } from '../src/services/socialNotices.js';
 
 const day = new Date().toISOString().slice(0, 10);
 
@@ -31,5 +30,4 @@ test('traduce los errores de la base y no filtra los desconocidos', () => {
   assert.equal((socialError({ message: 'USERNAME_TAKEN' }) as Error & { statusCode: number }).statusCode, 409);
   assert.equal((socialError({ code: 'PGRST202', message: 'x' }) as Error & { code: string }).code, 'SOCIAL_NOT_READY');
   assert.equal((socialError({ message: 'boom' }) as Error & { statusCode?: number }).statusCode, undefined);
-  assert.equal(noticeText({ type: 'cheer', kind: 'great' }, 'Ana', false), 'Ana: ¡Vas muy bien!');
 });

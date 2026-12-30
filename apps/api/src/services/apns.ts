@@ -32,6 +32,9 @@ export async function sendApplePush(input: {
   title: string;
   body: string;
   path?: string;
+  /** Agrupa los avisos de un mismo chat. */
+  thread?: string;
+  badge?: number;
 }): Promise<{ status: number; reason?: string }> {
   const origin = input.environment === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
   const client = connect(origin);
@@ -72,6 +75,6 @@ export async function sendApplePush(input: {
       resolve({ status, reason: parsed.reason });
     });
     request.on('error', fail);
-    request.end(JSON.stringify({ aps: { alert: { title: input.title, body: input.body }, sound: 'default', 'thread-id': 'vitamate.coach' }, path: input.path ?? '/hoy' }));
+    request.end(JSON.stringify({ aps: { alert: { title: input.title, body: input.body }, sound: 'default', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy' }));
   });
 }

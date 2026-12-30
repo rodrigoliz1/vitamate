@@ -25,7 +25,7 @@ export async function enableRemoteNotifications(userId: string): Promise<'regist
     console.warn('APNs registration failed', error);
   });
   await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
-    const path = typeof notification.data?.path === 'string' ? notification.data.path : '/hoy';
+    const path = typeof notification.data?.path === 'string' && /^\/[a-z]/.test(notification.data.path) ? notification.data.path : '/hoy';
     window.history.pushState({}, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
