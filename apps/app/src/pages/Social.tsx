@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
 import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, searchOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
-import { t } from '@vitamate/domain';
+import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { networkApi } from '../services/network';
 import { noticeStatus } from '../services/inbox';
@@ -17,6 +17,7 @@ import { PostComposer } from '../social/PostCard';
 import { Retos } from '../social/Retos';
 import { errorText, InviteSheet, Sheet } from '../social/Sheets';
 import { StoryStudio } from '../media/StoryStudio';
+import { clipOf } from '../media/MusicPicker';
 import { StoryRail, StoryViewer } from '../social/Stories';
 import { Avatar, Segments } from '../social/ui';
 import { Requests } from '../social/Notices';
@@ -33,6 +34,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const [composing, setComposing] = useState(false);
   const [storying, setStorying] = useState(false);
   const [watching, setWatching] = useState<number | null>(null);
+  const [music, setMusic] = useState<PostMusic | null>(null);
   const [target, setTarget] = useState<string>();
   const [say, toast] = useToast();
   const me = overview?.me ?? null;
@@ -63,6 +65,20 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     router.push('/social', 'none', 'replace');
     if (found >= 0) { setTarget(wanted); setWatching(found); } else say('Esa historia ya no está disponible.');
   }, [visible, wanted, found, stories.data, router, say, reloadStories, lookedFor]);
+  // «Usar esta pista» abre el editor con ella puesta.
+  useEffect(() => {
+    const asked = new URLSearchParams(location.search);
+    const id = location.pathname === '/social' ? asked.get('pista') : null;
+    if (!visible || !id) return;
+    router.push('/social', 'none', 'replace');
+    const story = asked.get('en') !== 'publicacion';
+    void networkApi.tracks().then((tracks) => {
+      const track = tracks.find((item) => item.id === id);
+      if (!track) { say('Esa pista ya no está disponible. Elige otra.'); return; }
+      setMusic(clipOf(track, story ? STORY_MUSIC_SECONDS : POST_MUSIC_SECONDS, Number(asked.get('desde')) || 0));
+      if (story) setStorying(true); else setComposing(true);
+    }, (reason: Error) => say(reason.message));
+  }, [visible, location.pathname, location.search, router, say]);
   useEffect(() => {
     if (!visible) return undefined;
     const timer = window.setInterval(() => { if (!document.hidden) { void refresh(); void reloadStories(); } }, REFRESH_MS);
@@ -99,8 +115,8 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   </IonContent>
 
   {me && <>
-    <Sheet open={composing} onClose={() => setComposing(false)}><PostComposer me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
-    <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => setStorying(false)}>{storying && <StoryStudio friends={overview?.friends ?? []} choices={choices} onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
+    <Sheet open={composing} onClose={() => { setComposing(false); setMusic(null); }}><PostComposer initialMusic={music} me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
+    <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => { setStorying(false); setMusic(null); }}>{storying && <StoryStudio music={music} friends={overview?.friends ?? []} choices={choices} onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
     <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); setTarget(undefined); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} storyId={target} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
     <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {
       const person = overview?.outgoing.find(({ username }) => username === social.invite?.username);

@@ -1,3 +1,4 @@
+import type { PostMusic } from './music.js';
 import { CHEERS, type CheerKind, type SocialActivity, type SocialPerson } from './social.js';
 
 export type SocialRelation = 'self' | 'friend' | 'requested' | 'incoming' | 'none';
@@ -32,10 +33,11 @@ export interface SocialPost {
   ratio?: number | null; edited?: boolean; saved?: boolean;
   /** Con video, `photos` trae sólo su portada. */
   video?: string | null; videoSeconds?: number;
+  music?: PostMusic | null;
 }
 export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string; parentId?: string | null; likes?: number; liked?: boolean }
 export type SocialThread = SocialPost & { thread: SocialComment[] };
-export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null; video?: string | null; videoSeconds?: number }
+export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null; video?: string | null; videoSeconds?: number; music?: PostMusic | null }
 
 export interface SocialStory { id: string; photo: string | null; body: string; tone: number; audience: SocialAudience; createdAt: string; seen: boolean; liked: boolean; views?: number; media?: StoryMedia | null; results?: Record<string, StoryResult> }
 /** Lugar de un elemento en el lienzo 9:16: centro de 0 a 1, tamaño y giro en grados. */
@@ -46,7 +48,7 @@ export type StorySticker = Placement & (
   | { type: 'question'; question: string });
 export interface StoryMedia {
   video?: string | null; overlay?: string | null; duration?: number; start?: number; muted?: boolean; flip?: boolean;
-  filter?: string; frame?: Placement; colors?: [string, string]; stickers?: StorySticker[]; guide?: GuideCard;
+  filter?: string; frame?: Placement; colors?: [string, string]; stickers?: StorySticker[]; guide?: GuideCard; music?: PostMusic | null;
 }
 export interface StoryResult { choice: number | null; answered: boolean; counts: number[] | null }
 export type StoryViewerPerson = SocialPerson & { liked: boolean; answers?: string[] };

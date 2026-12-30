@@ -5,11 +5,13 @@ import { t, type SocialPerson, type SocialStory, type StoryGroup, type StoryResu
 import { reducedMotion } from '../components/Celebration';
 import { cssFilter } from '../media/look';
 import { placed, StageFrame, StickerView, useStage } from '../media/Stage';
+import { useCoverFeed, useSound } from '../media/music';
 import { networkApi } from '../services/network';
 import { setNativeTheme } from '../services/nativePlatform';
 import { workoutHaptics } from '../services/workoutActivity';
 import { stableUrl } from './data';
 import { GuideArt, guideText } from './Guide';
+import { MusicName, MusicSheet, trackOf } from './Music';
 import { ago, AudienceMark, ReportSheet } from './PostCard';
 import { Avatar, burst, centerOf, useSubmit, Verified } from './ui';
 
@@ -57,6 +59,7 @@ function StoryMediaView({ story, paused, muted, onReady, onWaiting, onBlocked }:
 export function StoryViewer({ groups: current, start, storyId, myId, onClose, onChanged }: { groups: StoryGroup[]; start: number; storyId?: string; myId: string; onClose(): void; onChanged(): void }) {
   // El inicio se actualiza por detrás; lo que se está viendo no debe cambiar de lugar.
   const [groups] = useState(current);
+  useCoverFeed();
   const router = useIonRouter();
   const first = (index: number) => { const position = groups[index]?.stories.findIndex(({ seen }) => !seen) ?? 0; return groups[index]?.person.id === myId ? 0 : Math.max(0, position); };
   const [place, setPlace] = useState(() => ({ group: start, story: storyId ? Math.max(0, groups[start]?.stories.findIndex(({ id }) => id === storyId) ?? 0) : first(start), from: 0 }));
@@ -72,6 +75,8 @@ export function StoryViewer({ groups: current, start, storyId, myId, onClose, on
   const [viewers, setViewers] = useState<StoryViewerPerson[] | null>(null);
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [late, setLate] = useState(false);
   const press = useRef({ at: 0, x: 0, y: 0 });
   const surface = useRef<HTMLDivElement>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -80,8 +85,14 @@ export function StoryViewer({ groups: current, start, storyId, myId, onClose, on
   const group = groups[place.group];
   const story = group?.stories[place.story];
   const mine = group?.person.id === myId;
-  const paused = held || typing || Boolean(viewers) || reporting || menu || busy;
-  const loading = Boolean(story?.photo && loaded !== story.id) || waiting;
+  const paused = held || typing || Boolean(viewers) || reporting || menu || naming || busy;
+  const music = story?.media?.music;
+  const track = trackOf(music);
+  const blank = Boolean(story?.photo && loaded !== story.id) || waiting;
+  const sounding = useSound(track, !paused && !muted && !blank, `story:${place.group}:${place.story}`, () => setMuted(true));
+  // La historia espera un momento a su música; si tarda, sigue sin ella.
+  useEffect(() => { setLate(false); const timer = window.setTimeout(() => setLate(true), 2_500); return () => window.clearTimeout(timer); }, [story?.id]);
+  const loading = blank || (Boolean(track) && !late && sounding === 'loading');
   const isLiked = story ? liked[story.id] ?? story.liked : false;
 
   useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
@@ -152,8 +163,8 @@ export function StoryViewer({ groups: current, start, storyId, myId, onClose, on
     void networkApi.answerStory(story.id, group.person.id, { sticker, ...choice }).then((next) => setResults((all) => ({ ...all, [story.id]: next })), (reason: Error) => setNote(reason.message));
   };
   const person = (id: string) => { onClose(); window.setTimeout(() => router.push(`/social/persona/${id}`), 260); };
-  const ms = (story.media?.video ? (story.media.duration ?? 15) * 1_000 : STORY_MS * (reducedMotion() ? 2 : 1));
-  const sound = Boolean(story.media?.video && !story.media.muted);
+  const ms = (story.media?.video ? (story.media.duration ?? 15) * 1_000 : track ? track.seconds * 1_000 : STORY_MS * (reducedMotion() ? 2 : 1));
+  const sound = Boolean(track || (story.media?.video && !story.media.muted));
   return <div className={`story-viewer${held ? ' is-held' : ''}`} ref={surface}>
     <div className="story-holder" ref={holder}><div className={`story-person${place.from ? place.from > 0 ? ' from-right' : ' from-left' : ''}`} key={group.person.id}>
       <StageFrame size={size} background={story.media?.colors} className={`story-stage tone-${story.tone}${story.photo ? ' has-photo' : ''}`}>
@@ -168,7 +179,8 @@ export function StoryViewer({ groups: current, start, storyId, myId, onClose, on
           <div><button type="button" className="story-who" onClick={() => person(group.person.id)}><Avatar person={group.person} size={34} /><strong translate="no">{group.person.name}<Verified person={group.person} /></strong></button><small>{ago(story.createdAt)}{story.audience !== 'followers' && <> <AudienceMark audience={story.audience} />{story.audience === 'close' && ' Mejores amigos'}</>}</small>
             {sound && <button type="button" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} onClick={() => { quiet = !muted; setMuted(!muted); }}><IonIcon icon={muted ? volumeMute : volumeHigh} /></button>}
             <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>
-            <button type="button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div></header>
+            <button type="button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div>
+          {music && <MusicName music={music} playing={sounding === 'playing'} className="story-music" onClick={() => setNaming(true)} />}</header>
         {note && <p className="story-note" role="status">{note}</p>}
       </StageFrame></div>
       <button type="button" className="story-arrow is-back" aria-label="Historia anterior" onClick={() => move(-1)}><IonIcon icon={chevronBack} /></button><button type="button" className="story-arrow" aria-label="Historia siguiente" onClick={() => move(1)}><IonIcon icon={chevronForward} /></button></div>
@@ -180,6 +192,7 @@ export function StoryViewer({ groups: current, start, storyId, myId, onClose, on
       mine ? { text: 'Eliminar historia', role: 'destructive', handler: () => { void submit(async () => { try { await networkApi.deleteStory(story.id); onChanged(); onClose(); } catch (reason) { setNote(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } }); } }
         : { text: 'Reportar historia', role: 'destructive', handler: () => { window.setTimeout(() => setReporting(true), 250); } },
       { text: 'Cancelar', role: 'cancel' }]} />
+    <MusicSheet music={naming && music ? music : null} onClose={() => setNaming(false)} onLeave={onClose} />
     <ReportSheet open={reporting} type="story" id={story.id} onClose={() => setReporting(false)} onDone={() => { setReporting(false); onChanged(); onClose(); }} />
   </div>;
 }

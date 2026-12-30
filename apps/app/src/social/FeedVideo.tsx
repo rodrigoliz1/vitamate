@@ -3,20 +3,24 @@ import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { play, volumeHigh, volumeHighOutline, volumeMute, volumeMuteOutline } from 'ionicons/icons';
 import { POST_VIDEO_SECONDS } from '@vitamate/domain';
 import { reducedMotion } from '../components/Celebration';
+import { setQuiet, useCovered, useQuiet } from '../media/music';
 import { Trim } from '../media/StoryStudio';
 import { grabFrames, uploadVideo, type VideoClip } from '../services/video';
 import { stableUrl, uploadPhoto } from './data';
 import { SheetFrame, useSubmit } from './ui';
 
-// El sonido elegido vale para los demás videos del inicio.
-let quiet = true;
-
 /** Video del inicio: corre sin sonido cuando se ve completo y se detiene al salir de la pantalla. */
-export function FeedVideo({ src, poster, seconds, ratio, onDoubleTap }: { src: string; poster?: string; seconds?: number; ratio?: number | null; onDoubleTap?(origin: { x: number; y: number }): void }) {
+export function FeedVideo({ src, poster, seconds, ratio, music, onPlaying, onDoubleTap }: { src: string; poster?: string; seconds?: number; ratio?: number | null; music?: boolean; onPlaying?(playing: boolean): void; onDoubleTap?(origin: { x: number; y: number }): void }) {
   const player = useRef<HTMLVideoElement>(null);
   const [near, setNear] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(quiet);
+  const quiet = useQuiet();
+  const covered = useCovered();
+  // Con música, el sonido del video no se oye: suena la pista.
+  const muted = quiet || Boolean(music);
+  const latest = useRef({ muted, covered });
+  latest.current = { muted, covered };
+  const check = useRef<() => void>(() => undefined);
   const [left, setLeft] = useState(seconds ?? 0);
   const stopped = useRef(reducedMotion());
   const tap = useRef({ at: 0, timer: 0 });
@@ -25,16 +29,17 @@ export function FeedVideo({ src, poster, seconds, ratio, onDoubleTap }: { src: s
     if (!element) return undefined;
     let shown = false;
     const run = () => {
-      if (!shown || document.hidden || stopped.current) { element.pause(); return; }
-      element.muted = quiet;
-      setMuted(quiet);
-      void element.play().catch(() => { element.muted = true; setMuted(true); void element.play().catch(() => undefined); });
+      if (!shown || document.hidden || stopped.current || latest.current.covered) { element.pause(); return; }
+      element.muted = latest.current.muted;
+      void element.play().catch(() => { element.muted = true; if (!latest.current.muted) setQuiet(true); void element.play().catch(() => undefined); });
     };
     const watch = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setNear(true); shown = entry.intersectionRatio > .6; run(); }, { threshold: [0, .6, .61] });
+    check.current = run;
     watch.observe(element);
     document.addEventListener('visibilitychange', run);
     return () => { watch.disconnect(); document.removeEventListener('visibilitychange', run); element.pause(); };
   }, [near]);
+  useEffect(() => { if (player.current) player.current.muted = muted; check.current(); }, [muted, covered]);
   const toggle = () => {
     const element = player.current;
     if (!element) return;
@@ -48,10 +53,10 @@ export function FeedVideo({ src, poster, seconds, ratio, onDoubleTap }: { src: s
     tap.current = { at: now, timer: window.setTimeout(toggle, onDoubleTap ? 300 : 0) };
   };
   return <div className="post-photos post-video" style={{ '--ratio': ratio ?? 1 } as CSSProperties}>
-    <video ref={player} src={near ? stableUrl(src) : undefined} poster={poster ? stableUrl(poster) : undefined} muted={muted} loop playsInline preload={near ? 'metadata' : 'none'} onClick={press} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(event) => { const { duration, currentTime } = event.currentTarget; if (Number.isFinite(duration)) setLeft(Math.max(0, duration - currentTime)); }} />
+    <video ref={player} src={near ? stableUrl(src) : undefined} poster={poster ? stableUrl(poster) : undefined} muted={muted} loop playsInline preload={near ? 'metadata' : 'none'} onClick={press} onPlay={() => { setPlaying(true); onPlaying?.(true); }} onPause={() => { setPlaying(false); onPlaying?.(false); }} onTimeUpdate={(event) => { const { duration, currentTime } = event.currentTarget; if (Number.isFinite(duration)) setLeft(Math.max(0, duration - currentTime)); }} />
     {!playing && <button type="button" className="video-play" aria-label="Reproducir video" onClick={() => { stopped.current = false; setNear(true); void player.current?.play().catch(() => undefined); }}><IonIcon icon={play} /></button>}
     {left > 0 && <b className="post-count" translate="no" aria-hidden="true">{`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`}</b>}
-    <button type="button" className="video-sound" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} onClick={() => { quiet = !muted; setMuted(!muted); if (player.current) player.current.muted = !muted; }}><IonIcon icon={muted ? volumeMute : volumeHigh} /></button>
+    <button type="button" className="video-sound" aria-label={quiet ? 'Activar sonido' : 'Quitar sonido'} onClick={() => setQuiet(!quiet)}><IonIcon icon={quiet ? volumeMute : volumeHigh} /></button>
   </div>;
 }
 

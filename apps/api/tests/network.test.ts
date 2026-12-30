@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isSocialPath, mergeMessages, noticePath, noticeText, splitMentions, threadComments, timeAgo, type ChatMessage, type SocialNotice } from '@vitamate/domain';
 import { buildApp } from '../src/app.js';
-import { cardSchema, storyMediaSchema } from '../src/routes/network.js';
+import { cardSchema, musicSchema, storyMediaSchema } from '../src/routes/network.js';
 import { decodePhoto, withPhotos } from '../src/services/socialMedia.js';
+import { readSongs } from '../src/services/songSearch.js';
 import { phoneNotice } from '../src/services/socialNotices.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -14,7 +15,7 @@ test('perfiles, publicaciones, historias, mensajes y avisos exigen sesión', asy
     ['POST', '/v1/social/media'], ['GET', `/v1/social/people/${id}`], ['PUT', '/v1/social/profile'], ['GET', `/v1/social/people/${id}/followers`], ['PUT', `/v1/social/follows/${id}`], ['DELETE', `/v1/social/follows/${id}`], ['DELETE', `/v1/social/followers/${id}`], ['GET', '/v1/social/search?q=ana'],
     ['GET', '/v1/social/posts'], ['POST', '/v1/social/posts'], ['GET', `/v1/social/posts/${id}`], ['DELETE', `/v1/social/posts/${id}`], ['GET', `/v1/social/posts/${id}/likes`], ['PUT', `/v1/social/posts/${id}/like`], ['POST', `/v1/social/posts/${id}/comments`], ['DELETE', `/v1/social/comments/${id}`], ['PUT', `/v1/social/comments/${id}/like`], ['PUT', `/v1/social/posts/${id}`], ['PUT', `/v1/social/posts/${id}/save`], ['GET', '/v1/social/saved'], ['POST', '/v1/social/media/video'], ['POST', `/v1/social/stories/${id}/answer`],
     ['GET', '/v1/social/search?q=ana'], ['POST', '/v1/social/people'], ['GET', '/v1/social/close'], ['PUT', '/v1/social/close'], ['POST', '/v1/social/verification'], ['POST', '/v1/social/media/video'],
-    ['GET', '/v1/social/stories'], ['POST', '/v1/social/stories'], ['DELETE', `/v1/social/stories/${id}`], ['POST', `/v1/social/stories/${id}/view`], ['GET', `/v1/social/stories/${id}/views`],
+    ['GET', '/v1/social/tracks'], ['GET', '/v1/social/songs?q=ana'], ['GET', '/v1/social/stories'], ['POST', '/v1/social/stories'], ['DELETE', `/v1/social/stories/${id}`], ['POST', `/v1/social/stories/${id}/view`], ['GET', `/v1/social/stories/${id}/views`],
     ['GET', '/v1/social/chats'], ['GET', `/v1/social/chats/${id}`], ['POST', `/v1/social/chats/${id}/messages`], ['POST', `/v1/social/chats/${id}/read`], ['PUT', `/v1/social/chats/${id}`], ['PUT', `/v1/social/messages/${id}/reaction`], ['DELETE', `/v1/social/messages/${id}`],
     ['GET', '/v1/social/notices'], ['POST', '/v1/social/notices/read'], ['POST', '/v1/social/notices/claim'], ['POST', '/v1/social/notices/shown'], ['POST', '/v1/social/inbox/shown'], ['POST', '/v1/social/inbox'], ['GET', '/v1/social/inbox'], ['DELETE', '/v1/social/inbox'], ['POST', '/v1/social/reports'], ['DELETE', '/v1/coach/messages'],
   ] as const) {
@@ -90,4 +91,15 @@ test('las menciones se reconocen sin confundir correos', () => {
 test('las respuestas quedan bajo su comentario', () => {
   const comment = (key: string, parentId: string | null) => ({ id: key, parentId, author: { id, name: 'Ana', username: 'ana' }, body: key, createdAt: '' });
   assert.deepEqual(threadComments([comment('a', null), comment('b', null), comment('c', 'a'), comment('d', 'x')]).map(({ id: key, replies }) => [key, replies.map((reply) => reply.id)]), [['a', ['c']], ['b', []]]);
+});
+
+test('la música sólo enlaza a Apple Music y nunca trae audio de otra persona', () => {
+  const song = { kind: 'song', title: 'Una', artist: 'Alguien', link: 'https://music.apple.com/mx/album/una/1?i=2&uo=4' };
+  assert.deepEqual(musicSchema.parse({ ...song, audio: 'x.m4a' }), { ...song, link: 'https://music.apple.com/mx/album/una/1?i=2' });
+  for (const link of ['https://music.apple.com.malo.mx/a', 'http://music.apple.com/a', 'https://a@music.apple.com/a', 'javascript:alert(1)']) assert.equal(musicSchema.safeParse({ ...song, link }).success, false, link);
+  assert.deepEqual(musicSchema.parse({ kind: 'track', id: 'azotea', start: 3, seconds: 15, audio: 'otro.m4a', title: 'x' }), { kind: 'track', id: 'azotea', start: 3, seconds: 15 });
+  assert.equal(musicSchema.safeParse({ kind: 'track', id: '../otro', start: 0, seconds: 15 }).success, false);
+  const row = { trackName: 'Una', artistName: 'Alguien', trackViewUrl: song.link, previewUrl: 'https://x/p.m4a', artworkUrl100: 'https://x/a.jpg' };
+  assert.deepEqual(readSongs({ results: [row, row, { trackName: 'Sin enlace', artistName: 'x' }, null] }), [{ title: 'Una', artist: 'Alguien', link: 'https://music.apple.com/mx/album/una/1?i=2' }]);
+  assert.deepEqual(readSongs('no'), []);
 });

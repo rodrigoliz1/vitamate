@@ -9,6 +9,7 @@ VITAMATE junta lo útil de varias redes alrededor de una sola cosa: cumplir tu p
 - **Mensajes.** Chats de dos personas: fotos, respuestas, reacciones, leído y «escribiendo». Viajan cifrados, pero no de extremo a extremo.
 - **Buscador.** Encuentra por nombre o username, con búsquedas y perfiles recientes guardados sólo en el teléfono. De un perfil privado se ve el candado y las personas en común. Se puede dejar de aparecer en Ajustes.
 - **Verificación.** Exclusiva y sin anunciarse: la opción de pedirla sólo aparece a quien cumple los requisitos, que se calculan en la base. La decide una persona.
+- **Música.** Pistas propias que suenan en historias y publicaciones, y canciones conocidas como mención con enlace a Apple Music. Ver `MUSICA.md`.
 - **Cuenta VITAMATE.** Publica una historia al día y tres publicaciones por semana, tomadas de un banco revisado (`social_official_*`). No recibe mensajes.
 - **Seguridad.** Bloquear, reportar, borrar y revisión automática de lo que se publica. Peso, comidas, calorías, correo y salud nunca se comparten solos.
 

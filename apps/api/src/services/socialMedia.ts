@@ -109,6 +109,9 @@ export async function removeAllPhotos(user: string): Promise<void> {
 const MEDIA_KEYS = new Set(['avatar', 'photo', 'photos', 'video', 'overlay']);
 const isPath = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|png|mp4)$/.test(value);
 
+/** Las pistas son públicas: su enlace no vence. */
+const trackUrl = (file: unknown) => typeof file === 'string' && /^[a-z0-9-]+\.m4a$/.test(file) ? requireSupabase().storage.from('music').getPublicUrl(file).data.publicUrl : null;
+
 /** Cambia cada ruta privada por un enlace temporal. Todo lo que sale al teléfono pasa por aquí. */
 export async function withPhotos<T>(value: T): Promise<T> {
   const paths = new Set<string>();
@@ -116,6 +119,7 @@ export async function withPhotos<T>(value: T): Promise<T> {
     if (Array.isArray(node)) return node.map((item) => walk(item, visit));
     if (!node || typeof node !== 'object') return node;
     return Object.fromEntries(Object.entries(node).map(([key, item]) => {
+      if (key === 'audio') return [key, trackUrl(item)];
       if (!MEDIA_KEYS.has(key)) return [key, walk(item, visit)];
       if (Array.isArray(item)) return [key, item.map((path) => isPath(path) ? visit(path) : null).filter(Boolean)];
       return [key, isPath(item) ? visit(item) : null];

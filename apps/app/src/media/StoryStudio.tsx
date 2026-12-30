@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
-import { arrowUndoOutline, at, barChartOutline, brushOutline, calendarOutline, chevronBack, closeOutline, colorFilterOutline, colorPaletteOutline, contrastOutline, createOutline, cutOutline, flashOutline, happyOutline, helpCircleOutline, people, removeOutline, reorderThreeOutline, ribbonOutline, star, textOutline, timeOutline, trashOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
-import { STORY_SECONDS, t, type Placement, type SocialAudience, type SocialFriend, type StoryMedia, type StorySticker } from '@vitamate/domain';
+import { arrowUndoOutline, at, barChartOutline, brushOutline, calendarOutline, chevronBack, closeOutline, colorFilterOutline, colorPaletteOutline, contrastOutline, createOutline, cutOutline, flashOutline, happyOutline, helpCircleOutline, people, removeOutline, reorderThreeOutline, ribbonOutline, star, textOutline, timeOutline, trashOutline, volumeHighOutline, volumeMuteOutline, musicalNotesOutline } from 'ionicons/icons';
+import { STORY_MUSIC_SECONDS, type PostMusic, STORY_SECONDS, t, type Placement, type SocialAudience, type SocialFriend, type StoryMedia, type StorySticker } from '@vitamate/domain';
 import { networkApi } from '../services/network';
 import { setNativeTheme } from '../services/nativePlatform';
 import { grabFrames, readClip, uploadVideo, type VideoClip } from '../services/video';
@@ -13,6 +13,8 @@ import { Avatar, SheetFrame } from '../social/ui';
 import { useGesture } from './gesture';
 import { cssFilter, FILTERS, paintLook, PLAIN, type FilterId } from './look';
 import { pickMedia, readPhoto, shrink } from './pick';
+import { MusicPicker } from './MusicPicker';
+import { useCoverFeed, useSound } from './music';
 import { placed, StageFrame, StickerView, useStage } from './Stage';
 import { COLORS, drawStroke, drawStrokes, edgeColors, FONTS, HEIGHT, inks, interactive, loadCardArt, paintLayer, renderOverlay, renderScene, startFrame, TONES, WIDTH, type Base, type Layer, type LayerKind, type Pen, type Stroke, type TextStyle } from './story';
 import { StoryCamera, type StartFrom } from './StoryCamera';
@@ -23,7 +25,8 @@ const HOME: Placement = { x: .5, y: .5, scale: 1, rotation: 0 };
 const NEW_TEXT: TextStyle = { text: '', font: 'clasica', color: '#ffffff', back: 'none', align: 'center', size: 88 };
 const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
 
-export function StoryStudio({ friends, choices, onDone, onClose }: { friends: SocialFriend[]; choices: CardChoice[]; onDone(): void; onClose(): void }) {
+export function StoryStudio({ friends, choices, music, onDone, onClose }: { friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; onDone(): void; onClose(): void }) {
+  useCoverFeed();
   const [media, setMedia] = useState<Media | null>(null);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
@@ -42,21 +45,25 @@ export function StoryStudio({ friends, choices, onDone, onClose }: { friends: So
   };
   if (opening) return <div className="studio is-opening"><IonSpinner /><p>Preparando video…</p></div>;
   if (!media) return <StoryCamera error={error} onClose={onClose} onPick={(from) => void pick(from)} onText={() => setMedia({ kind: 'text' })} onPhoto={openPhoto} onVideo={(file, flip, zoom) => void openClip({ url: URL.createObjectURL(file), file, flip, zoom })} />;
-  return <Editor media={media} friends={friends} choices={choices} onBack={() => setMedia(null)} onDone={onDone} />;
+  return <Editor media={media} friends={friends} choices={choices} initialMusic={music ?? null} onBack={() => setMedia(null)} onDone={onDone} />;
 }
 
-function Editor({ media, friends, choices, onBack, onDone }: { media: Media; friends: SocialFriend[]; choices: CardChoice[]; onBack(): void; onDone(): void }) {
+const musicLayer = ({ title = '', artist = '' }: PostMusic, look = 0): LayerKind => ({ kind: 'music', title, artist, look });
+
+function Editor({ media, friends, choices, initialMusic, onBack, onDone }: { media: Media; friends: SocialFriend[]; choices: CardChoice[]; initialMusic: PostMusic | null; onBack(): void; onDone(): void }) {
   const video = media.kind === 'video' ? media.clip : null;
   const natural = useMemo(() => media.kind === 'photo' ? { width: media.full.width, height: media.full.height } : video ?? { width: WIDTH, height: HEIGHT }, [media, video]);
   const [mode, setMode] = useState<Mode>(media.kind === 'text' ? 'text' : 'move');
   const [frame, setFrame] = useState<Placement>(() => media.kind === 'text' ? HOME : { ...startFrame(natural), scale: startFrame(natural).scale * (video?.zoom ?? 1) });
   const [colors, setColors] = useState<[string, string]>(() => media.kind === 'photo' ? edgeColors(media.small) : media.kind === 'text' ? TONES[0] : ['#23282c', '#101214']);
   const [filter, setFilter] = useState<FilterId>('normal');
-  const [layers, setLayers] = useState<Layer[]>([]);
+  const [layers, setLayers] = useState<Layer[]>(() => initialMusic ? [{ ...HOME, y: .78, id: 1, ...musicLayer(initialMusic) } as Layer] : []);
+  const [music, setMusic] = useState(initialMusic);
+  const [picking, setPicking] = useState(false);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [editing, setEditing] = useState<Layer | null>(null);
   const [tray, setTray] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(initialMusic?.kind === 'track');
   const [clip, setClip] = useState(() => ({ start: 0, length: Math.min(STORY_SECONDS, video?.duration ?? 0) }));
   const [dragging, setDragging] = useState<number | null>(null);
   const [overTrash, setOverTrash] = useState(false);
@@ -92,6 +99,20 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
     workoutHaptics.tap();
   };
   const patch = (id: number, change: (layer: Layer) => Partial<Placement>) => setLayers((current) => current.map((layer) => layer.id === id ? { ...layer, ...change(layer) } as Layer : layer));
+
+  // ---------- Música ----------
+  const seconds = video ? clip.length : STORY_MUSIC_SECONDS;
+  const track = music?.kind === 'track' ? { ...music, seconds } : null;
+  useSound(track, !busy && !picking && !leaving && !choosing, 'studio');
+  const choose = (next: PostMusic | null) => {
+    setPicking(false);
+    setMusic(next);
+    // Con pista, el sonido del video se quita; se puede volver a activar.
+    if (video && next?.kind === 'track') setMuted(true);
+    if (!next) { setLayers((current) => current.filter(({ kind }) => kind !== 'music')); return; }
+    if (layers.some(({ kind }) => kind === 'music')) setLayers((current) => current.map((layer) => layer.kind === 'music' ? { ...layer, title: next.title ?? '', artist: next.artist ?? '' } : layer));
+    else add(musicLayer(next), { y: .78 });
+  };
 
   // ---------- Gestos ----------
   const grabbed = useRef<{ id: number | null; x: number; y: number; rotation: number }>({ id: null, x: 0, y: 0, rotation: 0 });
@@ -136,7 +157,7 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
       setGuides({ x: false, y: false });
       setDragging(null);
       setOverTrash(false);
-      if (id !== null && snapped.current.trash && moved > 8) { workoutHaptics.set(); setLayers((current) => current.filter((layer) => layer.id !== id)); return; }
+      if (id !== null && snapped.current.trash && moved > 8) { workoutHaptics.set(); if (layers.find((layer) => layer.id === id)?.kind === 'music') setMusic(null); setLayers((current) => current.filter((layer) => layer.id !== id)); return; }
       if (moved > 8 || time > 350) return;
       const layer = layers.find((item) => item.id === id);
       if (!layer) { setEditing(null); setMode('text'); return; }
@@ -165,7 +186,7 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
     try {
       const stickers: StorySticker[] = layers.flatMap((layer) => interactive(layer) ? [{ ...layer.sticker, x: layer.x, y: layer.y, scale: layer.scale, rotation: layer.rotation }] : []);
       const base: Base = media.kind === 'photo' ? { source: media.full, ...natural } : { source: null, ...natural };
-      const extra: StoryMedia = { colors, stickers };
+      const extra: StoryMedia = { colors, stickers, ...(music ? { music: track ?? music } : {}) };
       if (video) {
         const [cover] = await grabFrames(video.url, [clip.start + .05], 1_280);
         Object.assign(base, { source: cover, width: cover.width, height: cover.height, flip: video.flip });
@@ -208,6 +229,7 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
       <div className="studio-tools">
         <button type="button" className="media-round" aria-label="Texto" onClick={() => { setEditing(null); setMode('text'); }}><IonIcon icon={textOutline} /></button>
         <button type="button" className="media-round" aria-label="Stickers" onClick={() => setTray(true)}><IonIcon icon={happyOutline} /></button>
+        <button type="button" className={`media-round${music ? ' is-on' : ''}`} aria-label="Música" onClick={() => setPicking(true)}><IonIcon icon={musicalNotesOutline} /></button>
         <button type="button" className="media-round" aria-label="Dibujar" onClick={() => setMode('draw')}><IonIcon icon={brushOutline} /></button>
         {media.kind === 'text' ? <button type="button" className="media-round" aria-label="Cambiar fondo" onClick={() => { workoutHaptics.tap(); setColors((current) => TONES[(TONES.findIndex((tone) => tone[0] === current[0]) + 1) % TONES.length]); }}><IonIcon icon={colorPaletteOutline} /></button>
           : <button type="button" className="media-round" aria-label="Filtros" onClick={() => setMode('filter')}><IonIcon icon={colorFilterOutline} /></button>}
@@ -222,6 +244,7 @@ function Editor({ media, friends, choices, onBack, onDone }: { media: Media; fri
     {tools && <footer className="studio-send"><button type="button" disabled={empty} onClick={() => void publish('followers')}><IonIcon icon={people} />Tu historia</button><button type="button" disabled={empty} onClick={() => { if (close.data?.length) void publish('close'); else setChoosing(true); }}><IonIcon icon={star} />Mejores amigos</button></footer>}
     <IonModal isOpen={choosing} onDidDismiss={() => setChoosing(false)}>{choosing && <CloseFriends action="Guardar y publicar" onClose={() => setChoosing(false)} onSaved={(ids) => { setChoosing(false); void close.refresh(); if (ids.length) void publish('close'); }} />}</IonModal>
 
+    <MusicPicker open={picking} seconds={seconds} value={music} onPick={choose} onClose={() => setPicking(false)} />
     <StickerTray open={tray} friends={friends} choices={choices} onClose={() => setTray(false)} onAdd={async (layer) => { setTray(false); if (layer.kind === 'card') await loadCardArt(layer.card); add(layer); }} />
     {leaving && <div className="studio-ask" role="alertdialog" aria-label="¿Descartar la historia?"><div><h2>¿Descartar la historia?</h2><p>Perderás lo que agregaste.</p><button type="button" className="is-danger" onClick={onBack}>Descartar</button><button type="button" onClick={() => setLeaving(false)}>Seguir editando</button></div></div>}
   </div>;
@@ -243,7 +266,7 @@ function PaintedLayer({ layer, unit, busy }: { layer: Layer; unit: number; busy:
   const target = useRef<HTMLSpanElement>(null);
   const density = useRef(1);
   if (!busy) density.current = Math.round(Math.min(3, Math.max(.4, layer.scale * unit * Math.min(3, window.devicePixelRatio || 1))) * 4) / 4 || .25;
-  const key = JSON.stringify('style' in layer ? layer.style : 'card' in layer ? [layer.card, layer.look] : 'look' in layer ? [layer.kind, layer.look, layer.at] : '');
+  const key = JSON.stringify('style' in layer ? layer.style : 'card' in layer ? [layer.card, layer.look] : layer.kind === 'music' ? [layer.title, layer.artist, layer.look] : 'look' in layer ? [layer.kind, layer.look, layer.at] : '');
   const latest = useRef(layer);
   latest.current = layer;
   const sharp = density.current;

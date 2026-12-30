@@ -1,4 +1,4 @@
-import type { Chat, ChatMessage, ChatSummary, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
+import type { Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
 export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[] }
@@ -30,6 +30,7 @@ export const networkRepository = {
   comment: (user: string, post: string, body: string, parent: string | null) => call<SocialComment>('social_comment', { p_user: user, p_post: post, p_body: body, p_parent: parent }),
   likeComment: (user: string, comment: string, on: boolean) => call<string | null>('social_like_comment', { p_user: user, p_comment: comment, p_on: on }),
   deleteComment: (user: string, comment: string) => call('social_delete_comment', { p_user: user, p_comment: comment }),
+  tracks: () => call<MusicTrack[]>('social_tracks_list', {}),
   stories: (user: string) => call<StoryGroup[]>('social_story_rail', { p_user: user }),
   createStory: (user: string, story: NewStory) => call<string>('social_create_story', { p_user: user, p_story: story }),
   deleteStory: (user: string, story: string) => call<Paths>('social_delete_story', { p_user: user, p_story: story }),

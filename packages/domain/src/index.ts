@@ -944,3 +944,4 @@ export function percentage(value: number, target: number | null): number {
   if (!target || target <= 0) return 0;
   return Math.min(100, Math.max(0, Math.round((value / target) * 100)));
 }
+export * from './music.js';

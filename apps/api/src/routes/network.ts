@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { POST_VIDEO_SECONDS, STORY_SECONDS } from '@vitamate/domain';
+import { POST_VIDEO_SECONDS, songLink, STORY_SECONDS } from '@vitamate/domain';
 import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { checkContent, confirmVideo, removePhotos, storePhoto, sweepUnused, videoTicket, withPhotos } from '../services/socialMedia.js';
+import { searchSongs } from '../services/songSearch.js';
 import { phoneNotice, pushPending } from '../services/socialNotices.js';
 import { id, socialMember, today, tooMany } from './social.js';
 
@@ -28,12 +29,17 @@ export const stickerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('poll'), question: text(80).default(''), options: z.array(text(28).refine(Boolean)).min(2).max(4), ...placement }),
   z.object({ type: z.literal('question'), question: text(80).refine(Boolean), ...placement }),
 ]);
+export const musicSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('track'), id: z.string().regex(/^[a-z0-9-]{2,60}$/), start: z.number().min(0).max(900), seconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1) }),
+  z.object({ kind: z.literal('song'), title: text(120).refine(Boolean), artist: text(120).refine(Boolean), link: z.string().max(400).transform((value, context) => songLink(value) ?? (context.addIssue({ code: 'custom', message: 'link' }), z.NEVER)) }),
+]);
+const musicWords = (music?: z.infer<typeof musicSchema> | null) => music?.kind === 'song' ? [music.title, music.artist] : [];
 export const storyMediaSchema = (user: string) => {
   const file = (extension: string) => z.string().regex(new RegExp(`^${user}/[0-9a-f-]{36}\\.${extension}$`)).nullable().optional();
   return z.object({
     video: file('mp4'), overlay: file('png'), duration: z.number().min(.3).max(STORY_SECONDS + 1).optional(), start: z.number().min(0).max(600).optional(),
     muted: z.boolean().optional(), flip: z.boolean().optional(), filter: z.string().regex(/^[a-z]{1,20}$/).optional(),
-    frame: z.object(placement).optional(), colors: z.tuple([color, color]).optional(), stickers: z.array(stickerSchema).max(6).optional(),
+    frame: z.object(placement).optional(), colors: z.tuple([color, color]).optional(), stickers: z.array(stickerSchema).max(6).optional(), music: musicSchema.nullable().optional(),
   }).refine(({ video, duration }) => !video || duration);
 };
 
@@ -114,6 +120,15 @@ export async function networkRoutes(app: FastifyInstance) {
     return { requested: true };
   });
 
+  // Música
+  app.get('/v1/social/tracks', async (request) => { await socialMember(request, 'read'); return { tracks: await withPhotos(await network.tracks()) }; });
+  app.get('/v1/social/songs', async (request) => {
+    await socialMember(request, 'songs', 30);
+    const { q } = z.object({ q: text(80).refine((value) => value.length >= 2) }).parse(request.query);
+    // Apple permite unas 20 consultas por minuto en total.
+    return { songs: await searchSongs(q, () => allowPersistentRequest('songs:all', 18)) };
+  });
+
   // Publicaciones
   app.get('/v1/social/posts', async (request) => {
     const user = await socialMember(request, 'read');
@@ -122,12 +137,12 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/posts', async (request) => {
     const user = await socialMember(request, 'post', 10);
-    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional() })
+    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional(), music: musicSchema.nullable().default(null) })
       .refine(({ body, photos, card }) => body || photos.length || card)
       // El video siempre trae su portada y su duración, y nada más.
       .refine(({ video, photos, videoSeconds }) => !video || (photos.length === 1 && videoSeconds)).parse(request.body);
     if (post.video) await confirmVideo(post.video);
-    await checkContent({ text: [post.body, post.card && 'title' in post.card ? post.card.title : ''].join('\n') });
+    await checkContent({ text: [post.body, post.card && 'title' in post.card ? post.card.title : '', ...musicWords(post.music)].join('\n') });
     const created = await network.createPost(user, post);
     await sweepUnused(user).catch(() => undefined);
     return withPhotos(created);
@@ -182,7 +197,7 @@ export async function networkRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'post', 10);
     const story = z.object({ photo: own(user).nullable().default(null), body: text(200).default(''), tone: small(5).default(0), audience, media: storyMediaSchema(user).nullable().default(null) }).refine(({ photo, body, media }) => photo || (body && !media)).parse(request.body);
     const words = (story.media?.stickers ?? []).flatMap((sticker) => sticker.type === 'mention' ? [] : sticker.type === 'poll' ? [sticker.question, ...sticker.options] : [sticker.question]);
-    await Promise.all([checkContent({ text: [story.body, ...words].join('\n') }), story.media?.video ? confirmVideo(story.media.video) : null]);
+    await Promise.all([checkContent({ text: [story.body, ...words, ...musicWords(story.media?.music)].join('\n') }), story.media?.video ? confirmVideo(story.media.video) : null]);
     const storyId = await network.createStory(user, story);
     await network.purgeStories(user).then(removePhotos).catch(() => undefined);
     await sweepUnused(user).catch(() => undefined);

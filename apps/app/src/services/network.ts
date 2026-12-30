@@ -1,4 +1,4 @@
-import { localDateKey, type Chat, type ChatMessage, type ChatSummary, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory } from '@vitamate/domain';
+import { localDateKey, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -34,6 +34,8 @@ export const networkApi = {
   comment: (post: Pick<SocialPost, 'id' | 'author'>, body: string, replyTo: SocialComment | null = null) => send<SocialComment>('POST', `/posts/${post.id}/comments`, { body, author: post.author.id, ...(replyTo ? { parentId: replyTo.id, replyTo: replyTo.author.id } : {}) }),
   likeComment: (id: string, on: boolean) => send('PUT', `/comments/${id}/like`, { on }),
   deleteComment: (id: string) => send('DELETE', `/comments/${id}`),
+  tracks: async () => (await get<{ tracks: MusicTrack[] }>('/tracks')).tracks,
+  songs: async (value: string) => (await get<{ songs: SongResult[] }>(`/songs${query({ q: value })}`)).songs,
   stories: async () => (await get<{ groups: StoryGroup[] }>('/stories')).groups,
   videoTicket: (frames: string[]) => send<{ path: string; url: string }>('POST', '/media/video', { frames }),
   answerStory: async (id: string, author: string, answer: { sticker: number; choice?: number; body?: string }) => (await send<{ results: Record<string, StoryResult> }>('POST', `/stories/${id}/answer`, { author, ...answer })).results,

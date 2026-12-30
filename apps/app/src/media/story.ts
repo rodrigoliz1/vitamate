@@ -21,6 +21,7 @@ export type LayerKind =
   | { kind: 'text'; style: TextStyle }
   | { kind: 'time' | 'date'; look: number; at: number }
   | { kind: 'card'; card: SocialCard; look: number }
+  | { kind: 'music'; title: string; artist: string; look: number }
   | { kind: 'mention' | 'poll' | 'question'; sticker: StorySticker };
 export type Layer = Placement & LayerKind & { id: number };
 
@@ -111,6 +112,29 @@ function paintChip(kind: 'time' | 'date', look: number, at: number, density: num
   return { canvas, width, height };
 }
 
+/** Etiqueta de la música: nota, título y artista. */
+function paintMusic({ title, artist, look }: { title: string; artist: string; look: number }, density: number): Painted {
+  const measure = contextOf(canvasOf(1, 1));
+  const fit = (text: string, font: string) => { measure.font = font; let shown = text; while (measure.measureText(shown).width > 640 && shown.length > 3) shown = `${shown.replace(/…$/, '').slice(0, -1).trimEnd()}…`; return { shown, font, width: measure.measureText(shown).width }; };
+  const name = fit(title, `700 50px ${SANS}`);
+  const who = fit(artist, `500 36px ${SANS}`);
+  const width = Math.max(name.width, who.width) + 178;
+  const height = 144;
+  const canvas = canvasOf(width * density, height * density);
+  const context = contextOf(canvas);
+  context.scale(density, density);
+  const { fill, ink, soft } = chipLook(look);
+  context.fillStyle = fill;
+  context.beginPath(); context.roundRect(0, 0, width, height, 40); context.fill();
+  context.fillStyle = look % 3 === 0 ? '#afd83a' : ink;
+  context.beginPath(); context.ellipse(57, 98, 15, 12, -.35, 0, Math.PI * 2); context.ellipse(101, 88, 15, 12, -.35, 0, Math.PI * 2); context.fill();
+  context.beginPath(); context.moveTo(64, 98); context.lineTo(64, 50); context.lineTo(116, 38); context.lineTo(116, 88); context.lineTo(107, 88); context.lineTo(107, 60); context.lineTo(72, 68); context.lineTo(72, 98); context.closePath(); context.fill();
+  context.textBaseline = 'alphabetic';
+  context.font = name.font; context.fillStyle = ink; context.fillText(name.shown, 142, 68);
+  context.font = who.font; context.fillStyle = soft; context.fillText(who.shown, 142, 112);
+  return { canvas, width, height };
+}
+
 const art = new Map<string, HTMLImageElement>();
 /** El dibujo de una medalla se carga una vez, antes de pintarla. */
 export async function loadCardArt(card: SocialCard): Promise<void> {
@@ -171,6 +195,7 @@ export const interactive = (layer: Layer): layer is Layer & { sticker: StoryStic
 export function paintLayer(layer: Layer, density = 1): Painted | null {
   if (layer.kind === 'text') return paintText(layer.style, density);
   if (layer.kind === 'time' || layer.kind === 'date') return paintChip(layer.kind, layer.look, layer.at, density);
+  if (layer.kind === 'music') return paintMusic(layer, density);
   if (layer.kind === 'card') return paintCard(layer.card, layer.look, density);
   return null;
 }
