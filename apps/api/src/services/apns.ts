@@ -1,5 +1,5 @@
 import { createPrivateKey, sign } from 'node:crypto';
-import { connect } from 'node:http2';
+import { connect, type ClientHttp2Session } from 'node:http2';
 import { config } from '../config.js';
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
@@ -26,6 +26,22 @@ function providerToken(): string {
   return value;
 }
 
+/** Un grupo son muchos avisos seguidos: comparten conexión. Ociosa más de unos segundos, el servidor pudo dormirse y ya no sirve. */
+const REUSE_MS = 20_000;
+const open = new Map<string, { client: ClientHttp2Session; used: number }>();
+function session(origin: string): ClientHttp2Session {
+  const known = open.get(origin);
+  if (known && !known.client.closed && !known.client.destroyed && Date.now() - known.used < REUSE_MS) { known.used = Date.now(); return known.client; }
+  known?.client.close();
+  const client = connect(origin);
+  const forget = () => { if (open.get(origin)?.client === client) open.delete(origin); };
+  client.on('error', forget); client.on('goaway', forget); client.on('close', forget);
+  client.setTimeout(REUSE_MS, () => client.close());
+  client.unref();
+  open.set(origin, { client, used: Date.now() });
+  return client;
+}
+
 export async function sendApplePush(input: {
   token: string;
   environment: 'sandbox' | 'production';
@@ -37,18 +53,16 @@ export async function sendApplePush(input: {
   badge?: number;
 }): Promise<{ status: number; reason?: string }> {
   const origin = input.environment === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
-  const client = connect(origin);
+  const client = session(origin);
   return new Promise((resolve, reject) => {
     let settled = false;
-    const close = () => { if (!client.closed && !client.destroyed) client.close(); };
     const fail = (error: Error) => {
       if (settled) return;
       settled = true;
-      close();
+      clearTimeout(timer);
       reject(error);
     };
-    client.setTimeout(12_000, () => fail(new Error('APNs agotó el tiempo de espera.')));
-    client.once('error', fail);
+    const timer = setTimeout(() => { client.destroy(); fail(new Error('APNs agotó el tiempo de espera.')); }, 12_000);
     const request = client.request({
       ':method': 'POST',
       ':path': `/3/device/${input.token}`,
@@ -66,7 +80,8 @@ export async function sendApplePush(input: {
     request.on('end', () => {
       if (settled) return;
       settled = true;
-      close();
+      clearTimeout(timer);
+      if (!status) { reject(new Error('APNs cerró la conexión.')); return; }
       let parsed: { reason?: string } = {};
       if (responseBody) {
         try { parsed = JSON.parse(responseBody) as { reason?: string }; }

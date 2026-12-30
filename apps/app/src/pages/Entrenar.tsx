@@ -375,7 +375,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
               <p className="eyebrow">Actividad manual</p>
               <h2>Editar entrenamiento</h2>
             </div>
-            <button className="icon-button" onClick={() => setEditing(null)}>
+            <button className="icon-button" aria-label="Cerrar" onClick={() => setEditing(null)}>
               <IonIcon icon={closeOutline} />
             </button>
           </header>
@@ -462,10 +462,12 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
   );
 };
 function WorkoutNumber({ label, value, min, max, onChange }: { label: string; value: number; min: number; max?: number; onChange(value: number): void }) {
+  // Se puede borrar y volver a escribir: el límite se aplica al salir.
+  const [text, setText] = useState<string | null>(null);
   return (
     <label className="field">
       <span>{label}</span>
-      <input type="number" min={min} max={max} step="1" value={value} onChange={(event) => onChange(Math.max(min, Math.min(max ?? 100000, Number(event.target.value))))} />
+      <input type="number" inputMode="numeric" min={min} max={max} step="1" value={text ?? value} onChange={(event) => { setText(event.target.value); if (event.target.value !== '' && Number.isFinite(Number(event.target.value))) onChange(Math.max(min, Math.min(max ?? 100000, Number(event.target.value)))); }} onBlur={() => { if (text === '') onChange(min); setText(null); }} />
     </label>
   );
 }

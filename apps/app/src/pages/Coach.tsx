@@ -182,7 +182,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     return {
       locale: locale,
       currentDateTime: new Date().toISOString(),
-      timezone: profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || profile.timezone,
       profile: {
         preferredName: profile.preferredName,
         weightKg: profile.weightKg,
@@ -517,7 +517,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
         description: target.meal.name,
         mealType: target.meal.mealType,
         occurredAt: target.meal.occurredAt,
-        timezone: profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || profile.timezone,
         locale: locale,
       });
       setPendingRecord({ ...target, meal: { ...result.meal, mealType: target.meal.mealType, occurredAt: target.meal.occurredAt }, sourceChecked: true });
@@ -647,9 +647,8 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (file.size > 5_500_000) return setError('La imagen debe pesar menos de 5.5 MB.');
-    const preview = await prepareFoodPhoto(file);
-    await processPhoto(preview);
+    if (file.size > 18_000_000) return setError('La imagen debe pesar menos de 18 MB.');
+    try { await processPhoto(await prepareFoodPhoto(file)); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir esa foto. Prueba con otra.'); }
   };
 
   const handleNativePhoto = async (source: NativePhotoSource) => {
@@ -989,7 +988,10 @@ function fromLocalDateTimeInput(value: string): string {
 }
 
 function NumberField({ label, value, min = 0, max, onChange }: { label: string; value: number; min?: number; max?: number; onChange(value: number): void }) {
-  return <label className="field"><span>{label}</span><input type="number" inputMode="decimal" min={min} max={max} step="any" value={value} onChange={(event) => onChange(Math.max(min, max === undefined ? Number(event.target.value) || 0 : Math.min(max, Number(event.target.value) || 0)))} /></label>;
+  // Se puede borrar y volver a escribir: el límite se aplica al salir.
+  const [text, setText] = useState<string | null>(null);
+  const clamp = (next: number) => Math.max(min, max === undefined ? next : Math.min(max, next));
+  return <label className="field"><span>{label}</span><input type="number" inputMode="decimal" min={min} max={max} step="any" value={text ?? value} onChange={(event) => { setText(event.target.value); if (event.target.value !== '' && Number.isFinite(Number(event.target.value))) onChange(clamp(Number(event.target.value))); }} onBlur={() => { if (text === '') onChange(min); setText(null); }} /></label>;
 }
 
 function emptyRealtimeUsage(): RealtimeCallUsage {

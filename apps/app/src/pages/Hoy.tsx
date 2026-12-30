@@ -8,6 +8,7 @@ import { TodayCare } from '../care/Habits';
 import { BrandMark } from '../components/BrandMark';
 import { Flame } from '../components/Medal';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
+import { TodayLesson } from '../learn/Learn';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { useEngagement } from '../state/useAchievements';
 import type { NativeHealthSummary } from '../services/nativeHealth';
@@ -63,6 +64,7 @@ const Hoy = ({ snapshot, isPremium, health, care }: { snapshot: VitamateSnapshot
           <p>{week.complete ? 'Completaste todos tus entrenamientos. Lo que sigue es recuperarte bien.' : week.done.length > 0 ? week.pending.length === 1 ? t`Solo falta ${week.pending[0].title} para completar tu semana.` : t`Sigue ${week.pending[0].title}. Te faltan ${week.pending.length} para completar tu semana.` : weeklyWorkout.remainingMinutes ? t`Llevas ${weeklyWorkout.minutes} min. Te faltan ${weeklyWorkout.remainingMinutes} min esta semana.` : 'Cumpliste tu meta semanal. Lo que sigue es recuperarte bien.'}</p>
         </Link>
       </div>
+      <TodayLesson lessons={snapshot.lessons} />
       <TodayCare snapshot={snapshot} actions={care} />
       {health.summary && <MovementCard summary={health.summary} sessions={snapshot.workoutSessions} allowance={allowance} busy={health.busy} onEnableWorkouts={health.connect} />}
       <section className="quick-section"><h2>Acciones rápidas</h2><div className="quick-grid"><Quick href="/nutricion" icon={restaurantOutline} label="Registrar comida" /><Quick href="/recordatorios" icon={alarmOutline} label="Agua y avisos" /><Quick href="/entrenar" icon={barbellOutline} label="Entrenar" />{isPremium && <Quick href="/coach" icon={chatbubbleEllipsesOutline} label="VITACOACH" accent />}</div></section>

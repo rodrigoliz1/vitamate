@@ -54,6 +54,9 @@ function rpcError(error: { message?: string } | null): never {
   if (message.includes('VOICE_CALL_ALREADY_OPEN')) {
     throw Object.assign(new Error('Ya tienes una llamada en curso. Ciérrala antes de iniciar otra.'), { statusCode: 409, code: 'VOICE_CALL_ALREADY_OPEN' });
   }
+  if (message.includes('VOICE_TOO_MANY_ATTEMPTS')) {
+    throw Object.assign(new Error('La llamada se cortó varias veces hoy. Inténtalo mañana o escríbele a VITACOACH.'), { statusCode: 429, code: 'VOICE_TOO_MANY_ATTEMPTS' });
+  }
   if (message.includes('VOICE_CALL_NOT_FOUND')) {
     throw Object.assign(new Error('No encontramos esta llamada.'), {
       statusCode: 404,
@@ -138,6 +141,12 @@ export async function cancelVoiceCall(userId: string, callSessionId: string): Pr
     p_user_id: userId,
     p_call_id: callSessionId,
   });
+  if (error) rpcError(error);
+}
+
+/** El proveedor devolvió el dinero: se descuentan los minutos una sola vez. */
+export async function revokeVoiceCredit(provider: 'stripe' | 'apple', reference: string): Promise<void> {
+  const { error } = await requireSupabase().rpc('revoke_voice_credit', { p_provider: provider, p_reference: reference });
   if (error) rpcError(error);
 }
 

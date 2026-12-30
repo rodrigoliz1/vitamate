@@ -61,7 +61,7 @@ export function IntimacyForm({ log, entry, day, partner, onClose, onSaved }: { l
     });
   };
   return <SheetFrame title={entry ? 'Editar registro' : 'Registro íntimo'} onClose={onClose}><form className="activity-form" onSubmit={save}>
-    <p className="private-note"><IonIcon icon={lockClosed} />Es privado. No aparece en Amigos, rachas ni widgets, y VITACOACH no lo ve.</p>
+    <p className="private-note"><IonIcon icon={lockClosed} />Es privado. No aparece en Social, rachas ni widgets, y VITACOACH no lo ve.</p>
     <MinutesField value={minutes} max={600} onChange={(value) => { setError(''); setMinutes(value); }} />
     <EffortPicker label="Intensidad" value={intensity} onChange={(value) => { setError(''); setIntensity(value); }} />
     {kcal > 0 && <p className="activity-estimate"><strong>{t`${kcal.toLocaleString(uiLocale())} kcal`}</strong><span>Estimación con tu peso, sin contar lo que gastas en reposo.</span></p>}

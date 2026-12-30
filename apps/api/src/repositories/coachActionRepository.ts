@@ -4,7 +4,7 @@ import { requireSupabase } from '../services/supabase.js';
 import { calculateEnergyExpenditure } from '../services/energyExpenditure.js';
 import { userMetrics } from '../services/userMetrics.js';
 import { recalculateMealFromSources } from '../services/coachDeterministic.js';
-import { estimateMealWithAi } from '../services/mealEstimator.js';
+import { estimatorFor } from '../services/mealEstimator.js';
 
 const mealPayload = z.object({
   name: z.string().trim().min(1).max(180),
@@ -91,7 +91,7 @@ export async function executeCoachAction(input: {
         occurredAt: meal.occurredAt,
         timezone: 'UTC',
         locale: 'es-MX',
-        estimator: estimateMealWithAi,
+        estimator: estimatorFor(input.userId),
       });
       if (sourced) meal = mealPayload.parse({ ...sourced, entrySource: meal.entrySource });
       else if (meal.calories <= 0) {

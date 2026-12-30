@@ -3,11 +3,12 @@ import { t, translate } from '../i18n.js';
 import { getLocalWeekKey, localDateKey, sessionsThisWeek, type EngagementHistory } from '../index.js';
 import { quitName, quitStats } from '../quitting.js';
 import { assessFollowUp, pendingMeals, trainingPending } from './followUp.js';
+import { momentAt } from '../moments.js';
 import { phraseOfDay, pick } from './phrases.js';
 import { activeDayKeys, computeStreak } from './progress.js';
 import { addDays, atTime, MEAL_LABELS, startOfDay, type RoutineSchedule } from './routine.js';
 
-export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback' | 'habit' | 'quit';
+export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback' | 'habit' | 'quit' | 'moment';
 export interface PlannedNotice { key: string; kind: NoticeKind; at: Date; title: string; body: string; path: string }
 
 /** iOS conserva 64 avisos locales; 8 son de la sesión de entrenamiento. */
@@ -15,7 +16,7 @@ export const NOTICE_LIMIT = 56;
 const FULL_DAYS = 3;
 const LIGHT_DAYS = 7;
 const COMEBACK_DAYS = [3, 5, 7, 10, 14, 21, 30];
-const PRIORITY: Record<NoticeKind, number> = { training: 0, quit: 0, habit: 1, meal: 1, evening: 2, comeback: 2, motivation: 3 };
+const PRIORITY: Record<NoticeKind, number> = { training: 0, quit: 0, habit: 1, meal: 1, evening: 2, comeback: 2, moment: 2, motivation: 3 };
 
 const MEAL_BODIES = [
   'Come con calma y haz el registro al terminar. Toma menos de un minuto.',
@@ -104,6 +105,7 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
       // Un solo recordatorio extra y nunca de madrugada.
       if (offset < FULL_DAYS && nudge.getHours() >= 6 && nudge.getHours() < 22 && nudge.getDate() === at.getDate()) add('training', 'nudge', nudge, '¿Todavía alcanzas a entrenar?', 'Haz solo los dos primeros ejercicios. Una sesión corta también cuenta.', '/entrenar');
     }
+    if (history.preferences?.momentNotices && history.preferences.momentDay !== key) add('moment', 'day', momentAt(day), 'Es hora de tu momento', 'Captura lo que estás haciendo, tal como es.', '/social/momentos?tomar=1');
     if (enabled.motivation && offset < FULL_DAYS) add('motivation', 'phrase', atTime(day, enabled.motivationTime), t`Buen día, ${profile.preferredName}`, phraseOfDay(profile.coachStyle, day), '/logros');
     if (enabled.followUp && offset < FULL_DAYS) {
       const evening = atTime(day, '21:15');

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
+import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, uiLocale, translate } from '@vitamate/domain';
@@ -92,6 +92,15 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     shownToday.current = today;
     if (before !== today) setAnchorDate((date) => localDateKey(date) === before ? new Date() : date);
   }, [today]);
+  /** Se registra en el día que se está viendo, a esta misma hora. */
+  const momentShown = () => {
+    const now = new Date();
+    if (periodMode !== 'day' || localDateKey(anchorDate) >= localDateKey(now)) return now.toISOString();
+    const then = new Date(anchorDate);
+    then.setHours(now.getHours(), now.getMinutes(), 0, 0);
+    return then.toISOString();
+  };
+  const [forgetting, setForgetting] = useState<PersonalFood | null>(null);
   const period = useMemo(() => nutritionPeriod(anchorDate, periodMode), [anchorDate, periodMode]);
   const meals = useMemo(
     () =>
@@ -253,7 +262,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     if (!pending || pending.name.trim().length < 2) return;
     const { catalogFood: _catalogFood, ...meal } = pending;
     if (meal.quantityGrams !== undefined && (!Number.isFinite(meal.quantityGrams) || meal.quantityGrams <= 0)) return setMessage('Ingresa una cantidad válida.');
-    onAddMeal({ ...meal, occurredAt: new Date().toISOString(), mealType });
+    onAddMeal({ ...meal, occurredAt: momentShown(), mealType });
     setPending(null);
     setMode(null);
     setPhoto(null);
@@ -486,7 +495,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                         onAddMeal({
                           name: option.name,
                           mealType: slot.mealType,
-                          occurredAt: new Date().toISOString(),
+                          occurredAt: momentShown(),
                           calories: option.calories,
                           proteinG: option.proteinG,
                           carbohydratesG: option.carbohydratesG,
@@ -514,7 +523,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               <p className="eyebrow">Nuevo registro</p>
               <h2>{title}</h2>
             </div>
-            <button className="icon-button" onClick={() => setMode(null)}>
+            <button className="icon-button" aria-label="Cerrar" onClick={() => setMode(null)}>
               <IonIcon icon={closeOutline} />
             </button>
           </header>
@@ -745,10 +754,10 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                               {food.servingLabel} · {food.calories} kcal
                             </span>
                           </button>
-                          <button className="icon-button" onClick={() => editPersonal(food)}>
+                          <button className="icon-button" aria-label={t`Editar ${food.name}`} onClick={() => editPersonal(food)}>
                             <IonIcon icon={createOutline} />
                           </button>
-                          <button className="icon-button" onClick={() => onDeletePersonalFood(food.id)}>
+                          <button className="icon-button" aria-label={t`Eliminar ${food.name}`} onClick={() => setForgetting(food)}>
                             <IonIcon icon={trashOutline} />
                           </button>
                         </article>
@@ -761,6 +770,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
           )}
         </div>
       </IonModal>
+      <IonActionSheet isOpen={Boolean(forgetting)} header={t`¿Eliminar ${forgetting?.name ?? ''} de tus alimentos?`} onDidDismiss={() => setForgetting(null)} buttons={[{ text: 'Eliminar', role: 'destructive', handler: () => { if (forgetting) onDeletePersonalFood(forgetting.id); } }, { text: 'Cancelar', role: 'cancel' }]} />
       <IonModal isOpen={Boolean(editingMeal)} onDidDismiss={() => setEditingMeal(null)}>
         <div className="modal-card nutrition-modal">
           <header>
@@ -768,7 +778,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               <p className="eyebrow">Registro manual</p>
               <h2>Editar alimento</h2>
             </div>
-            <button className="icon-button" onClick={() => setEditingMeal(null)}>
+            <button className="icon-button" aria-label="Cerrar" onClick={() => setEditingMeal(null)}>
               <IonIcon icon={closeOutline} />
             </button>
           </header>

@@ -13,12 +13,13 @@ export interface Entitlement {
   stripeCustomerId: string | null;
   source: 'none' | 'stripe' | 'apple';
   appleProductId: string | null;
+  appleTransactionId: string | null;
   promoTrialStatus: 'unclaimed' | 'active' | 'expired';
   promoTrialClaimedAt: string | null;
   promoTrialEndsAt: string | null;
 }
 
-const selectFields = 'user_id, plan, status, billing_interval, current_period_end, trial_end, trial_used, cancel_at_period_end, stripe_customer_id, source, apple_product_id, promo_trial_status, promo_trial_claimed_at, promo_trial_ends_at';
+const selectFields = 'user_id, plan, status, billing_interval, current_period_end, trial_end, trial_used, cancel_at_period_end, stripe_customer_id, source, apple_product_id, apple_transaction_id, promo_trial_status, promo_trial_claimed_at, promo_trial_ends_at';
 
 function map(row: Record<string, unknown>): Entitlement {
   return {
@@ -33,6 +34,7 @@ function map(row: Record<string, unknown>): Entitlement {
     stripeCustomerId: typeof row.stripe_customer_id === 'string' ? row.stripe_customer_id : null,
     source: row.source === 'stripe' || row.source === 'apple' ? row.source : 'none',
     appleProductId: typeof row.apple_product_id === 'string' ? row.apple_product_id : null,
+    appleTransactionId: typeof row.apple_transaction_id === 'string' ? row.apple_transaction_id : null,
     promoTrialStatus: row.promo_trial_status === 'active' || row.promo_trial_status === 'expired' ? row.promo_trial_status : 'unclaimed',
     promoTrialClaimedAt: typeof row.promo_trial_claimed_at === 'string' ? row.promo_trial_claimed_at : null,
     promoTrialEndsAt: typeof row.promo_trial_ends_at === 'string' ? row.promo_trial_ends_at : null,
@@ -105,6 +107,12 @@ export function endsAnotherAccess(existing: Entitlement, incoming: { source: 'st
   return !incoming.active && current && existing.source !== incoming.source;
 }
 
+/** Al restaurar, Apple entrega también periodos viejos: uno vencido no apaga el que está vigente. */
+export function isStaleApplePeriod(existing: Entitlement, incoming: { active: boolean; transactionId: string; currentPeriodEnd: string }, now = Date.now()): boolean {
+  if (incoming.active || existing.source !== 'apple' || existing.plan !== 'premium' || !existing.currentPeriodEnd) return false;
+  return Date.parse(existing.currentPeriodEnd) > now && existing.appleTransactionId !== incoming.transactionId && Date.parse(incoming.currentPeriodEnd) < Date.parse(existing.currentPeriodEnd);
+}
+
 export async function upsertSubscription(input: {
   userId: string; status: BillingStatus; stripeCustomerId: string; subscriptionId: string;
   priceId: string | null; billingInterval: 'month' | 'year' | null;
@@ -163,6 +171,7 @@ export async function upsertAppleSubscription(input: {
   }, { onConflict: 'original_transaction_id' });
   if (mappingError) throw mappingError;
   if (endsAnotherAccess(existingEntitlement, { source: 'apple', active: input.active })) return;
+  if (isStaleApplePeriod(existingEntitlement, input)) return;
   const { error } = await db.from('subscription_entitlements').upsert({
     user_id: input.userId,
     plan: input.active ? 'premium' : 'free',
@@ -187,26 +196,31 @@ export async function userIdForAppleOriginalTransaction(originalTransactionId: s
   return data?.user_id ?? null;
 }
 
-export async function claimAppleWebhookEvent(notificationUuid: string, notificationType: string): Promise<boolean> {
-  const { error } = await requireSupabase().from('apple_webhook_events').insert({ notification_uuid: notificationUuid, notification_type: notificationType });
-  if (!error) return true;
-  if (error.code === '23505') return false;
-  throw error;
+/** Un aviso se toma por dos minutos: si el proceso murió a la mitad, el siguiente intento lo retoma. */
+const CLAIM_MS = 2 * 60_000;
+type EventClaim = 'mine' | 'done' | 'busy';
+const EVENTS = { stripe: { table: 'stripe_webhook_events', id: 'event_id', type: 'event_type' }, apple: { table: 'apple_webhook_events', id: 'notification_uuid', type: 'notification_type' } } as const;
+export async function claimBillingEvent(provider: keyof typeof EVENTS, id: string, type: string): Promise<EventClaim> {
+  const { table, id: key, type: kind } = EVENTS[provider];
+  const db = requireSupabase();
+  const now = new Date();
+  const { error } = await db.from(table).insert({ [key]: id, [kind]: type, processed_at: now.toISOString() });
+  if (!error) return 'mine';
+  if (error.code !== '23505') throw error;
+  const { data, error: failed } = await db.from(table).update({ processed_at: now.toISOString() }).eq(key, id).is('done_at', null).lt('processed_at', new Date(now.getTime() - CLAIM_MS).toISOString()).select(key);
+  if (failed) throw failed;
+  if (data.length) return 'mine';
+  const { data: known, error: unread } = await db.from(table).select('done_at').eq(key, id).maybeSingle();
+  if (unread) throw unread;
+  return (known as { done_at: string | null } | null)?.done_at ? 'done' : 'busy';
 }
-
-export async function releaseAppleWebhookEvent(notificationUuid: string): Promise<void> {
-  const { error } = await requireSupabase().from('apple_webhook_events').delete().eq('notification_uuid', notificationUuid);
+export async function finishBillingEvent(provider: keyof typeof EVENTS, id: string): Promise<void> {
+  const { table, id: key } = EVENTS[provider];
+  const { error } = await requireSupabase().from(table).update({ done_at: new Date().toISOString() }).eq(key, id);
   if (error) throw error;
 }
-
-export async function claimWebhookEvent(eventId: string, eventType: string): Promise<boolean> {
-  const { error } = await requireSupabase().from('stripe_webhook_events').insert({ event_id: eventId, event_type: eventType });
-  if (!error) return true;
-  if (error.code === '23505') return false;
-  throw error;
-}
-
-export async function releaseWebhookEvent(eventId: string): Promise<void> {
-  const { error } = await requireSupabase().from('stripe_webhook_events').delete().eq('event_id', eventId);
+export async function releaseBillingEvent(provider: keyof typeof EVENTS, id: string): Promise<void> {
+  const { table, id: key } = EVENTS[provider];
+  const { error } = await requireSupabase().from(table).delete().eq(key, id);
   if (error) throw error;
 }

@@ -17,6 +17,8 @@ async function rootCertificates(): Promise<Buffer[]> {
     if (!response.ok) throw new Error(`Apple PKI respondió ${response.status}`);
     return Buffer.from(await response.arrayBuffer());
   }));
+  // Un fallo de red no se queda guardado: la siguiente compra lo vuelve a intentar.
+  rootsPromise.catch(() => { rootsPromise = null; });
   return rootsPromise;
 }
 

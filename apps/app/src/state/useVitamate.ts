@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
-import { browserLocalRepository, type AppPreferences, type VitamateSnapshot } from '../data/localRepository';
+import { browserLocalRepository, type AppPreferences, type LessonState, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
-import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, reconcileCloudSnapshot } from '../services/cloudRepository';
+import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, keepBase, reconcileCloudSnapshot, syncHistory } from '../services/cloudRepository';
 import { mergeSnapshots, snapshotBase } from '../data/mergeSnapshot';
 import { storedUser, supabase, supabaseConfigured } from '../services/supabase';
 import { claimPromotionalTrial as claimRemotePromotionalTrial, deleteAccount as deleteRemoteAccount, fetchBillingStatus, reconcileCheckout as reconcileStripeCheckout, reconcileVoiceCheckout as reconcileStripeVoiceCheckout, registerAccount, requestAuthOtp, requestPasswordReset, resendRegistrationOtp, type BillingEntitlement, type BillingOffer, type OtpVerificationType, type ProfileChanges, type PromotionalTrialOffer, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
@@ -12,7 +12,7 @@ import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary
 import type { WellnessReminder } from '../models/reminders';
 import { useToday } from './today';
 import { buildMenu, needsMenu, withMenu } from './menu';
-import { syncReminderNotifications } from '../services/reminders';
+import { notificationPermission, syncReminderNotifications } from '../services/reminders';
 import { clearInbox, closeInbox } from '../services/inbox';
 import { setCoachNotices, syncEngagementNotices } from '../services/engagementNotices';
 import { disableRemoteNotifications, enableRemoteNotifications } from '../services/pushNotifications';
@@ -170,7 +170,7 @@ export function useVitamate() {
       try {
         const remote = await fetchCloudSnapshot(session.user.id);
         if (!isCurrent()) return;
-        if (remote) put(remote);
+        if (remote) { put(remote); keepBase(session.user.id, remote); }
         setCloudFailed(false);
         setCloudSnapshotReady(true);
       } catch {
@@ -188,9 +188,13 @@ export function useVitamate() {
       const user = await storedUser();
       return user ? { user } : null;
     };
-    void supabase.auth.getSession()
-      .then(async ({ data }) => applySession(data.session ?? await offlineSession()))
-      .catch(async () => applySession(await offlineSession()))
+    // Con mala señal, renovar la sesión puede tardar medio minuto: a los dos segundos se abre con la guardada.
+    const quick = Promise.race([
+      supabase.auth.getSession().then(({ data }) => data.session, () => null),
+      new Promise<null>((resolve) => { window.setTimeout(() => resolve(null), 2_000); }),
+    ]);
+    void quick
+      .then(async (session) => applySession(session ?? await offlineSession()))
       .finally(() => { if (!cancelled) setSessionReady(true); });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       // También cuando la sesión se cierra desde otro teléfono.
@@ -282,7 +286,7 @@ export function useVitamate() {
       unsubscribe();
       window.removeEventListener('vitamate:native-resume', sync);
     };
-  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders, snapshot.habits, snapshot.habitLogs, snapshot.quits, snapshot.quitEvents]);
+  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders, snapshot.habits, snapshot.habitLogs, snapshot.quits, snapshot.quitEvents, snapshot.preferences.momentNotices, snapshot.preferences.momentDay]);
 
   const update = useCallback((recipe: (current: VitamateSnapshot) => VitamateSnapshot) => {
     // Persistimos antes de que una navegación externa (Checkout, enlace mágico,
@@ -293,6 +297,7 @@ export function useVitamate() {
     const next = { ...changed, cloudUpdatedAt: new Date().toISOString() };
     latestSnapshot.current = next;
     browserLocalRepository.save(next);
+    if (currentUserId.current) keepBase(currentUserId.current);
     setSnapshot(next);
   }, []);
 
@@ -761,6 +766,10 @@ export function useVitamate() {
     [update],
   );
 
+  const saveLesson = useCallback((id: string, changes: Partial<Omit<LessonState, 'id'>>) => update((current) => {
+    const known = current.lessons.find((item) => item.id === id);
+    return { ...current, lessons: [{ at: new Date().toISOString(), place: 0, ...known, ...changes, id }, ...current.lessons.filter((item) => item.id !== id)].slice(0, 400) };
+  }), [update]);
   const saveHabit = useCallback((habit: Habit) => update((current) => ({ ...current, habits: current.habits.some(({ id }) => id === habit.id) ? current.habits.map((item) => item.id === habit.id ? habit : item) : [...current.habits, habit].slice(-40) })), [update]);
   const deleteHabit = useCallback((id: string) => update((current) => ({ ...current, habits: current.habits.filter((habit) => habit.id !== id), habitLogs: current.habitLogs.filter(({ habitId }) => habitId !== id) })), [update]);
   /** `null` quita la marca de ese día. */
@@ -881,6 +890,12 @@ export function useVitamate() {
     [update],
   );
 
+  // Con el permiso ya dado, los avisos del servidor y su enlace quedan listos en cada apertura.
+  useEffect(() => {
+    if (!cloudUserId) return;
+    void notificationPermission().then((permission) => permission === 'granted' ? enableRemoteNotifications(cloudUserId) : undefined).catch(() => undefined);
+  }, [cloudUserId]);
+
   const enableNotifications = useCallback(async () => {
     const permission = await syncReminderNotifications(latestSnapshot.current.reminders, true);
     if (permission !== 'granted') throw new Error('No se concedió permiso para mostrar notificaciones. Puedes activarlo después desde Configuración.');
@@ -905,6 +920,9 @@ export function useVitamate() {
   const mergeCoachMessages = useCallback(
     (messages: CoachChatMessage[]) => {
       update((current) => {
+        // Cada visita al chat trae lo mismo: sin nada nuevo no se guarda ni se sube.
+        const known = new Map(current.coachMessages.map((message) => [message.id, message]));
+        if (messages.every((message) => known.has(message.id) && JSON.stringify(known.get(message.id)) === JSON.stringify({ ...known.get(message.id), ...message }))) return current;
         const merged = new Map(current.coachMessages.map((message) => [message.id, message]));
         for (const message of messages) merged.set(message.id, message);
         return {
@@ -1265,7 +1283,10 @@ export function useVitamate() {
           browserLocalRepository.save(next);
           setSnapshot(next);
         }
-        if (!edited) return direction;
+        // Primero la copia, luego la base; el historial es una proyección y se completa después si falla.
+        keepBase(userId, result.snapshot);
+        await syncHistory(userId, result.snapshot).catch(() => undefined);
+        if (!edited && latestSnapshot.current === (next.cloudUpdatedAt !== now.cloudUpdatedAt ? next : now)) return direction;
       }
       return direction;
     };
@@ -1383,6 +1404,7 @@ export function useVitamate() {
     updateWorkoutSession,
     deleteWorkoutSession,
     addWeight,
+    saveLesson,
     saveHabit,
     deleteHabit,
     logHabit,

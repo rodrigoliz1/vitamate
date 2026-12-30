@@ -169,3 +169,6 @@
 .time-list > span:only-of-type > input { padding-right: 14px; }
 .time-list > span > button { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 40px; height: 100%; border: 0; color: var(--vita-muted); background: none; font-size: 1.125rem; }
 .time-add { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 16px; border: 0; border-radius: 14px; color: var(--accent-text); background: var(--fill); font-size: 1rem; font-weight: 600; }
+.recover { display: grid; align-content: center; justify-items: center; gap: 10px; min-height: 100dvh; padding: 24px var(--gutter, 20px); color: var(--vita-ink); text-align: center; }
+.recover h1 { margin: 0; font-size: 1.625rem; letter-spacing: -.02em; }
+.recover p { margin: 0 0 12px; color: var(--vita-muted); }

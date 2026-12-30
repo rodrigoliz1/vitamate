@@ -125,7 +125,9 @@ button, .button, nav a { touch-action: manipulation; -webkit-user-select: none; 
 .function-list .lead { color: var(--ink); font-size: 1.375rem; font-weight: 550; line-height: 1.25; letter-spacing: -.015em; }
 .stage.has-two .phone:last-child { margin-top: 13%; margin-bottom: -35%; }
 .stage.is-entrenamiento, .stage.is-progreso { background: #dfe5d2; }
-.stage.is-amigos { background: #e9c9a9; }
+.stage.is-social { background: #e9c9a9; }
+.stage.is-aprende { background: #cfe0d6; }
+.function-list section { scroll-margin-top: 96px; }
 
 .steps { display: grid; grid-template-columns: .8fr 1.2fr; gap: clamp(40px, 8vw, 120px); padding-bottom: clamp(70px, 10vw, 130px); }
 .steps-phone .phone { position: sticky; top: 110px; margin-inline: auto; }

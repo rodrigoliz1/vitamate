@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { aiClient } from '../ai/aiClient.js';
-import type { OpenAiTokenUsage } from './openaiUsage.js';
+import { recordAiUsage, type OpenAiTokenUsage } from './openaiUsage.js';
 import { roundMacros, type ResolvedIngredient } from './mealResolver.js';
 
 export interface MealEstimate { items: ResolvedIngredient[]; usage: OpenAiTokenUsage; model: string }
@@ -99,4 +99,11 @@ export const estimateMealWithAi: MealEstimator = async (description, locale) => 
   // Una parte imposible invalida todo: un total incompleto engaña más que preguntar.
   if (items.some((item) => !item)) return null;
   return { items: items as ResolvedIngredient[], usage: result.usage, model: result.model };
+};
+
+/** La misma estimación, anotada en el consumo de quien la pidió. */
+export const estimatorFor = (userId: string): MealEstimator => async (description, locale) => {
+  const estimate = await estimateMealWithAi(description, locale);
+  if (estimate) await recordAiUsage({ userId, task: 'meal_estimate', model: estimate.model, usage: estimate.usage }).catch(() => undefined);
+  return estimate;
 };

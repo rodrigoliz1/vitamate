@@ -14,6 +14,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(SocialInboxPlugin())
         bridge?.registerPluginInstance(VideoToolsPlugin())
         bridge?.registerPluginInstance(DeviceLockPlugin())
+        bridge?.registerPluginInstance(NarratorPlugin())
         bridge?.registerPluginInstance(CallAidPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())
 

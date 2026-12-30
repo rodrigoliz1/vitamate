@@ -15,12 +15,12 @@ const lensOf = (track?: MediaStreamTrack): Lens => {
 const hasTorch = (track?: MediaStreamTrack) => Boolean((track?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch);
 
 /** Cámara en vivo dentro de la app: foto, video, acercamiento y luz. La usan las historias y el chat. */
-export function useLiveCamera({ frame, seconds, onPhoto, onVideo }: { frame: RefObject<HTMLElement>; seconds: number; onPhoto(photo: HTMLCanvasElement): void; onVideo(file: Blob, flip: boolean, zoom: number): void }) {
+export function useLiveCamera({ frame, seconds, photoOnly = false, start = 'environment', onPhoto, onVideo }: { frame: RefObject<HTMLElement>; seconds: number; /** Sin micrófono, y también con la cámara de una computadora. */ photoOnly?: boolean; start?: 'user' | 'environment'; onPhoto(photo: HTMLCanvasElement): void; onVideo(file: Blob, flip: boolean, zoom: number): void }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef(0);
-  const [facing, setFacing] = useState<'user' | 'environment'>('environment');
+  const [facing, setFacing] = useState<'user' | 'environment'>(start);
   const [state, setState] = useState<'opening' | 'live' | 'none'>('opening');
   const [recording, setRecording] = useState(false);
   const [silent, setSilent] = useState(false);
@@ -51,10 +51,10 @@ export function useLiveCamera({ frame, seconds, onPhoto, onVideo }: { frame: Ref
     let active = true;
     const media = navigator.mediaDevices;
     // En computadora se elige un archivo; la cámara en vivo es del teléfono.
-    if (!media?.getUserMedia || (!Capacitor.isNativePlatform() && matchMedia('(pointer: fine)').matches)) { setState('none'); return undefined; }
+    if (!media?.getUserMedia || (!photoOnly && !Capacitor.isNativePlatform() && matchMedia('(pointer: fine)').matches)) { setState('none'); return undefined; }
     setState('opening');
     const look = { facingMode: facing, width: { ideal: 1_920 }, height: { ideal: 1_080 }, frameRate: { ideal: 30 } };
-    media.getUserMedia({ video: look, audio: { echoCancellation: false, noiseSuppression: false } })
+    media.getUserMedia({ video: look, audio: photoOnly ? false : { echoCancellation: false, noiseSuppression: false } })
       .catch(() => { if (active) setSilent(true); return media.getUserMedia({ video: look }); })
       .then(async (next) => {
         if (!active || !video.current) return next.getTracks().forEach((track) => track.stop());
@@ -72,7 +72,7 @@ export function useLiveCamera({ frame, seconds, onPhoto, onVideo }: { frame: Ref
       .catch(() => { if (active) setState('none'); });
     const element = video.current;
     return () => { active = false; stream.current?.getTracks().forEach((track) => track.stop()); stream.current = null; if (element) element.srcObject = null; };
-  }, [facing]);
+  }, [facing, photoOnly]);
 
   const light = async (on: boolean) => { await stream.current?.getVideoTracks()[0]?.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }).catch(() => undefined); };
   const snap = async (ratio = 9 / 16, flash = false) => {

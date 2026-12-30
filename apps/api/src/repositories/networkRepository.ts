@@ -1,7 +1,7 @@
-import type { ChatFilmFile, MeetChanges, MeetFilters, MeetPerson, MeetProfile, VoiceNote, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
+import type { ArchiveKind, MomentsToday, NewMoment, SocialMoment, ChatFilmFile, MeetChanges, MeetFilters, MeetPerson, MeetProfile, VoiceNote, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
-export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[] }
+export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[]; keepStories?: boolean }
 export interface NewMessage { id: string; body: string; photo: string | null; photos?: string[] | null; voice?: VoiceNote | null; film?: ChatFilmFile | null; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post'; id: string } | { type: 'story'; id: string } | null }
 type Paths = string[];
 
@@ -35,6 +35,14 @@ export const networkRepository = {
   createStory: (user: string, story: NewStory) => call<string>('social_create_story', { p_user: user, p_story: story }),
   deleteStory: (user: string, story: string) => call<Paths>('social_delete_story', { p_user: user, p_story: story }),
   unusedFiles: (user: string, files: string[]) => call<string[]>('social_unused_files', { p_user: user, p_files: files }),
+  archivePost: (user: string, post: string, on: boolean) => call('social_archive_post', { p_user: user, p_post: post, p_on: on }),
+  archiveStory: (user: string, story: string, on: boolean) => call('social_archive_story', { p_user: user, p_story: story, p_on: on }),
+  archive: (user: string, kind: ArchiveKind, before: string | null) => call<unknown[]>('social_archive', { p_user: user, p_kind: kind, p_before: before }),
+  clearArchive: (user: string, kind: ArchiveKind, ids: string[] | null) => call<{ files: Paths; more: boolean }>('social_archive_clear', { p_user: user, p_kind: kind, p_ids: ids }),
+  moments: (user: string, today: string) => call<MomentsToday>('social_moments_today', { p_user: user, p_today: today }),
+  createMoment: (user: string, moment: NewMoment) => call<SocialMoment>('social_create_moment', { p_user: user, p_moment: moment }),
+  deleteMoment: (user: string, moment: string) => call<Paths>('social_delete_moment', { p_user: user, p_moment: moment }),
+  reactMoment: (user: string, moment: string, kind: ReactionKind | null) => call<string | null>('social_react_moment', { p_user: user, p_moment: moment, p_kind: kind }),
   purgeStories: (user: string) => call<Paths>('social_purge_stories', { p_user: user }),
   seeStory: (user: string, story: string, liked: boolean | null) => call('social_see_story', { p_user: user, p_story: story, p_liked: liked }),
   storyViewers: (user: string, story: string) => call<StoryViewerPerson[]>('social_story_viewers', { p_user: user, p_story: story }),

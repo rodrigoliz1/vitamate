@@ -69,13 +69,30 @@ export default function Home() {
 
       <section className="band">
         <div className="shell">
-          <Reveal className="heading"><h2>Con amigos se vuelve costumbre.</h2><p>Comparte historias y publicaciones, mándense ánimo y armen retos en los que gana quien cumple su propio plan.</p></Reveal>
+          <Reveal className="heading"><h2>Con amigos se vuelve costumbre.</h2><p>Comparte cómo va tu día, mándense ánimo y armen retos en los que gana quien cumple su propio plan.</p></Reveal>
         </div>
-        <div className="rail" role="list" aria-label="Pantallas de Amigos" tabIndex={0}>
+        <div className="rail" role="list" aria-label="Pantallas de Social" tabIndex={0}>
+          <figure role="listitem"><Phone shot="momentos" alt="Momentos: una captura al día y los de tus amigos" /><figcaption>Un momento al día: lo que tienes enfrente y tu cara, sin filtros</figcaption></figure>
           <figure role="listitem"><Phone shot="social" alt="Publicación de una amiga con foto y comentarios" /><figcaption>Publicaciones con fotos, menciones y respuestas</figcaption></figure>
-          <figure role="listitem"><Phone shot="historia" alt="Historia con una encuesta" /><figcaption>Historias con video, encuestas, dibujos y filtros</figcaption></figure>
+          <figure role="listitem"><Phone shot="historia" alt="Historia con una encuesta" /><figcaption>Historias con video, encuestas y filtros, que luego quedan en tu archivo</figcaption></figure>
           <figure role="listitem"><Phone shot="retos" alt="Podio y reto de minutos de ejercicio entre amigos" /><figcaption>Retos en equipo o uno contra uno</figcaption></figure>
           <figure role="listitem"><Phone shot="trofeo" alt="Trofeo por catorce días de constancia" /><figcaption>Rachas y trofeos que se ganan con hábitos</figcaption></figure>
+        </div>
+      </section>
+
+      <section className="band is-tight">
+        <div className="shell split">
+          <Reveal className="stage is-aprende has-two"><Phone shot="aprende" alt="Aprende: la lectura de hoy, rutas y temas" /><Phone shot="lectura" alt="Una lectura abierta con el botón para escucharla" /></Reveal>
+          <Reveal className="copy">
+            <h2>Dos minutos que sí te dejan algo.</h2>
+            <p>Lecturas breves sobre nutrición, sueño, dinero, negocios, derecho y más. Las preparamos con apoyo de inteligencia artificial a partir de libros, estudios y leyes, y cada una dice de dónde sale.</p>
+            <ul className="ticks">
+              <li><Icon name="check" />Léelas o escúchalas mientras caminas</li>
+              <li><Icon name="check" />Una pregunta y algo que hacer hoy mismo</li>
+              <li><Icon name="check" />Rutas cortas para avanzar en un tema</li>
+            </ul>
+            <Link className="more" href="/funciones#aprende">Ver qué puedes aprender<Icon name="arrow" /></Link>
+          </Reveal>
         </div>
       </section>
 

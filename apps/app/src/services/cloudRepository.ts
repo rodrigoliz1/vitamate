@@ -21,18 +21,32 @@ function read<T extends { owner: string }>(key: string, owner: string): T | null
 }
 function write(key: string, value: unknown) { try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Sin espacio: la próxima vez se compara completo. */ } }
 
+/**
+ * Lo último en común con la nube, en memoria. El almacenamiento lo comparten todas
+ * las pestañas: leer de ahí la base de otra haría pasar una copia vieja por nueva.
+ */
+let shared: SnapshotBase | null = (() => { try { return JSON.parse(window.localStorage.getItem(baseKey) ?? 'null') as SnapshotBase | null; } catch { return null; } })();
+let sharedText = shared ? JSON.stringify(shared) : null;
+const baseOf = (userId: string) => (shared?.owner === userId ? shared : null);
+/** Se llama siempre después de guardar la copia: si la app se cierra en medio, se vuelve a comparar y no se pierde nada. */
+export function keepBase(userId: string, snapshot?: VitamateSnapshot): void {
+  if (snapshot) { shared = snapshotBase(userId, snapshot); sharedText = JSON.stringify(shared); }
+  if (!sharedText || shared?.owner !== userId) return;
+  try { if (window.localStorage.getItem(baseKey) !== sharedText) window.localStorage.setItem(baseKey, sharedText); } catch { /* Sin espacio: la próxima vez se compara completo. */ }
+}
+
 /** ¿Hay algo aquí que la nube todavía no tiene? */
 export function hasPendingChanges(userId: string, snapshot: VitamateSnapshot): boolean {
-  return Boolean(snapshot.profile) && read<SnapshotBase>(baseKey, userId)?.at !== snapshot.cloudUpdatedAt;
+  return Boolean(snapshot.profile) && baseOf(userId)?.at !== snapshot.cloudUpdatedAt;
 }
-export function forgetCloudBase() { window.localStorage.removeItem(baseKey); window.localStorage.removeItem(historyKey); }
+export function forgetCloudBase() { shared = null; sharedText = null; window.localStorage.removeItem(baseKey); window.localStorage.removeItem(historyKey); }
 
 const TABLES = { personalFoods: 'personal_foods', meals: 'meal_entries', weightEntries: 'weight_entries', sleepEntries: 'sleep_entries', healthDocuments: 'health_documents', workoutSessions: 'workout_sessions' } as const;
 type Table = keyof typeof TABLES;
 interface History { owner: string; rows: Record<Table, Record<string, string>> }
 
 /** Las tablas del historial reciben sólo lo que cambió desde la última vez, y pierden lo que se borró. */
-async function syncHistory(userId: string, snapshot: VitamateSnapshot) {
+export async function syncHistory(userId: string, snapshot: VitamateSnapshot) {
   if (!supabase) return;
   const known = read<History>(historyKey, userId)?.rows;
   const rows = {} as History['rows'];
@@ -167,15 +181,10 @@ export async function reconcileCloudSnapshot(userId: string, local: VitamateSnap
   if (!supabase || !local.profile) throw new Error('Supabase no está configurado.');
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const remote = await readRemote(userId);
-    const base = read<SnapshotBase>(baseKey, userId);
+    const base = baseOf(userId);
     const localAt = local.cloudUpdatedAt ?? local.profile.completedAt;
     const remoteAt = remote.snapshot?.cloudUpdatedAt ?? remote.snapshot?.profile?.completedAt;
-    const settle = async (snapshot: VitamateSnapshot, direction: 'uploaded' | 'downloaded' | 'same') => {
-      write(baseKey, snapshotBase(userId, snapshot));
-      // El historial es una proyección: si falla, se completa en la siguiente pasada.
-      await syncHistory(userId, snapshot).catch(() => undefined);
-      return { snapshot, direction };
-    };
+    const settle = (snapshot: VitamateSnapshot, direction: 'uploaded' | 'downloaded' | 'same') => ({ snapshot, direction });
     if (remote.snapshot?.profile) {
       if (remoteAt === localAt) return settle(local, 'same');
       const mineChanged = base ? base.at !== localAt : Date.parse(localAt) > Date.parse(remoteAt!);
@@ -197,7 +206,5 @@ export async function reconcileCloudSnapshot(userId: string, local: VitamateSnap
  * debe escribir el historial de otra persona. Nulo es «no hay copia»; un
  * fallo de red se lanza, para no confundirlo con una cuenta nueva. */
 export async function fetchCloudSnapshot(userId: string): Promise<VitamateSnapshot | null> {
-  const { snapshot } = await readRemote(userId);
-  if (snapshot) write(baseKey, snapshotBase(userId, snapshot));
-  return snapshot;
+  return (await readRemote(userId)).snapshot;
 }

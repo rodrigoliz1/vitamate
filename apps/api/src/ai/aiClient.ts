@@ -81,11 +81,13 @@ export class AiClient {
     const startedAt = Date.now();
     let attempts = 0;
     let lastError: AiTransportError | null = null;
-    for (const selected of providers) {
+    for (const [order, selected] of providers.entries()) {
+      // El principal cede a tiempo para que el respaldo alcance a responder.
+      const limit = order < providers.length - 1 ? Math.min(20_000, config.AI_REQUEST_TIMEOUT_MS) : config.AI_REQUEST_TIMEOUT_MS;
       for (let attempt = 0; attempt <= config.AI_MAX_RETRIES; attempt += 1) {
         attempts += 1;
         const timeoutController = new AbortController();
-        const timeout = setTimeout(() => timeoutController.abort('timeout'), config.AI_REQUEST_TIMEOUT_MS);
+        const timeout = setTimeout(() => timeoutController.abort('timeout'), limit);
         const abort = () => timeoutController.abort(input.signal?.reason ?? 'aborted');
         input.signal?.addEventListener('abort', abort, { once: true });
         try {
@@ -131,7 +133,7 @@ export class AiClient {
             502,
             requestId,
           );
-          if (input.signal?.aborted || attempt === config.AI_MAX_RETRIES) break;
+          if (input.signal?.aborted || timedOut || attempt === config.AI_MAX_RETRIES) break;
           void error;
         } finally {
           clearTimeout(timeout);

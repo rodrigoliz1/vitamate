@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { bookmarkOutline, chatbubbleOutline, ellipsisHorizontal, fitnessOutline, flagOutline, lockClosedOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline } from 'ionicons/icons';
+import { archiveOutline, bookmarkOutline, chatbubbleOutline, ellipsisHorizontal, fitnessOutline, flagOutline, lockClosedOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, uiLocale, weeklyRatio, type SocialConnection, type SocialProfile } from '@vitamate/domain';
 import { Flame } from '../components/Medal';
@@ -16,6 +16,7 @@ import { useCardChoices } from './cards';
 import { PhotoViewer } from '../media/Zoom';
 import { stableUrl, useRemote } from './data';
 import { EmptyFeed, Feed, joinPosts } from './Feed';
+import { PairRow } from './Streak';
 import { CommonLine } from './People';
 import { commonNames, rememberPerson } from './recent';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
@@ -55,7 +56,7 @@ export function ProfilePage({ social, snapshot, training }: { social: SocialStat
 
   return <IonPage className="app-page"><IonContent fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
-    <main className="page-shell sub-page"><NavBar title={person ? <h1 translate="no">{`@${person.username}`}</h1> : ''}>{person && (mine ? <><button type="button" aria-label="Guardadas" onClick={() => router.push('/social/guardadas')}><IonIcon icon={bookmarkOutline} /></button><button type="button" aria-label="Compartir mi enlace" onClick={share}><IonIcon icon={shareOutline} /></button><button type="button" aria-label="Ajustes de amigos" onClick={() => setSheet('settings')}><IonIcon icon={settingsOutline} /></button></> : <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>)}</NavBar>
+    <main className="page-shell sub-page"><NavBar title={person ? <h1 translate="no">{`@${person.username}`}</h1> : ''}>{person && (mine ? <><button type="button" aria-label="Archivo" onClick={() => router.push('/social/archivo')}><IonIcon icon={archiveOutline} /></button><button type="button" aria-label="Guardadas" onClick={() => router.push('/social/guardadas')}><IonIcon icon={bookmarkOutline} /></button><button type="button" aria-label="Compartir mi enlace" onClick={share}><IonIcon icon={shareOutline} /></button><button type="button" aria-label="Ajustes de amigos" onClick={() => setSheet('settings')}><IonIcon icon={settingsOutline} /></button></> : <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>)}</NavBar>
       {!person ? profile.error ? <LoadError text={profile.error} onRetry={() => void refresh()} /> : <Skeleton tall /> : <>
         <section className="profile-head">
           <button type="button" className="profile-face" aria-label={mine ? 'Editar perfil' : 'Ver foto'} disabled={!mine && !person.avatar} onClick={() => setSheet(mine ? 'edit' : 'photo')}>{person.sessions !== undefined ? <Ring ratio={weeklyRatio(person)} size={108} stroke={5}><Avatar person={person} size={92} /></Ring> : <Avatar person={person} size={100} />}</button>
@@ -68,6 +69,7 @@ export function ProfilePage({ social, snapshot, training }: { social: SocialStat
             onAdd={() => void act(async () => { await social.run(() => socialApi.requestFriend(person.username)); workoutHaptics.done(); })} onCancel={() => void act(() => social.run(() => socialApi.removeFriend(id)))} onAccept={() => void act(async () => { await social.run(() => socialApi.acceptFriend(id)); workoutHaptics.done(); }, t`Tú y ${person.name} ya son amigos.`)} />
         </section>
         {person.sessions !== undefined && <section className="profile-week"><span><Flame lit={Boolean(person.streak)} size={34} /><strong><CountUp value={person.streak ?? 0} /></strong><small>racha</small></span><span><strong>{person.sessions}/{person.weeklyTarget}</strong><small>entrenamientos</small></span><span><strong><CountUp value={person.activeDays ?? 0} /></strong><small>días activos</small></span><span><strong><CountUp value={person.level ?? 0} /></strong><small>nivel</small></span></section>}
+        {person.together && <PairRow streak={person.together} name={person.name} />}
         {person.visible ? <Feed posts={posts.data} error={posts.error} author={id} myId={me?.id ?? ''} friends={friends} onUpdate={posts.update} onRetry={() => void posts.refresh()} onMessage={say}
           empty={mine ? <EmptyFeed title="Tu primera publicación" text="Una foto, lo que lograste hoy o cómo te sientes." action="Publicar" onAction={() => setSheet('post')} /> : <EmptyFeed title="Sin publicaciones" text={t`${person.name} todavía no publica nada.`} />} />
           : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={lockClosedOutline} /></span><h2>Perfil privado</h2><p>Mándale una solicitud. Cuando la acepte verás lo que publica.</p></section>}

@@ -41,6 +41,7 @@ const Cuenta = ({ snapshot, username, cloudEmail, entitlement, voiceBalance, voi
   const [deleteError, setDeleteError] = useState('');
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const profile = snapshot.profile!;
   const periodActive = !entitlement?.currentPeriodEnd || Date.parse(entitlement.currentPeriodEnd) > Date.now();
   const premium = entitlement?.plan === 'premium' && ['active', 'trialing'].includes(entitlement.status) && periodActive;
@@ -149,12 +150,13 @@ const Cuenta = ({ snapshot, username, cloudEmail, entitlement, voiceBalance, voi
           </Link>
           <button className="account-signout-link" type="button" disabled={signOutBusy} onClick={async () => {
             setSignOutBusy(true);
-            try { await onSignOut(); } finally { setSignOutBusy(false); }
+            try { await onSignOut(); } catch (reason) { setSignOutError(reason instanceof Error ? reason.message : 'No se pudo cerrar la sesión. Inténtalo de nuevo.'); } finally { setSignOutBusy(false); }
           }}>
             <IonIcon icon={logOutOutline} />
             <span><strong>{signOutBusy ? 'Cerrando sesión…' : 'Cerrar sesión'}</strong><small>Puedes volver a entrar con tu correo cuando quieras.</small></span>
             {signOutBusy && <IonSpinner />}
           </button>
+          {signOutError && <p className="form-error" role="alert">{signOutError}</p>}
           <button className="account-delete-link" type="button" onClick={() => setDeleteOpen(true)}>
             <IonIcon icon={trashOutline} />
             Eliminar mi cuenta y mis datos

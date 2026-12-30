@@ -46,18 +46,12 @@ import { ChatPage, ChatsPage } from './social/Chats';
 import { CallLayer } from './social/CallLayer';
 import { NoticeBanner, NoticesPage } from './social/Notices';
 import { HabitsPage } from './care/Habits';
-import { QuitPage } from './care/QuitPage';
 import './care/care.css';
 import { LeaveSheet } from './social/Links';
 import { PeoplePage } from './social/People';
-import { AdsPage } from './shop/Ads';
-import { CartPage, OrderPage, OrdersPage } from './shop/Orders';
-import { SellPage } from './shop/Sell';
-import { ProductPage, ShopPage, StorePage } from './shop/Shop';
-import { MeetPage } from './social/Meet';
-import { ReelsPage } from './social/Reels';
 import { ProfilePage } from './social/Profile';
 import { ThreadPage } from './social/Thread';
+import { MomentsPage } from './social/Moments';
 import { MentionPage, SavedPage } from './social/Mentions';
 import { UsernameGate } from './components/UsernameGate';
 import { useSocial } from './state/useSocial';
@@ -66,7 +60,8 @@ import { syncWorkoutActivity } from './services/workoutActivity';
 import { useVitamate } from './state/useVitamate';
 import { usePrivate } from './state/usePrivate';
 import { useCoachWeek } from './state/useCoachWeek';
-import { CalendarioPage } from './pages/Calendario';
+import { Recover } from './components/Recover';
+import { later } from './components/later';
 import type { NewActivity } from './social/ActivityForm';
 import './App.css';
 import './features.css';
@@ -74,8 +69,25 @@ import './native.css';
 import './social/social.css';
 import './media/media.css';
 import './social/together.css';
+import './social/archive.css';
 import './pages/calendario.css';
 import './wide.css';
+
+// Lo que no se abre en cada visita se descarga aparte.
+const AdsPage = later(() => import('./shop/Ads').then((m) => m.AdsPage));
+const CartPage = later(() => import('./shop/Orders').then((m) => m.CartPage));
+const OrderPage = later(() => import('./shop/Orders').then((m) => m.OrderPage));
+const OrdersPage = later(() => import('./shop/Orders').then((m) => m.OrdersPage));
+const SellPage = later(() => import('./shop/Sell').then((m) => m.SellPage));
+const ProductPage = later(() => import('./shop/Shop').then((m) => m.ProductPage));
+const ShopPage = later(() => import('./shop/Shop').then((m) => m.ShopPage));
+const StorePage = later(() => import('./shop/Shop').then((m) => m.StorePage));
+const MeetPage = later(() => import('./social/Meet').then((m) => m.MeetPage));
+const ReelsPage = later(() => import('./social/Reels').then((m) => m.ReelsPage));
+const QuitPage = later(() => import('./care/QuitPage').then((m) => m.QuitPage));
+const LessonPage = later(() => import('./learn/Reader').then((m) => m.LessonPage));
+const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
+const CalendarioPage = later(() => import('./pages/Calendario').then((m) => m.CalendarioPage));
 
 // El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
 setupIonicReact({ mode: 'ios', scrollAssist: false, scrollPadding: false, inputBlurring: false });
@@ -101,7 +113,7 @@ function initialPendingEmail(): string | null {
 const App: React.FC = () => {
   const [ready, setReady] = useState(false);
   const [splashGone, setSplashGone] = useState(false);
-  return <><AppContent onReady={setReady} splashGone={splashGone} /><BrandSplash ready={ready} onGone={setSplashGone} /></>;
+  return <><Recover onFail={() => setReady(true)}><AppContent onReady={setReady} splashGone={splashGone} /></Recover><BrandSplash ready={ready} onGone={setSplashGone} /></>;
 };
 
 const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean }> = ({ onReady, splashGone }) => {
@@ -358,6 +370,9 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/tienda/pedidos/:id" render={() => <OrderPage social={social} />} />
             <Route exact path="/social/tienda/vender" render={() => <SellPage social={social} />} />
             <Route exact path="/social/tienda/anuncios" render={() => <AdsPage social={social} />} />
+            <Route exact path="/aprende/:id" render={() => <LessonPage lessons={snapshot.lessons} onSave={actions.saveLesson} />} />
+            <Route exact path="/social/archivo" render={() => <ArchivePage social={social} />} />
+            <Route exact path="/social/momentos" render={() => <MomentsPage social={social} prefs={{ on: Boolean(snapshot.preferences.momentNotices), set: actions.savePreferences, askPermission: actions.enableNotifications }} />} />
             <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />
             <Route exact path="/calendario" render={() => <CalendarioPage snapshot={snapshot} log={log} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />} />
@@ -391,7 +406,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             </IonTabButton>
             <IonTabButton tab="social" href="/social">
               <IonIcon icon={people} />
-              <IonLabel>{english ? 'Friends' : 'Amigos'}</IonLabel>
+              <IonLabel>Social</IonLabel>
               {social.pending > 0 && <span className="tab-count" aria-label={t`Novedades: ${social.pending}`}>{social.pending > 9 ? '9+' : social.pending}</span>}
             </IonTabButton>
             <IonTabButton tab="progreso" href={premium ? '/progreso' : undefined} onClick={premium ? undefined : requirePremium}>

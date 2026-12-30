@@ -1,4 +1,4 @@
-import { localDateKey, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type ChatFilmFile, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
+import { localDateKey, type ArchiveKind, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type ChatFilmFile, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -13,7 +13,7 @@ export interface NewChatMessage { id: string; body: string; photo: string | null
 export const networkApi = {
   uploadPhoto: async (photo: string) => (await send<{ path: string }>('POST', '/media', { photo })).path,
   profile: (id: string) => get<SocialProfile>(`/people/${id}?today=${localDateKey()}`),
-  updateProfile: (changes: { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[] }) => send('PUT', '/profile', changes),
+  updateProfile: (changes: { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; keepStories?: boolean; quiet?: QuietGroup[] }) => send('PUT', '/profile', changes),
   connections: async (id: string, kind: 'followers' | 'following', offset = 0) => (await get<{ people: SocialConnection[] }>(`/people/${id}/${kind}?offset=${offset}`)).people,
   follow: (id: string, on: boolean) => send(on ? 'PUT' : 'DELETE', `/follows/${id}`),
   removeFollower: (id: string) => send('DELETE', `/followers/${id}`),
@@ -41,6 +41,15 @@ export const networkApi = {
   answerStory: async (id: string, author: string, answer: { sticker: number; choice?: number; body?: string }) => (await send<{ results: Record<string, StoryResult> }>('POST', `/stories/${id}/answer`, { author, ...answer })).results,
   createStory: (story: NewStory) => send<{ id: string }>('POST', '/stories', story),
   deleteStory: (id: string) => send('DELETE', `/stories/${id}`),
+  archivePost: (id: string, on: boolean) => send('PUT', `/posts/${id}/archive`, { on }),
+  archiveStory: (id: string, on: boolean) => send('PUT', `/stories/${id}/archive`, { on }),
+  archive: async <T>(kind: ArchiveKind, before: string | null = null) => (await get<{ items: T[] }>(`/archive/${kind}${query({ before })}`)).items,
+  /** Sin `ids`, todo lo de ese apartado. */
+  clearArchive: (kind: ArchiveKind, ids: string[] | null) => send<{ more: boolean }>('POST', `/archive/${kind}/delete`, { ids }),
+  moments: () => get<MomentsToday>(`/moments?today=${localDateKey()}`),
+  createMoment: (moment: NewMoment) => send<SocialMoment>('POST', '/moments', moment),
+  deleteMoment: (id: string) => send('DELETE', `/moments/${id}`),
+  reactMoment: (id: string, kind: ReactionKind | null) => send('PUT', `/moments/${id}/reaction`, { kind }),
   seeStory: (id: string, liked: boolean | null = null, author?: string) => send('POST', `/stories/${id}/view`, { liked, author }),
   storyViewers: async (id: string) => (await get<{ people: StoryViewerPerson[] }>(`/stories/${id}/views`)).people,
   chats: async () => (await get<{ chats: ChatSummary[] }>('/chats')).chats,

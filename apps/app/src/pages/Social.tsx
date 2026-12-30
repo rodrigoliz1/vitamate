@@ -14,6 +14,7 @@ import { useRemote } from '../social/data';
 import { EmptyFeed, Feed, joinPosts } from '../social/Feed';
 import { LoadError, Skeleton, useToast } from '../social/page';
 import { PostComposer } from '../social/PostCard';
+import { MomentDoor, useMoments } from '../social/Moments';
 import { Retos } from '../social/Retos';
 import { errorText, InviteSheet, Sheet } from '../social/Sheets';
 import { StoryStudio } from '../media/StoryStudio';
@@ -21,6 +22,7 @@ import { clipOf } from '../media/MusicPicker';
 import { StoryRail, StoryViewer } from '../social/Stories';
 import { Avatar, Segments } from '../social/ui';
 import { Requests } from '../social/Notices';
+import { Learn } from '../learn/Learn';
 import type { SocialState } from '../state/useSocial';
 
 const REFRESH_MS = 45_000;
@@ -29,7 +31,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const { overview, refresh, counts } = social;
   const router = useIonRouter();
   const location = useLocation();
-  const [tab, setTab] = useState<'home' | 'challenges'>('home');
+  const [tab, setTab] = useState<'home' | 'challenges' | 'learn'>('home');
   const [visible, setVisible] = useState(false);
   const [composing, setComposing] = useState(false);
   const [storying, setStorying] = useState(false);
@@ -43,6 +45,8 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const feed = useRemote(`feed:${key}`, async () => me ? networkApi.posts() : [], joinPosts);
   const stories = useRemote(`stories:${key}`, async () => me ? networkApi.stories() : []);
   const own = useRemote(`profile:${key}`, async () => me ? networkApi.profile(me.id) : null);
+  const moments = useMoments(me?.id);
+  const reloadMoments = moments.refresh;
   const choices = useCardChoices(snapshot);
   const [lookedFor, setLookedFor] = useState('');
   const groups = stories.data ?? [];
@@ -50,10 +54,12 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const reloadStories = stories.refresh;
   const reloadOwn = own.refresh;
 
-  useIonViewDidEnter(() => { setVisible(true); void refresh(); void reloadFeed(); void reloadStories(); void reloadOwn(); });
+  useIonViewDidEnter(() => { setVisible(true); void refresh(); void reloadFeed(); void reloadStories(); void reloadOwn(); void reloadMoments(); });
   useIonViewDidLeave(() => setVisible(false));
   useEffect(() => {
-    if (location.pathname === '/social' && new URLSearchParams(location.search).get('ver') === 'retos') setTab('challenges');
+    if (location.pathname !== '/social') return;
+    const asked = new URLSearchParams(location.search).get('ver');
+    if (asked === 'retos') setTab('challenges'); else if (asked === 'aprende') setTab('learn');
   }, [location.pathname, location.search]);
   // Un aviso de historia la abre directamente, si todavía existe.
   const wanted = location.pathname === '/social' ? new URLSearchParams(location.search).get('historia') : null;
@@ -99,20 +105,20 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const search = () => router.push('/social/buscar');
 
   return <IonPage className="app-page"><IonContent fullscreen>
-    <IonRefresher slot="fixed" onIonRefresh={(event) => void Promise.all([refresh(), reloadFeed(), reloadStories()]).finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
+    <IonRefresher slot="fixed" onIonRefresh={(event) => void Promise.all([refresh(), reloadFeed(), reloadStories(), reloadMoments()]).finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
     <main className="page-shell social-page">
-      <header className="social-top"><h1>Amigos</h1>{me && <>
+      <header className="social-top"><h1>Social</h1>{me && <>
         <button type="button" aria-label="Buscar personas" onClick={search}><IonIcon icon={searchOutline} /></button>
         <button type="button" aria-label="VITASHOP, la tienda" onClick={() => router.push('/social/tienda')}><IonIcon icon={storefrontOutline} /></button>
         <button type="button" aria-label={counts.notices ? t`Avisos: ${counts.notices}` : 'Avisos'} onClick={() => router.push('/social/avisos')}><IonIcon icon={notificationsOutline} />{counts.notices > 0 && <b key={counts.notices}>{counts.notices > 9 ? '9+' : counts.notices}</b>}</button>
         <button type="button" aria-label={counts.chats ? t`Mensajes: ${counts.chats}` : 'Mensajes'} onClick={() => router.push('/social/mensajes')}><IonIcon icon={chatbubbleEllipsesOutline} />{counts.chats > 0 && <b key={counts.chats}>{counts.chats > 9 ? '9+' : counts.chats}</b>}</button>
         <button type="button" className="social-top-me" aria-label="Mi perfil" onClick={() => openPerson(me.id)}><Avatar person={me} size={34} /></button></>}</header>
 
-      {!me ? social.error && !social.loading ? <LoadError text={social.error} onRetry={() => void refresh()} /> : <Skeleton tall /> : <>
-        <Segments<'home' | 'challenges'> label="Sección" value={tab} onChange={setTab} options={[{ value: 'home', label: 'Novedades', count: overview?.incoming.length }, { value: 'challenges', label: 'Retos', count: waiting }]} />
+      <Segments<'home' | 'challenges' | 'learn'> label="Sección" value={tab} onChange={setTab} options={[{ value: 'home', label: 'Novedades', count: overview?.incoming.length }, { value: 'challenges', label: 'Retos', count: waiting }, { value: 'learn', label: 'Aprende' }]} />
         <div className="tab-panel" key={tab}>
-          {tab === 'home' ? <>
+          {tab === 'learn' ? <Learn lessons={snapshot.lessons} /> : !me ? social.error && !social.loading ? <LoadError text={social.error} onRetry={() => void refresh()} /> : <Skeleton tall /> : tab === 'home' ? <>
             <StoryRail me={me} groups={groups} onOpen={setWatching} onCreate={() => setStorying(true)} />
+            <MomentDoor data={moments.data} onOpen={() => router.push('/social/momentos')} />
             <nav className="social-doors" aria-label="Descubrir"><button type="button" onClick={() => router.push('/social/reels')}><IonIcon icon={playCircleOutline} /><span><strong>Reels</strong><small>Videos cortos</small></span></button><button type="button" onClick={() => router.push('/social/conocer')}><IonIcon icon={peopleCircleOutline} /><span><strong>Conocer gente</strong><small>Con tus mismos gustos</small></span></button></nav>
             <NoticePermission onEnable={onEnableNotifications} onMessage={say} />
             {overview && <Requests social={social} onMessage={say} />}
@@ -120,7 +126,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
             <Feed ads posts={feed.data} error={feed.error} author={null} myId={me.id} friends={overview?.friends ?? []} onUpdate={feed.update} onRetry={() => void reloadFeed()} onMessage={say}
               empty={<EmptyFeed title="Todavía no hay publicaciones" text="Comparte cómo te fue hoy o busca a quien ya entrena contigo." action="Buscar personas" onAction={search} />} />
           </> : <Retos social={social} onOpen={openPerson} onAdd={search} onMessage={say} />}
-        </div></>}
+        </div>
     </main>
   </IonContent>
 

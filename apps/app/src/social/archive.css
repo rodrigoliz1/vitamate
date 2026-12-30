@@ -1,0 +1,97 @@
+/* Momentos, archivo y rachas entre amistades. */
+.pair-flame { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; color: var(--vita-muted); font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.pair-flame.is-today { color: #c25a1b; }
+:root[data-theme='dark'] .pair-flame.is-today { color: #f3a266; }
+.pair-row, .moment-streak { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--fill); }
+.pair-row > ion-icon { flex: 0 0 auto; color: #c25a1b; font-size: 1.75rem; }
+:root[data-theme='dark'] .pair-row > ion-icon { color: #f3a266; }
+:is(.pair-row, .moment-streak) span { display: grid; min-width: 0; }
+:is(.pair-row, .moment-streak) small { color: var(--vita-muted); font-size: .875rem; }
+
+.moment-door { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; margin: 0 0 14px; padding: 10px 14px; border: 0; border-radius: 20px; color: #f4f6f1; background: #1e2326; text-align: left; transition: transform 140ms var(--glide); }
+.moment-door:active { transform: scale(.98); }
+.moment-door-icon { display: grid; flex: 0 0 auto; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: #101214; background: var(--brand-lime); font-size: 1.5rem; }
+.moment-door.is-done .moment-door-icon { color: var(--brand-lime); background: rgba(175, 216, 58, .16); }
+.moment-door > span:nth-child(2) { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.moment-door small { color: rgba(244, 246, 241, .72); font-size: .875rem; }
+.moment-faces { display: flex; }
+.moment-faces > * + * { margin-left: -10px; }
+.moment-faces .social-avatar { box-shadow: 0 0 0 2px #1e2326; }
+.moment-days { display: flex; align-items: center; gap: 4px; font-weight: 700; }
+
+.moments-page { max-width: 620px; margin-inline: auto; }
+.moment-start { display: grid; justify-items: start; gap: 10px; padding: 22px 20px; border-radius: 24px; color: #f4f6f1; background: #1e2326; }
+.moment-start h2 { margin: 0 !important; font-size: 1.625rem !important; line-height: 1.15; text-wrap: balance; }
+.moment-start p { margin: 0 0 6px; color: rgba(244, 246, 241, .78); }
+.moment-start .pill-button { min-height: 50px; padding-inline: 22px; }
+.moment-notice { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-bottom: 26px; padding: 10px 16px; border: 0; border-radius: 18px; color: var(--vita-ink); background: var(--fill); text-align: left; }
+.moment-notice > ion-icon { flex: 0 0 auto; color: var(--accent-text); font-size: 1.5rem; }
+.moment-notice span { display: grid; }
+.moment-notice small { color: var(--vita-muted); font-size: .875rem; }
+.moment-list { display: grid; gap: 26px; }
+.moment-card { display: grid; gap: 10px; }
+.moment-card > header { display: flex; align-items: center; gap: 8px; }
+.moment-card > header .social-open { flex: 1; min-width: 0; }
+.moment-card > p { margin: 0; overflow-wrap: anywhere; }
+.moment-card > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.moment-card > footer > small { color: var(--vita-muted); }
+.moment-photo { position: relative; overflow: hidden; border-radius: 24px; background: var(--fill-strong); aspect-ratio: 3 / 4; }
+.moment-photo > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.moment-photo > button { position: absolute; top: 14px; left: 14px; overflow: hidden; width: 30%; padding: 0; border: 2.5px solid #101214; border-radius: 17px; background: #101214; aspect-ratio: 3 / 4; transition: transform 160ms var(--glide); }
+.moment-photo > button:active { transform: scale(.95); }
+.moment-photo > button img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.moment-react { display: flex; gap: 6px; }
+.moment-react button { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 22px; color: var(--vita-muted); background: var(--fill); font-size: .875rem; font-weight: 650; transition: transform 140ms var(--glide); }
+.moment-react ion-icon { font-size: 1.25rem; }
+.moment-react button:active { transform: scale(.9); }
+.moment-react button[aria-pressed='true'] { color: var(--on-action); background: var(--vita-action); }
+.moment-reply { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--accent-text); background: none; font-size: 1.5rem; }
+.moment-people { display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+.moment-people li { position: relative; padding-bottom: 6px; }
+.moment-people ion-icon { position: absolute; right: -5px; bottom: 0; padding: 3px; border-radius: 50%; color: var(--on-action); background: var(--vita-action); font-size: .75rem; }
+.moment-locked { display: grid; justify-items: center; gap: 6px; padding: 28px 20px; border-radius: 24px; background: var(--fill); text-align: center; }
+.moment-locked p { margin: 0 0 8px; color: var(--vita-muted); }
+.moment-locked > ion-icon { margin-top: 6px; color: var(--accent-text); font-size: 1.375rem; }
+.moment-locked-faces { display: flex; }
+.moment-locked-faces > * + * { margin-left: -12px; }
+.moment-locked-faces .social-avatar { box-shadow: 0 0 0 3px var(--vita-cream); }
+.memory-rail { display: flex; gap: 10px; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.memory-rail button { position: relative; flex: 0 0 132px; overflow: hidden; padding: 0; border: 0; border-radius: 18px; background: var(--fill-strong); aspect-ratio: 3 / 4; }
+.memory-rail img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.memory-rail strong { position: absolute; right: 0; bottom: 0; left: 0; padding: 26px 10px 10px; color: white; background: linear-gradient(transparent, rgba(0, 0, 0, .7)); font-size: .875rem; text-align: left; }
+.moment-studio .studio-stage { align-items: center; }
+.moment-studio .studio-top p { align-self: center; margin: 0; padding: 8px 14px; border-radius: 18px; background: rgba(16, 18, 20, .5); font-weight: 650; }
+.moment-studio .studio-top::after { width: 44px; content: ''; }
+.moment-studio.is-ready .studio-top { position: static; padding: 12px; }
+.moment-studio.is-ready .studio-top::after { content: none; }
+.media-pill { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; color: white; background: rgba(255, 255, 255, .14); font-size: 1rem; font-weight: 650; }
+.moment-first { position: absolute; top: 74px; left: 14px; width: 26%; border: 2px solid #101214; border-radius: 15px; object-fit: cover; aspect-ratio: 3 / 4; }
+.moment-count { position: absolute; inset: 0; display: grid; place-items: center; color: white; font-size: 6rem; font-weight: 700; text-shadow: 0 4px 30px rgba(0, 0, 0, .5); animation: pop 420ms var(--glide) both; }
+.moment-review { display: grid; flex: 1; place-items: center; min-height: 0; padding: 0 14px; }
+.moment-review .moment-photo { height: 100%; max-width: 100%; }
+.moment-studio form { display: grid; gap: 12px; width: min(100%, 520px); margin: 0 auto; padding: 14px 14px calc(var(--safe-bottom) + 12px); }
+.moment-studio input { width: 100%; min-height: 48px; padding: 0 16px; border: 0; border-radius: 16px; color: white; background: rgba(255, 255, 255, .12); font-size: 1rem; }
+.moment-studio input::placeholder { color: rgba(255, 255, 255, .66); }
+.moment-studio .slide-tabs { background: rgba(255, 255, 255, .12); }
+.moment-studio .slide-tabs button { color: white !important; }
+.moment-studio .slide-tabs > i { background: rgba(255, 255, 255, .24); }
+.moment-studio form .pill-button { min-height: 52px; font-size: 1.0625rem; }
+.moment-sheet .moment-card { padding-bottom: 12px; }
+
+.archive-page > .slide-tabs { margin-bottom: 20px; }
+.archive-page > section > h2 { margin: 0 0 10px; font-size: 1.0625rem; font-weight: 650; }
+.archive-page > section > h2::first-letter { text-transform: uppercase; }
+.archive-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(31%, 150px), 1fr)); gap: 4px; }
+.archive-grid > button { position: relative; overflow: hidden; padding: 0; border: 0; border-radius: 10px; color: var(--vita-ink); background: var(--fill-strong); aspect-ratio: 3 / 4; }
+.archive-grid > button > img:first-child { display: block; width: 100%; height: 100%; object-fit: cover; }
+.archive-grid > button > span { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; padding: 10px; font-size: .8125rem; font-weight: 600; }
+.archive-grid > button > span[class^='tone-'] { color: white; background: linear-gradient(160deg, var(--tone-bg), var(--tone-deep)); }
+.archive-card { transform: scale(.6); }
+.archive-grid .archive-face { position: absolute; top: 26px; left: 6px; width: 32%; border: 1.5px solid #101214; border-radius: 7px; object-fit: cover; aspect-ratio: 3 / 4; }
+.archive-grid time { position: absolute; top: 5px; left: 5px; min-width: 24px; padding: 1px 6px; border-radius: 7px; color: white; background: rgba(16, 18, 20, .66); font-size: .75rem; font-weight: 700; }
+.archive-grid small { position: absolute; bottom: 5px; left: 5px; display: flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 7px; color: white; background: rgba(16, 18, 20, .6); font-size: .75rem; }
+.archive-play { position: absolute; right: 6px; bottom: 6px; color: white; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .6)); }
+.archive-check { position: absolute; top: 4px; right: 4px; border-radius: 50%; color: white; background: rgba(16, 18, 20, .5); font-size: 1.5rem; }
+.archive-grid .is-picked { outline: 3px solid var(--vita-sage); outline-offset: -3px; }
+.archive-grid .is-picked .archive-check { color: var(--vita-sage); background: #101214; }
+@media (prefers-reduced-motion: reduce) { .moment-count { animation-name: fade; } }

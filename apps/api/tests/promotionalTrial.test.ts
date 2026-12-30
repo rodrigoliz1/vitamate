@@ -16,6 +16,7 @@ function entitlement(changes: Partial<Entitlement> = {}): Entitlement {
     stripeCustomerId: null,
     source: 'none',
     appleProductId: null,
+    appleTransactionId: null,
     promoTrialStatus: 'unclaimed',
     promoTrialClaimedAt: null,
     promoTrialEndsAt: null,

@@ -36,6 +36,21 @@ export interface AppPreferences {
   intimacy: IntimacySettings;
   /** Lunes de la última semana que VITACOACH ya resumió. */
   coachWeek: string;
+  momentNotices?: boolean;
+  /** Último día en que ya se compartió el momento: ese día no se avisa. */
+  momentDay?: string;
+}
+
+/** Lo que la persona lleva de una lección. */
+export interface LessonState {
+  id: string;
+  /** Última vez que la abrió. */
+  at: string;
+  /** Avance de lectura, de 0 a 1. */
+  place: number;
+  done?: string;
+  saved?: boolean;
+  note?: string;
 }
 
 export interface VitamateSnapshot {
@@ -55,6 +70,7 @@ export interface VitamateSnapshot {
   reminderLogs: ReminderLog[];
   mealPlans: WeeklyMealPlan[];
   habits: Habit[];
+  lessons: LessonState[];
   habitLogs: HabitLog[];
   /** Lo que se quiere dejar. Privado: no sale a Social y VITACOACH sólo lo ve con permiso. */
   quits: Quit[];
@@ -88,6 +104,7 @@ const EMPTY: VitamateSnapshot = {
   reminderLogs: [],
   mealPlans: [],
   habits: [],
+  lessons: [],
   habitLogs: [],
   quits: [],
   quitEvents: [],
@@ -150,6 +167,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
     reminders: value.reminders ?? [],
     reminderLogs: value.reminderLogs ?? [],
     habits: value.habits ?? [],
+    lessons: value.lessons ?? [],
     habitLogs: value.habitLogs ?? [],
     quits: value.quits ?? [],
     quitEvents: value.quitEvents ?? [],
@@ -163,7 +181,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
 
 export const browserLocalRepository = {
   empty(): VitamateSnapshot {
-    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], mealPlans: [], habits: [], habitLogs: [], quits: [], quitEvents: [], intimacy: [], engagement: { trophies: {}, goals: [], level: 1 } };
+    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], mealPlans: [], habits: [], lessons: [], habitLogs: [], quits: [], quitEvents: [], intimacy: [], engagement: { trophies: {}, goals: [], level: 1 } };
   },
   load(): VitamateSnapshot {
     if (typeof window === 'undefined') return EMPTY;

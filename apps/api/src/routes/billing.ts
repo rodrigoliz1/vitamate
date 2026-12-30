@@ -2,11 +2,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import Stripe from 'stripe';
 import { z } from 'zod';
 import { config, isLocalDevelopmentOrigin } from '../config.js';
-import { claimWebhookEvent, claimAppleWebhookEvent, claimPromotionalTrial, customerIdForUser, getEntitlement, isPremium, releaseWebhookEvent, releaseAppleWebhookEvent, saveCustomer, upsertSubscription, upsertAppleSubscription, userIdForCustomer, userIdForAppleOriginalTransaction, type BillingStatus } from '../repositories/billingRepository.js';
+import { claimBillingEvent, claimPromotionalTrial, customerIdForUser, getEntitlement, isPremium, finishBillingEvent, releaseBillingEvent, saveCustomer, upsertSubscription, upsertAppleSubscription, userIdForCustomer, userIdForAppleOriginalTransaction, type BillingStatus } from '../repositories/billingRepository.js';
 import { appleInterval, verifyAppleNotification, verifyAppleRenewalInfo, verifyAppleTransaction } from '../services/appleStore.js';
 import { requireUser } from '../services/auth.js';
 import { requireSupabase } from '../services/supabase.js';
-import { getVoiceCreditBalance, grantVoiceCredit, VOICE_CREDIT_PACKAGES, voicePackage, voicePackageForAppleProduct } from '../repositories/voiceCreditsRepository.js';
+import { getVoiceCreditBalance, grantVoiceCredit, revokeVoiceCredit, VOICE_CREDIT_PACKAGES, voicePackage, voicePackageForAppleProduct } from '../repositories/voiceCreditsRepository.js';
 import { settleSession } from '../services/shopMoney.js';
 import { promotionalTrialOffer } from '../services/promotionalTrial.js';
 
@@ -455,7 +455,9 @@ export async function billingRoutes(app: FastifyInstance) {
     const { signedPayload } = z.object({ signedPayload: z.string().min(100).max(200_000) }).parse(request.body);
     const notification = await verifyAppleNotification(signedPayload);
     if (!notification.notificationUUID) return reply.code(400).send({ code: 'APPLE_NOTIFICATION_MISSING_ID' });
-    if (!(await claimAppleWebhookEvent(notification.notificationUUID, String(notification.notificationType ?? 'UNKNOWN')))) return { received: true, duplicate: true };
+    const claim = await claimBillingEvent('apple', notification.notificationUUID, String(notification.notificationType ?? 'UNKNOWN'));
+    if (claim === 'done') return { received: true, duplicate: true };
+    if (claim === 'busy') return reply.code(503).send({ code: 'EVENT_IN_PROGRESS' });
     try {
       if (notification.data?.signedTransactionInfo) {
         const transaction = await verifyAppleTransaction(notification.data.signedTransactionInfo);
@@ -463,14 +465,17 @@ export async function billingRoutes(app: FastifyInstance) {
         if (voice) {
           // Red de seguridad: si el teléfono no alcanzó a confirmar la compra, Apple nos avisa igual.
           if (transaction.appAccountToken && transaction.transactionId && !transaction.revocationDate) await grantVoiceCredit({ userId: transaction.appAccountToken, provider: 'apple', reference: transaction.transactionId, packageId: voice.id, seconds: voice.seconds, amount: voice.amount, currency: voice.currency });
+          if (transaction.transactionId && transaction.revocationDate) await revokeVoiceCredit('apple', transaction.transactionId);
+          await finishBillingEvent('apple', notification.notificationUUID);
           return { received: true };
         }
         const renewal = notification.data.signedRenewalInfo ? await verifyAppleRenewalInfo(notification.data.signedRenewalInfo) : undefined;
         const owner = transaction.originalTransactionId ? await userIdForAppleOriginalTransaction(transaction.originalTransactionId) : null;
         if (owner || transaction.appAccountToken) await projectAppleTransaction(transaction, owner ?? transaction.appAccountToken, renewal);
       }
+      await finishBillingEvent('apple', notification.notificationUUID);
     } catch (error) {
-      await releaseAppleWebhookEvent(notification.notificationUUID);
+      await releaseBillingEvent('apple', notification.notificationUUID);
       throw error;
     }
     return { received: true };
@@ -487,7 +492,9 @@ export async function billingRoutes(app: FastifyInstance) {
     } catch {
       return reply.code(400).send({ code: 'INVALID_SIGNATURE' });
     }
-    if (!(await claimWebhookEvent(event.id, event.type))) return { received: true, duplicate: true };
+    const claim = await claimBillingEvent('stripe', event.id, event.type);
+    if (claim === 'done') return { received: true, duplicate: true };
+    if (claim === 'busy') return reply.code(503).send({ code: 'EVENT_IN_PROGRESS' });
     try {
       if (event.type.startsWith('customer.subscription.')) {
         await projectSubscription(event.data.object as Stripe.Subscription);
@@ -500,16 +507,21 @@ export async function billingRoutes(app: FastifyInstance) {
           const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
           if (subscriptionId) await projectSubscription(await stripe.subscriptions.retrieve(subscriptionId));
         }
+      } else if (event.type === 'charge.refunded') {
+        const charge = event.data.object as Stripe.Charge;
+        const payment = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
+        if (payment && charge.refunded) for (const session of (await stripe.checkout.sessions.list({ payment_intent: payment, limit: 1 })).data) if (session.metadata?.vitamate_kind === 'voice_credit') await revokeVoiceCredit('stripe', session.id);
       } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
         const invoice = event.data.object as Stripe.Invoice;
         const parentSubscription = invoice.parent?.subscription_details?.subscription;
         const subscriptionId = typeof parentSubscription === 'string' ? parentSubscription : parentSubscription?.id;
         if (subscriptionId) await projectSubscription(await stripe.subscriptions.retrieve(subscriptionId));
       }
+      await finishBillingEvent('stripe', event.id);
     } catch (error) {
       // Si la proyección falla, liberamos el evento para que Stripe pueda
       // reintentarlo; de otro modo quedaría marcado como atendido sin acceso.
-      await releaseWebhookEvent(event.id);
+      await releaseBillingEvent('stripe', event.id);
       throw error;
     }
     return { received: true };

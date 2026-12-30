@@ -10,6 +10,7 @@ export function CloudUnreachable({ onRetry, onSignOut }: { onRetry(): void; onSi
     window.addEventListener('vitamate:native-resume', onRetry);
     return () => { window.removeEventListener('online', onRetry); window.removeEventListener('vitamate:native-resume', onRetry); };
   });
+  const [problem, setProblem] = useState('');
   useEffect(() => {
     if (!busy) return undefined;
     const timer = window.setTimeout(() => setBusy(false), 6_000);
@@ -17,5 +18,5 @@ export function CloudUnreachable({ onRetry, onSignOut }: { onRetry(): void; onSi
   }, [busy]);
   return <IonPage className="app-page"><IonContent fullscreen><main className="premium-gate"><span><IonIcon icon={cloudOfflineOutline} /></span><h1>No pudimos abrir tu cuenta</h1><p>Tu historial está a salvo. Revisa tu conexión a internet y vuelve a intentarlo.</p>
     <button type="button" className="pill-button is-primary is-wide" disabled={busy} onClick={() => { setBusy(true); onRetry(); }}>{busy ? <IonSpinner /> : 'Reintentar'}</button>
-    <button type="button" className="text-button" onClick={() => void onSignOut().catch(() => undefined)}>Cerrar sesión</button></main></IonContent></IonPage>;
+    <button type="button" className="text-button" onClick={() => { setProblem(''); void onSignOut().catch((reason: Error) => setProblem(reason.message)); }}>Cerrar sesión</button>{problem && <p className="form-error" role="alert">{problem}</p>}</main></IonContent></IonPage>;
 }

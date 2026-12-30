@@ -51,7 +51,9 @@ function linkEnd(url: string): number {
     return (JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/'))) as { exp: number }).exp * 1_000 || 0;
   } catch { return 0; }
 }
-export function stableUrl(url: string): string {
+/** Sin enlace (el archivo ya no existe) queda vacío: una foto que falta no debe tirar la pantalla. */
+export function stableUrl(url: string | null | undefined): string {
+  if (!url) return '';
   if (url.startsWith('data:')) return url;
   const [path] = url.split('?');
   const known = links.get(path);

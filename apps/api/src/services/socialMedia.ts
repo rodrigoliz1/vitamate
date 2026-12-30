@@ -1,3 +1,4 @@
+import { allowPersistentRequest } from './rateLimit.js';
 import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
 import { networkRepository } from '../repositories/networkRepository.js';
@@ -117,8 +118,11 @@ export async function removePhotos(paths: Array<string | null | undefined>): Pro
 }
 
 /** Archivos que se subieron y nunca se publicaron (o cuya publicación falló), después de un día. */
+const SWEEP_MS = 12 * 3_600_000;
 export async function sweepUnused(user: string): Promise<void> {
-  const { data, error } = await requireSupabase().storage.from(BUCKET).list(user, { limit: 1_000, sortBy: { column: 'created_at', order: 'asc' } });
+  // Revisa todos sus archivos: dos veces al día bastan, no en cada publicación.
+  if (!await allowPersistentRequest(`social-sweep:${user}`, 1, SWEEP_MS)) return;
+  const { data, error } = await requireSupabase().storage.from(BUCKET).list(user, { limit: 1_000, sortBy: { column: 'created_at', order: 'desc' } });
   if (error || !data?.length) return;
   const old = data.filter(({ created_at: at }) => at && Date.now() - Date.parse(at) > 24 * 3_600_000).map(({ name }) => `${user}/${name}`);
   if (old.length) await removePhotos(await networkRepository.unusedFiles(user, old));
@@ -137,7 +141,7 @@ export async function removeAllPhotos(user: string, bucket = BUCKET): Promise<vo
   }
 }
 
-const MEDIA_KEYS = new Set(['avatar', 'photo', 'photos', 'video', 'overlay', 'clip']);
+const MEDIA_KEYS = new Set(['avatar', 'photo', 'photos', 'video', 'overlay', 'clip', 'front']);
 const isPath = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|png|mp4|m4a|wav)$/.test(value);
 
 /** Las pistas son públicas: su enlace no vence. */

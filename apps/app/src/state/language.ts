@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { FOOD_ENGLISH, RECIPE_ENGLISH, setUiLanguage, type UiLanguage } from '@vitamate/domain';
-import { english } from '../i18n/en';
 
 export type LanguagePreference = 'system' | UiLanguage;
-const DICTIONARY = { ...FOOD_ENGLISH, ...RECIPE_ENGLISH, ...english };
+let dictionary: Record<string, string> = { ...FOOD_ENGLISH, ...RECIPE_ENGLISH };
+let loaded: Promise<void> | null = null;
+/** El inglés sólo se descarga cuando se usa. */
+const loadEnglish = () => (loaded ??= import('../i18n/en').then(({ english }) => { dictionary = { ...dictionary, ...english }; }).catch((error: unknown) => { loaded = null; throw error; }));
 const KEY = 'vitamate.language.v1';
 
 function load(): LanguagePreference {
@@ -18,22 +20,23 @@ function resolve(preference: LanguagePreference): UiLanguage {
   return preferred.find((tag): tag is UiLanguage => tag === 'es' || tag === 'en') ?? 'en';
 }
 
-function apply(preference: LanguagePreference): UiLanguage {
+async function apply(preference: LanguagePreference): Promise<UiLanguage> {
   const language = resolve(preference);
-  setUiLanguage(language, DICTIONARY);
+  if (language === 'en') await loadEnglish().catch(() => undefined);
+  setUiLanguage(language, dictionary);
   document.documentElement.lang = language === 'en' ? 'en-US' : 'es-MX';
   return language;
 }
 
-// Antes del primer dibujo, para que no aparezca un instante en el otro idioma.
-apply(load());
+/** Se espera antes del primer dibujo, para que no aparezca un instante en el otro idioma. */
+export const languageReady = apply(load());
 
 export function useLanguagePreference(): [LanguagePreference, (value: LanguagePreference) => void] {
   const [preference, setPreference] = useState<LanguagePreference>(load);
   const [, setLanguage] = useState<UiLanguage>(() => resolve(load()));
 
   useEffect(() => {
-    const update = () => setLanguage(apply(load()));
+    const update = () => void apply(load()).then(setLanguage);
     window.addEventListener('languagechange', update);
     window.addEventListener('vitamate:native-resume', update);
     return () => { window.removeEventListener('languagechange', update); window.removeEventListener('vitamate:native-resume', update); };
@@ -41,8 +44,8 @@ export function useLanguagePreference(): [LanguagePreference, (value: LanguagePr
 
   const change = (value: LanguagePreference) => {
     window.localStorage.setItem(KEY, value);
-    setLanguage(apply(value));
     setPreference(value);
+    void apply(value).then(setLanguage);
   };
   return [preference, change];
 }

@@ -76,6 +76,6 @@ export function StoryInsights({ stories, index, open, lift, saving, onIndex, onC
       <div className="insight-list" ref={list}>{!known ? failed ? <div className="insight-empty"><p>{failed}</p><button type="button" className="pill-button" onClick={() => setTurn(turn + 1)}>Reintentar</button></div> : <IonSpinner />
         : shown.length ? <><h2>{tab === 'liked' ? 'Le gustó a' : 'Quién la vio'}</h2>{shown.map((person) => <div className="insight-row" key={person.id}><button type="button" className="social-open" onClick={() => go(`/social/persona/${person.id}`)}><span className="insight-face"><Avatar person={person} size={48} />{person.liked && <i><IonIcon icon={heart} aria-label="Le gustó" /></i>}</span><span><strong translate="no">{person.name}<Verified person={person} /></strong><small translate="no">{person.answers?.length ? person.answers.join(' · ') : `@${person.username}`}</small></span></button><button type="button" className="insight-chat" aria-label={t`Escribirle a ${person.name}`} onClick={() => go(`/social/mensajes/${person.id}`)}><IonIcon icon={chatbubbleOutline} /></button></div>)}</>
         : <div className="insight-empty"><IonIcon icon={tab === 'liked' ? heartOutline : eyeOutline} /><strong>{tab === 'liked' ? 'Todavía no tiene me gusta' : 'Todavía nadie la ha visto'}</strong></div>}
-        <p className="insight-note">Esta lista está disponible mientras dura tu historia: 24 horas.</p></div></div>
+        <p className="insight-note">Sólo tú puedes ver esta lista.</p></div></div>
   </section>;
 }

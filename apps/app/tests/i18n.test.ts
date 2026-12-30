@@ -24,6 +24,8 @@ test('todo texto visible tiene traducción al inglés', () => {
       if (!INTERNAL.test(text) && !Object.hasOwn(english, text) && !Object.hasOwn(english, pattern) && text !== 'Acompaña con la fruta.') missing.push(`${file.split('/').pop()}: ${text}`);
     };
     const visit = (node: ts.Node): void => {
+      // Títulos de las lecciones: [español, inglés] uno junto al otro.
+      if (file.endsWith('learn/catalog.ts') && ts.isArrayLiteralExpression(node) && node.elements.length === 2 && node.elements.every(ts.isStringLiteralLike)) return;
       if (ts.isImportDeclaration(node) || ts.isTypeNode(node)) return;
       if (ts.isConditionalExpression(node) && /english$|locale/i.test(node.condition.getText())) return;
       if (ts.isCallExpression(node) && /^console\./.test(node.expression.getText())) return;

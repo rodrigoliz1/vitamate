@@ -65,12 +65,15 @@ export function GuidedWorkout({ day, profile, history, countEveryRep, initialSta
   const restAnnounced = useRef<string | null>(null);
   const now = useNow(!summary);
 
-  useEffect(() => { if (state.queue.length) onProgress(state); }, [state, onProgress]);
+  // Ya guardada, la sesión no vuelve a escribirse como si siguiera en curso.
+  const finished = useRef(false);
+  useEffect(() => { if (state.queue.length && !finished.current) onProgress(state); }, [state, onProgress]);
 
   useEffect(() => {
-    const settle = () => setState((current) => settleStaleWorkout(current));
+    const settle = () => { if (!finished.current) setState((current) => settleStaleWorkout(current)); };
     // Series marcadas desde la pantalla bloqueada: el guardado ya las tiene.
     const reload = () => {
+      if (finished.current) return;
       const stored = activeWorkoutRepository.load(profile.completedAt);
       if (!stored || stored.day.id !== day.id) return;
       setState(stored);
@@ -95,7 +98,7 @@ export function GuidedWorkout({ day, profile, history, countEveryRep, initialSta
   const rest = restRemainingAt(state, now);
 
   useEffect(() => {
-    if (!state.restEndsAt || rest > 0 || restAnnounced.current === state.restEndsAt) return;
+    if (finished.current || !state.restEndsAt || rest > 0 || restAnnounced.current === state.restEndsAt) return;
     restAnnounced.current = state.restEndsAt;
     if (Date.now() - Date.parse(state.restEndsAt) < 3000) workoutHaptics.done();
     setState((current) => ({ ...current, restEndsAt: null, rateable: null }));
@@ -103,6 +106,8 @@ export function GuidedWorkout({ day, profile, history, countEveryRep, initialSta
   }, [rest, state.restEndsAt]);
 
   const finish = (results: WorkoutExerciseResult[]) => {
+    if (finished.current) return;
+    finished.current = true;
     const minutes = Math.max(1, Math.round(elapsedSecondsAt(state) / 60));
     const session = { id: 'actual', workoutDayId: day.id, workoutTitle: day.title, completedAt: new Date().toISOString(), durationMinutes: minutes, perceivedEffort: 5, exerciseResults: results } satisfies WorkoutSession;
     setSummary({ minutes, results, feedback: buildWorkoutFeedback(profile, history, results, minutes), records: personalRecords([...history, session]).filter(({ sessionId }) => sessionId === session.id), volumeKg: totalVolumeKg([session]) });

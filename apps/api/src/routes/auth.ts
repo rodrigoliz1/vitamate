@@ -41,9 +41,7 @@ export async function authRoutes(app: FastifyInstance) {
     for (const ad of await callSocial<Array<{ id: string }>>('ad_list', { p_user: userId })) await callSocial('ad_close', { p_user: userId, p_id: ad.id });
     // Las devoluciones quedan anotadas aparte de la cuenta: si Stripe falla ahora, se reintentan después.
     await refundAds().catch((reason: unknown) => request.log.warn({ err: reason }, 'ad refund deferred'));
-    // La base borra en cascada; las fotos viven en el almacén y se quitan aparte, antes que nada:
-    // si falla, la cuenta sigue completa y se puede volver a intentar.
-    await Promise.all([removeAllPhotos(userId), removeAllPhotos(userId, PROGRESS_BUCKET)]);
+    // Primero los cobros: si Stripe falla, la cuenta y sus fotos siguen completas.
     const { data: billingCustomer, error: billingError } = await db.from('billing_customers').select('stripe_customer_id').eq('user_id', userId).maybeSingle();
     if (billingError) throw billingError;
     if (billingCustomer?.stripe_customer_id && config.STRIPE_SECRET_KEY) {
@@ -51,6 +49,9 @@ export async function authRoutes(app: FastifyInstance) {
       const subscriptions = await stripe.subscriptions.list({ customer: billingCustomer.stripe_customer_id, status: 'all', limit: 100 });
       await Promise.all(subscriptions.data.filter((subscription) => !['canceled', 'incomplete_expired'].includes(subscription.status)).map((subscription) => stripe.subscriptions.cancel(subscription.id)));
     }
+    // La base borra en cascada; las fotos viven en el almacén y se quitan aparte, justo antes de la cuenta:
+    // si falla, la cuenta sigue y se puede volver a intentar.
+    await Promise.all([removeAllPhotos(userId), removeAllPhotos(userId, PROGRESS_BUCKET)]);
     const { error } = await db.auth.admin.deleteUser(userId);
     if (error) throw error;
     // Por si una foto terminó de subir mientras se borraba la cuenta.

@@ -76,6 +76,7 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
   const [reporting, setReporting] = useState(false);
   const [expanded, setExpanded] = useState(Boolean(open));
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [videoOn, setVideoOn] = useState(true);
   const saving = useRef(false);
   const mine = post.author.id === myId;
@@ -94,6 +95,7 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
     workoutHaptics.tap();
     try { await networkApi.savePost(post.id, on); if (on) onMessage('Guardada. Está en tu perfil.'); } catch (reason) { onChange(post); onMessage(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); }
   };
+  const archive = (on: boolean) => { void networkApi.archivePost(post.id, on).then(() => { onRemoved(post.id); onMessage(on ? 'Archivada. Sólo tú la ves, en tu archivo.' : 'Ya se ve otra vez en tu perfil.'); }, (reason: Error) => onMessage(reason.message)); };
   const go = () => { if (!open) router.push(`/social/publicacion/${post.id}`); };
   return <article className="post">
     <header><button type="button" className="social-open" onClick={() => router.push(`/social/persona/${post.author.id}`)}><Avatar person={post.author} /><Name person={post.author}>{ago(post.createdAt)}{post.edited && <> · Editada</>}{post.audience !== 'followers' && post.audience !== 'everyone' && <> · <AudienceMark audience={post.audience} /></>}</Name></button>
@@ -111,10 +113,11 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
       <button type="button" className={`post-action is-save${post.saved ? ' is-saved' : ''}`} aria-pressed={Boolean(post.saved)} aria-label={post.saved ? 'Quitar de guardadas' : 'Guardar publicación'} onClick={() => void keep()}><IonIcon icon={post.saved ? bookmark : bookmarkOutline} /></button>
     </footer>
     <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} buttons={[
-      ...(mine ? [{ text: 'Editar publicación', handler: () => { window.setTimeout(() => setEditing(true), 250); } }, { text: 'Eliminar publicación', role: 'destructive', handler: () => { void networkApi.deletePost(post.id).then(() => { onRemoved(post.id); onMessage('Publicación eliminada.'); }, (reason: Error) => onMessage(reason.message)); } }]
+      ...(mine ? [...(post.archived ? [{ text: 'Volver a mostrar en mi perfil', handler: () => archive(false) }] : [{ text: 'Archivar', handler: () => archive(true) }, { text: 'Editar publicación', handler: () => { window.setTimeout(() => setEditing(true), 250); } }]), { text: 'Eliminar para siempre', role: 'destructive', handler: () => { window.setTimeout(() => setDeleting(true), 250); } }]
         : [{ text: 'Reportar publicación', role: 'destructive', handler: () => { window.setTimeout(() => setReporting(true), 250); } }]),
       { text: 'Cancelar', role: 'cancel' },
     ]} />
+    <IonActionSheet isOpen={deleting} header="¿Eliminar para siempre?" subHeader="Se borran la foto, los comentarios y los me gusta. No se puede deshacer." onDidDismiss={() => setDeleting(false)} buttons={[{ text: 'Eliminar para siempre', role: 'destructive', handler: () => { void networkApi.deletePost(post.id).then(() => { onRemoved(post.id); onMessage('Publicación eliminada.'); }, (reason: Error) => onMessage(reason.message)); } }, ...(post.archived ? [] : [{ text: 'Mejor archivar', handler: () => archive(true) }]), { text: 'Cancelar', role: 'cancel' }]} />
     <EditPost post={post} open={editing} onClose={() => setEditing(false)} onSaved={(next) => { setEditing(false); onChange(next); onMessage('Cambios guardados.'); }} />
     <ReportSheet open={reporting} type="post" id={post.id} onClose={() => setReporting(false)} onDone={() => { setReporting(false); onRemoved(post.id); onMessage('Gracias por avisarnos. Ya no verás esto.'); }} />
   </article>;

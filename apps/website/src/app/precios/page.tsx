@@ -6,7 +6,7 @@ import { PageShell } from "@/components/PageShell";
 export const metadata: Metadata = { title: "Planes", description: "VITAMATE Gratis y Premium mensual o anual con siete días de prueba para cuentas elegibles." };
 
 const premium = ["VITACOACH por chat, foto y voz", "15 minutos de llamada al mes", "Rutinas que se ajustan a tu progreso", "Plan de comidas semanal con recetas", "Lista del súper con costo estimado"];
-const free = ["Registro de calorías y macros", "Búsqueda y código de barras", "Tus propios alimentos guardados", "Rachas, trofeos y Amigos"];
+const free = ["Registro de calorías y macros", "Búsqueda y código de barras", "Tus propios alimentos guardados", "Rachas, trofeos, Social y Aprende"];
 
 const faqs = [
   ["¿Cómo funciona la prueba?", "Las cuentas elegibles reciben siete días Premium una sola vez. Antes de confirmar verás la fecha y el importe de la primera renovación."],

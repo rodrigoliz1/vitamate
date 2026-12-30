@@ -20,7 +20,7 @@ export function StoryCamera({ onPhoto, onVideo, onPick, onText, onClose, error }
   return <div className="studio is-camera"><div className="studio-stage" ref={holder}><StageFrame frameRef={frame} size={size} className="is-dark is-zoomable">
     <video ref={video} className={`camera-live${facing === 'user' ? ' is-mirrored' : ''}${state === 'live' ? ' is-on' : ''}`} style={lens.own || zoom === 1 ? undefined : { scale: String(zoom) }} muted playsInline autoPlay />
     {state === 'opening' && <IonSpinner />}
-    {state === 'none' && <div className="camera-start"><h2>Tu historia</h2><p>Dura 24 horas y luego desaparece.</p>
+    {state === 'none' && <div className="camera-start"><h2>Tu historia</h2><p>Se ve 24 horas y luego queda en tu archivo.</p>
       <button type="button" onClick={() => onPick('photos')}><IonIcon icon={imagesOutline} />Elegir foto o video</button>
       {(Capacitor.isNativePlatform() || matchMedia('(pointer: coarse)').matches) && <><button type="button" onClick={() => onPick('camera')}><IonIcon icon={cameraOutline} />Tomar foto</button><button type="button" onClick={() => onPick('video')}><IonIcon icon={videocamOutline} />Grabar video</button></>}
       <button type="button" onClick={onText}><IonIcon icon={textOutline} />Escribir</button></div>}

@@ -34,7 +34,14 @@ let phone = 'a';
 const app = await appModules({ '/src/services/supabase.ts': 'export const supabase = globalThis.__supabase;' });
 test.after(() => app.close());
 const { browserLocalRepository } = await app.load<typeof import('../src/data/localRepository.ts')>('/src/data/localRepository.ts');
-const { fetchCloudSnapshot, hasPendingChanges, reconcileCloudSnapshot } = await app.load<typeof import('../src/services/cloudRepository.ts')>('/src/services/cloudRepository.ts');
+type Cloud = typeof import('../src/services/cloudRepository.ts');
+// Cada teléfono (o pestaña) corre su propia copia del módulo.
+const other = await appModules({ '/src/services/supabase.ts': 'export const supabase = globalThis.__supabase;' });
+test.after(() => other.close());
+const modules: Record<string, Cloud> = { a: await app.load<Cloud>('/src/services/cloudRepository.ts'), b: await other.load<Cloud>('/src/services/cloudRepository.ts') };
+const hasPendingChanges: Cloud['hasPendingChanges'] = (...input) => modules[phone].hasPendingChanges(...input);
+const reconcileCloudSnapshot: Cloud['reconcileCloudSnapshot'] = async (user, snapshot) => { const cloudOf = modules[phone]; const result = await cloudOf.reconcileCloudSnapshot(user, snapshot); cloudOf.keepBase(user, result.snapshot); await cloudOf.syncHistory(user, result.snapshot).catch(() => undefined); return result; };
+const fetchCloudSnapshot: Cloud['fetchCloudSnapshot'] = async (user) => { const cloudOf = modules[phone]; const snapshot = await cloudOf.fetchCloudSnapshot(user); if (snapshot) cloudOf.keepBase(user, snapshot); return snapshot; };
 
 const me = '00000000-0000-4000-8000-000000000001';
 const id = (n: number) => `00000000-0000-4000-9000-00000000000${n}`;
@@ -83,4 +90,18 @@ test('un fallo de red no se confunde con una cuenta vacía', async () => {
   await assert.rejects(fetchCloudSnapshot(me));
   cloud.fail = false;
   assert.equal(await fetchCloudSnapshot('00000000-0000-4000-8000-000000000009'), null);
+});
+
+test('dos pestañas comparten almacenamiento y ninguna pisa lo que subió la otra', async () => {
+  cloud.tables = {};
+  const shared = new Map<string, string>();
+  phones.a = shared; phones.b = shared;
+  phone = 'a';
+  const start = await on('a', touch({ ...browserLocalRepository.empty(), profile }, { meals: [meal(1)] }));
+  phone = 'b';
+  const second = (await fetchCloudSnapshot(me))!;
+  await new Promise((done) => { setTimeout(done, 5); });
+  await on('b', touch(second, { meals: [meal(1), meal(2)] }));
+  const merged = await on('a', touch(start, { meals: [meal(1), meal(3)] }));
+  assert.deepEqual(ids(merged), [id(1), id(2), id(3)]);
 });

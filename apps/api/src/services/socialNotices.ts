@@ -30,7 +30,8 @@ export async function pushPending(recipients: string[]): Promise<void> {
       const accepted = new Set<string>();
       await Promise.all(notices.flatMap((notice) => devices.map(async (device) => {
         const { title, body, path, thread } = phoneNotice(notice, english);
-        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, badge: counts.notices + counts.chats });
+        // Un teléfono que falla no repite el aviso en los demás.
+        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, badge: counts.notices + counts.chats }).catch((error: Error) => ({ status: 0, reason: error.message }));
         if (result.status === 200) accepted.add(notice.id);
         if (result.status === 410 || result.reason === 'BadDeviceToken' || result.reason === 'Unregistered') await deactivateNotificationDevice(device.id);
       })));

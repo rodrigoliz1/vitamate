@@ -85,7 +85,7 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.put('/v1/social/profile', async (request) => {
     const user = await socialMember(request, 'profile', 20);
-    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people'])).max(4) }).partial().parse(request.body);
+    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people'])).max(4), keepStories: z.boolean() }).partial().parse(request.body);
     if (changes.bio) await checkContent({ text: changes.bio });
     await removePhotos([await network.updateProfile(user, changes)]);
     return { saved: true };
@@ -240,6 +240,55 @@ export async function networkRoutes(app: FastifyInstance) {
     return { results };
   });
   app.get('/v1/social/stories/:id/views', async (request) => ({ people: await withPhotos(await network.storyViewers(await socialMember(request, 'read'), param(request))) }));
+
+  // Archivo: sólo lo ve quien lo hizo
+  const archiveKind = z.enum(['stories', 'posts', 'moments']);
+  app.put('/v1/social/posts/:id/archive', async (request) => {
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    await network.archivePost(await socialMember(request, 'post', 30), param(request), on);
+    return { archived: on };
+  });
+  app.put('/v1/social/stories/:id/archive', async (request) => {
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    await network.archiveStory(await socialMember(request, 'post', 30), param(request), on);
+    return { archived: on };
+  });
+  app.get('/v1/social/archive/:kind', async (request) => {
+    const user = await socialMember(request, 'read');
+    const { before } = z.object({ before: moment }).parse(request.query);
+    return { items: await withPhotos(await network.archive(user, archiveKind.parse((request.params as { kind: string }).kind), before)) };
+  });
+  /** Sin `ids`, borra todo lo de ese apartado. */
+  app.post('/v1/social/archive/:kind/delete', async (request) => {
+    const user = await socialMember(request, 'archive-clear', 20);
+    const { ids } = z.object({ ids: z.array(id).min(1).max(200).nullable() }).parse(request.body);
+    const kind = archiveKind.parse((request.params as { kind: string }).kind);
+    for (let turn = 0; turn < 10; turn += 1) {
+      const { files, more } = await network.clearArchive(user, kind, ids);
+      await removePhotos(files);
+      if (!more) return { more: false };
+    }
+    return { more: true };
+  });
+
+  // Momentos del día
+  app.get('/v1/social/moments', async (request) => withPhotos(await network.moments(await socialMember(request, 'read'), today.parse((request.query as { today?: string }).today))));
+  app.post('/v1/social/moments', async (request) => {
+    const user = await socialMember(request, 'post', 10);
+    const created = z.object({ day: today, photo: own(user), front: own(user).nullable().default(null), body: text(140).default(''), audience: z.enum(['friends', 'close']).default('friends'), late: small(1_440).nullable().default(null) }).parse(request.body);
+    if (created.body) await checkContent({ text: created.body });
+    return withPhotos(await network.createMoment(user, created));
+  });
+  app.delete('/v1/social/moments/:id', async (request) => {
+    await removePhotos(await network.deleteMoment(await socialMember(request, 'post', 20), param(request)));
+    return { deleted: true };
+  });
+  app.put('/v1/social/moments/:id/reaction', async (request) => {
+    const { kind } = z.object({ kind: z.enum(['heart', 'strong', 'fire', 'like', 'happy']).nullable() }).parse(request.body);
+    const author = await network.reactMoment(await socialMember(request, 'like', 90), param(request), kind);
+    if (author) await pushPending([author]);
+    return { saved: true };
+  });
 
   // Mensajes
   app.get('/v1/social/chats', async (request) => {
@@ -440,7 +489,7 @@ export async function networkRoutes(app: FastifyInstance) {
 
   app.post('/v1/social/reports', async (request) => {
     const user = await socialMember(request, 'report', 20);
-    const { type, id: content, reason } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']) }).parse(request.body);
+    const { type, id: content, reason } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person', 'moment']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']) }).parse(request.body);
     await network.report(user, type, content, reason);
     return { reported: true };
   });
