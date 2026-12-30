@@ -7,6 +7,7 @@ import { appleInterval, verifyAppleNotification, verifyAppleRenewalInfo, verifyA
 import { requireUser } from '../services/auth.js';
 import { requireSupabase } from '../services/supabase.js';
 import { getVoiceCreditBalance, grantVoiceCredit, VOICE_CREDIT_PACKAGES, voicePackage, voicePackageForAppleProduct } from '../repositories/voiceCreditsRepository.js';
+import { settleSession } from '../services/shopMoney.js';
 import { promotionalTrialOffer } from '../services/promotionalTrial.js';
 
 const stripe = config.STRIPE_SECRET_KEY ? new Stripe(config.STRIPE_SECRET_KEY) : null;
@@ -137,7 +138,7 @@ async function projectAppleTransaction(transaction: Awaited<ReturnType<typeof ve
   return userId;
 }
 
-function checkoutReturnUrl(value: string | undefined): string {
+export function checkoutReturnUrl(value: string | undefined): string {
   const fallback = new URL(config.PUBLIC_APP_URL);
   if (!value) return fallback.origin;
   let candidate: URL;
@@ -493,7 +494,8 @@ export async function billingRoutes(app: FastifyInstance) {
       } else if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
         const session = event.data.object as Stripe.Checkout.Session;
         if (session.mode === 'payment') {
-          if (session.metadata?.vitamate_kind === 'voice_credit' && session.payment_status === 'paid') await grantStripeVoice(session);
+          if (session.metadata?.vitamate_kind === 'shop_order' || session.metadata?.vitamate_kind === 'ad_budget') await settleSession(session);
+          else if (session.metadata?.vitamate_kind === 'voice_credit' && session.payment_status === 'paid') await grantStripeVoice(session);
         } else {
           const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
           if (subscriptionId) await projectSubscription(await stripe.subscriptions.retrieve(subscriptionId));

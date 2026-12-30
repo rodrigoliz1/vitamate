@@ -448,6 +448,19 @@ begin
   return public.social_call_json(p_user, v_call) || jsonb_build_object('signals', coalesce((select jsonb_agg(jsonb_build_object('n', n, 'data', data) order by n) from public.social_call_signals where call_id = p_id and recipient = p_user and n > p_after), '[]'::jsonb));
 end $$;
 
+-- Bloquear cuelga: nadie sigue en una llamada con quien acaba de bloquear.
+create or replace function public.social_block_hangs_up() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_call uuid;
+begin
+  for v_call in select id from public.social_calls where state in ('ringing', 'active') and ((caller = new.blocker and callee = new.blocked) or (caller = new.blocked and callee = new.blocker)) loop
+    perform public.social_call_close(v_call, 'ended');
+  end loop;
+  return new;
+end $$;
+drop trigger if exists social_block_hangs_up on public.social_blocks;
+create trigger social_block_hangs_up after insert on public.social_blocks for each row execute function public.social_block_hangs_up();
+
 -- ---------- Permisos ----------
 
 do $$

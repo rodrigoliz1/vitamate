@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { IonIcon, IonSpinner } from '@ionic/react';
 import { imagesOutline } from 'ionicons/icons';
 import type { SocialPerson, SocialPost } from '@vitamate/domain';
+import { AdSlot, useAds } from '../shop/AdSlot';
 import { networkApi } from '../services/network';
 import { PostCard, SharePost } from './PostCard';
 import { Sheet } from './Sheets';
@@ -17,7 +18,8 @@ export function joinPosts(known: SocialPost[], fresh: SocialPost[]): SocialPost[
 }
 
 /** Lista de publicaciones con páginas. Sirve igual para el inicio y para un perfil. */
-export function Feed({ whole, posts, error, author, myId, friends, empty, onUpdate, onRetry, onMessage }: { /** Ya está completa: no hay más páginas. */ whole?: boolean; posts: SocialPost[] | null; error: string; author: string | null; myId: string; friends: SocialPerson[]; empty: React.ReactNode; onUpdate(change: (posts: SocialPost[]) => SocialPost[]): void; onRetry(): void; onMessage(text: string): void }) {
+export function Feed({ ads: showsAds, whole, posts, error, author, myId, friends, empty, onUpdate, onRetry, onMessage }: { /** Sólo las novedades llevan anuncios. */ ads?: boolean; /** Ya está completa: no hay más páginas. */ whole?: boolean; posts: SocialPost[] | null; error: string; author: string | null; myId: string; friends: SocialPerson[]; empty: React.ReactNode; onUpdate(change: (posts: SocialPost[]) => SocialPost[]): void; onRetry(): void; onMessage(text: string): void }) {
+  const { ads, drop } = useAds('feed', 3, Boolean(showsAds));
   const [sharing, setSharing] = useState<SocialPost | null>(null);
   // El final se recuerda por la última publicación: si la lista cambia, se vuelve a buscar.
   const [endedAt, setEndedAt] = useState('');
@@ -44,8 +46,10 @@ export function Feed({ whole, posts, error, author, myId, friends, empty, onUpda
   }, [more, failed, last, author, onUpdate]);
   if (!posts) return error ? <LoadError text={error} onRetry={onRetry} /> : <Skeleton tall />;
   if (!posts.length) return <>{empty}</>;
-  return <div className="feed">{posts.map((post) => <PostCard key={post.id} post={post} myId={myId} onShare={setSharing} onMessage={onMessage}
-    onChange={(next) => onUpdate((current) => current.map((item) => item.id === next.id ? next : item))} onRemoved={(id) => onUpdate((current) => current.filter((item) => item.id !== id))} />)}
+  return <div className="feed">{posts.flatMap((post, index) => [<PostCard key={post.id} post={post} myId={myId} onShare={setSharing} onMessage={onMessage}
+    onChange={(next) => onUpdate((current) => current.map((item) => item.id === next.id ? next : item))} onRemoved={(id) => onUpdate((current) => current.filter((item) => item.id !== id))} />,
+    // El primero después de tres publicaciones; luego, cada ocho.
+    ...(index % 8 === 2 && ads[(index - 2) / 8] ? [<AdSlot key={ads[(index - 2) / 8].serve} ad={ads[(index - 2) / 8]} onDrop={() => drop(ads[(index - 2) / 8].id)} onMessage={onMessage} />] : [])])}
     {more && <div ref={end} className="feed-end">{failed ? <button type="button" className="pill-button" onClick={() => setFailed(false)}>Cargar más</button> : loading && <IonSpinner />}</div>}
     <Sheet open={Boolean(sharing)} onClose={() => setSharing(null)}>{sharing && <SharePost post={sharing} friends={friends} onClose={() => setSharing(null)} onSent={onMessage} />}</Sheet></div>;
 }

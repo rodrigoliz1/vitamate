@@ -18,6 +18,7 @@ import { notificationRoutes } from "./routes/notifications.js";
 import { socialRoutes } from "./routes/social.js";
 import { networkRoutes } from './routes/network.js';
 import { callRoutes } from './routes/calls.js';
+import { shopRoutes } from './routes/shop.js';
 import { togetherRoutes } from './routes/together.js';
 import { linkRoutes } from "./routes/links.js";
 
@@ -113,6 +114,7 @@ export async function buildApp(options: { logger?: boolean } = {}) {
   await app.register(networkRoutes);
   await app.register(togetherRoutes);
   await app.register(callRoutes);
+  await app.register(shopRoutes);
   await app.register(linkRoutes);
   return app;
 }

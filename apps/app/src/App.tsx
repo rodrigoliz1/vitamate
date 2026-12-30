@@ -50,6 +50,10 @@ import { QuitPage } from './care/QuitPage';
 import './care/care.css';
 import { LeaveSheet } from './social/Links';
 import { PeoplePage } from './social/People';
+import { AdsPage } from './shop/Ads';
+import { CartPage, OrderPage, OrdersPage } from './shop/Orders';
+import { SellPage } from './shop/Sell';
+import { ProductPage, ShopPage, StorePage } from './shop/Shop';
 import { MeetPage } from './social/Meet';
 import { ReelsPage } from './social/Reels';
 import { ProfilePage } from './social/Profile';
@@ -346,6 +350,14 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/reels/:id" render={() => <ReelsPage social={social} />} />
             <Route exact path="/social/conocer" render={() => <MeetPage social={social} />} />
             <Route exact path="/social/buscar" render={() => <PeoplePage social={social} />} />
+            <Route exact path="/social/tienda" render={() => <ShopPage social={social} />} />
+            <Route exact path="/social/tienda/p/:id" render={() => <ProductPage social={social} />} />
+            <Route exact path="/social/tienda/t/:id" render={() => <StorePage social={social} />} />
+            <Route exact path="/social/tienda/carrito" render={() => <CartPage social={social} />} />
+            <Route exact path="/social/tienda/pedidos" render={() => <OrdersPage social={social} />} />
+            <Route exact path="/social/tienda/pedidos/:id" render={() => <OrderPage social={social} />} />
+            <Route exact path="/social/tienda/vender" render={() => <SellPage social={social} />} />
+            <Route exact path="/social/tienda/anuncios" render={() => <AdsPage social={social} />} />
             <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />
             <Route exact path="/calendario" render={() => <CalendarioPage snapshot={snapshot} log={log} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />} />

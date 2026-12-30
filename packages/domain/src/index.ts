@@ -17,6 +17,7 @@ export * from './habits.js';
 export * from './quitting.js';
 export * from './social.js';
 export * from './network.js';
+export * from './shop.js';
 export * from './meals/foods.js';
 export * from './meals/recipes.js';
 export * from './meals/portions.js';

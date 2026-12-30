@@ -24,6 +24,7 @@ import { AcceptWorkout, ActivityForm, WorkoutCard, type NewActivity } from './Ac
 import { PrivateCard, PrivateSpace } from './PrivateSpace';
 import { ago, CardArt, ReportSheet, Rich } from './PostCard';
 import { errorText, Sheet } from './Sheets';
+import { ProductCardIn } from './Links';
 import { Avatar, burst, Name, REACTIONS, SheetFrame, toneOf, Verified } from './ui';
 import { useHoldToClear, usePullToToggle } from './usePullToToggle';
 import { useHiddenTabs } from './useHiddenTabs';
@@ -404,7 +405,7 @@ function BubbleBody({ message, name, photos, post, opening, onOnce, onFilm, onPh
     {message.voice && <VoicePlayer note={{ ...message.voice, clip: message.voice.clip.startsWith('blob:') ? message.voice.clip : stableUrl(message.voice.clip) }} />}
     {shown.length === 1 ? <button type="button" className="bubble-photo" aria-label="Ver foto" onClick={() => onPhoto?.(shown[0])}><img src={shown[0]} alt="Foto del chat" draggable={false} /></button>
       : shown.length > 1 && <div className={`bubble-album is-${shown.length}`}>{shown.map((url, index) => <button type="button" key={url} aria-label={t`Foto ${index + 1} de ${photos.length}`} onClick={() => onPhoto?.(url)}><img src={url} alt="" draggable={false} />{index === 3 && photos.length > 4 && <b translate="no">{`+${photos.length - 4}`}</b>}</button>)}</div>}
-    {message.body && <p translate="no"><Rich text={message.body} /></p>}</>;
+    {message.body && <><p translate="no"><Rich text={message.body} /></p><ProductCardIn text={message.body} /></>}</>;
 }
 
 /** Registro de una llamada; tocarlo vuelve a llamar. */

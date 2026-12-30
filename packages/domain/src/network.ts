@@ -100,7 +100,7 @@ export interface CallCheck extends SocialCall { signals: Array<{ n: number; data
 export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
 export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
@@ -128,11 +128,16 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     comment: ['Comentó:', 'Commented:'], reply: ['Te respondió:', 'Replied to you:'], comment_like: ['Le gustó tu comentario:', 'Liked your comment:'],
     mention: ['Te mencionó:', 'Mentioned you:'], story_answer: ['Respondió en tu historia:', 'Answered your story:'],
   };
+  if (kind === 'shop_order') return shopText(extra ?? '', english);
+  if (kind === 'shop_message') return `${english ? 'About your order: ' : 'Sobre tu pedido: '}${extra ?? ''}`;
+  if (kind === 'shop_question') return `${english ? 'Asked about your product: ' : 'Preguntó por tu producto: '}${extra ?? ''}`;
+  if (kind === 'shop_answer') return `${english ? 'Answered your question: ' : 'Respondió tu pregunta: '}${extra ?? ''}`;
+  if (kind === 'shop_review') return english ? `Rated your product ${extra} out of 5` : `Calificó tu producto con ${extra} de 5`;
   if (kind === 'missed_call') return extra === '#video' ? english ? 'Missed video call' : 'Videollamada perdida' : english ? 'Missed call' : 'Llamada perdida';
   if (kind === 'workout_accepted') return english ? 'Confirmed your workout together' : 'Confirmó el ejercicio que hicieron';
   const lead = quoted[kind];
   if (lead) return `${lead[english ? 1 : 0]} ${extra ?? ''}`.trim();
-  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call'>, [string, string]> = {
+  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review'>, [string, string]> = {
     request: ['Quiere ser tu amistad', 'Wants to be your friend'],
     accepted: ['Aceptó tu solicitud', 'Accepted your request'],
     follow: ['Empezó a seguirte', 'Started following you'],
@@ -146,10 +151,19 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
 }
 
 /** Pantalla que abre cada aviso. */
+const SHOP_TEXTS: Record<string, [string, string]> = {
+  requested: ['Quiere comprarte algo. Revisa el pedido', 'Wants to buy from you. Check the order'], paid: ['Pagó su pedido. Ya puedes prepararlo', 'Paid for their order. You can prepare it'], accepted: ['Aceptó tu pedido', 'Accepted your order'],
+  shipped: ['Envió tu pedido', 'Shipped your order'], ready: ['Tu pedido está listo para recoger', 'Your order is ready to pick up'], delivered: ['Recibió su pedido', 'Received their order'],
+  problem: ['Reportó un problema con su pedido', 'Reported a problem with their order'], cancelled: ['Canceló el pedido', 'Canceled the order'], refunded: ['El pedido se devolvió', 'The order was refunded'],
+};
+const shopText = (step: string, english: boolean): string => (SHOP_TEXTS[step] ?? ['Hay novedades en tu pedido', 'Your order has an update'])[english ? 1 : 0];
+
 export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group'> & { extra?: string | null; actor: Pick<SocialPerson, 'id'> }): string {
   if (notice.kind === 'message') return `/social/mensajes/${notice.group?.id ?? notice.actor.id}${notice.extra === '#temporary' ? '?temporal=1' : ''}`;
   if (['like', 'comment', 'reply', 'comment_like', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
   if (['story_like', 'story_mention', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
+  if ((notice.kind === 'shop_order' || notice.kind === 'shop_message') && notice.entity) return `/social/tienda/pedidos/${notice.entity}`;
+  if (['shop_question', 'shop_answer', 'shop_review'].includes(notice.kind) && notice.entity) return `/social/tienda/p/${notice.entity}`;
   if (notice.kind === 'workout_accepted' || notice.kind === 'missed_call') return `/social/mensajes/${notice.actor.id}`;
   if (notice.kind === 'accepted' || notice.kind === 'follow') return `/social/persona/${notice.actor.id}`;
   if (notice.kind === 'challenge' || notice.kind === 'challenge_joined' || notice.kind === 'cheer') return '/social?ver=retos';
@@ -157,7 +171,7 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
 }
 
 /** Rutas que un aviso puede abrir. Nada fuera de Amigos. */
-export const isSocialPath = (path: string): boolean => /^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|mensajes\/[0-9a-f-]{36}\?temporal=1|(?:mensajes|persona|publicacion|reels)\/[0-9a-f-]{36}))?$/.test(path);
+export const isSocialPath = (path: string): boolean => /^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|mensajes\/[0-9a-f-]{36}\?temporal=1|tienda|tienda\/(?:p|pedidos)\/[0-9a-f-]{36}|(?:mensajes|persona|publicacion|reels)\/[0-9a-f-]{36}))?$/.test(path);
 
 export function timeAgo(iso: string, english: boolean, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));

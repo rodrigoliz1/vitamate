@@ -1,3 +1,5 @@
+import { callSocial } from '../repositories/socialRepository.js';
+import { refundAds } from '../services/shopMoney.js';
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import Stripe from 'stripe';
@@ -34,6 +36,11 @@ export async function authRoutes(app: FastifyInstance) {
   app.delete('/v1/auth/account', async (request, reply) => {
     const { userId } = await requireUser(request);
     const db = requireSupabase();
+    // Una venta cobrada es dinero de otra persona: primero se entrega o se devuelve.
+    if (await callSocial<number>('shop_open_sales', { p_user: userId })) return reply.code(409).send({ code: 'SHOP_OPEN_SALES', message: 'Tienes compras o ventas pagadas sin terminar en VITASHOP. Termínalas o pide la devolución y después elimina tu cuenta.' });
+    for (const ad of await callSocial<Array<{ id: string }>>('ad_list', { p_user: userId })) await callSocial('ad_close', { p_user: userId, p_id: ad.id });
+    // Las devoluciones quedan anotadas aparte de la cuenta: si Stripe falla ahora, se reintentan después.
+    await refundAds().catch((reason: unknown) => request.log.warn({ err: reason }, 'ad refund deferred'));
     // La base borra en cascada; las fotos viven en el almacén y se quitan aparte, antes que nada:
     // si falla, la cuenta sigue completa y se puede volver a intentar.
     await Promise.all([removeAllPhotos(userId), removeAllPhotos(userId, PROGRESS_BUCKET)]);

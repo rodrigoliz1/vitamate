@@ -6,6 +6,9 @@ import { forgetOutbox } from './outbox';
 const cache = new Map<string, unknown>();
 export const forgetSocial = (): void => { cache.clear(); links.clear(); forgetOutbox(); };
 
+/** Mientras se abre la sesión no hay a quién preguntarle: la pantalla sigue cargando y se vuelve a pedir al cambiar la clave. */
+export const waiting = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
 /** Con `join`, lo que llega se une a lo que ya se había cargado en vez de reemplazarlo. */
 export function useRemote<T>(key: string, load: () => Promise<T>, join?: (known: T, fresh: T) => T) {
   const [state, setState] = useState<{ key: string; data: T | null; error: string }>(() => ({ key, data: (cache.get(key) as T) ?? null, error: '' }));

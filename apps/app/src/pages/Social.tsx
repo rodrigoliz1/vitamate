@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, peopleCircleOutline, playCircleOutline, searchOutline } from 'ionicons/icons';
+import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, peopleCircleOutline, playCircleOutline, searchOutline, storefrontOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
 import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic, type SocialPost } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -103,6 +103,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     <main className="page-shell social-page">
       <header className="social-top"><h1>Amigos</h1>{me && <>
         <button type="button" aria-label="Buscar personas" onClick={search}><IonIcon icon={searchOutline} /></button>
+        <button type="button" aria-label="VITASHOP, la tienda" onClick={() => router.push('/social/tienda')}><IonIcon icon={storefrontOutline} /></button>
         <button type="button" aria-label={counts.notices ? t`Avisos: ${counts.notices}` : 'Avisos'} onClick={() => router.push('/social/avisos')}><IonIcon icon={notificationsOutline} />{counts.notices > 0 && <b key={counts.notices}>{counts.notices > 9 ? '9+' : counts.notices}</b>}</button>
         <button type="button" aria-label={counts.chats ? t`Mensajes: ${counts.chats}` : 'Mensajes'} onClick={() => router.push('/social/mensajes')}><IonIcon icon={chatbubbleEllipsesOutline} />{counts.chats > 0 && <b key={counts.chats}>{counts.chats > 9 ? '9+' : counts.chats}</b>}</button>
         <button type="button" className="social-top-me" aria-label="Mi perfil" onClick={() => openPerson(me.id)}><Avatar person={me} size={34} /></button></>}</header>
@@ -116,7 +117,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
             <NoticePermission onEnable={onEnableNotifications} onMessage={say} />
             {overview && <Requests social={social} onMessage={say} />}
             <button type="button" className="compose-row" onClick={() => setComposing(true)}><Avatar person={me} /><span>¿Qué quieres compartir?</span><IonIcon icon={imagesOutline} /></button>
-            <Feed posts={feed.data} error={feed.error} author={null} myId={me.id} friends={overview?.friends ?? []} onUpdate={feed.update} onRetry={() => void reloadFeed()} onMessage={say}
+            <Feed ads posts={feed.data} error={feed.error} author={null} myId={me.id} friends={overview?.friends ?? []} onUpdate={feed.update} onRetry={() => void reloadFeed()} onMessage={say}
               empty={<EmptyFeed title="Todavía no hay publicaciones" text="Comparte cómo te fue hoy o busca a quien ya entrena contigo." action="Buscar personas" onAction={search} />} />
           </> : <Retos social={social} onOpen={openPerson} onAdd={search} onMessage={say} />}
         </div></>}
