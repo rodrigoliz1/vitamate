@@ -16,17 +16,21 @@ import { cancelVoiceCall, completeVoiceCall, getVoiceCreditBalance, heartbeatVoi
 import { coachActionInputSchema, executeCoachAction } from '../repositories/coachActionRepository.js';
 import { actionTools, actionTypesFor, toCoachAction } from '../providers/coachActions.js';
 import { CoachOrchestrator } from '../services/coachOrchestrator.js';
+import { COACH_VOICE_SECONDS } from '@vitamate/domain';
+import { confirmVoice, fileLink, readFile, removePhotos } from '../services/socialMedia.js';
+import { transcribeVoice } from '../services/voiceNotes.js';
 
 const provider = new OpenAiCoachProvider();
 const orchestrator = new CoachOrchestrator(provider);
 
 const finiteNumber = z.number().finite();
 const recordId = z.string().min(1).max(80);
+const VOICE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:m4a|wav)$/;
 const bodySchema = z.object({
   locale: z.enum(['es-MX', 'en-US']).default('es-MX'),
   currentDateTime: z.string().datetime(),
   timezone: z.string().min(1).max(100),
-  message: z.string().trim().min(1).max(1500),
+  message: z.string().trim().min(1).max(3000),
   imageDataUrl: z
     .string()
     .regex(/^data:image\/(jpeg|png|webp);base64,/)
@@ -56,6 +60,7 @@ const bodySchema = z.object({
       id: z.string().uuid().optional(),
       content: z.string().trim().min(1).max(3000),
       createdAt: z.string().datetime().optional(),
+      voice: z.object({ clip: z.string().regex(VOICE_PATH), seconds: z.number().min(.3).max(COACH_VOICE_SECONDS + 2), peaks: z.array(z.number().int().min(0).max(100)).min(1).max(80) }).optional(),
     })
     .optional(),
   memory: z
@@ -398,6 +403,8 @@ export async function coachRoutes(app: FastifyInstance) {
         message: 'Espera un momento antes de enviar otro mensaje.',
       });
     const body = bodySchema.parse(request.body);
+    // Sólo se guarda una nota que subió la misma persona, y nunca en el chat temporal.
+    if (body.clientMessage?.voice && (body.temporary || !body.clientMessage.voice.clip.startsWith(`${userId}/`))) delete body.clientMessage.voice;
     const safetyIdentifier = createHash('sha256').update(`vitamate:${userId}`).digest('hex');
     let durableState = null;
     if (userId && !body.temporary) {
@@ -515,11 +522,33 @@ export async function coachRoutes(app: FastifyInstance) {
     };
   });
 
+  /** Escucha una nota ya subida y devuelve lo que dice. En el chat temporal el audio se borra aquí mismo. */
+  app.post('/v1/coach/voice', async (request, reply) => {
+    const { userId } = await requireUser(request);
+    await requirePremium(userId);
+    if (!(await allowPersistentRequest(`coach-voice:${userId}`, 10)))
+      return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de enviar otra nota.' });
+    const { clip, locale, temporary } = z.object({ clip: z.string().regex(VOICE_PATH).refine((path) => path.startsWith(`${userId}/`)), locale: z.enum(['es-MX', 'en-US']).default('es-MX'), temporary: z.boolean().default(false) }).parse(request.body);
+    await confirmVoice(clip);
+    let keep = false;
+    try {
+      const text = await transcribeVoice(await readFile(clip), clip.endsWith('.wav') ? 'wav' : 'm4a', locale);
+      keep = !temporary;
+      return { text };
+    } finally { if (!keep) await removePhotos([clip]); }
+  });
+
+  app.post('/v1/coach/voice/link', async (request) => {
+    const { userId } = await requireUser(request);
+    const { clip } = z.object({ clip: z.string().regex(VOICE_PATH).refine((path) => path.startsWith(`${userId}/`)) }).parse(request.body);
+    return { url: await fileLink(clip) };
+  });
+
   /** Limpia la conversación; `forget` borra también lo que VITACOACH recordaba. */
   app.delete('/v1/coach/messages', async (request) => {
     const { userId } = await requireUser(request);
     const { forget } = z.object({ forget: z.enum(['true', 'false']).default('false') }).parse(request.query);
-    await clearCoachConversation(userId, forget === 'true');
+    await removePhotos(await clearCoachConversation(userId, forget === 'true'));
     return { cleared: true };
   });
 

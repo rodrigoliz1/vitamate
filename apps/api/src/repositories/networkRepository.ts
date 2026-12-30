@@ -1,8 +1,8 @@
-import type { Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
+import type { MeetChanges, MeetFilters, MeetPerson, MeetProfile, VoiceNote, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
 export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[] }
-export interface NewMessage { id: string; body: string; photo: string | null; replyTo: string | null; ref: { type: 'post'; id: string } | { type: 'story'; id: string } | null }
+export interface NewMessage { id: string; body: string; photo: string | null; photos?: string[] | null; voice?: VoiceNote | null; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post'; id: string } | { type: 'story'; id: string } | null }
 type Paths = string[];
 
 /** Reglas y permisos viven en la base (migración 0021). */
@@ -46,6 +46,23 @@ export const networkRepository = {
   react: (user: string, message: string, kind: ReactionKind | null) => call('social_react', { p_user: user, p_message: message, p_kind: kind }),
   deleteMessage: (user: string, message: string) => call<Paths>('social_delete_message', { p_user: user, p_message: message }),
   chatOptions: (user: string, other: string, options: { muted?: boolean; clear?: boolean }) => call('social_chat_options', { p_user: user, p_other: other, p_muted: options.muted ?? null, p_clear: options.clear ?? false }),
+  chatPeople: (user: string, other: string) => call<string[]>('social_chat_people', { p_user: user, p_other: other }),
+  editMessage: (user: string, message: string, body: string) => call<ChatMessage>('social_edit_message', { p_user: user, p_message: message, p_body: body }),
+  openOnce: (user: string, message: string) => call<string>('social_open_once', { p_user: user, p_message: message }),
+  setTemporary: (user: string, other: string, on: boolean) => call('social_set_temporary', { p_user: user, p_other: other, p_on: on }),
+  leaveChat: (user: string, other: string) => call<Paths>('social_leave_chat', { p_user: user, p_other: other }),
+  purgeTemporary: () => call<Paths>('social_purge_temporary', {}),
+  createGroup: (user: string, name: string, photo: string | null, people: string[]) => call<string>('social_create_group', { p_user: user, p_name: name, p_photo: photo, p_people: people }),
+  addToGroup: (user: string, group: string, people: string[]) => call('social_group_add', { p_user: user, p_group: group, p_people: people }),
+  removeFromGroup: (user: string, group: string, person: string) => call('social_group_remove', { p_user: user, p_group: group, p_person: person }),
+  makeAdmin: (user: string, group: string, person: string) => call('social_group_admin', { p_user: user, p_group: group, p_person: person }),
+  editGroup: (user: string, group: string, changes: { name?: string; photo?: string | null }) => call<string | null>('social_group_edit', { p_user: user, p_group: group, p_changes: changes }),
+  reels: (user: string, skip: string[], first: string | null) => call<SocialPost[]>('social_reels', { p_user: user, p_skip: skip, p_first: first }),
+  reelSeen: (user: string, post: string, seconds: number) => call('social_reel_seen', { p_user: user, p_post: post, p_seconds: seconds }),
+  hide: (user: string, content: string) => call('social_hide', { p_user: user, p_content: content }),
+  meetMe: (user: string) => call<MeetProfile | null>('social_meet_me', { p_user: user }),
+  saveMeet: (user: string, changes: MeetChanges) => call<MeetProfile | null>('social_meet_save', { p_user: user, p_changes: changes }),
+  meetPeople: (user: string, filters: MeetFilters) => call<MeetPerson[]>('social_meet_people', { p_user: user, p_filters: filters }),
   notices: (user: string) => call<SocialNotice[]>('social_activity_list', { p_user: user }),
   readNotices: (user: string) => call('social_read_notices', { p_user: user }),
   counts: (user: string) => call<SocialCounts>('social_counts', { p_user: user }),

@@ -49,6 +49,8 @@ import { QuitPage } from './care/QuitPage';
 import './care/care.css';
 import { LeaveSheet } from './social/Links';
 import { PeoplePage } from './social/People';
+import { MeetPage } from './social/Meet';
+import { ReelsPage } from './social/Reels';
 import { ProfilePage } from './social/Profile';
 import { ThreadPage } from './social/Thread';
 import { MentionPage, SavedPage } from './social/Mentions';
@@ -329,6 +331,9 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/mensajes/:id" render={() => <ChatPage social={social} />} />
             <Route exact path="/social/persona/:id" render={() => <ProfilePage social={social} snapshot={snapshot} />} />
             <Route exact path="/social/u/:username" render={() => <MentionPage social={social} />} />
+            <Route exact path="/social/reels" render={() => <ReelsPage social={social} />} />
+            <Route exact path="/social/reels/:id" render={() => <ReelsPage social={social} />} />
+            <Route exact path="/social/conocer" render={() => <MeetPage social={social} />} />
             <Route exact path="/social/buscar" render={() => <PeoplePage social={social} />} />
             <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />

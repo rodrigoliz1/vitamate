@@ -8,7 +8,7 @@ export interface PhoneNotice { id: string; title: string; body: string; path: st
 
 /** Cada aviso como lo muestra el teléfono: quién, qué y a dónde lleva. */
 export function phoneNotice(notice: SocialNotice, english: boolean): PhoneNotice {
-  return { id: notice.id, title: notice.actor.name, body: noticeText(notice, english), path: noticePath(notice), thread: notice.kind === 'message' ? `chat.${notice.actor.id}` : `social.${notice.kind}` };
+  return { id: notice.id, title: notice.group ? `${notice.actor.name} · ${notice.group.name}` : notice.actor.name, body: noticeText(notice, english), path: noticePath(notice), thread: notice.kind === 'message' ? `chat.${notice.group?.id ?? notice.actor.id}` : `social.${notice.kind}` };
 }
 
 /** Manda por push lo pendiente de cada persona. Sin la llave APNs (cuenta de

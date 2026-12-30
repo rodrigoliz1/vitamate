@@ -39,6 +39,7 @@ const schema = z.object({
   OPENAI_REASONING_EFFORT: z.enum(['none', 'low', 'medium', 'high']).default('low'),
   OPENAI_REALTIME_MODEL: z.string().default('gpt-realtime-2.1'),
   OPENAI_TRANSCRIPTION_MODEL: z.string().default('gpt-live-transcribe'),
+  OPENAI_VOICE_NOTE_MODEL: z.string().default('gpt-transcribe'),
   FAL_KEY: z.string().optional(),
   FAL_IMAGE_MODEL: z.string().default('fal-ai/flux/dev'),
   FAL_MEAL_IMAGE_MODEL: z.string().default('fal-ai/flux/dev'),

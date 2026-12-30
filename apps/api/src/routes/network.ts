@@ -1,16 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { POST_VIDEO_SECONDS, songLink, STORY_SECONDS } from '@vitamate/domain';
+import { GROUP_LIMIT, MEET_GOALS, MEET_INTERESTS, MEET_LOOKING, POST_VIDEO_SECONDS, songLink, STORY_SECONDS, VOICE_SECONDS, type MeetGoal, type MeetInterest, type MeetLooking } from '@vitamate/domain';
 import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
+import { socialError } from '../repositories/socialRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
-import { checkContent, confirmVideo, removePhotos, storePhoto, sweepUnused, videoTicket, withPhotos } from '../services/socialMedia.js';
+import { checkContent, confirmVideo, confirmVoice, readFile, removePhotos, storePhoto, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
 import { searchSongs } from '../services/songSearch.js';
 import { phoneNotice, pushPending } from '../services/socialNotices.js';
 import { id, socialMember, today, tooMany } from './social.js';
 
 const text = (max: number) => z.string().transform((value) => value.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()).pipe(z.string().max(max));
 const audience = z.enum(['followers', 'friends', 'close']);
+const postAudience = z.enum(['everyone', 'followers', 'friends', 'close']);
 const moment = z.string().datetime({ offset: true }).nullable().default(null);
 const small = (max: number) => z.number().int().min(0).max(max);
 
@@ -42,6 +44,19 @@ export const storyMediaSchema = (user: string) => {
     frame: z.object(placement).optional(), colors: z.tuple([color, color]).optional(), stickers: z.array(stickerSchema).max(6).optional(), music: musicSchema.nullable().optional(),
   }).refine(({ video, duration }) => !video || duration);
 };
+
+/** Nota de voz que subió la misma persona. */
+export const voiceSchema = (user: string) => z.object({
+  clip: z.string().regex(new RegExp(`^${user}/[0-9a-f-]{36}\\.(?:m4a|wav)$`)), seconds: z.number().min(.3).max(VOICE_SECONDS + 2), peaks: z.array(z.number().int().min(0).max(100)).min(1).max(80),
+});
+const oneOf = <T extends string>(values: Record<T, string>, max: number) => z.array(z.enum(Object.keys(values) as [T, ...T[]])).max(max).transform((items) => [...new Set(items)]);
+export const meetSchema = z.object({
+  birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => !Number.isNaN(Date.parse(value))).optional(),
+  active: z.boolean(), showAge: z.boolean(), about: text(200),
+  interests: oneOf<MeetInterest>(MEET_INTERESTS, 12), goals: oneOf<MeetGoal>(MEET_GOALS, 6), looking: oneOf<MeetLooking>(MEET_LOOKING, 5),
+  // Se vuelve a redondear aquí: lo exacto nunca se guarda.
+  zone: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).transform(({ lat, lng }) => ({ lat: Math.round(lat * 10) / 10, lng: Math.round(lng * 10) / 10 })).nullable().optional(),
+});
 
 export async function networkRoutes(app: FastifyInstance) {
   const param = (request: FastifyRequest) => id.parse((request.params as { id: string }).id);
@@ -137,7 +152,7 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/posts', async (request) => {
     const user = await socialMember(request, 'post', 10);
-    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional(), music: musicSchema.nullable().default(null) })
+    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience: postAudience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional(), music: musicSchema.nullable().default(null) })
       .refine(({ body, photos, card }) => body || photos.length || card)
       // El video siempre trae su portada y su duración, y nada más.
       .refine(({ video, photos, videoSeconds }) => !video || (photos.length === 1 && videoSeconds)).parse(request.body);
@@ -154,7 +169,7 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.put('/v1/social/posts/:id', async (request) => {
     const user = await socialMember(request, 'post', 20);
-    const changes = z.object({ body: text(1_000), audience }).parse(request.body);
+    const changes = z.object({ body: text(1_000), audience: postAudience }).parse(request.body);
     await checkContent({ text: changes.body });
     return withPhotos(await network.editPost(user, param(request), changes.body, changes.audience));
   });
@@ -226,7 +241,11 @@ export async function networkRoutes(app: FastifyInstance) {
   app.get('/v1/social/stories/:id/views', async (request) => ({ people: await withPhotos(await network.storyViewers(await socialMember(request, 'read'), param(request))) }));
 
   // Mensajes
-  app.get('/v1/social/chats', async (request) => ({ chats: await withPhotos(await network.chats(await socialMember(request, 'read'))) }));
+  app.get('/v1/social/chats', async (request) => {
+    const user = await socialMember(request, 'read');
+    const [chats] = await Promise.all([network.chats(user), network.purgeTemporary().then(removePhotos).catch(() => undefined)]);
+    return { chats: await withPhotos(chats) };
+  });
   app.get('/v1/social/chats/:id', async (request) => {
     const user = await socialMember(request, 'chat', 120);
     const { before } = z.object({ before: moment }).parse(request.query);
@@ -235,13 +254,104 @@ export async function networkRoutes(app: FastifyInstance) {
   app.post('/v1/social/chats/:id/messages', async (request) => {
     const user = await socialMember(request, 'message', 60);
     const message = z.object({
-      id, body: text(2_000).default(''), photo: own(user).nullable().default(null), replyTo: id.nullable().default(null),
+      id, body: text(2_000).default(''), photo: own(user).nullable().default(null), photos: z.array(own(user)).max(10).nullable().default(null), voice: voiceSchema(user).nullable().default(null),
+      once: z.boolean().default(false), temporary: z.boolean().default(false), replyTo: id.nullable().default(null),
       ref: z.object({ type: z.enum(['post', 'story']), id }).nullable().default(null),
-    }).refine(({ body, photo, ref }) => body || photo || ref).parse(request.body);
-    const sent = await network.send(user, param(request), message);
-    await pushPending([param(request)]);
+    }).refine(({ body, photo, voice, ref }) => body || photo || voice || ref).refine(({ photo, photos }) => !photos?.length || photos[0] === photo).parse(request.body);
+    if (message.voice) await confirmVoice(message.voice.clip);
+    const other = param(request);
+    const sent = await network.send(user, other, message);
+    await pushPending(await network.chatPeople(user, other));
     return withPhotos(sent);
   });
+  app.put('/v1/social/messages/:id', async (request) => {
+    const user = await socialMember(request, 'message', 60);
+    const { body } = z.object({ body: text(2_000).refine(Boolean) }).parse(request.body);
+    return withPhotos(await network.editMessage(user, param(request), body));
+  });
+  // La foto viaja en la respuesta y el archivo se borra: no queda un enlace que se pueda volver a abrir.
+  app.post('/v1/social/messages/:id/open', async (request) => {
+    const user = await socialMember(request, 'message', 60);
+    const path = await network.openOnce(user, param(request));
+    // Ya quedó marcada como abierta: un tropiezo del almacén no debe costarle la foto.
+    const bytes = await readFile(path).catch(() => readFile(path));
+    await removePhotos([path]);
+    return { photo: `data:image/jpeg;base64,${bytes.toString('base64')}` };
+  });
+  app.put('/v1/social/chats/:id/temporary', async (request) => {
+    const user = await socialMember(request, 'chat', 120);
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    await network.setTemporary(user, param(request), on);
+    if (!on) await removePhotos(await network.leaveChat(user, param(request)));
+    return { temporary: on };
+  });
+  app.post('/v1/social/chats/:id/leave', async (request) => {
+    await removePhotos(await network.leaveChat(await socialMember(request, 'chat', 120), param(request)));
+    return { left: true };
+  });
+  app.post('/v1/social/media/voice', async (request) => {
+    const user = await socialMember(request, 'voice', 30);
+    // Quien sólo conversa también deja archivos sueltos; se revisan de vez en cuando.
+    if (Math.random() < .05) await sweepUnused(user).catch(() => undefined);
+    return voiceTicket(user, z.object({ kind: z.enum(['m4a', 'wav']) }).parse(request.body).kind);
+  });
+
+  // Grupos
+  const groupName = text(50).refine(Boolean);
+  const people = z.array(id).min(1).max(GROUP_LIMIT - 1);
+  app.post('/v1/social/groups', async (request) => {
+    const user = await socialMember(request, 'group', 10);
+    const group = z.object({ name: groupName, photo: own(user).nullable().default(null), people }).parse(request.body);
+    await checkContent({ text: group.name });
+    return { id: await network.createGroup(user, group.name, group.photo, group.people) };
+  });
+  app.put('/v1/social/groups/:id', async (request) => {
+    const user = await socialMember(request, 'group', 10);
+    const changes = z.object({ name: groupName, photo: own(user).nullable() }).partial().parse(request.body);
+    if (changes.name) await checkContent({ text: changes.name });
+    await removePhotos([await network.editGroup(user, param(request), changes)]);
+    return { saved: true };
+  });
+  app.post('/v1/social/groups/:id/members', async (request) => {
+    const user = await socialMember(request, 'group', 10);
+    await network.addToGroup(user, param(request), z.object({ people }).parse(request.body).people);
+    return { added: true };
+  });
+  const member = (request: FastifyRequest) => id.parse((request.params as { person: string }).person);
+  app.delete('/v1/social/groups/:id/members/:person', async (request) => { await network.removeFromGroup(await socialMember(request, 'chat', 120), param(request), member(request)); return { removed: true }; });
+  app.put('/v1/social/groups/:id/members/:person', async (request) => { await network.makeAdmin(await socialMember(request, 'chat', 120), param(request), member(request)); return { admin: true }; });
+
+  // Reels
+  app.post('/v1/social/reels', async (request) => {
+    const user = await socialMember(request, 'read');
+    const { skip, first } = z.object({ skip: z.array(id).max(300).default([]), first: id.nullable().default(null) }).parse(request.body ?? {});
+    return { posts: await withPhotos(await network.reels(user, skip, first)) };
+  });
+  app.post('/v1/social/reels/:id/seen', async (request) => {
+    const user = await socialMember(request, 'story-view', 200);
+    const { seconds } = z.object({ seconds: z.number().min(0).max(3_600) }).parse(request.body);
+    await network.reelSeen(user, param(request), seconds);
+    return { seen: true };
+  });
+  app.post('/v1/social/hide/:id', async (request) => { await network.hide(await socialMember(request, 'like', 90), param(request)); return { hidden: true }; });
+
+  // Conocer gente
+  app.get('/v1/social/meet', async (request) => ({ profile: await network.meetMe(await socialMember(request, 'read')) }));
+  app.put('/v1/social/meet', async (request) => {
+    const user = await socialMember(request, 'profile', 20);
+    const changes = meetSchema.parse(request.body);
+    if (changes.about) await checkContent({ text: changes.about });
+    const profile = await network.saveMeet(user, changes);
+    if (!profile) throw socialError({ message: 'MEET_ADULTS' });
+    return { profile };
+  });
+  app.post('/v1/social/meet/people', async (request) => {
+    const user = await socialMember(request, 'search', 40);
+    const age = z.number().int().min(18).max(110).optional();
+    const filters = z.object({ from: age, to: age, near: z.boolean().optional(), interest: z.enum(Object.keys(MEET_INTERESTS) as [MeetInterest, ...MeetInterest[]]).optional() }).parse(request.body ?? {});
+    return { people: await withPhotos(await network.meetPeople(user, filters)) };
+  });
+
   app.post('/v1/social/chats/:id/read', async (request) => {
     const { at } = z.object({ at: z.string().datetime({ offset: true }) }).parse(request.body);
     await network.readChat(await socialMember(request, 'chat', 120), param(request), at);
@@ -313,7 +423,7 @@ export async function networkRoutes(app: FastifyInstance) {
 
   app.post('/v1/social/reports', async (request) => {
     const user = await socialMember(request, 'report', 20);
-    const { type, id: content, reason } = z.object({ type: z.enum(['post', 'comment', 'story', 'message']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']) }).parse(request.body);
+    const { type, id: content, reason } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']) }).parse(request.body);
     await network.report(user, type, content, reason);
     return { reported: true };
   });

@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
-import { addOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, heart, heartOutline, imagesOutline, linkOutline, lockClosed, musicalNotesOutline, optionsOutline, paperPlaneOutline, ribbonOutline, star, videocam, videocamOutline } from 'ionicons/icons';
+import { addOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, filmOutline, heart, heartOutline, imagesOutline, linkOutline, lockClosed, musicalNotesOutline, optionsOutline, paperPlaneOutline, ribbonOutline, shareOutline, star, videocam, videocamOutline } from 'ionicons/icons';
 import { POST_MUSIC_SECONDS, splitLinks, splitMentions, t, timeAgo, uiLocale, safeLink, weeklyRatio, type ReportedContent, type PostMusic, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost } from '@vitamate/domain';
 import { Flame, Medal } from '../components/Medal';
 import { networkApi } from '../services/network';
@@ -8,7 +8,8 @@ import { workoutHaptics } from '../services/workoutActivity';
 import type { Shot, EditorStart } from '../media/PhotoEditor';
 import { PhotoFlow } from '../media/PhotoFlow';
 import { PhotoViewer, useLiftZoom } from '../media/Zoom';
-import { stableUrl, uploadPhoto } from './data';
+import { sharePost } from '../services/share';
+import { stableUrl, uploadPhoto, useRemote } from './data';
 import { FeedVideo, VideoDraft, type ReadyVideo } from './FeedVideo';
 import { GuideArt } from './Guide';
 import { MusicPicker } from '../media/MusicPicker';
@@ -29,7 +30,7 @@ export function Rich({ text }: { text: string }) {
 
 export const ago = (iso: string) => timeAgo(iso, uiLocale() === 'en-US');
 
-export const AudienceMark = ({ audience }: { audience: SocialAudience }) => audience === 'followers' ? null : <IonIcon className={audience === 'close' ? 'close-mark' : ''} icon={audience === 'close' ? star : lockClosed} aria-label={audience === 'close' ? 'Mejores amigos' : 'Sólo amigos'} />;
+export const AudienceMark = ({ audience }: { audience: SocialAudience }) => audience === 'followers' || audience === 'everyone' ? null : <IonIcon className={audience === 'close' ? 'close-mark' : ''} icon={audience === 'close' ? star : lockClosed} aria-label={audience === 'close' ? 'Mejores amigos' : 'Sólo amigos'} />;
 
 /** El logro como pieza visual: mismo arte que los trofeos. */
 export function CardArt({ card, small }: { card: SocialCard; small?: boolean }) {
@@ -94,14 +95,14 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
   };
   const go = () => { if (!open) router.push(`/social/publicacion/${post.id}`); };
   return <article className="post">
-    <header><button type="button" className="social-open" onClick={() => router.push(`/social/persona/${post.author.id}`)}><Avatar person={post.author} /><Name person={post.author}>{ago(post.createdAt)}{post.edited && <> · Editada</>}{post.audience !== 'followers' && <> · <AudienceMark audience={post.audience} /></>}</Name></button>
+    <header><button type="button" className="social-open" onClick={() => router.push(`/social/persona/${post.author.id}`)}><Avatar person={post.author} /><Name person={post.author}>{ago(post.createdAt)}{post.edited && <> · Editada</>}{post.audience !== 'followers' && post.audience !== 'everyone' && <> · <AudienceMark audience={post.audience} /></>}</Name></button>
       <button type="button" className="icon-button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button></header>
     {post.music && <PostMusicLine music={post.music} id={post.id} open={open} video={Boolean(post.video)} stopped={Boolean(post.video) && !videoOn} />}
     {body && <p className={`post-body${long && !expanded ? ' is-clipped' : ''}`} translate="no"><Rich text={body} /></p>}
     {long && !expanded && <button type="button" className="post-more" onClick={() => setExpanded(true)}>Ver más</button>}
     {post.card && <CardArt card={post.card} />}
     {!post.card && !post.photos.length && <LinkCard text={post.body} />}
-    {post.video ? <FeedVideo src={post.video} poster={post.photos[0]} seconds={post.videoSeconds} ratio={post.ratio} music={post.music?.kind === 'track'} onPlaying={setVideoOn} onDoubleTap={(origin) => { burst(origin, heart); void like(true); }} /> : post.photos.length > 0 && <Photos photos={post.photos} ratio={post.ratio} onDoubleTap={(origin) => { burst(origin, heart); void like(true); }} />}
+    {post.video ? <FeedVideo src={post.video} poster={post.photos[0]} seconds={post.videoSeconds} ratio={post.ratio} music={post.music?.kind === 'track'} onPlaying={setVideoOn} onOpen={() => router.push(`/social/reels/${post.id}`)} onDoubleTap={(origin) => { burst(origin, heart); void like(true); }} /> : post.photos.length > 0 && <Photos photos={post.photos} ratio={post.ratio} onDoubleTap={(origin) => { burst(origin, heart); void like(true); }} />}
     <footer>
       <button type="button" className={`post-action${post.liked ? ' is-liked' : ''}`} aria-pressed={post.liked} aria-label={post.liked ? 'Quitar me gusta' : 'Me gusta'} onClick={(event) => { if (!post.liked) burst(centerOf(event.currentTarget.firstElementChild ?? event.currentTarget), heart); void like(!post.liked); }}><IonIcon icon={post.liked ? heart : heartOutline} />{post.likes > 0 && <span>{post.likes}</span>}</button>
       <button type="button" className="post-action" aria-label="Comentarios" onClick={go}><IonIcon icon={chatbubbleOutline} />{post.comments > 0 && <span>{post.comments}</span>}</button>
@@ -125,7 +126,7 @@ function EditPost({ post, open, onClose, onSaved }: { post: SocialPost; open: bo
   const empty = !body.trim() && !post.photos.length && !post.card;
   return <IonModal isOpen={open} onWillPresent={() => { setBody(post.body); setAudience(post.audience); setError(''); }} onDidDismiss={onClose}>{open && <SheetFrame title="Editar publicación" onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); if (!empty) void submit(async () => onSaved(await networkApi.editPost(post.id, body.trim(), audience))); }}>
     <label className="field"><span>Texto</span><textarea rows={5} maxLength={1_000} value={body} onChange={(event) => setBody(event.target.value)} /></label>
-    <AudiencePicker value={audience} onChange={setAudience} />
+    <AudiencePicker value={audience} everyone={Boolean(post.video)} onChange={setAudience} />
     {error && <p className="form-error" role="alert">{error}</p>}
     <button type="submit" className="pill-button is-primary is-wide" disabled={busy || empty}>{busy ? <IonSpinner /> : 'Guardar'}</button></form></SheetFrame>}</IonModal>;
 }
@@ -140,7 +141,7 @@ export function ReportSheet({ open, type, id, onClose, onDone }: { open: boolean
 export interface CardChoice { label: string; card: SocialCard }
 type Draft = { id: number; preview: string; path?: string; shot: Shot };
 
-export function PostComposer({ me, friends, isOpen: profileOpen, choices, initialCard, initialMusic, onPosted, onClose }: { me: SocialPerson; friends: SocialPerson[]; isOpen: boolean | undefined; choices: CardChoice[]; initialCard?: SocialCard; initialMusic?: PostMusic | null; onPosted(post: SocialPost): void; onClose(): void }) {
+export function PostComposer({ me, friends, isOpen: profileOpen, choices, initialCard, initialMusic, reel, onPosted, onClose }: { /** Sólo un video, para el feed de reels. */ reel?: boolean; me: SocialPerson; friends: SocialPerson[]; isOpen: boolean | undefined; choices: CardChoice[]; initialCard?: SocialCard; initialMusic?: PostMusic | null; onPosted(post: SocialPost): void; onClose(): void }) {
   useCoverFeed();
   const [music, setMusic] = useState<PostMusic | null>(initialMusic ?? null);
   const [picking, setPicking] = useState(false);
@@ -149,7 +150,7 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
   const [card, setCard] = useState<SocialCard | null>(initialCard ?? null);
   const [choosing, setChoosing] = useState(false);
   const [source, setSource] = useState(false);
-  const [audience, setAudience] = useState<SocialAudience>('followers');
+  const [audience, setAudience] = useState<SocialAudience>(reel ? 'everyone' : 'followers');
   const { busy, error, setError, submit } = useSubmit();
   const [ratio, setRatio] = useState<number | null>(null);
   const [editing, setEditing] = useState<EditorStart | null>(null);
@@ -158,11 +159,11 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
   const [video, setVideo] = useState<ReadyVideo | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
-  const pickVideo = async () => {
+  const pickVideo = async (from: 'photos' | 'video' = 'photos') => {
     setOpening(true);
     setError('');
     try {
-      const [item] = await pickMedia({ videos: 'only' });
+      const [item] = await pickMedia({ source: from, videos: 'only' });
       if (item) setClip(await readClip(item));
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir ese video. Prueba con otro.'); } finally { setOpening(false); }
   };
@@ -184,11 +185,12 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
       (path) => setPhotos((current) => current.map((photo) => photo.id === mine * 10 + index ? { ...photo, path } : photo)),
       (reason: Error) => { if (turn.current !== mine) return; setPhotos((current) => current.filter((photo) => photo.id !== mine * 10 + index)); setError(reason.message); }));
   };
-  const ready = Boolean(body.trim() || photos.length || card || video) && !uploading;
+  const ready = (reel ? Boolean(video) : Boolean(body.trim() || photos.length || card || video)) && !uploading;
   const save = (event: FormEvent) => { event.preventDefault(); if (ready) void submit(async () => { onPosted(await networkApi.createPost({ body: body.trim(), photos: video ? [video.poster] : photos.flatMap(({ path }) => path ? [path] : []), card, audience, ratio: video ? video.ratio : photos.length ? ratio : null, music: music?.kind === 'track' && video ? { ...music, seconds: video.seconds } : music, ...(video ? { video: video.video, videoSeconds: video.seconds } : {}) })); }); };
   return <form className="modal-card social-form post-composer" onSubmit={save}>
-    <header><button type="button" className="icon-button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button><h2>Nueva publicación</h2><button type="submit" className="pill-button is-primary" disabled={!ready || busy}>{busy ? <IonSpinner /> : 'Publicar'}</button></header>
-    <div className="post-write"><Avatar person={me} /><textarea aria-label="Escribe tu publicación" placeholder="¿Qué quieres compartir?" maxLength={1_000} rows={4} value={body} autoFocus onChange={(event) => { setBody(event.target.value); setError(''); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div>
+    <header><button type="button" className="icon-button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button><h2>{reel ? 'Nuevo reel' : 'Nueva publicación'}</h2><button type="submit" className="pill-button is-primary" disabled={!ready || busy}>{busy ? <IonSpinner /> : 'Publicar'}</button></header>
+    {reel && !video && <div className="reel-pick"><button type="button" disabled={opening} onClick={() => void pickVideo()}>{opening ? <IonSpinner /> : <IonIcon icon={filmOutline} />}<strong>Elegir un video</strong><small>De hasta 60 segundos. Se ve mejor en vertical.</small></button><button type="button" className="pill-button" disabled={opening} onClick={() => void pickVideo('video')}><IonIcon icon={videocamOutline} />Grabar</button></div>}
+    <div className="post-write"><Avatar person={me} /><textarea aria-label="Escribe tu publicación" placeholder={reel ? 'Escribe una descripción' : '¿Qué quieres compartir?'} maxLength={1_000} rows={reel ? 2 : 4} value={body} autoFocus={!reel} onChange={(event) => { setBody(event.target.value); setError(''); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div>
     <MentionHints text={body} people={friends} onPick={setBody} />
     {card && <div className="post-attached"><CardArt card={card} /><button type="button" className="photo-remove" aria-label="Quitar logro" onClick={() => setCard(null)}><IonIcon icon={closeOutline} /></button></div>}
     {video && <div className="post-previews"><span><img src={video.preview} alt="" /><IonIcon className="video-mark" icon={videocam} /><button type="button" className="photo-remove" aria-label="Quitar video" onClick={() => setVideo(null)}><IonIcon icon={closeOutline} /></button></span></div>}
@@ -197,10 +199,10 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
     {music && <><div className="music-chip"><button type="button" aria-label="Cambiar la música" onClick={() => setPicking(true)}><IonIcon icon={musicalNotesOutline} /><span><strong translate="no">{music.title}</strong><small translate="no">{music.artist}</small></span></button><button type="button" className="icon-button" aria-label="Quitar la música" onClick={() => setMusic(null)}><IonIcon icon={closeOutline} /></button></div>
       {music.kind === 'track' && video && <p className="social-note">Se oirá la pista en lugar del sonido del video.</p>}</>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="post-tools"><button type="button" className="pill-button" disabled={photos.length >= 4 || Boolean(video)} onClick={() => setSource(true)}><IonIcon icon={imagesOutline} />Foto</button><button type="button" className="pill-button" disabled={photos.length > 0 || Boolean(video) || opening} onClick={() => void pickVideo()}>{opening ? <IonSpinner /> : <IonIcon icon={videocamOutline} />}Video</button><button type="button" className="pill-button" aria-expanded={linking !== null} onClick={() => setLinking((value) => value === null ? '' : null)}><IonIcon icon={linkOutline} />Enlace</button><button type="button" className="pill-button" onClick={() => setPicking(true)}><IonIcon icon={musicalNotesOutline} />Música</button>{choices.length > 0 && <button type="button" className="pill-button" aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}><IonIcon icon={ribbonOutline} />Logro</button>}{body.length > 900 && <small>{1_000 - body.length}</small>}</div>
+    <div className="post-tools">{!reel && <><button type="button" className="pill-button" disabled={photos.length >= 4 || Boolean(video)} onClick={() => setSource(true)}><IonIcon icon={imagesOutline} />Foto</button><button type="button" className="pill-button" disabled={photos.length > 0 || Boolean(video) || opening} onClick={() => void pickVideo()}>{opening ? <IonSpinner /> : <IonIcon icon={videocamOutline} />}Video</button><button type="button" className="pill-button" aria-expanded={linking !== null} onClick={() => setLinking((value) => value === null ? '' : null)}><IonIcon icon={linkOutline} />Enlace</button></>}<button type="button" className="pill-button" onClick={() => setPicking(true)}><IonIcon icon={musicalNotesOutline} />Música</button>{!reel && choices.length > 0 && <button type="button" className="pill-button" aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}><IonIcon icon={ribbonOutline} />Logro</button>}{body.length > 900 && <small>{1_000 - body.length}</small>}</div>
     {linking !== null && <div className="link-field"><input type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus aria-label="Enlace" placeholder="https://" value={linking} enterKeyHint="done" onChange={(event) => { setLinking(event.target.value); setError(''); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addLink(); } }} /><button type="button" className="pill-button is-primary" disabled={!linking.trim()} onClick={addLink}>Agregar</button></div>}
     {choosing && <div className="card-choices">{choices.map((choice) => <button type="button" key={choice.label} onClick={() => { setCard(choice.card); setChoosing(false); }}><CardArt card={choice.card} small /></button>)}</div>}
-    <AudiencePicker value={audience} open={profileOpen} onChange={setAudience} />
+    <AudiencePicker value={audience} open={profileOpen} everyone={reel} onChange={setAudience} />
     {audience === 'followers' && <p className="social-note">{profileOpen === undefined ? 'La ven tus amigos y quienes te siguen.' : profileOpen ? 'Tu perfil es abierto: cualquiera en VITAMATE puede verla.' : 'Tu perfil es privado: la ven tus amigos y quienes ya te siguen.'}</p>}
     <MusicPicker open={picking} seconds={video?.seconds ?? POST_MUSIC_SECONDS} value={music} onClose={() => setPicking(false)} onPick={(next) => { setMusic(next); setPicking(false); }} />
     <VideoDraft clip={clip} onClose={() => setClip(null)} onReady={(ready) => { setVideo(ready); setPhotos([]); setClip(null); }} />
@@ -212,8 +214,12 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
 export function SharePost({ post, friends, onClose, onSent }: { post: SocialPost; friends: SocialPerson[]; onClose(): void; onSent(text: string): void }) {
   const [sent, setSent] = useState<string[]>([]);
   const { busy, error, submit } = useSubmit();
-  return <SheetFrame title="Mandar a" onClose={onClose}>{error && <p className="form-error" role="alert">{error}</p>}
-    {friends.length ? <div className="settings-group">{friends.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person} /><button type="button" className={`pill-button${sent.includes(person.id) ? '' : ' is-primary'}`} disabled={busy || sent.includes(person.id)} onClick={() => void submit(async () => {
+  // Los grupos y con quien se platica van primero.
+  const { data: chats } = useRemote('share-chats', networkApi.chats);
+  const talked = (chats ?? []).filter((chat) => chat.group || friends.some(({ id }) => id === chat.person.id));
+  const people = [...talked.map((chat) => ({ ...chat.person, group: Boolean(chat.group) })), ...friends.filter(({ id }) => !talked.some((chat) => chat.person.id === id)).map((person) => ({ ...person, group: false }))];
+  return <SheetFrame title="Mandar a" onClose={onClose}><button type="button" className="settings-group settings-row group-action" onClick={() => void sharePost(post.id).then((copied) => { if (copied) onSent('Copiamos el enlace.'); }).catch(() => onSent('No pudimos abrir el menú para compartir.'))}><IonIcon icon={shareOutline} />Compartir fuera de VITAMATE</button>{error && <p className="form-error" role="alert">{error}</p>}
+    {people.length ? <div className="settings-group">{people.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person}>{person.group ? 'Grupo' : undefined}</Name><button type="button" className={`pill-button${sent.includes(person.id) ? '' : ' is-primary'}`} disabled={busy || sent.includes(person.id)} onClick={() => void submit(async () => {
       await networkApi.sendMessage(person.id, { id: crypto.randomUUID(), body: '', photo: null, replyTo: null, ref: { type: 'post', id: post.id } });
       setSent((current) => [...current, person.id]);
       onSent(t`Se la mandaste a ${person.name}.`);

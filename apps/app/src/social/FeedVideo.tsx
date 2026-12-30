@@ -10,7 +10,7 @@ import { stableUrl, uploadPhoto } from './data';
 import { SheetFrame, useSubmit } from './ui';
 
 /** Video del inicio: corre sin sonido cuando se ve completo y se detiene al salir de la pantalla. */
-export function FeedVideo({ src, poster, seconds, ratio, music, onPlaying, onDoubleTap }: { src: string; poster?: string; seconds?: number; ratio?: number | null; music?: boolean; onPlaying?(playing: boolean): void; onDoubleTap?(origin: { x: number; y: number }): void }) {
+export function FeedVideo({ src, poster, seconds, ratio, music, onPlaying, onOpen, onDoubleTap }: { src: string; poster?: string; seconds?: number; ratio?: number | null; music?: boolean; onPlaying?(playing: boolean): void; /** Verlo a pantalla completa. */ onOpen?(): void; onDoubleTap?(origin: { x: number; y: number }): void }) {
   const player = useRef<HTMLVideoElement>(null);
   const [near, setNear] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -50,9 +50,9 @@ export function FeedVideo({ src, poster, seconds, ratio, music, onPlaying, onDou
     const now = Date.now();
     window.clearTimeout(tap.current.timer);
     if (now - tap.current.at < 300) { tap.current.at = 0; onDoubleTap?.({ x: event.clientX, y: event.clientY }); return; }
-    tap.current = { at: now, timer: window.setTimeout(toggle, onDoubleTap ? 300 : 0) };
+    tap.current = { at: now, timer: window.setTimeout(onOpen ?? toggle, onDoubleTap ? 300 : 0) };
   };
-  return <div className="post-photos post-video" style={{ '--ratio': ratio ?? 1 } as CSSProperties}>
+  return <div className="post-photos post-video" style={{ '--ratio': Math.max(.8, ratio ?? 1) } as CSSProperties}>
     <video ref={player} src={near ? stableUrl(src) : undefined} poster={poster ? stableUrl(poster) : undefined} muted={muted} loop playsInline preload={near ? 'metadata' : 'none'} onClick={press} onPlay={() => { setPlaying(true); onPlaying?.(true); }} onPause={() => { setPlaying(false); onPlaying?.(false); }} onTimeUpdate={(event) => { const { duration, currentTime } = event.currentTarget; if (Number.isFinite(duration)) setLeft(Math.max(0, duration - currentTime)); }} />
     {!playing && <button type="button" className="video-play" aria-label="Reproducir video" onClick={() => { stopped.current = false; setNear(true); void player.current?.play().catch(() => undefined); }}><IonIcon icon={play} /></button>}
     {left > 0 && <b className="post-count" translate="no" aria-hidden="true">{`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`}</b>}
@@ -73,7 +73,7 @@ function Draft({ clip, onReady, onClose }: { clip: VideoClip; onReady(video: Rea
   const [thumbs, setThumbs] = useState<HTMLCanvasElement[]>([]);
   const { busy, error, submit } = useSubmit();
   const player = useRef<HTMLVideoElement>(null);
-  const ratio = Math.min(1.91, Math.max(.8, clip.width / clip.height));
+  const ratio = Math.min(1.91, Math.max(.5625, clip.width / clip.height));
   useEffect(() => {
     let live = true;
     void grabFrames(clip.url, Array.from({ length: 9 }, (_, index) => clip.duration * (index + .5) / 9), 200).then((next) => { if (live) setThumbs(next); }, () => undefined);

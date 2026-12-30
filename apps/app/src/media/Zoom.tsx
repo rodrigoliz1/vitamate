@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { IonIcon, IonModal } from '@ionic/react';
-import { closeOutline } from 'ionicons/icons';
+import { chevronBack, chevronForward, closeOutline } from 'ionicons/icons';
 import { setNativeTheme } from '../services/nativePlatform';
 import { useGesture } from './gesture';
 
@@ -68,7 +68,9 @@ export function useLiftZoom(target: RefObject<HTMLElement | null>): void {
   }, [target]);
 }
 
-function Viewer({ photo, alt, onClose }: { photo: string; alt: string; onClose(): void }) {
+/** Lugar dentro de un álbum. */
+export interface AlbumPlace { index: number; count: number; onStep(by: number): void }
+function Viewer({ photo, alt, place, onClose }: { photo: string; alt: string; place?: AlbumPlace; onClose(): void }) {
   const surface = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const view = useRef({ x: 0, y: 0, scale: 1 });
@@ -123,7 +125,10 @@ function Viewer({ photo, alt, onClose }: { photo: string; alt: string; onClose()
         } else lastTap.current = now;
         return settle();
       }
-      if (view.current.scale <= 1.01 && (Math.abs(view.current.y) > 120 || Math.abs(vy) > 700)) {
+      const { x: side, y: rise, scale: size } = view.current;
+      // Con una sola foto a tamaño normal el arrastre lateral pesa; en un álbum cambia de foto.
+      if (place && size <= 1.01 && Math.abs(side) > 28 && Math.abs(side) > Math.abs(rise)) place.onStep(side < 0 ? 1 : -1);
+      else if (view.current.scale <= 1.01 && (Math.abs(view.current.y) > 120 || Math.abs(vy) > 700)) {
         view.current = { ...view.current, y: Math.sign(view.current.y || vy) * window.innerHeight };
         paint(true);
         window.setTimeout(onClose, 160);
@@ -133,10 +138,11 @@ function Viewer({ photo, alt, onClose }: { photo: string; alt: string; onClose()
     },
     onWheel: (factor, x, y) => { zoomBy(factor, x, y); paint(); window.clearTimeout(wheel.current); wheel.current = window.setTimeout(settle, 140); },
   });
-  return <div className={`photo-viewer${zoomed ? ' is-zoomed' : ''}`} ref={surface}><img ref={image} src={photo} alt={alt} draggable={false} /><button type="button" className="media-round" aria-label="Cerrar" onPointerDown={(event) => event.stopPropagation()} onClick={onClose}><IonIcon icon={closeOutline} /></button></div>;
+  return <div className={`photo-viewer${zoomed ? ' is-zoomed' : ''}`} ref={surface}><img ref={image} src={photo} alt={alt} draggable={false} /><button type="button" className="media-round" aria-label="Cerrar" onPointerDown={(event) => event.stopPropagation()} onClick={onClose}><IonIcon icon={closeOutline} /></button>
+    {place && <><b className="viewer-count" translate="no">{`${place.index + 1}/${place.count}`}</b>{place.index > 0 && <button type="button" className="post-step is-back" aria-label="Foto anterior" onPointerDown={(event) => event.stopPropagation()} onClick={() => place.onStep(-1)}><IonIcon icon={chevronBack} /></button>}{place.index < place.count - 1 && <button type="button" className="post-step" aria-label="Foto siguiente" onPointerDown={(event) => event.stopPropagation()} onClick={() => place.onStep(1)}><IonIcon icon={chevronForward} /></button>}</>}</div>;
 }
 
 /** Foto a pantalla completa: pellizco, doble toque y arrastrar para cerrar. */
-export function PhotoViewer({ photo, alt, onClose }: { photo: string | null; alt: string; onClose(): void }) {
-  return <IonModal className="full-modal is-photo" isOpen={Boolean(photo)} onDidDismiss={onClose}>{photo && <Viewer photo={photo} alt={alt} onClose={onClose} />}</IonModal>;
+export function PhotoViewer({ photo, alt, place, onClose }: { photo: string | null; alt: string; place?: AlbumPlace; onClose(): void }) {
+  return <IonModal className="full-modal is-photo" isOpen={Boolean(photo)} onDidDismiss={onClose}>{photo && <Viewer key={photo} photo={photo} alt={alt} place={place} onClose={onClose} />}</IonModal>;
 }

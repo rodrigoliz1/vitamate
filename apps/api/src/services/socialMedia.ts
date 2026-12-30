@@ -7,6 +7,7 @@ const BUCKET = 'social-media';
 const LINK_SECONDS = 24 * 3_600;
 const MAX_BYTES = 3_500_000;
 export const MAX_VIDEO_BYTES = 45_000_000;
+const MAX_VOICE_BYTES = 12_000_000;
 /** Categorías que no se publican. Lo demás se deja a los reportes, para no censurar de más. */
 const REFUSED = ['sexual', 'sexual/minors', 'violence/graphic', 'hate/threatening', 'harassment/threatening', 'self-harm/instructions', 'self-harm/intent', 'illicit/violent'];
 
@@ -67,6 +68,36 @@ export async function videoTicket(user: string, frames: string[]): Promise<{ pat
   return { path, url: data.signedUrl };
 }
 
+/** Permiso para subir una sola nota de voz. */
+export async function voiceTicket(user: string, kind: 'm4a' | 'wav'): Promise<{ path: string; url: string }> {
+  const path = `${user}/${randomUUID()}.${kind}`;
+  const { data, error } = await requireSupabase().storage.from(BUCKET).createSignedUploadUrl(path);
+  if (error) throw Object.assign(new Error('No pudimos subir tu nota de voz. Inténtalo de nuevo.'), { statusCode: 503, code: 'VOICE_UPLOAD_FAILED', exposeMessage: true, cause: error });
+  return { path, url: data.signedUrl };
+}
+
+export async function fileLink(path: string): Promise<string> {
+  const { data, error } = await requireSupabase().storage.from(BUCKET).createSignedUrl(path, 3_600);
+  if (error || !data) throw Object.assign(new Error('Ese archivo ya no está disponible.'), { statusCode: 404, code: 'FILE_MISSING', cause: error });
+  return data.signedUrl;
+}
+
+export async function readFile(path: string): Promise<Buffer> {
+  const { data, error } = await requireSupabase().storage.from(BUCKET).download(path);
+  if (error || !data) throw Object.assign(new Error('Ese archivo ya no está disponible.'), { statusCode: 404, code: 'FILE_MISSING', cause: error });
+  return Buffer.from(await data.arrayBuffer());
+}
+
+export async function confirmVoice(path: string): Promise<void> {
+  const [folder, name] = path.split('/');
+  const { data, error } = await requireSupabase().storage.from(BUCKET).list(folder, { limit: 1, search: name });
+  const file = data?.find((item) => item.name === name);
+  const { size = 0, mimetype = '' } = (file?.metadata ?? {}) as { size?: number; mimetype?: string };
+  if (!error && file && size > 200 && size <= MAX_VOICE_BYTES && mimetype.startsWith('audio/')) return;
+  if (file) await removePhotos([path]);
+  throw Object.assign(new Error('Tu nota de voz no terminó de subir. Inténtalo de nuevo.'), { statusCode: 409, code: 'VOICE_MISSING' });
+}
+
 /** El video lo subió el teléfono: aquí se confirma que llegó, que es video y que cabe. */
 export async function confirmVideo(path: string): Promise<void> {
   const [folder, name] = path.split('/');
@@ -87,7 +118,7 @@ export async function removePhotos(paths: Array<string | null | undefined>): Pro
 
 /** Archivos que se subieron y nunca se publicaron (o cuya publicación falló), después de un día. */
 export async function sweepUnused(user: string): Promise<void> {
-  const { data, error } = await requireSupabase().storage.from(BUCKET).list(user, { limit: 100, sortBy: { column: 'created_at', order: 'asc' } });
+  const { data, error } = await requireSupabase().storage.from(BUCKET).list(user, { limit: 1_000, sortBy: { column: 'created_at', order: 'asc' } });
   if (error || !data?.length) return;
   const old = data.filter(({ created_at: at }) => at && Date.now() - Date.parse(at) > 24 * 3_600_000).map(({ name }) => `${user}/${name}`);
   if (old.length) await removePhotos(await networkRepository.unusedFiles(user, old));
@@ -106,8 +137,8 @@ export async function removeAllPhotos(user: string): Promise<void> {
   }
 }
 
-const MEDIA_KEYS = new Set(['avatar', 'photo', 'photos', 'video', 'overlay']);
-const isPath = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|png|mp4)$/.test(value);
+const MEDIA_KEYS = new Set(['avatar', 'photo', 'photos', 'video', 'overlay', 'clip']);
+const isPath = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:jpg|png|mp4|m4a|wav)$/.test(value);
 
 /** Las pistas son públicas: su enlace no vence. */
 const trackUrl = (file: unknown) => typeof file === 'string' && /^[a-z0-9-]+\.m4a$/.test(file) ? requireSupabase().storage.from('music').getPublicUrl(file).data.publicUrl : null;

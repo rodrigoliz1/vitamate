@@ -522,6 +522,7 @@ export async function sendCoachMessage(context: CoachChatContext, history: Coach
             id: clientMessage.id,
             content: clientMessage.content,
             createdAt: clientMessage.createdAt,
+            voice: temporary ? undefined : clientMessage.metadata?.voice,
           }
         : undefined,
       memory: (temporary ? [] : memory).slice(0, 12).map(({ key, category, content, importance, confidence, expiresAt, updatedAt }) => ({
@@ -538,6 +539,10 @@ export async function sendCoachMessage(context: CoachChatContext, history: Coach
     }),
   });
 }
+
+/** Lo que dice una nota de voz ya subida. */
+export const hearCoachVoice = async (clip: string, locale: 'es-MX' | 'en-US', temporary: boolean): Promise<string> => (await request<{ text: string }>('/v1/coach/voice', { method: 'POST', body: JSON.stringify({ clip, locale, temporary }) })).text;
+export const coachVoiceLink = async (clip: string): Promise<string> => (await request<{ url: string }>('/v1/coach/voice/link', { method: 'POST', body: JSON.stringify({ clip }) })).url;
 
 export interface CoachHistory { messages: CoachChatMessage[]; clearedAt?: string | null; forgottenAt?: string | null }
 

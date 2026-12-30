@@ -3,7 +3,8 @@ import { CHEERS, type CheerKind, type SocialActivity, type SocialPerson } from '
 
 export type SocialRelation = 'self' | 'friend' | 'requested' | 'incoming' | 'none';
 /** `friends` ya no se ofrece: queda para lo publicado antes de que existieran los mejores amigos. */
-export type SocialAudience = 'followers' | 'friends' | 'close';
+/** «everyone» sólo en publicaciones: es lo que cualquiera puede descubrir en Reels. */
+export type SocialAudience = 'everyone' | 'followers' | 'friends' | 'close';
 export type QuietGroup = 'messages' | 'posts' | 'challenges' | 'people';
 
 export type SocialProfile = SocialPerson & {
@@ -32,7 +33,9 @@ export interface SocialPost {
   /** Ancho entre alto de sus fotos. */
   ratio?: number | null; edited?: boolean; saved?: boolean;
   /** Con video, `photos` trae sólo su portada. */
-  video?: string | null; videoSeconds?: number;
+  video?: string | null; videoSeconds?: number; views?: number;
+  /** Sólo en reels: si ya sigues a quien lo publicó. */
+  following?: boolean;
   music?: PostMusic | null;
 }
 export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string; parentId?: string | null; likes?: number; liked?: boolean }
@@ -58,21 +61,36 @@ export const POST_VIDEO_SECONDS = 60;
 export interface StoryGroup { person: SocialPerson; seen: boolean; stories: SocialStory[] }
 
 export type ReactionKind = 'heart' | 'strong' | 'fire' | 'like' | 'happy';
-export interface ChatReply { id: string; mine: boolean; body: string; hasPhoto: boolean; deleted: boolean }
-export type ChatRef = { type: 'story' } | { type: 'post'; id: string; post: { author: SocialPerson; body: string; photo: string | null; card: SocialCard | null } | null };
+/** Nota de voz: enlace, duración y barras de 0 a 100. */
+export interface VoiceNote { clip: string; seconds: number; peaks: number[] }
+export const VOICE_SECONDS = 300;
+export const EDIT_MINUTES = 15;
+export const GROUP_LIMIT = 50;
+export interface ChatReply { id: string; mine: boolean; name?: string; body: string; hasPhoto: boolean; hasVoice?: boolean; deleted: boolean }
+export type ChatEvent = { type: 'created' | 'left' | 'photo' } | { type: 'added' | 'removed'; name: string } | { type: 'renamed'; name: string };
+export type ChatRef = { type: 'story' } | { type: 'post'; id: string; post: { author: SocialPerson; body: string; photo: string | null; card: SocialCard | null; reel?: boolean } | null };
 export interface ChatMessage {
   id: string; mine: boolean; createdAt: string; deleted: boolean;
   body?: string; photo?: string | null; ref?: ChatRef | null; replyTo?: ChatReply | null;
   reactions?: Array<{ kind: ReactionKind; mine: boolean }>;
+  /** El grupo todavía no tiene nada que mostrar. */
+  empty?: boolean;
+  edited?: boolean; voice?: VoiceNote; photos?: string[];
+  /** Foto de una vez: el archivo sólo llega al abrirla. */
+  once?: { opened: boolean };
+  temporary?: boolean;
+  /** En grupos, quién lo mandó. */
+  from?: SocialPerson; event?: ChatEvent;
 }
-export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[] }
-export interface ChatSummary { person: SocialPerson; last: ChatMessage; muted: boolean; readAt: string | null; unread: number }
+export type GroupMember = SocialPerson & { admin: boolean };
+export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; group?: { admin: boolean; members: GroupMember[] } }
+export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; muted: boolean; readAt: string | null; unread: number }
 
 export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'message' | 'cheer' | 'challenge' | 'challenge_joined';
-export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean }
+export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
-export type ReportedContent = 'post' | 'comment' | 'story' | 'message';
+export type ReportedContent = 'post' | 'comment' | 'story' | 'message' | 'person';
 
 const CHEERS_EN: Record<CheerKind, string> = { great: 'You’re doing great!', streak: 'Keep that streak going!', train: 'Training today?', steady: 'So consistent!', congrats: 'Congratulations!', rest: 'Rest counts too' };
 
@@ -81,6 +99,9 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   const { kind, extra } = notice;
   if (kind === 'message') {
     if (extra === '#photo') return english ? 'Sent you a photo' : 'Te mandó una foto';
+    if (extra === '#voice') return english ? 'Sent you a voice message' : 'Te mandó una nota de voz';
+    if (extra === '#once') return english ? 'Sent you a view-once photo' : 'Te mandó una foto para ver una vez';
+    if (extra === '#temporary') return english ? 'Sent you a temporary message' : 'Te mandó un mensaje temporal';
     if (extra === '#post') return english ? 'Shared a post with you' : 'Te compartió una publicación';
     return extra ?? (english ? 'Sent you a message' : 'Te mandó un mensaje');
   }
@@ -105,8 +126,8 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
 }
 
 /** Pantalla que abre cada aviso. */
-export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity'> & { actor: Pick<SocialPerson, 'id'> }): string {
-  if (notice.kind === 'message') return `/social/mensajes/${notice.actor.id}`;
+export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group'> & { actor: Pick<SocialPerson, 'id'> }): string {
+  if (notice.kind === 'message') return `/social/mensajes/${notice.group?.id ?? notice.actor.id}`;
   if (['like', 'comment', 'reply', 'comment_like', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
   if (['story_like', 'story_mention', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
   if (notice.kind === 'accepted' || notice.kind === 'follow') return `/social/persona/${notice.actor.id}`;
@@ -115,7 +136,7 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity'> & { act
 }
 
 /** Rutas que un aviso puede abrir. Nada fuera de Amigos. */
-export const isSocialPath = (path: string): boolean => /^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|(?:mensajes|persona|publicacion)\/[0-9a-f-]{36}))?$/.test(path);
+export const isSocialPath = (path: string): boolean => /^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|(?:mensajes|persona|publicacion|reels)\/[0-9a-f-]{36}))?$/.test(path);
 
 export function timeAgo(iso: string, english: boolean, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -176,4 +197,18 @@ export function threadComments(comments: SocialComment[]): Array<SocialComment &
   const roots = new Map(comments.filter(({ parentId }) => !parentId).map((comment) => [comment.id, { ...comment, replies: [] as SocialComment[] }]));
   for (const comment of comments) if (comment.parentId) roots.get(comment.parentId)?.replies.push(comment);
   return [...roots.values()];
+}
+
+/** Se puede corregir el texto propio durante los primeros 15 minutos. */
+export const canEdit = (message: ChatMessage, now = Date.now()): boolean => message.mine && !message.deleted && !message.event && Boolean(message.body) && now - Date.parse(message.createdAt) < EDIT_MINUTES * 60_000;
+
+/** Altura de las barras de una nota de voz, de 0 a 100, a partir de su nivel medido. */
+export function voicePeaks(levels: number[], bars = 40): number[] {
+  if (!levels.length) return Array.from({ length: bars }, () => 8);
+  const groups = Array.from({ length: bars }, (_, index) => {
+    const from = Math.floor(index * levels.length / bars);
+    return Math.max(...levels.slice(from, Math.max(from + 1, Math.floor((index + 1) * levels.length / bars))));
+  });
+  const top = Math.max(.02, ...groups);
+  return groups.map((level) => Math.max(8, Math.round(level / top * 100)));
 }

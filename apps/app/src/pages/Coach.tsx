@@ -2,11 +2,13 @@ import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect,
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
 import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, ellipsisHorizontal, folderOpenOutline, hourglassOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
-import { buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
+import { COACH_VOICE_SECONDS, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
 import { CoachOptions } from '../components/CoachOptions';
+import { RecordBar, VoicePlayer } from '../media/VoiceNote';
+import { uploadVoice, useVoiceNote, type Recording } from '../media/voice';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { clearCoachMessages, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
+import { clearCoachMessages, coachVoiceLink, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, hearCoachVoice, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
 import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
 import { careContext, coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
@@ -96,6 +98,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const english = locale === 'en-US';
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [hearing, setHearing] = useState<{ recording: Recording; state: 'working' | 'failed' } | null>(null);
   const [error, setError] = useState('');
   // Un mensaje puede traer varios registros ("desayuné… y comí…"); se confirman uno por uno.
   const [pendingQueue, setPendingQueue] = useState<PendingCoachRecord[]>([]);
@@ -322,7 +325,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   useEffect(() => {
     const element = conversationRef.current;
     if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-  }, [messages.length, temporary, busy, pendingQueue.length, lastActions.length]);
+  }, [messages.length, temporary, busy, pendingQueue.length, lastActions.length, hearing]);
 
   useIonViewWillEnter(() => setKeyboardAccessory(false));
   useIonViewWillLeave(() => setKeyboardAccessory(true));
@@ -529,6 +532,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       appendUser?: boolean;
       history?: CoachChatMessage[];
       attachment?: string | { filename: string; mimeType: 'application/pdf'; dataUrl: string };
+      voice?: VoiceNote;
     },
   ): Promise<string | null> => {
     if (!content.trim() || busy) return null;
@@ -542,6 +546,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       role: 'user',
       content: content.trim(),
       createdAt: new Date().toISOString(),
+      ...(options?.voice ? { metadata: { source: 'TEXT' as const, voice: options.voice } } : {}),
     };
     const history = options?.history ?? messages;
     if (appendUser) appendMessages([userMessage]);
@@ -577,6 +582,31 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     }
     await ask(content);
   };
+
+  // La nota se sube, se pasa a texto y ese texto es el mensaje. El audio se queda para escucharlo.
+  const heard = useRef(new Map<string, string>());
+  const sendVoice = async (recording: Recording) => {
+    if (busy) return;
+    setError('');
+    setHearing({ recording, state: 'working' });
+    try {
+      const uploaded = await uploadVoice(recording);
+      const text = await hearCoachVoice(uploaded.clip, locale, temporary);
+      heard.current.set(uploaded.clip, recording.url);
+      const note = temporary ? { ...uploaded, clip: recording.url } : uploaded;
+      setHearing(null);
+      if (pendingRecord && confirmsDraft(text)) {
+        appendMessages([{ id: createId(), role: 'user', content: text, createdAt: new Date().toISOString(), metadata: { source: 'TEXT', voice: note } }]);
+        await confirmPendingRecord();
+        return;
+      }
+      await ask(text, { voice: note });
+    } catch (reason) {
+      setHearing({ recording, state: 'failed' });
+      setError(reason instanceof Error ? reason.message : 'No pudimos escuchar tu nota de voz. Inténtalo de nuevo o escríbela.');
+    }
+  };
+  const note = useVoiceNote({ limit: COACH_VOICE_SECONDS, onDone: (recording) => void sendVoice(recording), onError: setError });
 
   const processPhoto = async (preview: string) => {
     if (preview.length > 7_500_000) return setError('La imagen debe pesar menos de 5.5 MB.');
@@ -685,6 +715,9 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       });
   };
 
+  /** Lo recién grabado se oye sin pedirlo; lo de antes, con un enlace nuevo. */
+  const voiceSource = async (clip: string) => clip.startsWith('blob:') ? clip : heard.current.get(clip) ?? coachVoiceLink(clip);
+
   const composer = (
     <div className="coach-footer">
       {suggestions.length > 0 && !draft && <div className="suggestion-grid">
@@ -699,7 +732,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           {error}
         </p>
       )}
-      <form className="coach-composer" onSubmit={(event) => void submit(event)}>
+      {note.recording ? <div className="coach-composer"><RecordBar voice={note} /></div> : <form className="coach-composer" onSubmit={(event) => void submit(event)}>
         <button type="button" className="coach-tool-button" disabled={busy} aria-label={english ? 'Attach' : 'Adjuntar foto o estudio'} onClick={() => setPhotoPickerOpen(true)}>
           <IonIcon icon={add} />
         </button>
@@ -729,13 +762,13 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
             <button type="submit" className="coach-send" disabled={busy} onPointerDown={(event) => event.preventDefault()} aria-label={english ? 'Send message' : 'Enviar mensaje'}>
               <IonIcon icon={arrowUp} />
             </button>
-          ) : !temporary && (
-            <button type="button" className="coach-mic" disabled={busy} aria-label={english ? 'Talk' : 'Hablar por voz'} onClick={(event) => { event.currentTarget.blur(); openVoice(); }}>
+          ) : (
+            <button type="button" className="coach-mic" disabled={busy || Boolean(hearing)} aria-label="Grabar nota de voz" onPointerDown={note.press} onClick={(event) => { if (event.detail === 0) void note.start(); }}>
               <IonIcon icon={micOutline} />
             </button>
           )}
         </div>
-      </form>
+      </form>}
     </div>
   );
 
@@ -796,12 +829,16 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                   <article className={`coach-message coach-message--${message.role}${fromCall ? ' coach-message--call' : ''}`}>
                     {message.role === 'assistant' && messages[index + 1]?.role !== 'assistant' && <img className="coach-face" src={look.small} alt="" />}
                     <div>
+                      {message.metadata?.voice && <VoicePlayer note={message.metadata.voice} link={() => voiceSource(message.metadata!.voice!.clip)} />}
                       <p>{message.content}</p>
                     </div>
                   </article>
                 </Fragment>
               );
             })}
+            {hearing && <article className="coach-message coach-message--user"><div>
+              <VoicePlayer note={{ clip: hearing.recording.url, seconds: hearing.recording.seconds, peaks: hearing.recording.peaks }} />
+              {hearing.state === 'working' ? <p className="coach-hearing" role="status">Pasando tu nota a texto…</p> : <p className="coach-hearing"><button type="button" onClick={() => void sendVoice(hearing.recording)}>Reintentar</button><button type="button" onClick={() => { setHearing(null); setError(''); }}>Descartar</button></p>}</div></article>}
             {pendingRecord && (
               <article className="coach-food-confirmation">
                 {pendingRecord.kind !== 'profile' && pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}

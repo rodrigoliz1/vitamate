@@ -293,8 +293,12 @@ export interface CoachChatMessage {
     callId?: string;
     startedAt?: string;
     endedAt?: string;
+    /** La nota de voz que se transcribió. `clip` es su lugar en el almacén, no un enlace. */
+    voice?: { clip: string; seconds: number; peaks: number[] };
   };
 }
+/** Lo hablado en este tiempo cabe en un mensaje. */
+export const COACH_VOICE_SECONDS = 180;
 
 export type CoachMemoryCategory = 'identity' | 'preference' | 'goal' | 'routine' | 'motivation' | 'constraint' | 'relationship' | 'health_context';
 
@@ -945,3 +949,4 @@ export function percentage(value: number, target: number | null): number {
   return Math.min(100, Math.max(0, Math.round((value / target) * 100)));
 }
 export * from './music.js';
+export * from './meet.js';

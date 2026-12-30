@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import type { VoiceNote } from '@vitamate/domain';
 import type { CoachConversationMessage, CoachMemoryUpdate } from '../providers/openaiCoach.js';
 import { requireSupabase } from '../services/supabase.js';
 
 export interface StoredCoachMessage extends CoachConversationMessage {
   id: string;
   createdAt: string;
-  metadata: { source: 'TEXT' | 'CALL'; callId?: string; startedAt?: string; endedAt?: string };
+  metadata: { source: 'TEXT' | 'CALL'; callId?: string; startedAt?: string; endedAt?: string; voice?: VoiceNote };
 }
 
 export interface StoredCoachMemory {
@@ -99,7 +100,7 @@ export async function persistCoachSummary(input: { userId: string; threadId: str
 export async function persistCoachExchange(input: {
   userId: string;
   threadId: string;
-  clientMessage?: { id?: string; content: string; createdAt?: string };
+  clientMessage?: { id?: string; content: string; createdAt?: string; voice?: VoiceNote };
   assistantContent: string;
   memoryUpdates: CoachMemoryUpdate[];
 }): Promise<{ userMessage: StoredCoachMessage; assistantMessage: StoredCoachMessage; memoryUpdated: boolean }> {
@@ -110,11 +111,11 @@ export async function persistCoachExchange(input: {
     role: 'user',
     content: input.clientMessage?.content.trim() || 'Mensaje enviado a VITACOACH',
     createdAt: input.clientMessage?.createdAt ?? now,
-    metadata: { source: 'TEXT' },
+    metadata: { source: 'TEXT', ...(input.clientMessage?.voice ? { voice: input.clientMessage.voice } : {}) },
   };
   const assistantMessage: StoredCoachMessage = { id: randomUUID(), role: 'assistant', content: input.assistantContent, createdAt: now, metadata: { source: 'TEXT' } };
   const { error: messageError } = await supabase.from('coach_messages').upsert([
-    { id: userMessage.id, user_id: input.userId, thread_id: input.threadId, role: userMessage.role, content: userMessage.content, created_at: userMessage.createdAt, source: 'TEXT', metadata: { source: 'TEXT' } },
+    { id: userMessage.id, user_id: input.userId, thread_id: input.threadId, role: userMessage.role, content: userMessage.content, created_at: userMessage.createdAt, source: 'TEXT', metadata: userMessage.metadata },
     { id: assistantMessage.id, user_id: input.userId, thread_id: input.threadId, role: assistantMessage.role, content: assistantMessage.content, created_at: assistantMessage.createdAt, source: 'TEXT', metadata: { source: 'TEXT' } },
   ]);
   if (messageError) throw messageError;
@@ -153,11 +154,11 @@ export async function persistCoachExchange(input: {
 export async function listCoachMessages(userId: string, limit: number, before?: string): Promise<StoredCoachMessage[]> {
   const supabase = requireSupabase();
   const thread = await ensureThread(userId);
-  let query = supabase.from('coach_messages').select('id,role,content,created_at,source,call_id,started_at,ended_at').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(limit);
+  let query = supabase.from('coach_messages').select('id,role,content,created_at,source,call_id,started_at,ended_at,metadata').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(limit);
   if (before) query = query.lt('created_at', before);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}) } }));
+  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}), ...((row.metadata as { voice?: VoiceNote } | null)?.voice ? { voice: (row.metadata as { voice: VoiceNote }).voice } : {}) } }));
 }
 
 export async function persistCoachCallTranscript(input: {
@@ -220,8 +221,8 @@ export async function seedCoachMemories(userId: string, memories: Array<{
   if (error) throw error;
 }
 
-/** La conversación y su resumen se borran juntos: si no, el resumen la seguiría contando. */
-export async function clearCoachConversation(userId: string, forget: boolean): Promise<void> {
+/** La conversación y su resumen se borran juntos: si no, el resumen la seguiría contando. Devuelve las notas de voz que ya nadie usa. */
+export async function clearCoachConversation(userId: string, forget: boolean): Promise<string[]> {
   const supabase = requireSupabase();
   const now = new Date().toISOString();
   const { error: threadError } = await supabase.from('coach_threads').upsert({ user_id: userId, conversation_summary: '', summarized_message_count: 0, updated_at: now, cleared_at: now, ...(forget ? { forgotten_at: now } : {}) }, { onConflict: 'user_id' });
@@ -230,8 +231,10 @@ export async function clearCoachConversation(userId: string, forget: boolean): P
     const { error } = await supabase.from('coach_memories').delete().eq('user_id', userId);
     if (error) throw error;
   }
-  const { error } = await supabase.from('coach_messages').delete().eq('user_id', userId);
+  const { data, error } = await supabase.from('coach_messages').delete().eq('user_id', userId).select('metadata');
   if (error) throw error;
+  // La fila puede escribirla la propia persona: sólo se borra lo que está en su carpeta.
+  return (data ?? []).flatMap(({ metadata }) => (metadata as { voice?: VoiceNote } | null)?.voice?.clip ?? []).filter((clip) => typeof clip === 'string' && clip.startsWith(`${userId}/`) && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:m4a|wav)$/.test(clip));
 }
 
 /** Con estas fechas, los otros teléfonos quitan lo que se borró aquí. */

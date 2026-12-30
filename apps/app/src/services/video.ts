@@ -66,7 +66,7 @@ export async function grabFrames(url: string, times: number[], side = 640, each?
 }
 
 /** Fetch original: el de la app pasa los datos como texto y un video no cabe. */
-const plainFetch: typeof fetch = (input, init) => ((window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? window.fetch).call(window, input, init);
+export const plainFetch: typeof fetch = (input, init) => ((window as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch ?? window.fetch).call(window, input, init);
 
 /** Pasa una grabación hecha en la app a un archivo temporal, por partes para no llenar la memoria. */
 async function stage(file: Blob): Promise<string> {

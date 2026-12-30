@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { ChatMessage } from '@vitamate/domain';
+import { uploadVoice, type Recording } from '../media/voice';
 import { networkApi, type NewChatMessage } from '../services/network';
 
-export interface Outgoing { message: ChatMessage; draft: NewChatMessage; preview: string | null; state: 'sending' | 'failed' | 'sent' }
+export interface Outgoing { message: ChatMessage; draft: NewChatMessage; /** Fotos por subir. */ previews: string[]; voice?: Recording; state: 'sending' | 'failed' | 'sent' }
 
 /** Los mensajes por enviar viven fuera de la pantalla: salir del chat no los pierde. */
 const STORE_KEY = 'vitamate.outbox.v1';
@@ -19,16 +20,16 @@ function read(key: string): Outgoing[] {
   const known = boxes.get(key);
   if (known) return known;
   // Lo que quedó de otra sesión espera a que la persona decida reintentar.
-  const items = (stored()[key] ?? NONE).map((item) => ({ ...item, state: 'failed' as const }));
+  const items = (stored()[key] ?? NONE).map((item) => ({ ...item, previews: [], state: 'failed' as const }));
   boxes.set(key, items.length ? items : NONE);
   return boxes.get(key)!;
 }
 function write(key: string, change: (items: Outgoing[]) => Outgoing[]): void {
   const next = change(read(key));
   boxes.set(key, next.length ? next : NONE);
-  // Las fotos pesan demasiado para guardarlas aquí: ésas duran mientras la app esté abierta.
+  // Las fotos y notas de voz pesan demasiado para guardarlas aquí: ésas duran mientras la app esté abierta.
   const saved = stored();
-  const texts = next.filter(({ state, preview }) => state !== 'sent' && !preview);
+  const texts = next.filter(({ state, previews, voice }) => state !== 'sent' && !previews?.length && !voice);
   if (texts.length) saved[key] = texts; else delete saved[key];
   try { window.localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch { /* Sin espacio, siguen en memoria. */ }
   listeners.forEach((listener) => listener());
@@ -49,9 +50,10 @@ export function sendOutgoing(me: string, other: string, item: Outgoing): Promise
     if (session !== boxes) return null;
     try {
       let { draft } = item;
-      if (item.preview && !draft.photo) {
-        draft = { ...draft, photo: await networkApi.uploadPhoto(item.preview) };
-        // Si falla el envío, no se vuelve a subir la foto.
+      if ((item.previews.length && !draft.photo) || (item.voice && !draft.voice)) {
+        if (item.voice) draft = { ...draft, voice: await uploadVoice(item.voice) };
+        else { const photos = await Promise.all(item.previews.map(networkApi.uploadPhoto)); draft = { ...draft, photo: photos[0], ...(photos.length > 1 ? { photos } : {}) }; }
+        // Si falla el envío, no se vuelve a subir el archivo.
         patch({ draft });
         if (session !== boxes) return null;
       }

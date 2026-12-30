@@ -1,5 +1,6 @@
 "NSCameraUsageDescription" = "VITAMATE uses the camera to analyze food, scan barcodes, attach images to VITACOACH and share photos with your friends.";
 "NSHealthShareUsageDescription" = "VITAMATE reads the activity, heart rate and sleep data you allow to personalize your goals, recovery, workouts and tracking.";
-"NSMicrophoneUsageDescription" = "VITAMATE uses the microphone during your private calls with VITACOACH and for the sound of the videos you record in your stories.";
+"NSLocationWhenInUseUsageDescription" = "If you turn on your area in Meet people, VITAMATE uses an approximate location, about 10 km, to show you people nearby. Nobody sees where you are.";
+"NSMicrophoneUsageDescription" = "VITAMATE uses the microphone for your calls with VITACOACH, the voice notes you send and the sound of the videos you record.";
 "NSPhotoLibraryAddUsageDescription" = "VITAMATE saves the achievement images you choose to share to your Photos.";
 "NSPhotoLibraryUsageDescription" = "VITAMATE uses the photos you select to analyze food and share images with VITACOACH or your friends.";

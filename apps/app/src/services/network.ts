@@ -1,4 +1,4 @@
-import { localDateKey, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory } from '@vitamate/domain';
+import { localDateKey, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type VoiceNote } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -8,7 +8,7 @@ const query = (values: Record<string, string | null | undefined>) => {
   return entries.length ? `?${new URLSearchParams(entries)}` : '';
 };
 
-export interface NewChatMessage { id: string; body: string; photo: string | null; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
+export interface NewChatMessage { id: string; body: string; photo: string | null; photos?: string[]; voice?: VoiceNote; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
 
 export const networkApi = {
   uploadPhoto: async (photo: string) => (await send<{ path: string }>('POST', '/media', { photo })).path,
@@ -50,6 +50,22 @@ export const networkApi = {
   chatOptions: (id: string, options: { muted?: boolean; clear?: boolean }) => send('PUT', `/chats/${id}`, options),
   react: (id: string, kind: ReactionKind | null) => send('PUT', `/messages/${id}/reaction`, { kind }),
   deleteMessage: (id: string) => send('DELETE', `/messages/${id}`),
+  editMessage: (id: string, body: string) => send<ChatMessage>('PUT', `/messages/${id}`, { body }),
+  openOnce: async (id: string) => (await send<{ photo: string }>('POST', `/messages/${id}/open`)).photo,
+  setTemporary: (id: string, on: boolean) => send('PUT', `/chats/${id}/temporary`, { on }),
+  leaveChat: (id: string) => send('POST', `/chats/${id}/leave`),
+  voiceTicket: (kind: 'm4a' | 'wav') => send<{ path: string; url: string }>('POST', '/media/voice', { kind }),
+  createGroup: async (name: string, photo: string | null, people: string[]) => (await send<{ id: string }>('POST', '/groups', { name, photo, people })).id,
+  editGroup: (id: string, changes: { name?: string; photo?: string | null }) => send('PUT', `/groups/${id}`, changes),
+  addToGroup: (id: string, people: string[]) => send('POST', `/groups/${id}/members`, { people }),
+  removeFromGroup: (id: string, person: string) => send('DELETE', `/groups/${id}/members/${person}`),
+  makeAdmin: (id: string, person: string) => send('PUT', `/groups/${id}/members/${person}`),
+  reels: async (skip: string[], first: string | null = null) => (await send<{ posts: SocialPost[] }>('POST', '/reels', { skip: skip.slice(-300), first })).posts,
+  reelSeen: (id: string, seconds: number) => send('POST', `/reels/${id}/seen`, { seconds }),
+  hide: (id: string) => send('POST', `/hide/${id}`),
+  meet: async () => (await get<{ profile: MeetProfile | null }>('/meet')).profile,
+  saveMeet: async (changes: MeetChanges) => (await send<{ profile: MeetProfile }>('PUT', '/meet', changes)).profile,
+  meetPeople: async (filters: MeetFilters) => (await send<{ people: MeetPerson[] }>('POST', '/meet/people', filters)).people,
   notices: async () => (await get<{ notices: SocialNotice[] }>('/notices')).notices,
   readNotices: () => send('POST', '/notices/read'),
   claimNotices: () => send<{ notices: SocialNotice[]; counts: SocialCounts }>('POST', '/notices/claim', { lease: true }),

@@ -30,14 +30,15 @@ export function CloseFriends({ action = 'Guardar', onSaved, onClose }: { action?
 }
 
 /** Con quién se comparte: todos los que pueden ver el perfil o la lista propia. */
-export function AudiencePicker({ value, open, onChange }: { value: SocialAudience; open?: boolean; onChange(value: SocialAudience): void }) {
+export function AudiencePicker({ value, open, everyone, onChange }: { value: SocialAudience; open?: boolean; /** Los reels los puede descubrir cualquiera. */ everyone?: boolean; onChange(value: SocialAudience): void }) {
   const [choosing, setChoosing] = useState(false);
   const close = useCloseFriends();
   const count = close.data?.length ?? 0;
   const pick = (next: SocialAudience) => { workoutHaptics.tap(); onChange(next); if (next === 'close' && close.data && !count) setChoosing(true); };
   const option = (id: SocialAudience, label: string) => <button type="button" role="radio" aria-checked={value === id} onClick={() => pick(id)}>{id === 'close' && <IonIcon icon={star} />}{label}</button>;
   return <><h3>¿Quién la ve?</h3>
-    <div className="audience-picker" role="radiogroup" aria-label="¿Quién la ve?">{option('followers', open ? 'Todos' : 'Seguidores')}{value === 'friends' && option('friends', 'Amigos')}{option('close', 'Mejores amigos')}</div>
+    <div className="audience-picker" role="radiogroup" aria-label="¿Quién la ve?">{everyone && option('everyone', 'Todos')}{(!everyone || !open) && option('followers', open ? 'Todos' : 'Seguidores')}{value === 'friends' && option('friends', 'Amigos')}{option('close', 'Mejores amigos')}</div>
+    {value === 'everyone' && <p className="social-note">Cualquiera en VITAMATE puede verlo y comentarlo, aunque tu perfil sea privado.</p>}
     {value === 'close' && <p className="social-note">{count === 1 ? '1 persona en tu lista.' : t`${count} personas en tu lista.`} <button type="button" className="inline-link" onClick={() => setChoosing(true)}>{count ? 'Editar lista' : 'Elegir personas'}</button></p>}
     <IonModal isOpen={choosing} onDidDismiss={() => setChoosing(false)}>{choosing && <CloseFriends onClose={() => setChoosing(false)} onSaved={(ids) => { close.update(() => ids); setChoosing(false); }} />}</IonModal></>;
 }

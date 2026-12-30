@@ -141,10 +141,8 @@ export async function shareCard(source: ShareCard): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
-/** Comparte tu enlace de amistad. Devuelve true si sólo se pudo copiar. */
-export async function shareInvite(username: string): Promise<boolean> {
-  const url = friendInviteUrl(username);
-  const text = translate('Agrégame en VITAMATE y entrenemos juntos.');
+/** Abre el menú del teléfono con un enlace. Devuelve true si sólo se pudo copiar. */
+async function shareLink(url: string, text: string): Promise<boolean> {
   if (Capacitor.isNativePlatform()) { await ShareSheet.shareLink({ url, text }); return false; }
   if (navigator.share) {
     await navigator.share({ url, text }).catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) throw error; });
@@ -153,3 +151,6 @@ export async function shareInvite(username: string): Promise<boolean> {
   await navigator.clipboard.writeText(url);
   return true;
 }
+export const shareInvite = (username: string): Promise<boolean> => shareLink(friendInviteUrl(username), translate('Agrégame en VITAMATE y entrenemos juntos.'));
+/** El enlace sólo abre la publicación a quien ya tiene permiso de verla. */
+export const sharePost = (id: string): Promise<boolean> => shareLink(`https://app.vitamate.mx/social/publicacion/${id}`, translate('Mira esto en VITAMATE.'));

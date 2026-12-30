@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, searchOutline } from 'ionicons/icons';
+import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, peopleCircleOutline, playCircleOutline, searchOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
 import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -104,6 +104,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
         <div className="tab-panel" key={tab}>
           {tab === 'home' ? <>
             <StoryRail me={me} groups={groups} onOpen={setWatching} onCreate={() => setStorying(true)} />
+            <nav className="social-doors" aria-label="Descubrir"><button type="button" onClick={() => router.push('/social/reels')}><IonIcon icon={playCircleOutline} /><span><strong>Reels</strong><small>Videos cortos</small></span></button><button type="button" onClick={() => router.push('/social/conocer')}><IonIcon icon={peopleCircleOutline} /><span><strong>Conocer gente</strong><small>Con tus mismos gustos</small></span></button></nav>
             <NoticePermission onEnable={onEnableNotifications} onMessage={say} />
             {overview && <Requests social={social} onMessage={say} />}
             <button type="button" className="compose-row" onClick={() => setComposing(true)}><Avatar person={me} /><span>¿Qué quieres compartir?</span><IonIcon icon={imagesOutline} /></button>

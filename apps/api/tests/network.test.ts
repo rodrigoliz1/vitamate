@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isSocialPath, mergeMessages, noticePath, noticeText, splitMentions, threadComments, timeAgo, type ChatMessage, type SocialNotice } from '@vitamate/domain';
 import { buildApp } from '../src/app.js';
-import { cardSchema, musicSchema, storyMediaSchema } from '../src/routes/network.js';
+import { cardSchema, meetSchema, musicSchema, storyMediaSchema, voiceSchema } from '../src/routes/network.js';
 import { decodePhoto, withPhotos } from '../src/services/socialMedia.js';
 import { readSongs } from '../src/services/songSearch.js';
 import { phoneNotice } from '../src/services/socialNotices.js';
@@ -17,6 +17,10 @@ test('perfiles, publicaciones, historias, mensajes y avisos exigen sesión', asy
     ['GET', '/v1/social/search?q=ana'], ['POST', '/v1/social/people'], ['GET', '/v1/social/close'], ['PUT', '/v1/social/close'], ['POST', '/v1/social/verification'], ['POST', '/v1/social/media/video'],
     ['GET', '/v1/social/tracks'], ['GET', '/v1/social/songs?q=ana'], ['GET', '/v1/social/stories'], ['POST', '/v1/social/stories'], ['DELETE', `/v1/social/stories/${id}`], ['POST', `/v1/social/stories/${id}/view`], ['GET', `/v1/social/stories/${id}/views`],
     ['GET', '/v1/social/chats'], ['GET', `/v1/social/chats/${id}`], ['POST', `/v1/social/chats/${id}/messages`], ['POST', `/v1/social/chats/${id}/read`], ['PUT', `/v1/social/chats/${id}`], ['PUT', `/v1/social/messages/${id}/reaction`], ['DELETE', `/v1/social/messages/${id}`],
+    ['PUT', `/v1/social/messages/${id}`], ['POST', `/v1/social/messages/${id}/open`], ['PUT', `/v1/social/chats/${id}/temporary`], ['POST', `/v1/social/chats/${id}/leave`], ['POST', '/v1/social/media/voice'],
+    ['POST', '/v1/social/groups'], ['PUT', `/v1/social/groups/${id}`], ['POST', `/v1/social/groups/${id}/members`], ['DELETE', `/v1/social/groups/${id}/members/${id}`], ['PUT', `/v1/social/groups/${id}/members/${id}`],
+    ['POST', '/v1/social/reels'], ['POST', `/v1/social/reels/${id}/seen`], ['POST', `/v1/social/hide/${id}`], ['GET', '/v1/social/meet'], ['PUT', '/v1/social/meet'], ['POST', '/v1/social/meet/people'],
+    ['POST', '/v1/coach/voice'], ['POST', '/v1/coach/voice/link'],
     ['GET', '/v1/social/notices'], ['POST', '/v1/social/notices/read'], ['POST', '/v1/social/notices/claim'], ['POST', '/v1/social/notices/shown'], ['POST', '/v1/social/inbox/shown'], ['POST', '/v1/social/inbox'], ['GET', '/v1/social/inbox'], ['DELETE', '/v1/social/inbox'], ['POST', '/v1/social/reports'], ['DELETE', '/v1/coach/messages'],
   ] as const) {
     const needsBody = method === 'POST' || method === 'PUT';
@@ -102,4 +106,27 @@ test('la música sólo enlaza a Apple Music y nunca trae audio de otra persona',
   const row = { trackName: 'Una', artistName: 'Alguien', trackViewUrl: song.link, previewUrl: 'https://x/p.m4a', artworkUrl100: 'https://x/a.jpg' };
   assert.deepEqual(readSongs({ results: [row, row, { trackName: 'Sin enlace', artistName: 'x' }, null] }), [{ title: 'Una', artist: 'Alguien', link: 'https://music.apple.com/mx/album/una/1?i=2' }]);
   assert.deepEqual(readSongs('no'), []);
+});
+
+test('para conocer gente sólo entran datos de las listas y la zona redondeada', () => {
+  const base = { active: true, showAge: true, about: 'Hola', interests: ['running'], goals: [], looking: [], birthday: '1990-02-03' };
+  assert.deepEqual(meetSchema.parse({ ...base, zone: { lat: 29.07293, lng: -110.95592 } }).zone, { lat: 29.1, lng: -111 });
+  assert.equal(meetSchema.safeParse({ ...base, interests: ['pareja'] }).success, false);
+  assert.equal(meetSchema.safeParse({ ...base, birthday: 'ayer' }).success, false);
+  assert.equal('weight' in meetSchema.parse({ ...base, weight: 80 }), false);
+});
+
+test('una nota de voz sólo puede ser un archivo propio', () => {
+  const file = `${id}/${id}.m4a`;
+  const note = { clip: file, seconds: 4, peaks: [10, 90] };
+  assert.equal(voiceSchema(id).safeParse(note).success, true);
+  assert.equal(voiceSchema(id).safeParse({ ...note, clip: `00000000-0000-4000-8000-000000000002/${id}.m4a` }).success, false);
+  assert.equal(voiceSchema(id).safeParse({ ...note, clip: `${id}/${id}.exe` }).success, false);
+});
+
+test('los avisos de un grupo dicen cuál es y abren su chat', () => {
+  const group = { id: '00000000-0000-4000-8000-00000000000a', name: 'Domingueros' };
+  assert.deepEqual(phoneNotice({ ...notice('message', '#voice'), group }, false), { id, title: 'Ana · Domingueros', body: 'Te mandó una nota de voz', path: `/social/mensajes/${group.id}`, thread: `chat.${group.id}` });
+  assert.equal(isSocialPath(`/social/reels/${id}`), true);
+  assert.equal(isSocialPath('/social/reels/x'), false);
 });

@@ -1,25 +1,44 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { IonActionSheet, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillLeave } from '@ionic/react';
-import { alertCircle, arrowUndo, arrowUp, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, copyOutline, createOutline, ellipsisHorizontal, flagOutline, heart, notificationsOffOutline, timeOutline, trashOutline } from 'ionicons/icons';
+import { IonActionSheet, IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillLeave } from '@ionic/react';
+import { alertCircle, arrowUndo, arrowUp, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, copyOutline, createOutline, ellipsisHorizontal, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { localDateKey, mergeMessages, translate, uiLocale, type Chat, type ChatMessage, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
+import { canEdit, localDateKey, mergeMessages, t, translate, uiLocale, VOICE_SECONDS, type Chat, type ChatEvent, type ChatMessage, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
 import { setBadge } from '../services/inbox';
 import { connectTyping, isLive, listenLive } from '../services/live';
-import { setKeyboardAccessory } from '../services/nativePlatform';
+import { setKeyboardAccessory, setNativeTheme } from '../services/nativePlatform';
 import { networkApi } from '../services/network';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { SocialState } from '../state/useSocial';
 import { PhotoFlow } from '../media/PhotoFlow';
+import { RecordBar, VoicePlayer } from '../media/VoiceNote';
+import { useVoiceNote, type Recording } from '../media/voice';
 import { PhotoViewer } from '../media/Zoom';
 import { stableUrl, useRemote } from './data';
+import { GroupInfo, membersText, NewGroup } from './Groups';
 import { dropOutgoing, sendOutgoing, useOutbox } from './outbox';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { ago, CardArt, ReportSheet, Rich } from './PostCard';
 import { errorText, Sheet } from './Sheets';
-import { Avatar, burst, Name, REACTIONS, SheetFrame, Verified } from './ui';
+import { Avatar, burst, Name, REACTIONS, SheetFrame, toneOf, Verified } from './ui';
+import { usePullToToggle } from './usePullToToggle';
 import { useHiddenTabs } from './useHiddenTabs';
 
-const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.body ? message.body : message.photo ? 'Foto' : message.ref?.type === 'post' ? 'Publicación' : 'Historia';
+const preview = (message: ChatMessage) => message.deleted ? 'Mensaje eliminado' : message.event ? eventText(message, message.event) : message.temporary ? 'Mensaje temporal' : message.once ? 'Foto para ver una vez' : message.body ? message.body : message.voice ? 'Nota de voz' : message.photos ? t`${message.photos.length} fotos` : message.photo ? 'Foto' : message.ref?.type === 'post' ? message.ref.post?.reel ? 'Reel' : 'Publicación' : 'Historia';
+/** Sólo lo que escribió una persona se deja sin traducir. */
+const isWritten = (message: ChatMessage) => Boolean(message.body && !message.deleted && !message.temporary && !message.once);
+function eventText(message: ChatMessage, event: ChatEvent): string {
+  const { mine } = message;
+  const name = message.from?.name ?? '';
+  switch (event.type) {
+    case 'created': return mine ? 'Creaste el grupo' : t`${name} creó el grupo`;
+    case 'left': return mine ? 'Saliste del grupo' : t`${name} salió del grupo`;
+    case 'photo': return mine ? 'Cambiaste la foto del grupo' : t`${name} cambió la foto del grupo`;
+    case 'added': return mine ? t`Agregaste a ${event.name}` : t`${name} agregó a ${event.name}`;
+    case 'removed': return mine ? t`Quitaste a ${event.name}` : t`${name} quitó a ${event.name}`;
+    case 'renamed': return mine ? t`Cambiaste el nombre a «${event.name}»` : t`${name} cambió el nombre a «${event.name}»`;
+    default: return '';
+  }
+}
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: 'numeric', minute: '2-digit' });
 
 function Ticks({ message, readAt }: { message: Pick<ChatMessage, 'createdAt'>; readAt: string | null }) {
@@ -31,6 +50,7 @@ export function ChatsPage({ social }: { social: SocialState }) {
   const router = useIonRouter();
   const [say, toast] = useToast();
   const [picking, setPicking] = useState(false);
+  const [grouping, setGrouping] = useState(false);
   const { data, error, refresh } = useRemote(`chats:${social.userId}`, networkApi.chats);
   useIonViewDidEnter(() => { void refresh(); });
   useEffect(() => listenLive(() => { if (window.location.pathname === '/social/mensajes') void refresh(); }), [refresh]);
@@ -43,14 +63,16 @@ export function ChatsPage({ social }: { social: SocialState }) {
       {!data ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={6} /> : data.length ? <div className="chat-list">{data.map((chat) => <ChatRow key={chat.person.id} chat={chat} onOpen={() => open(chat.person.id)} />)}</div>
         : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={chatbubbleEllipsesOutline} /></span><h2>Escríbele a alguien</h2><p>Platica con tus amigos, mándales fotos y pónganse de acuerdo para entrenar.</p><button type="button" className="pill-button is-primary" onClick={start}>Mensaje nuevo</button></section>}
     </main></IonContent>
-    <Sheet open={picking} onClose={() => setPicking(false)}><SheetFrame title="Mensaje nuevo" onClose={() => setPicking(false)}><div className="settings-group">{friends.map((person) => <button type="button" className="settings-row social-row" key={person.id} onClick={() => { setPicking(false); open(person.id); }}><Avatar person={person} /><Name person={person} /></button>)}</div></SheetFrame></Sheet>{toast}</IonPage>;
+    <Sheet open={picking} onClose={() => setPicking(false)}><SheetFrame title="Mensaje nuevo" onClose={() => setPicking(false)}><button type="button" className="settings-group settings-row group-action" onClick={() => { setPicking(false); window.setTimeout(() => setGrouping(true), 320); }}><IonIcon icon={peopleOutline} />Crear un grupo</button><div className="settings-group">{friends.map((person) => <button type="button" className="settings-row social-row" key={person.id} onClick={() => { setPicking(false); open(person.id); }}><Avatar person={person} /><Name person={person} /></button>)}</div></SheetFrame></Sheet>
+    <Sheet open={grouping} onClose={() => setGrouping(false)}><NewGroup friends={friends} onClose={() => setGrouping(false)} onCreated={(id) => { setGrouping(false); open(id); }} /></Sheet>{toast}</IonPage>;
 }
 
 function ChatRow({ chat, onOpen }: { chat: ChatSummary; onOpen(): void }) {
-  const { last } = chat;
-  const own = Boolean(last.body && !last.deleted);
-  return <button type="button" className={`chat-row${chat.unread ? ' is-unread' : ''}`} onClick={onOpen}><Avatar person={chat.person} size={54} /><span><strong translate="no">{chat.person.name}<Verified person={chat.person} /></strong><small>{last.mine && !last.deleted && <Ticks message={last} readAt={chat.readAt} />}{own ? <span translate="no">{preview(last)}</span> : <span>{preview(last)}</span>}</small></span>
-    <span className="chat-row-side"><time>{ago(last.createdAt)}</time>{chat.unread > 0 ? <b>{chat.unread > 99 ? '99+' : chat.unread}</b> : chat.muted ? <IonIcon icon={notificationsOffOutline} aria-label="Silenciado" /> : null}</span></button>;
+  const last = chat.last?.empty ? null : chat.last;
+  const line = last ? preview(last) : 'Sin mensajes';
+  const author = chat.group && last && !last.mine && !last.event && !last.deleted ? last.from?.name : '';
+  return <button type="button" className={`chat-row${chat.unread ? ' is-unread' : ''}`} onClick={onOpen}><Avatar person={chat.person} size={54} /><span><strong translate="no">{chat.person.name}<Verified person={chat.person} /></strong><small>{last?.mine && !last.deleted && !last.event && <Ticks message={last} readAt={chat.readAt} />}{last && isWritten(last) ? <span translate="no">{author ? `${author}: ${line}` : line}</span> : <span>{author ? `${author}: ${translate(line)}` : line}</span>}</small></span>
+    <span className="chat-row-side">{last && <time>{ago(last.createdAt)}</time>}{chat.unread > 0 ? <b>{chat.unread > 99 ? '99+' : chat.unread}</b> : chat.muted ? <IonIcon icon={notificationsOffOutline} aria-label="Silenciado" /> : null}</span></button>;
 }
 
 const LIVE_MS = 25_000;
@@ -78,7 +100,12 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   const [menu, setMenu] = useState<{ message: ChatMessage; box: DOMRect } | null>(null);
   const [options, setOptions] = useState(false);
   const [source, setSource] = useState(false);
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<{ list: string[]; index: number } | null>(null);
+  const [sending, setSending] = useState<string[] | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [once, setOnce] = useState<string | null>(null);
+  const [opening, setOpening] = useState('');
+  const [info, setInfo] = useState(false);
   const [reporting, setReporting] = useState<string | null>(null);
   const [away, setAway] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -90,7 +117,16 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   const { check } = social;
   useHiddenTabs();
   useIonViewDidEnter(() => { setVisible(true); setKeyboardAccessory(false); void refresh(); });
-  useIonViewWillLeave(() => { setVisible(false); setKeyboardAccessory(true); });
+  // Lo temporal ya leído se va al salir; lo demás no cambia.
+  const temporary = Boolean(chat?.temporary);
+  const fleeting = temporary || Boolean(chat?.messages.some((message) => message.temporary));
+  const bye = useCallback(() => {
+    if (!fleeting) return;
+    void networkApi.leaveChat(id).then(() => { setOlder((current) => current.filter((message) => !message.temporary || message.mine)); update((current) => ({ ...current, messages: current.messages.filter((message) => !message.temporary || message.mine) })); }).catch(() => undefined);
+  }, [fleeting, id, update]);
+  const leave = useRef(bye);
+  leave.current = bye;
+  useIonViewWillLeave(() => { setVisible(false); setKeyboardAccessory(true); leave.current(); });
 
   // Lo nuevo llega por señal; el reloj es el respaldo.
   useEffect(() => {
@@ -103,12 +139,14 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
     document.addEventListener('visibilitychange', resume);
     return () => { stop(); window.clearInterval(timer); document.removeEventListener('visibilitychange', resume); };
   }, [visible, id, refresh]);
+  const isGroup = Boolean(chat?.group);
+  useEffect(() => { if (!visible || !temporary) return undefined; setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, [visible, temporary]);
   useEffect(() => {
-    if (!visible || !me) return undefined;
+    if (!visible || !me || isGroup) return undefined;
     let timer = 0;
     channel.current = connectTyping(me, id, () => { setTyping(true); window.clearTimeout(timer); timer = window.setTimeout(() => setTyping(false), TYPING_MS); });
     return () => { window.clearTimeout(timer); channel.current?.close(); channel.current = null; setTyping(false); };
-  }, [visible, me, id]);
+  }, [visible, me, id, isGroup]);
 
   const messages = useMemo(() => mergeMessages(mergeMessages(older, chat?.messages ?? []), pending.filter(({ message }) => !chat?.messages.some((item) => item.id === message.id)).map(({ message }) => message)), [older, chat, pending]);
   // Conserva las páginas viejas aunque la primera página avance.
@@ -118,7 +156,8 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
     const ids = new Set(chat.messages.map((message) => message.id));
     const gap = chat.messages.length >= PAGE && older.length > 0 && !older.some((message) => ids.has(message.id));
     if (gap) setEnded(false);
-    setOlder((current) => gap ? chat.messages : mergeMessages(current, chat.messages));
+    // Lo temporal que ya no viene es que se borró.
+    setOlder((current) => gap ? chat.messages : mergeMessages(current.filter((message) => !message.temporary || ids.has(message.id)), chat.messages));
   // Sólo al llegar una respuesta nueva.
   }, [chat]);
   useEffect(() => {
@@ -151,31 +190,58 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   };
 
   const deliver = async (item: (typeof pending)[number]) => { const reason = await sendOutgoing(me, id, item); if (reason) say(errorText(reason)); };
-  const compose = (body: string, image: string | null, order = 0) => {
+  const compose = ({ body = '', images = [], voice, single = false }: { body?: string; images?: string[]; voice?: Recording; single?: boolean }) => {
     const key = crypto.randomUUID();
-    const message: ChatMessage = { id: key, mine: true, createdAt: new Date(Math.max(Date.now(), newest ? Date.parse(newest.createdAt) + 1 : 0) + order).toISOString(), deleted: false, body, photo: image, ref: null, reactions: [], replyTo: reply && !order ? { id: reply.id, mine: reply.mine, body: reply.body ?? '', hasPhoto: Boolean(reply.photo), deleted: reply.deleted } : null };
+    const message: ChatMessage = { id: key, mine: true, createdAt: new Date(Math.max(Date.now(), newest ? Date.parse(newest.createdAt) + 1 : 0)).toISOString(), deleted: false, body, photo: single ? null : images[0] ?? null, ref: null, reactions: [],
+      replyTo: reply ? { id: reply.id, mine: reply.mine, name: reply.from?.name, body: reply.body ?? '', hasPhoto: Boolean(reply.photo), hasVoice: Boolean(reply.voice), deleted: reply.deleted } : null,
+      ...(images.length > 1 ? { photos: images } : {}), ...(voice ? { voice: { clip: voice.url, seconds: voice.seconds, peaks: voice.peaks } } : {}), ...(single ? { once: { opened: false } } : {}), ...(temporary ? { temporary } : {}) };
     setReply(null);
-    void deliver({ message, preview: image, state: 'sending', draft: { id: key, body, photo: null, replyTo: message.replyTo?.id ?? null, ref: null } });
+    void deliver({ message, previews: images, voice, state: 'sending', draft: { id: key, body, photo: null, replyTo: message.replyTo?.id ?? null, ref: null, ...(single ? { once: true } : {}), ...(temporary ? { temporary } : {}) } });
   };
+  const voice = useVoiceNote({ limit: VOICE_SECONDS, onDone: (recording) => compose({ voice: recording }), onError: say });
+  const clearField = () => { setText(''); if (field.current) { field.current.style.height = 'auto'; field.current.focus(); } };
+  const patch = (key: string, change: (message: ChatMessage) => ChatMessage) => { const apply = (items: ChatMessage[]) => items.map((item) => item.id === key ? change(item) : item); setOlder(apply); update((current) => ({ ...current, messages: apply(current.messages) })); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const body = text.trim();
     if (!body) return;
     workoutHaptics.tap();
-    compose(body, null);
-    setText('');
-    if (field.current) { field.current.style.height = 'auto'; field.current.focus(); }
+    if (editing) {
+      const before = editing;
+      setEditing(null);
+      clearField();
+      if (body === before.body) return;
+      patch(before.id, (message) => ({ ...message, body, edited: true }));
+      networkApi.editMessage(before.id, body).catch((reason) => { patch(before.id, () => before); say(errorText(reason)); });
+      return;
+    }
+    compose({ body });
+    clearField();
   };
+  const edit = (message: ChatMessage) => { setReply(null); setEditing(message); setText(message.body ?? ''); window.setTimeout(() => { const element = field.current; if (!element) return; element.focus(); element.style.height = 'auto'; element.style.height = `${element.scrollHeight}px`; element.setSelectionRange(element.value.length, element.value.length); }, 50); };
+  const see = async (message: ChatMessage) => {
+    if (opening) return;
+    setOpening(message.id);
+    try { const image = await networkApi.openOnce(message.id); setOnce(image); patch(message.id, (current) => ({ ...current, once: { opened: true } })); } catch (reason) { say(errorText(reason)); void refresh(); } finally { setOpening(''); }
+  };
+  const canFade = Boolean(chat?.open && !isGroup);
+  const fade = async () => {
+    const on = !temporary;
+    workoutHaptics.done();
+    update((current) => ({ ...current, temporary: on }));
+    try { await networkApi.setTemporary(id, on); await refresh(); } catch (reason) { update((current) => ({ ...current, temporary: !on })); say(errorText(reason)); }
+  };
+  const pull = usePullToToggle(list, canFade && !voice.recording, () => void fade());
   const react = async (message: ChatMessage, kind: ReactionKind) => {
     const before = message.reactions ?? [];
     const next = before.some((item) => item.mine && item.kind === kind) ? null : kind;
-    const apply = (reactions: ChatMessage['reactions']) => { const change = (items: ChatMessage[]) => items.map((item) => item.id === message.id ? { ...item, reactions } : item); setOlder(change); update((current) => ({ ...current, messages: change(current.messages) })); };
+    const apply = (reactions: ChatMessage['reactions']) => patch(message.id, (item) => ({ ...item, reactions }));
     apply([...before.filter(({ mine }) => !mine), ...(next ? [{ kind: next, mine: true }] : [])]);
     if (next) workoutHaptics.tap();
     try { await networkApi.react(message.id, next); } catch (reason) { apply(before); say(errorText(reason)); }
   };
   const remove = async (message: ChatMessage) => {
-    try { await networkApi.deleteMessage(message.id); const change = (items: ChatMessage[]) => items.map((item) => item.id === message.id ? { id: item.id, mine: item.mine, createdAt: item.createdAt, deleted: true } : item); setOlder(change); update((current) => ({ ...current, messages: change(current.messages) })); } catch (reason) { say(errorText(reason)); }
+    try { await networkApi.deleteMessage(message.id); patch(message.id, ({ id: key, mine, createdAt, from }) => ({ id: key, mine, createdAt, from, deleted: true })); } catch (reason) { say(errorText(reason)); }
   };
   const setting = async (changes: { muted?: boolean; clear?: boolean }, done: string) => {
     try { await networkApi.chatOptions(id, changes); if (changes.clear) { setOlder([]); setEnded(true); update((current) => ({ ...current, messages: [] })); } await refresh(); say(done); } catch (reason) { say(errorText(reason)); }
@@ -183,36 +249,43 @@ function Conversation({ id, social }: { id: string; social: SocialState }) {
   const person: SocialPerson | undefined = chat?.person ?? known;
   const canWrite = chat ? chat.open : Boolean(known);
 
-  return <IonPage className="app-page chat-page"><IonContent fullscreen scrollY={false}><main className="chat-shell">
-    <NavBar back="/social/mensajes" title={person ? <button type="button" className="chat-person" onClick={() => router.push(`/social/persona/${id}`)}><Avatar person={person} size={36} /><span><strong translate="no">{person.name}<Verified person={person} /></strong><small className={typing ? 'is-typing' : ''}>{typing ? 'Escribiendo…' : known?.activeToday ? 'Hoy ya tuvo actividad' : <span translate="no">{`@${person.username}`}</span>}</small></span></button> : ''}>{chat && <button type="button" aria-label="Opciones del chat" onClick={() => setOptions(true)}><IonIcon icon={ellipsisHorizontal} /></button>}</NavBar>
+  return <IonPage className={`app-page chat-page${temporary ? ' is-temporary' : ''}`}><IonContent fullscreen scrollY={false}><main className="chat-shell">
+    <NavBar back="/social/mensajes" title={person ? <button type="button" className="chat-person" onClick={() => { if (isGroup) setInfo(true); else router.push(`/social/persona/${id}`); }}><Avatar person={person} size={36} /><span><strong translate="no">{person.name}<Verified person={person} /></strong><small className={typing ? 'is-typing' : ''}>{typing ? 'Escribiendo…' : chat?.group ? membersText(chat.group.members.length) : known?.activeToday ? 'Hoy ya tuvo actividad' : <span translate="no">{`@${person.username}`}</span>}</small></span></button> : ''}>{chat && <button type="button" aria-label="Opciones del chat" onClick={() => setOptions(true)}><IonIcon icon={ellipsisHorizontal} /></button>}</NavBar>
     <div className="chat-scroll" ref={list} onScroll={scrolled}><div className="chat-messages" role="log" aria-label="Mensajes">
-      {!chat && !messages.length ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <div className="social-loading"><IonSpinner aria-label="Cargando" /></div> : !messages.length && person ? <div className="chat-empty"><Avatar person={person} size={76} /><strong translate="no">{person.name}<Verified person={person} /></strong><p>Todavía no hay mensajes. Rompe el hielo.</p></div> : null}
+      {!chat && !messages.length ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <div className="social-loading"><IonSpinner aria-label="Cargando" /></div> : !messages.length && person ? <div className="chat-empty"><Avatar person={person} size={76} /><strong translate="no">{person.name}<Verified person={person} /></strong><p>{temporary ? 'Aquí nada se queda. Escribe con confianza.' : 'Todavía no hay mensajes. Rompe el hielo.'}</p></div> : null}
       {messages.map((message, index) => {
         const before = messages[index - 1];
         const after = messages[index + 1];
         const day = localDateKey(new Date(message.createdAt));
         const newDay = !before || localDateKey(new Date(before.createdAt)) !== day;
-        const joins = (other?: ChatMessage) => Boolean(other && other.mine === message.mine && Math.abs(Date.parse(other.createdAt) - Date.parse(message.createdAt)) < 120_000);
+        const joins = (other?: ChatMessage) => Boolean(other && other.mine === message.mine && !other.event && other.from?.id === message.from?.id && Math.abs(Date.parse(other.createdAt) - Date.parse(message.createdAt)) < 120_000);
         const waiting = pending.find((item) => item.message.id === message.id);
         return <div key={message.id} className="chat-item">{newDay && <p className="chat-day">{dayLabel(day)}</p>}
-          <Bubble message={message} name={person?.name ?? ''} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} state={waiting ? waiting.state : 'sent'} hidden={menu?.message.id === message.id}
-            onMenu={(box) => { workoutHaptics.tap(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setMenu({ message, box }); }} onReply={() => { setReply(message); field.current?.focus(); }} onHeart={(origin) => { if (!message.reactions?.some((item) => item.mine && item.kind === 'heart')) burst(origin, heart); void react(message, 'heart'); }} onRetry={() => { if (waiting) void deliver(waiting); }} onPhoto={setPhoto} onPost={(post) => router.push(`/social/publicacion/${post}`)} /></div>;
+          {message.event ? <p className="chat-event">{eventText(message, message.event)}</p> : <Bubble message={message} name={person?.name ?? ''} group={isGroup} opening={opening === message.id} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} state={waiting ? waiting.state : 'sent'} hidden={menu?.message.id === message.id}
+            onMenu={(box) => { workoutHaptics.tap(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setMenu({ message, box }); }} onReply={() => { setReply(message); field.current?.focus(); }} onHeart={(origin) => { if (!message.reactions?.some((item) => item.mine && item.kind === 'heart')) burst(origin, heart); void react(message, 'heart'); }} onRetry={() => { if (waiting) void deliver(waiting); }} onPhoto={(url, all) => setPhoto({ list: all, index: Math.max(0, all.indexOf(url)) })} onOnce={() => void see(message)} onPerson={(other) => router.push(`/social/persona/${other}`)} onPost={(post, reel) => router.push(reel ? `/social/reels/${post}` : `/social/publicacion/${post}`)} />}</div>;
       })}
       {typing && <div className="bubble-row"><div className="bubble typing" aria-label="Escribiendo…"><i /><i /><i /></div></div>}
     </div></div>
+    {temporary && <p className="chat-fading"><IonIcon icon={hourglassOutline} />Se borran al leerlos y salir, o en 24 horas.</p>}
+    {pull.element(temporary)}
     {away && <button type="button" className="chat-down" aria-label="Ir al último mensaje" onClick={() => bottom()}><IonIcon icon={arrowUp} /></button>}
-    {canWrite ? <form className="chat-composer" onSubmit={submit}>
-      {reply && <div className="chat-reply"><span><strong translate="no">{reply.mine ? translate('Tú') : person?.name}</strong><small translate="no">{reply.body || translate(preview(reply))}</small></span><button type="button" aria-label="Quitar respuesta" onClick={() => setReply(null)}><IonIcon icon={closeOutline} /></button></div>}
-      <button type="button" className="chat-tool" aria-label="Mandar una foto" onClick={() => setSource(true)}><IonIcon icon={cameraOutline} /></button>
-      <div className="chat-field"><textarea ref={field} rows={1} maxLength={2_000} value={text} aria-label="Escribe un mensaje" placeholder="Mensaje" onChange={(event) => { setText(event.target.value); if (event.target.value) channel.current?.typing(); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div>
-      <button type="submit" className={`chat-send${text.trim() ? ' is-ready' : ''}`} aria-label="Enviar" disabled={!text.trim()} onPointerDown={(event) => event.preventDefault()}><IonIcon icon={arrowUp} /></button></form>
+    {canWrite ? voice.recording ? <div className="chat-composer"><RecordBar voice={voice} /></div> : <form className="chat-composer" onSubmit={submit}>
+      {editing ? <div className="chat-reply"><span><strong>Editar mensaje</strong><small translate="no">{editing.body}</small></span><button type="button" aria-label="Dejar de editar" onClick={() => { setEditing(null); clearField(); }}><IonIcon icon={closeOutline} /></button></div>
+        : reply && <div className="chat-reply"><span><strong translate="no">{reply.mine ? translate('Tú') : reply.from?.name ?? person?.name}</strong><small translate="no">{isWritten(reply) ? reply.body : translate(preview(reply))}</small></span><button type="button" aria-label="Quitar respuesta" onClick={() => setReply(null)}><IonIcon icon={closeOutline} /></button></div>}
+      <button type="button" className="chat-tool" aria-label="Mandar fotos" disabled={Boolean(editing)} onClick={() => setSource(true)}><IonIcon icon={cameraOutline} /></button>
+      <div className="chat-field"><textarea ref={field} rows={1} maxLength={2_000} value={text} aria-label="Escribe un mensaje" placeholder={temporary ? 'Mensaje temporal' : 'Mensaje'} onChange={(event) => { setText(event.target.value); if (event.target.value) channel.current?.typing(); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} onKeyDown={(event) => { if (event.key === 'Escape' && editing) { setEditing(null); clearField(); } }} /></div>
+      {text.trim() || editing ? <button type="submit" className={`chat-send${text.trim() ? ' is-ready' : ''}`} aria-label={editing ? 'Guardar cambios' : 'Enviar'} disabled={!text.trim()} onPointerDown={(event) => event.preventDefault()}><IonIcon icon={editing ? checkmark : arrowUp} /></button>
+        : <button type="button" className="chat-tool chat-mic" aria-label="Grabar nota de voz" onPointerDown={voice.press} onClick={(event) => { if (event.detail === 0) void voice.start(); }}><IonIcon icon={micOutline} /></button>}</form>
       : chat && <p className="chat-closed">Sólo pueden escribirse quienes son amigos.</p>}
   </main></IonContent>
-    {menu && <MessageMenu message={menu.message} box={menu.box} canWrite={canWrite} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
+    {menu && <MessageMenu message={menu.message} box={menu.box} group={isGroup} canWrite={canWrite} onEdit={() => { edit(menu.message); setMenu(null); }} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
       onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onDelete={() => { void remove(menu.message); setMenu(null); }} onReport={() => { setReporting(menu.message.id); setMenu(null); }} />}
-    <PhotoFlow open={source} onClose={() => setSource(false)} limit={4} mode="free" action="Enviar" onError={say} onDone={({ photos }) => photos.forEach((image, index) => compose('', image, index))} />
-    <IonActionSheet isOpen={options} onDidDismiss={() => setOptions(false)} buttons={[{ text: chat?.muted ? 'Activar avisos de este chat' : 'Silenciar este chat', handler: () => { void setting({ muted: !chat?.muted }, chat?.muted ? 'Avisos activados.' : 'Chat silenciado.'); } }, { text: 'Vaciar chat para mí', role: 'destructive', handler: () => { void setting({ clear: true }, 'Vaciaste el chat. La otra persona conserva el suyo.'); } }, { text: 'Cancelar', role: 'cancel' }]} />
-    <PhotoViewer photo={photo} alt="Foto del chat" onClose={() => setPhoto(null)} />
+    <PhotoFlow open={source} onClose={() => setSource(false)} limit={10} mode="free" action="Continuar" onError={say} onDone={({ photos }) => setSending(photos)} />
+    <Sheet open={Boolean(sending)} onClose={() => setSending(null)}>{sending && <SendPhotos photos={sending} name={person?.name ?? ''} canOnce={!isGroup} caption={text} onClose={() => setSending(null)} onSend={(body, single) => { setSending(null); compose({ body, images: sending, single }); if (text) setText(''); }} />}</Sheet>
+    {chat?.group && <Sheet open={info} onClose={() => setInfo(false)}><GroupInfo chat={chat} myId={me} friends={social.overview?.friends ?? []} onClose={() => setInfo(false)} onChanged={refresh} onMessage={say} onMuted={() => void setting({ muted: !chat.muted }, chat.muted ? 'Avisos activados.' : 'Chat silenciado.')} onLeft={() => { setInfo(false); window.setTimeout(() => router.push('/social/mensajes', 'back', 'replace'), 300); }} /></Sheet>}
+    <IonActionSheet isOpen={options} onDidDismiss={() => setOptions(false)} buttons={[...(isGroup ? [{ text: 'Información del grupo', handler: () => { window.setTimeout(() => setInfo(true), 250); } }] : []), ...(canFade ? [{ text: temporary ? 'Apagar chat temporal' : 'Activar chat temporal', handler: () => { void fade(); } }] : []), { text: chat?.muted ? 'Activar avisos de este chat' : 'Silenciar este chat', handler: () => { void setting({ muted: !chat?.muted }, chat?.muted ? 'Avisos activados.' : 'Chat silenciado.'); } }, { text: 'Vaciar chat para mí', role: 'destructive', handler: () => { void setting({ clear: true }, isGroup ? 'Vaciaste el chat. Los demás conservan el suyo.' : 'Vaciaste el chat. La otra persona conserva el suyo.'); } }, { text: 'Cancelar', role: 'cancel' }]} />
+    <PhotoViewer photo={photo ? photo.list[photo.index] : null} alt="Foto del chat" place={photo && photo.list.length > 1 ? { index: photo.index, count: photo.list.length, onStep: (by) => setPhoto((current) => current && { ...current, index: Math.max(0, Math.min(current.list.length - 1, current.index + by)) }) } : undefined} onClose={() => setPhoto(null)} />
+    <IonModal className="full-modal is-photo" isOpen={Boolean(once)} onDidDismiss={() => setOnce(null)}>{once && <div className="once-view" onContextMenu={(event) => event.preventDefault()}><img src={once} alt="Foto para ver una vez" draggable={false} /><p>Al cerrar ya no se puede volver a abrir.</p><button type="button" className="media-round" aria-label="Cerrar" onClick={() => setOnce(null)}><IonIcon icon={closeOutline} /></button></div>}</IonModal>
     {reporting && <ReportSheet open type="message" id={reporting} onClose={() => setReporting(null)} onDone={() => { setReporting(null); say('Gracias por avisarnos. Lo vamos a revisar.'); }} />}{toast}</IonPage>;
 }
 
@@ -224,7 +297,7 @@ function dayLabel(day: string): string {
 }
 
 const SWIPE = 56;
-function Bubble({ message, name, first, last, readAt, state, hidden, onMenu, onReply, onHeart, onRetry, onPhoto, onPost }: { message: ChatMessage; name: string; first: boolean; last: boolean; readAt: string | null; state: 'sent' | 'sending' | 'failed'; hidden: boolean; onMenu(box: DOMRect): void; onReply(): void; onHeart(origin: { x: number; y: number }): void; onRetry(): void; onPhoto(url: string): void; onPost(id: string): void }) {
+function Bubble({ message, name, group, opening, first, last, readAt, state, hidden, onMenu, onReply, onHeart, onRetry, onPhoto, onOnce, onPerson, onPost }: { message: ChatMessage; name: string; group: boolean; opening: boolean; first: boolean; last: boolean; readAt: string | null; state: 'sent' | 'sending' | 'failed'; hidden: boolean; onMenu(box: DOMRect): void; onReply(): void; onHeart(origin: { x: number; y: number }): void; onRetry(): void; onPhoto(url: string, all: string[]): void; onOnce(): void; onPerson(id: string): void; onPost(id: string, reel: boolean): void }) {
   const row = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const gesture = useRef({ on: false, x: 0, y: 0, dx: 0, side: false, held: false, timer: 0, tapped: 0 });
@@ -266,41 +339,62 @@ function Bubble({ message, name, first, last, readAt, state, hidden, onMenu, onR
     if (event.timeStamp - current.tapped < 300) { current.tapped = 0; onHeart({ x: event.clientX, y: event.clientY }); } else current.tapped = event.timeStamp;
   };
   const cancel = () => { const current = gesture.current; window.clearTimeout(current.timer); if (current.side) offset(0, true); current.on = false; };
-  const photo = message.photo ? stableUrl(message.photo) : '';
+  const photos = photosOf(message);
   const post = message.ref?.type === 'post' ? message.ref : null;
-  return <div ref={row} className={`bubble-row${message.mine ? ' is-mine' : ''}${first ? ' is-first' : ''}${last ? ' is-last' : ''}${message.reactions?.length ? ' has-reactions' : ''}`} style={{ visibility: hidden ? 'hidden' : undefined }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onContextMenu={(event) => { event.preventDefault(); if (usable && bubble.current && !gesture.current.held) onMenu(bubble.current.getBoundingClientRect()); }}>
+  const from = group && !message.mine ? message.from : undefined;
+  return <div ref={row} className={`bubble-row${from ? ' has-face' : ''}${message.mine ? ' is-mine' : ''}${first ? ' is-first' : ''}${last ? ' is-last' : ''}${message.reactions?.length ? ' has-reactions' : ''}`} style={{ visibility: hidden ? 'hidden' : undefined }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onContextMenu={(event) => { event.preventDefault(); if (usable && bubble.current && !gesture.current.held) onMenu(bubble.current.getBoundingClientRect()); }}>
     <span className="bubble-pull" aria-hidden="true"><IonIcon icon={arrowUndo} /></span>
-    <div ref={bubble} className={`bubble${photo && !message.body ? ' is-photo' : ''}${message.deleted ? ' is-deleted' : ''}${state === 'failed' ? ' is-failed' : ''}`}><BubbleBody message={message} name={name} photo={photo} post={post} onPhoto={() => { if (usable) onPhoto(photo); }} onPost={onPost} />
-      <span className="bubble-meta"><time>{clock(message.createdAt)}</time>{message.mine && !message.deleted && (state === 'sending' ? <IonIcon icon={timeOutline} aria-label="Enviando" /> : state === 'failed' ? <IonIcon icon={alertCircle} aria-label="No se envió" /> : <Ticks message={message} readAt={readAt} />)}</span>
+    {from && last && <button type="button" className="bubble-face" aria-label={t`Abrir a ${from.name}`} onClick={() => onPerson(from.id)}><Avatar person={from} size={28} /></button>}
+    <div ref={bubble} className={`bubble${photos.length && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.temporary ? ' is-fleeting' : ''}${message.deleted ? ' is-deleted' : ''}${state === 'failed' ? ' is-failed' : ''}`}>{from && first && <strong className={`bubble-name tone-${toneOf(from.id)}`} translate="no">{from.name}</strong>}<BubbleBody message={message} name={name} photos={photos} post={post} opening={opening} onOnce={() => { if (usable) onOnce(); }} onPhoto={(url) => { if (usable) onPhoto(url, photos); }} onPost={onPost} />
+      <span className="bubble-meta">{message.edited && !message.deleted && <span>Editado</span>}<time>{clock(message.createdAt)}</time>{message.mine && !message.deleted && (state === 'sending' ? <IonIcon icon={timeOutline} aria-label="Enviando" /> : state === 'failed' ? <IonIcon icon={alertCircle} aria-label="No se envió" /> : <Ticks message={message} readAt={readAt} />)}</span>
       {message.reactions && message.reactions.length > 0 && <span className="bubble-reactions">{message.reactions.map((reaction, index) => <IonIcon key={`${reaction.kind}-${index}`} className={`is-${reaction.kind}`} icon={REACTIONS[reaction.kind].icon} aria-label={REACTIONS[reaction.kind].label} />)}</span>}</div>
     {state === 'failed' && <button type="button" className="bubble-retry" onClick={onRetry}>No se envió. Reintentar</button>}</div>;
 }
 
-function BubbleBody({ message, name, photo, post, onPhoto, onPost }: { message: ChatMessage; name: string; photo: string; post: Extract<ChatMessage['ref'], { type: 'post' }> | null; onPhoto?(): void; onPost?(id: string): void }) {
+const photosOf = (message: ChatMessage): string[] => message.once ? [] : (message.photos ?? (message.photo ? [message.photo] : [])).map(stableUrl);
+
+function BubbleBody({ message, name, photos, post, opening, onOnce, onPhoto, onPost }: { message: ChatMessage; name: string; photos: string[]; post: Extract<ChatMessage['ref'], { type: 'post' }> | null; opening?: boolean; onOnce?(): void; onPhoto?(url: string): void; onPost?(id: string, reel: boolean): void }) {
   if (message.deleted) return <p>Mensaje eliminado</p>;
-  return <>{message.replyTo && <span className="bubble-quote"><strong translate="no">{message.replyTo.mine ? translate('Tú') : name}</strong><small translate="no">{message.replyTo.deleted ? translate('Mensaje eliminado') : message.replyTo.body || translate(message.replyTo.hasPhoto ? 'Foto' : 'Publicación')}</small></span>}
+  const { replyTo } = message;
+  const shown = photos.slice(0, 4);
+  return <>{replyTo && <span className="bubble-quote"><strong translate="no">{replyTo.mine ? translate('Tú') : replyTo.name ?? name}</strong><small translate="no">{replyTo.deleted ? translate('Mensaje eliminado') : replyTo.body || translate(replyTo.hasPhoto ? 'Foto' : replyTo.hasVoice ? 'Nota de voz' : 'Publicación')}</small></span>}
     {message.ref?.type === 'story' && <span className="bubble-quote"><small>{message.mine ? 'Respondiste a su historia' : 'Respondió a tu historia'}</small></span>}
-    {post && (post.post ? <button type="button" className="bubble-post" onClick={() => onPost?.(post.id)}><span className="bubble-post-head"><Avatar person={post.post.author} size={24} /><strong translate="no">{post.post.author.name}<Verified person={post.post.author} /></strong></span>{post.post.photo && <img src={stableUrl(post.post.photo)} alt="Foto de la publicación" draggable={false} />}{post.post.card && !post.post.photo && <CardArt card={post.post.card} small />}{post.post.body && <small translate="no">{post.post.body}</small>}</button> : <span className="bubble-quote"><small>Esta publicación ya no está disponible.</small></span>)}
-    {photo && <button type="button" className="bubble-photo" aria-label="Ver foto" onClick={onPhoto}><img src={photo} alt="Foto del chat" draggable={false} /></button>}
+    {post && (post.post ? <button type="button" className={`bubble-post${post.post.reel ? ' is-reel' : ''}`} onClick={() => onPost?.(post.id, Boolean(post.post?.reel))}><span className="bubble-post-head"><Avatar person={post.post.author} size={24} /><strong translate="no">{post.post.author.name}<Verified person={post.post.author} /></strong></span>{post.post.photo && <img src={stableUrl(post.post.photo)} alt="Foto de la publicación" draggable={false} />}{post.post.card && !post.post.photo && <CardArt card={post.post.card} small />}{post.post.body && <small translate="no">{post.post.body}</small>}</button> : <span className="bubble-quote"><small>Esta publicación ya no está disponible.</small></span>)}
+    {message.once && <button type="button" className="bubble-once" disabled={message.mine || message.once.opened || opening} onClick={onOnce}>{opening ? <IonSpinner /> : <IonIcon icon={message.once.opened ? eyeOffOutline : eyeOutline} />}<span>{message.once.opened ? message.mine ? 'La abrió' : 'Ya la abriste' : message.mine ? 'Foto para ver una vez' : 'Toca para ver una vez'}</span></button>}
+    {message.voice && <VoicePlayer note={{ ...message.voice, clip: message.voice.clip.startsWith('blob:') ? message.voice.clip : stableUrl(message.voice.clip) }} />}
+    {shown.length === 1 ? <button type="button" className="bubble-photo" aria-label="Ver foto" onClick={() => onPhoto?.(shown[0])}><img src={shown[0]} alt="Foto del chat" draggable={false} /></button>
+      : shown.length > 1 && <div className={`bubble-album is-${shown.length}`}>{shown.map((url, index) => <button type="button" key={url} aria-label={t`Foto ${index + 1} de ${photos.length}`} onClick={() => onPhoto?.(url)}><img src={url} alt="" draggable={false} />{index === 3 && photos.length > 4 && <b translate="no">{`+${photos.length - 4}`}</b>}</button>)}</div>}
     {message.body && <p translate="no"><Rich text={message.body} /></p>}</>;
 }
 
+/** Última revisión antes de mandar: texto y, entre dos personas, si se podrá ver una sola vez. */
+function SendPhotos({ photos, name, canOnce, caption, onSend, onClose }: { photos: string[]; name: string; canOnce: boolean; caption: string; onSend(body: string, once: boolean): void; onClose(): void }) {
+  const [body, setBody] = useState(caption);
+  const [once, setOnce] = useState(false);
+  return <SheetFrame title={photos.length > 1 ? t`${photos.length} fotos` : 'Tu foto'} onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); onSend(once ? '' : body.trim(), once); }}>
+    <div className={`send-photos is-${Math.min(3, photos.length)}`}>{photos.map((photo, index) => <img key={index} src={photo} alt="" />)}</div>
+    {!once && <label className="field"><span>Texto (opcional)</span><textarea rows={2} maxLength={1_000} value={body} onChange={(event) => setBody(event.target.value)} /></label>}
+    {canOnce && photos.length === 1 && <div className="settings-group"><div className="settings-row"><span className="social-setting"><strong>Ver una vez</strong><small>Se borra al abrirla. Aun así, la otra persona podría hacer una captura.</small></span><button type="button" role="switch" className="switch" aria-label="Ver una vez" aria-checked={once} onClick={() => { workoutHaptics.tap(); setOnce(!once); }}><i /></button></div></div>}
+    <button type="submit" className="pill-button is-primary is-wide">{name ? t`Enviar a ${name}` : 'Enviar'}</button></form></SheetFrame>;
+}
+
 /** El mensaje se levanta en su lugar, con reacciones arriba y acciones abajo. */
-function MessageMenu({ message, box, canWrite, onReact, onReply, onCopy, onDelete, onReport, onClose }: { message: ChatMessage; box: DOMRect; canWrite: boolean; onReact(kind: ReactionKind): void; onReply(): void; onCopy(): void; onDelete(): void; onReport(): void; onClose(): void }) {
+function MessageMenu({ message, box, group, canWrite, onEdit, onReact, onReply, onCopy, onDelete, onReport, onClose }: { message: ChatMessage; box: DOMRect; group: boolean; canWrite: boolean; onEdit(): void; onReact(kind: ReactionKind): void; onReply(): void; onCopy(): void; onDelete(): void; onReport(): void; onClose(): void }) {
   const actions = [
     ...(canWrite ? [{ label: 'Responder', icon: arrowUndo, run: onReply, danger: false }] : []),
-    ...(message.body ? [{ label: 'Copiar', icon: copyOutline, run: onCopy, danger: false }] : []),
-    message.mine ? { label: 'Eliminar para ambos', icon: trashOutline, run: onDelete, danger: true } : { label: 'Reportar', icon: flagOutline, run: onReport, danger: true },
+    ...(canWrite && canEdit(message) ? [{ label: 'Editar', icon: pencilOutline, run: onEdit, danger: false }] : []),
+    ...(message.body && !message.temporary ? [{ label: 'Copiar', icon: copyOutline, run: onCopy, danger: false }] : []),
+    message.mine ? { label: group ? 'Eliminar para todos' : 'Eliminar para ambos', icon: trashOutline, run: onDelete, danger: true } : { label: 'Reportar', icon: flagOutline, run: onReport, danger: true },
   ];
   const below = actions.length * 46 + 12;
   const height = Math.min(box.height, window.innerHeight - below - 200);
   const top = Math.max(120, Math.min(box.top, window.innerHeight - height - below - 40));
-  const photo = message.photo ? stableUrl(message.photo) : '';
+  const photos = photosOf(message);
   useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [onClose]);
   return <div className={`message-menu${message.mine ? ' is-mine' : ''}`} role="dialog" aria-label="Opciones del mensaje" onClick={onClose}>
     <div style={{ top, [message.mine ? 'right' : 'left']: message.mine ? window.innerWidth - box.right : box.left, '--from': `${box.top - top}px` } as CSSProperties}>
       {canWrite && <div className="reaction-bar">{(Object.keys(REACTIONS) as ReactionKind[]).map((kind, index) => <button type="button" key={kind} style={{ '--i': index } as CSSProperties} className={`is-${kind}${message.reactions?.some((item) => item.mine && item.kind === kind) ? ' is-on' : ''}`} aria-label={REACTIONS[kind].label} onClick={(event) => { event.stopPropagation(); onReact(kind); }}><IonIcon icon={REACTIONS[kind].icon} /></button>)}</div>}
-      <div className={`bubble-row is-last${message.mine ? ' is-mine' : ''}`}><div className={`bubble${photo && !message.body ? ' is-photo' : ''}`} style={{ width: box.width, maxWidth: 'none', maxHeight: height, overflow: 'hidden' }}><BubbleBody message={message} name="" photo={photo} post={message.ref?.type === 'post' ? message.ref : null} /></div></div>
+      <div className={`bubble-row is-last${message.mine ? ' is-mine' : ''}`}><div className={`bubble${photos.length && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.temporary ? ' is-fleeting' : ''}`} style={{ width: box.width, maxWidth: 'none', maxHeight: height, overflow: 'hidden' }}><BubbleBody message={message} name="" photos={photos} post={message.ref?.type === 'post' ? message.ref : null} /></div></div>
       <div className="message-actions">{actions.map(({ label, icon, run, danger }) => <button type="button" key={label} className={danger ? 'is-danger' : ''} onClick={(event) => { event.stopPropagation(); run(); }}>{label}<IonIcon icon={icon} /></button>)}</div>
     </div></div>;
 }

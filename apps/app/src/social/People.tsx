@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonPage, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { closeCircle, closeOutline, lockClosed, searchOutline, shareOutline } from 'ionicons/icons';
+import { closeCircle, closeOutline, lockClosed, peopleCircleOutline, searchOutline, shareOutline } from 'ionicons/icons';
 import { t, type SocialConnection } from '@vitamate/domain';
 import { networkApi } from '../services/network';
 import { shareInvite } from '../services/share';
@@ -79,6 +79,7 @@ export function PeoplePage({ social }: { social: SocialState }) {
     <NavBar title={<label className="people-search"><IonIcon icon={searchOutline} /><input ref={field} type="search" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="search" maxLength={40} value={value} aria-label="Buscar personas" placeholder="Nombre o username" onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') field.current?.blur(); }} />{value && <button type="button" aria-label="Borrar búsqueda" onClick={() => { setValue(''); field.current?.focus(); }}><IonIcon icon={closeCircle} /></button>}</label>} />
     {!me ? <Skeleton /> : query.length > 1 ? <section>{shown.length > 0 ? <div className="settings-group">{shown.map((person) => row(person))}</div> : !fresh ? <Skeleton rows={4} /> : found.error ? <LoadError text={found.error} onRetry={() => setTurn((current) => current + 1)} />
       : <div className="people-none"><h2>{t`Sin resultados para «${query}»`}</h2><p>Revisa cómo se escribe o mándale tu enlace para que te agregue.</p><button type="button" className="pill-button is-primary" onClick={() => void shareInvite(me.username).then((copied) => { if (copied) say('Copiamos tu enlace.'); }).catch(() => say('No pudimos abrir el menú para compartir.'))}>Compartir mi enlace</button></div>}</section> : <>
+      <button type="button" className="social-share-row meet-door" onClick={() => router.push('/social/conocer')}><span><strong>Conocer gente</strong><small>Personas con tus mismos gustos y metas.</small></span><IonIcon icon={peopleCircleOutline} /></button>
       {seen.length > 0 && <section><header className="people-head"><h2>Recientes</h2><button type="button" onClick={() => setIds(forgetPeople(owner))}>Borrar todo</button></header><div className="settings-group">{seen.map((person) => row(person, () => setIds(forgetPerson(owner, person.id))))}</div></section>}
       {!suggested.data ? suggested.error ? <LoadError text={suggested.error} onRetry={() => void suggested.refresh()} /> : <Skeleton rows={4} /> : others.length > 0 && <section><header className="people-head"><h2>Quizá te interesen</h2></header><div className="settings-group">{others.map((person) => row(person))}</div></section>}
       {outgoing.length > 0 && <section><header className="people-head"><h2>Esperando respuesta</h2></header><div className="settings-group">{outgoing.map((person) => row({ ...person, relation: 'requested' }))}</div></section>}

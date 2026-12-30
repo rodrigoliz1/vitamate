@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonPage, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
 import { arrowUp, closeOutline, heart, heartOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
@@ -16,6 +16,13 @@ import { useHiddenTabs } from './useHiddenTabs';
 
 export function ThreadPage({ social }: { social: SocialState }) {
   const { id } = useParams<{ id: string }>();
+  useHiddenTabs();
+  return <Thread key={id} id={id} social={social} />;
+}
+
+/** La publicación con su conversación. Como hoja, sobre un reel, sólo lleva los comentarios. */
+export function Thread({ id, social, onClose, onCount }: { id: string; social: SocialState; onClose?(): void; onCount?(count: number): void }) {
+  const sheet = Boolean(onClose);
   const router = useIonRouter();
   const [say, toast] = useToast();
   const { data: post, error, refresh, update } = useRemote(`post:${id}`, () => networkApi.post(id));
@@ -30,7 +37,10 @@ export function ThreadPage({ social }: { social: SocialState }) {
   const scroller = useRef<HTMLDivElement>(null);
   const { busy, submit } = useSubmit();
   useIonViewDidEnter(() => { void refresh(); }, [id]);
-  useHiddenTabs();
+  const count = post?.comments;
+  const counted = useRef(onCount);
+  counted.current = onCount;
+  useEffect(() => { if (count !== undefined) counted.current?.(count); }, [count]);
   const myId = social.overview?.me?.id ?? '';
   // La mención que se puso sola se quita o se cambia mientras nadie la haya editado.
   const prefix = useRef('');
@@ -75,16 +85,17 @@ export function ThreadPage({ social }: { social: SocialState }) {
     <div><div className="comment-text" role="button" tabIndex={0} aria-label="Opciones del comentario" onClick={() => setChosen(comment)} onKeyDown={(event) => { if (event.key === 'Enter') setChosen(comment); }}><strong translate="no">{comment.author.name}<Verified person={comment.author} /></strong><p translate="no"><Rich text={comment.body} /></p></div>
       <span className="comment-line"><small>{ago(comment.createdAt)}</small>{Boolean(comment.likes) && <small>{comment.likes === 1 ? '1 me gusta' : t`${comment.likes ?? 0} me gusta`}</small>}<button type="button" onClick={() => answer(comment)}>Responder</button></span></div>
     <button type="button" className={`comment-like${comment.liked ? ' is-liked' : ''}`} aria-pressed={Boolean(comment.liked)} aria-label={comment.liked ? 'Quitar me gusta' : 'Me gusta'} onClick={(event) => { if (!comment.liked) burst(centerOf(event.currentTarget), heart); void like(comment); }}><IonIcon icon={comment.liked ? heart : heartOutline} /></button></article>;
-  return <IonPage className="app-page chat-page"><IonContent fullscreen scrollY={false}><main className="chat-shell"><NavBar title="Publicación" />
+  const body = <main className="chat-shell">{onClose ? <header className="comments-head"><h2>{count ? t`Comentarios: ${count}` : 'Comentarios'}</h2><button type="button" className="icon-button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></header> : <NavBar title="Publicación" />}
     <div className="thread-scroll" ref={scroller}>{!post ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton tall rows={1} /> : <>
-      <PostCard open post={post} myId={myId} onChange={(next) => update((current) => ({ ...current, ...next, thread: current.thread, comments: current.comments }))} onRemoved={() => router.canGoBack() ? router.goBack() : router.push('/social', 'back', 'replace')} onShare={() => setSharing(true)} onMessage={say} />
-      {post.likes > 0 && <button type="button" className="likers-link" onClick={() => void networkApi.likers(id).then(setLikers, (reason) => say(errorText(reason)))}><IonIcon icon={heart} />{post.likes === 1 ? 'A 1 persona le gusta' : t`A ${post.likes} personas les gusta`}</button>}
+      {!sheet && <PostCard open post={post} myId={myId} onChange={(next) => update((current) => ({ ...current, ...next, thread: current.thread, comments: current.comments }))} onRemoved={() => router.canGoBack() ? router.goBack() : router.push('/social', 'back', 'replace')} onShare={() => setSharing(true)} onMessage={say} />}
+      {!sheet && post.likes > 0 && <button type="button" className="likers-link" onClick={() => void networkApi.likers(id).then(setLikers, (reason) => say(errorText(reason)))}><IonIcon icon={heart} />{post.likes === 1 ? 'A 1 persona le gusta' : t`A ${post.likes} personas les gusta`}</button>}
       <section className="comments">{threads.length ? threads.map(({ replies, ...comment }) => {
         const shown = open.includes(comment.id) || replies.length < 3 ? replies : [];
         return <div className="comment-thread" key={comment.id}>{row(comment)}{replies.length > 0 && <div className="comment-replies">{shown.map(row)}{!shown.length && <button type="button" className="comment-more" onClick={() => setOpen((current) => [...current, comment.id])}>{t`Ver ${replies.length} respuestas`}</button>}</div>}</div>;
       }) : <p className="social-note">Sé la primera persona en comentar.</p>}</section></>}</div>
     <form className="chat-composer" onSubmit={send}><MentionHints text={text} people={mentionable} onPick={(next) => { setText(next); field.current?.focus(); }} />{replying && <div className="chat-reply"><span><strong translate="no">{replying.author.name}<Verified person={replying.author} /></strong><small translate="no">{replying.body}</small></span><button type="button" aria-label="Quitar respuesta" onClick={() => { clearPrefix(); setReplying(null); }}><IonIcon icon={closeOutline} /></button></div>}<div className="chat-field"><textarea ref={field} rows={1} maxLength={500} value={text} aria-label="Escribe un comentario" placeholder={replying ? 'Escribe una respuesta' : 'Escribe un comentario'} onChange={(event) => { setText(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} /></div><button type="submit" className="chat-send" aria-label="Enviar" disabled={!text.trim() || busy || !post} onPointerDown={(event) => event.preventDefault()}>{busy ? <IonSpinner /> : <IonIcon icon={arrowUp} />}</button></form>
-  </main></IonContent>
+  </main>;
+  const extras = <>
     <IonActionSheet isOpen={Boolean(chosen) && !reporting} onDidDismiss={() => setChosen(null)} buttons={[
       { text: 'Responder', handler: () => { const target = chosen; if (target) window.setTimeout(() => answer(target), 320); } },
       { text: 'Copiar', handler: () => { if (chosen) void navigator.clipboard.writeText(chosen.body).then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); } },
@@ -93,5 +104,6 @@ export function ThreadPage({ social }: { social: SocialState }) {
       { text: 'Cancelar', role: 'cancel' }]} />
     {reporting && <ReportSheet open type="comment" id={reporting} onClose={() => setReporting(null)} onDone={() => { drop(reporting); setReporting(null); say('Gracias por avisarnos. Ya no verás esto.'); }} />}
     <Sheet open={sharing} onClose={() => setSharing(false)}>{post && <SharePost post={post} friends={social.overview?.friends ?? []} onClose={() => setSharing(false)} onSent={say} />}</Sheet>
-    <Sheet open={Boolean(likers)} onClose={() => setLikers(null)}>{likers && <SheetFrame title="Me gusta" onClose={() => setLikers(null)}><div className="settings-group">{likers.map((person) => <div className="settings-row social-row" key={person.id}><button type="button" className="social-open" onClick={() => { setLikers(null); router.push(`/social/persona/${person.id}`); }}><Avatar person={person} /><Name person={person} /></button></div>)}</div></SheetFrame>}</Sheet>{toast}</IonPage>;
+    <Sheet open={Boolean(likers)} onClose={() => setLikers(null)}>{likers && <SheetFrame title="Me gusta" onClose={() => setLikers(null)}><div className="settings-group">{likers.map((person) => <div className="settings-row social-row" key={person.id}><button type="button" className="social-open" onClick={() => { setLikers(null); router.push(`/social/persona/${person.id}`); }}><Avatar person={person} /><Name person={person} /></button></div>)}</div></SheetFrame>}</Sheet>{toast}</>;
+  return sheet ? <div className="comments-sheet">{body}{extras}</div> : <IonPage className="app-page chat-page"><IonContent fullscreen scrollY={false}>{body}</IonContent>{extras}</IonPage>;
 }
