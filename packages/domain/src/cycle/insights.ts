@@ -36,7 +36,7 @@ export function beforePeriod(records: CycleRecords, view: CycleView): Repeat[] {
 
 /**
  * Lo único que VITACOACH recibe, y sólo de lo autorizado. Nunca incluye vida sexual, pruebas,
- * anticoncepción, flujo, temperatura, notas ni los nombres de medicamentos o síntomas personalizados.
+ * anticoncepción, flujo, temperatura, notas, síntomas que delaten un embarazo o un parto, ni los nombres de medicamentos o síntomas personalizados.
  */
 export function cycleCoachLines(records: CycleRecords, today: string): string[] {
   const { settings } = records;
@@ -51,7 +51,7 @@ export function cycleCoachLines(records: CycleRecords, today: string): string[] 
     lines.push(`Salud femenina (autorizado): modalidad «${CYCLE_MODES[settings.mode === 'pregnancy' ? 'cycle' : settings.mode].name}».${view.day ? ` Día ${view.day} del ciclo.` : ''}${phaseOn(view, today) === 'period' ? ' Hoy está en su periodo.' : ''}${next && !view.late ? ` Próximo periodo estimado entre ${next.from} y ${next.to}; es una estimación, no un dato.` : ''}`);
   }
   if (coach.symptoms) {
-    const top = topMarks(records, shiftDay(today, -13), today, (mark) => !mark.startsWith('own:') && isSymptom(mark) && !['dryness', 'urinary', 'leak', 'perineum', 'scar'].includes(mark)).slice(0, 5);
+    const top = topMarks(records, shiftDay(today, -13), today, (mark) => !mark.startsWith('own:') && isSymptom(mark) && !['dryness', 'urinary'].includes(mark) && !['pregnancy', 'recovery'].includes(categoryOf(mark)!)).slice(0, 5);
     if (top.length) lines.push(`Síntomas en 14 días (autorizado): ${top.map(({ mark, days, level }) => `${MARK_NAMES[mark]} ${days} d, intensidad ${level}/3`).join('; ')}.`);
   }
   if (coach.mood) {

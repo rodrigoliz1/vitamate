@@ -272,3 +272,20 @@ test('Apple Health sólo llena huecos, no duplica y no repite lo que se quitó',
   assert.deepEqual(mergeHealth(records, samples, true), []);
   assert.ok(!mergeHealth(make(), samples, false).some(({ day }) => day === '2026-12-11'), 'las pruebas no aparecen a menores');
 });
+test('marcar el inicio un día después de empezar a anotar no crea un ciclo de un día', () => {
+  const records = bleed(make(), '2026-11-01');
+  put(records, '2026-11-29', { flow: 'light' }); put(records, '2026-11-30', { flow: 'medium', start: true }); put(records, '2026-12-01', { flow: 'medium' });
+  const view = buildCycle(records, TODAY);
+  assert.deepEqual(view.periods.map(({ start, end }) => [start, end]), [['2026-11-01', '2026-11-05'], ['2026-11-30', '2026-12-01']], 'vale el día que ella dijo');
+  assert.equal(view.stats.average, 29);
+  // Dos inicios seguidos (por ejemplo, de dos apps en Salud) son el mismo periodo.
+  put(records, '2026-11-29', { start: true });
+  assert.deepEqual(buildCycle(records, TODAY).periods.map(({ start }) => start), ['2026-11-01', '2026-11-29']);
+  // Agregar un periodo que se encima con otro lo une.
+  for (const day of periodDays(records, '2026-12-01', '2026-12-04')) records.days.set(day.day, day);
+  assert.deepEqual(buildCycle(records, TODAY).periods.map(({ start, end }) => [start, end]).at(-1), ['2026-11-29', '2026-12-04']);
+});
+test('con permiso sólo de síntomas, VITACOACH no puede deducir un embarazo', () => {
+  const records = put(make({ coach: { symptoms: 'x' } }), TODAY, { marks: { tightening: 3, afterpains: 3, scar: 2, heartburn: 2, cramps: 1 } });
+  assert.deepEqual(cycleCoachLines(records, TODAY), ['Síntomas en 14 días (autorizado): Cólicos 1 d, intensidad 1/3.']);
+});

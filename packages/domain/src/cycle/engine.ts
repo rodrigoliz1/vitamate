@@ -4,7 +4,7 @@ import { CYCLIC_HORMONES, daysBetween, isHormonal, shiftDay, STEADY_HORMONES, ty
  * Motor de seguimiento. Determinista: los mismos registros dan siempre el mismo resultado.
  * Fuentes, supuestos y límites: docs/product/VITACYCLE.md. No está validado clínicamente.
  */
-export const ENGINE_VERSION = 'ciclo-1.0.0';
+export const ENGINE_VERSION = 'ciclo-1.0.1';
 
 /**
  * Ventana fértil y ovulación por calendario. El método está escrito y probado, pero apagado hasta que
@@ -67,6 +67,11 @@ export function findPeriods(records: CycleRecords, today: string): Period[] {
       if (spans.some(({ from, to }) => key > shiftDay(from, 10) && key <= to) || births.some((birth) => key >= birth && daysBetween(birth, key) <= 56)) continue;
       if (last && !closed && daysBetween(last.end, key) <= PERIOD_GAP) { last.end = key; last.days = daysBetween(last.start, key) + 1; continue; }
       if (last && daysBetween(last.start, key) < SHORTEST_CYCLE) continue;
+    } else if (last && !closed && daysBetween(last.end, key) <= PERIOD_GAP) {
+      // Marcó el inicio cuando ya venía anotando: es el mismo sangrado y vale el día que ella dijo.
+      const move = !records.days.get(last.start)?.start && daysBetween(last.start, key) <= PERIOD_GAP;
+      if (move) last.start = key;
+      last.end = key; last.days = daysBetween(last.start, key) + 1; continue;
     }
     periods.push({ start: key, end: key, days: 1, open: false });
   }

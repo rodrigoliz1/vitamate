@@ -100,3 +100,18 @@ test('las autorizaciones quedan anotadas, con y sin conexión', async () => {
   store.consent('storage', true); await store.sync(); store.consent('coach_mood', false); state.online = true; await store.sync();
   assert.deepEqual(state.consents, [['storage', true, 1], ['coach_mood', false, 1]]);
 });
+test('borrar todo mientras se está subiendo algo también lo borra de la cuenta', async () => {
+  for (const step of ['push', 'pull'] as const) {
+    let now = 9_000_000; const { state, remote } = server();
+    let hold: Promise<void> | null = null; let entered = () => {};
+    const slow: CycleRemote = { ...remote, [step]: async (...input: never[]) => { const result = await (remote[step] as (...args: never[]) => Promise<unknown>)(...input); if (hold) { entered(); await hold; } return result; } };
+    const { store } = await device(slow, () => now);
+    await store.put([day('2026-12-01', 'uno')]); await store.sync(); assert.equal(state.rows.size, 1);
+    now += 10; await store.put([day('2026-12-02', 'dos')]);
+    let release = () => {}; const inside = new Promise<void>((done) => { entered = done; }); hold = new Promise((done) => { release = done; });
+    const syncing = store.sync(); await inside;
+    const erasing = store.erase(); await new Promise((done) => setTimeout(done, 5)); hold = null; release();
+    await syncing; await erasing;
+    assert.equal(state.rows.size, 0, step); assert.equal(store.erasePending, false, step); assert.equal(store.getState().records.days.size, 0, step);
+  }
+});

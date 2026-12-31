@@ -19,11 +19,11 @@ Seguimiento privado del ciclo, embarazo, posparto y menopausia dentro de Calenda
 | Servidor | `apps/api/src/routes/cycle.ts`, `apps/api/src/services/healthVault.ts` |
 | Base de datos | `supabase/migrations/202612310041_cycle_vault.sql` (sólo agrega tablas) |
 
-## Motor de estimación (`ciclo-1.0.0`)
+## Motor de estimación (`ciclo-1.0.1`)
 
 Es determinista: los mismos registros dan siempre el mismo resultado.
 
-- Un periodo empieza con sangrado ligero o mayor. El manchado no abre ni alarga un periodo.
+- Un periodo empieza con sangrado ligero o mayor. El manchado no abre ni alarga un periodo. Si se marca el inicio cuando ya había sangrado anotado, es el mismo periodo.
 - La estimación usa los ciclos recientes válidos y se muestra como rango, con nivel de certeza. Con pocos datos el rango es amplio a propósito.
 - No cuentan en el promedio los ciclos que la persona excluye, los que tocan un embarazo ni los huecos largos.
 - No hay estimación en embarazo, posparto sin periodo, modo sin menstruación, métodos hormonales sin descanso o cuando faltan datos. La pantalla dice por qué.
@@ -45,7 +45,7 @@ Es determinista: los mismos registros dan siempre el mismo resultado.
 - En iPhone, archivo cifrado con llave en el llavero de ese dispositivo y fuera de iCloud. En la web, cifrado en el navegador.
 - En el servidor cada registro se cifra con AES-GCM antes de llegar a la base. Ni la base ni sus claves de registro muestran fechas o tipos.
 - **No es cifrado de extremo a extremo:** quien tenga a la vez la base y `HEALTH_DATA_KEY` podría descifrar. Se eligió así para que los datos no se pierdan al cambiar de teléfono.
-- VITACOACH recibe sólo renglones resumidos de las categorías autorizadas. Notas, vida sexual, pruebas y anticonceptivos no se envían nunca.
+- VITACOACH recibe sólo renglones resumidos de las categorías autorizadas. Notas, vida sexual, pruebas, anticonceptivos y los síntomas propios de embarazo o posparto no se envían nunca.
 - Los avisos dicen «Tienes un recordatorio personal», salvo que la persona pida más detalle.
 - El candado con Face ID se cierra al salir de la app. En el selector de apps la pantalla sale tapada. En la web no hay candado.
 - Lo borrado puede seguir en los respaldos de la base hasta que caduquen.

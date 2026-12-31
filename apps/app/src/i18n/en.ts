@@ -5526,7 +5526,6 @@ export const english: Dictionary = {
   "Todo lo de esos días": "Everything from those days",
   "Vida sexual": "Sex life",
   "Pruebas": "Tests",
-  "Anticonceptivos y medicamentos": "Birth control and medication",
   "Temperatura": "Temperature",
   "Qué borrar": "What to delete",
   "Hay 1 día con eso.": "There is 1 day with that.",

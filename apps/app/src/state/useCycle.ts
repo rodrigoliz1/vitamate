@@ -105,6 +105,14 @@ export function useCycle(snapshot: VitamateSnapshot, userId: string | null, read
     return () => window.clearTimeout(timer);
   }, [writes, written]);
 
+  // Si se borró todo desde otro dispositivo, también se quita de Salud lo que este iPhone escribió.
+  const wrote = useRef(false);
+  useEffect(() => {
+    if (!loaded) wrote.current = false; // Otra cuenta u otra sesión: lo de Salud no se toca.
+    else if (writes) wrote.current = true;
+    else if (wrote.current && healthSupported) { wrote.current = false; if (!settings) void CycleHealth.write({ from: shiftDay(latest.current.today, -HEALTH_DAYS), days: [] }).catch(() => undefined); }
+  }, [writes, loaded, settings]);
+
   const erase = useCallback(async () => {
     const wrote = latest.current.records.settings?.health.write;
     await store?.erase();

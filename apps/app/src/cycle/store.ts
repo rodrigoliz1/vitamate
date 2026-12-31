@@ -97,6 +97,8 @@ export class CycleStore {
     this.publish({}, true);
     await this.persist();
     await this.sync();
+    // Si ya había una sincronización en marcha, ésa no lo borró de la cuenta: falta hacerlo.
+    if (this.erasing) await this.sync();
   }
   get erasePending(): boolean { return this.erasing; }
 
@@ -120,7 +122,7 @@ export class CycleStore {
         if (!await this.push()) continue;
       }
       while (this.consents.length && !this.closed) { const [scope, granted] = this.consents[0]; await this.remote.consent(scope, granted, CONSENT_VERSION); this.consents.shift(); await this.persist(); }
-      this.publish({ sync: this.dirty.size ? 'offline' : 'saved' });
+      this.publish({ sync: this.dirty.size || this.erasing ? 'offline' : 'saved' });
     } catch (reason) {
       this.publish({ sync: code(reason) === 'CYCLE_UNAVAILABLE' ? 'local' : 'offline' });
     }

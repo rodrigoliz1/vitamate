@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { addOutline, chevronBack, chevronForward, heartOutline } from 'ionicons/icons';
-import { CATEGORIES, categoriesFor, emptyDay, FLOWS, SCALES, shiftDay, t, toggleMark, translate, type CategoryId, type CycleDay, type Flow, type Scale } from '@vitamate/domain';
+import { CATEGORIES, categoriesFor, emptyDay, FLOWS, SCALES, shiftDay, toggleMark, translate, type CategoryId, type CycleDay, type Flow, type Scale } from '@vitamate/domain';
 import { newId } from '../care/actions';
 import { workoutHaptics } from '../services/workoutActivity';
 import { SheetFrame } from '../social/ui';

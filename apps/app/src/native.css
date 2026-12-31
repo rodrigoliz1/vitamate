@@ -824,6 +824,7 @@ button.header-icon { border: 0; background: transparent; }
 .social-week .progress-bar { height: 6px; margin-top: 4px; }
 .social-cheer-icon { flex: 0 0 auto; color: var(--accent-text); font-size: 1.25rem; }
 .pill-button { flex: 0 0 auto; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; color: var(--accent-text); background: var(--fill-strong); font-size: .9375rem; font-weight: 600; transition: transform var(--press); }
+a.pill-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .pill-button.is-primary { color: var(--on-action); background: var(--vita-action); }
 .pill-button:active, .cheer-grid button:active, .friend-chips button:active, .social-options button:active, .social-share-row:active { transform: scale(.97); }
 .pill-button:disabled, .cheer-grid button:disabled { opacity: .5; }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, useIonRouter } from '@ionic/react';
 import { addOutline, chevronForward, closeOutline } from 'ionicons/icons';
-import { activePregnancy, CATEGORIES, categoriesFor, COACH_SCOPES, CONTRACEPTIVES, CYCLE_MODES, CYCLE_REMINDERS, methodOn, reminderApplies, shiftDay, t, translate, visitSummary, type CoachScope, type Contraceptive, type CycleDay, type CycleReminder, type ReminderKind } from '@vitamate/domain';
+import { activePregnancy, CATEGORIES, categoriesFor, COACH_SCOPES, CONTRACEPTIVES, CYCLE_MODES, CYCLE_REMINDERS, dayHasLog, methodOn, reminderApplies, shiftDay, t, translate, visitSummary, type CoachScope, type Contraceptive, type CycleDay, type CycleReminder, type ReminderKind } from '@vitamate/domain';
 import { Switch } from '../components/RoutineEditor';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { canLock, unlock } from '../services/deviceLock';
@@ -119,7 +119,7 @@ export function CycleSettingsPage({ cycle, snapshot, onFlag }: { cycle: CycleAcc
     {toast}</IonPage>;
 }
 
-const PARTS = { all: 'Todo lo de esos días', notes: 'Notas', sex: 'Vida sexual', tests: 'Pruebas', contraception: 'Anticonceptivos y medicamentos', bbt: 'Temperatura' } as const;
+const PARTS = { all: 'Todo lo de esos días', notes: 'Notas', sex: 'Vida sexual', tests: 'Pruebas', contraception: 'Anticoncepción', bbt: 'Temperatura' } as const;
 type Part = keyof typeof PARTS;
 function without(day: CycleDay, part: Part): CycleDay {
   if (part === 'all') return { day: day.day, marks: {}, scales: {} };
@@ -134,7 +134,7 @@ function Clean({ cycle, onClose, onDone }: { cycle: CycleAccess; onClose(): void
   const [from, setFrom] = useState([...cycle.records.days.keys()].sort()[0] ?? cycle.today);
   const [to, setTo] = useState(cycle.today);
   const [sure, setSure] = useState(false);
-  const found = [...cycle.records.days.values()].filter(({ day }) => day >= from && day <= to).map((day) => ({ day, next: without(day, part) })).filter(({ day, next }) => part === 'all' || JSON.stringify(day) !== JSON.stringify(next));
+  const found = [...cycle.records.days.values()].filter(({ day }) => day >= from && day <= to).map((day) => ({ day, next: without(day, part) })).filter(({ day, next }) => part === 'all' ? dayHasLog(day) : JSON.stringify(day) !== JSON.stringify(next));
   return <SheetFrame title="Borrar una parte" onClose={onClose}><div className="cyc-form">
     <div className="cyc-chips" role="radiogroup" aria-label="Qué borrar">{(Object.keys(PARTS) as Part[]).filter((item) => cycle.adult || !['sex', 'contraception'].includes(item)).map((item) => <button type="button" role="radio" className="cyc-chip" key={item} aria-checked={part === item} aria-pressed={part === item} onClick={() => { setPart(item); setSure(false); }}>{PARTS[item]}</button>)}</div>
     <div className="cyc-two"><label className="field"><span>Desde</span><input type="date" max={to} value={from} onChange={(event) => { setFrom(event.target.value); setSure(false); }} /></label><label className="field"><span>Hasta</span><input type="date" max={cycle.today} value={to} onChange={(event) => { setTo(event.target.value); setSure(false); }} /></label></div>
