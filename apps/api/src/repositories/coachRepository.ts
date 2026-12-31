@@ -6,7 +6,7 @@ import { requireSupabase } from '../services/supabase.js';
 export interface StoredCoachMessage extends CoachConversationMessage {
   id: string;
   createdAt: string;
-  metadata: { source: 'TEXT' | 'CALL'; callId?: string; startedAt?: string; endedAt?: string; voice?: VoiceNote; week?: WeekStats };
+  metadata: { source: 'TEXT' | 'CALL'; callId?: string; startedAt?: string; endedAt?: string; voice?: VoiceNote; photos?: string[]; week?: WeekStats };
 }
 
 export interface StoredCoachMemory {
@@ -36,6 +36,8 @@ async function ensureThread(userId: string): Promise<{ id: string; conversationS
   };
 }
 
+const photosOf = (metadata: unknown): { photos?: string[] } => { const photos = (metadata as { photos?: unknown } | null)?.photos; return Array.isArray(photos) && photos.length ? { photos: photos.filter((path): path is string => typeof path === 'string') } : {}; };
+
 export async function loadCoachState(userId: string, messageLimit = 10): Promise<{
   threadId: string;
   messages: StoredCoachMessage[];
@@ -48,7 +50,7 @@ export async function loadCoachState(userId: string, messageLimit = 10): Promise
   const supabase = requireSupabase();
   const thread = await ensureThread(userId);
   const [{ data: messageRows, error: messageError }, { data: memoryRows, error: memoryError }, { count: messageCount, error: countError }] = await Promise.all([
-    supabase.from('coach_messages').select('id,role,content,created_at,source,call_id,started_at,ended_at').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(messageLimit),
+    supabase.from('coach_messages').select('id,role,content,created_at,source,call_id,started_at,ended_at,metadata').eq('thread_id', thread.id).order('created_at', { ascending: false }).limit(messageLimit),
     supabase.from('coach_memories').select('memory_key,category,content,importance,last_confirmed_at,expires_at').eq('user_id', userId).eq('active', true).order('importance', { ascending: false }).order('last_confirmed_at', { ascending: false }).limit(40),
     supabase.from('coach_messages').select('id', { count: 'exact', head: true }).eq('thread_id', thread.id),
   ]);
@@ -63,7 +65,7 @@ export async function loadCoachState(userId: string, messageLimit = 10): Promise
       role: row.role as StoredCoachMessage['role'],
       content: String(row.content),
       createdAt: String(row.created_at),
-      metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}) },
+      metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}), ...photosOf(row.metadata) },
     })),
     memories: (memoryRows ?? [])
       .filter((row) => !row.expires_at || new Date(String(row.expires_at)).getTime() > now)
@@ -100,7 +102,7 @@ export async function persistCoachSummary(input: { userId: string; threadId: str
 export async function persistCoachExchange(input: {
   userId: string;
   threadId: string;
-  clientMessage?: { id?: string; content: string; createdAt?: string; voice?: VoiceNote };
+  clientMessage?: { id?: string; content: string; createdAt?: string; voice?: VoiceNote; photos?: string[] };
   assistantContent: string;
   memoryUpdates: CoachMemoryUpdate[];
 }): Promise<{ userMessage: StoredCoachMessage; assistantMessage: StoredCoachMessage; memoryUpdated: boolean }> {
@@ -111,7 +113,7 @@ export async function persistCoachExchange(input: {
     role: 'user',
     content: input.clientMessage?.content.trim() || 'Mensaje enviado a VITACOACH',
     createdAt: input.clientMessage?.createdAt ?? now,
-    metadata: { source: 'TEXT', ...(input.clientMessage?.voice ? { voice: input.clientMessage.voice } : {}) },
+    metadata: { source: 'TEXT', ...(input.clientMessage?.voice ? { voice: input.clientMessage.voice } : {}), ...(input.clientMessage?.photos?.length ? { photos: input.clientMessage.photos } : {}) },
   };
   const assistantMessage: StoredCoachMessage = { id: randomUUID(), role: 'assistant', content: input.assistantContent, createdAt: now, metadata: { source: 'TEXT' } };
   const { error: messageError } = await supabase.from('coach_messages').upsert([
@@ -158,7 +160,7 @@ export async function listCoachMessages(userId: string, limit: number, before?: 
   if (before) query = query.lt('created_at', before);
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}), ...((row.metadata as { voice?: VoiceNote } | null)?.voice ? { voice: (row.metadata as { voice: VoiceNote }).voice } : {}), ...((row.metadata as { week?: WeekStats } | null)?.week ? { week: (row.metadata as { week: WeekStats }).week } : {}) } }));
+  return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}), ...((row.metadata as { voice?: VoiceNote } | null)?.voice ? { voice: (row.metadata as { voice: VoiceNote }).voice } : {}), ...photosOf(row.metadata), ...((row.metadata as { week?: WeekStats } | null)?.week ? { week: (row.metadata as { week: WeekStats }).week } : {}) } }));
 }
 
 /** Un resumen por semana aunque lo pidan dos teléfonos: el id sale de la persona y la semana. */
@@ -234,7 +236,7 @@ export async function seedCoachMemories(userId: string, memories: Array<{
   if (error) throw error;
 }
 
-/** La conversación y su resumen se borran juntos: si no, el resumen la seguiría contando. Devuelve las notas de voz que ya nadie usa. */
+/** La conversación y su resumen se borran juntos: si no, el resumen la seguiría contando. Devuelve las notas de voz y las fotos que ya nadie usa. */
 export async function clearCoachConversation(userId: string, forget: boolean): Promise<string[]> {
   const supabase = requireSupabase();
   const now = new Date().toISOString();
@@ -247,7 +249,7 @@ export async function clearCoachConversation(userId: string, forget: boolean): P
   const { data, error } = await supabase.from('coach_messages').delete().eq('user_id', userId).select('metadata');
   if (error) throw error;
   // La fila puede escribirla la propia persona: sólo se borra lo que está en su carpeta.
-  return (data ?? []).flatMap(({ metadata }) => (metadata as { voice?: VoiceNote } | null)?.voice?.clip ?? []).filter((clip) => typeof clip === 'string' && clip.startsWith(`${userId}/`) && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:m4a|wav)$/.test(clip));
+  return (data ?? []).flatMap(({ metadata }) => [(metadata as { voice?: VoiceNote } | null)?.voice?.clip, ...(photosOf(metadata).photos ?? [])]).filter((file): file is string => typeof file === 'string' && file.startsWith(`${userId}/`) && /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:m4a|wav|jpg)$/.test(file));
 }
 
 /** Con estas fechas, los otros teléfonos quitan lo que se borró aquí. */

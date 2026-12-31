@@ -13,12 +13,12 @@ import { CloseFriends, useCloseFriends } from '../social/CloseFriends';
 import { Avatar, SheetFrame } from '../social/ui';
 import { useGesture } from './gesture';
 import { cssFilter, FILTERS, paintLook, PLAIN, type FilterId } from './look';
-import { pickMedia, readPhoto, shrink } from './pick';
+import { readPhoto, shrink } from './pick';
+import { dropDraft, keepDraft, openLayers, photoBlob, saveLayer, thumbOf, videoBlob, type SavedMedia, type StoryDraft } from './draftStore';
 import { MusicPicker } from './MusicPicker';
 import { useCoverFeed, useSound } from './music';
 import { placed, StageFrame, StickerView, useStage } from './Stage';
 import { COLORS, drawStroke, drawStrokes, edgeColors, FONTS, HEIGHT, inks, interactive, loadCardArt, paintLayer, renderOverlay, renderScene, stampOf, startFrame, TONES, WIDTH, type Base, type Layer, type LayerKind, type Pen, type PostStamp, type Stroke, type TextStyle } from './story';
-import { StoryCamera, type StartFrom } from './StoryCamera';
 
 type Media = { kind: 'photo'; full: HTMLCanvasElement; small: HTMLCanvasElement } | { kind: 'video'; clip: VideoClip } | { kind: 'text' };
 type Mode = 'move' | 'text' | 'draw' | 'filter' | 'trim';
@@ -26,49 +26,54 @@ const HOME: Placement = { x: .5, y: .5, scale: 1, rotation: 0 };
 export const NEW_TEXT: TextStyle = { text: '', font: 'clasica', color: '#ffffff', back: 'none', align: 'center', size: 88 };
 const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
 
-export function StoryStudio({ friends, choices, music, post, onDone, onClose }: { friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; /** Publicación que se lleva a la historia. */ post?: SocialPost | null; onDone(): void; onClose(): void }) {
-  useCoverFeed();
-  const [media, setMedia] = useState<Media | null>(null);
-  const [stamp, setStamp] = useState<PostStamp | null>(null);
-  const [opening, setOpening] = useState(false);
-  useEffect(() => { if (!post) return undefined; let live = true; void stampOf(post).then((next) => { if (live) { setStamp(next); setMedia({ kind: 'text' }); } }); return () => { live = false; }; }, [post]);
-  const [error, setError] = useState('');
-  useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
-  const openPhoto = (full: HTMLCanvasElement) => { setError(''); setMedia({ kind: 'photo', full, small: shrink(full, full.width, full.height, 1_200) }); };
-  const openClip = async (source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'>) => {
-    setOpening(true);
-    try { const clip = await readClip(source); setError(''); setMedia({ kind: 'video', clip }); } catch (reason) { setError(errorOf(reason)); } finally { setOpening(false); }
-  };
-  const pick = async (from: StartFrom) => {
-    try {
-      const [item] = await pickMedia({ source: from, videos: from === 'photos' });
-      if (!item) return;
-      if (item.kind === 'video') await openClip(item); else openPhoto(await readPhoto(item.url));
-    } catch (reason) { setError(errorOf(reason)); }
-  };
-  if (post && !stamp) return <div className="studio is-opening"><IonSpinner /><p>Preparando la publicación…</p></div>;
-  if (opening) return <div className="studio is-opening"><IonSpinner /><p>Preparando video…</p></div>;
-  if (!media) return <StoryCamera error={error} onClose={onClose} onPick={(from) => void pick(from)} onText={() => setMedia({ kind: 'text' })} onPhoto={openPhoto} onVideo={(file, flip, zoom) => void openClip({ url: URL.createObjectURL(file), file, flip, zoom })} />;
-  return <Editor media={media} friends={friends} choices={choices} initialMusic={music ?? null} stamp={stamp} onBack={() => stamp ? onClose() : setMedia(null)} onDone={onDone} />;
+/** Con qué se abre el editor: lo que se tomó, un texto, una publicación o un borrador. */
+export type StoryStart = { kind: 'photo'; photo: HTMLCanvasElement } | { kind: 'video'; source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'> } | { kind: 'text' } | { kind: 'post'; post: SocialPost } | { kind: 'draft'; id: string; data: StoryDraft };
+interface Opened { media: Media; stamp: PostStamp | null; saved?: Omit<StoryDraft, 'media' | 'layers'> & { id: string; layers: Layer[] } }
+
+async function openStart(start: StoryStart): Promise<Opened> {
+  const photo = (full: HTMLCanvasElement): Media => ({ kind: 'photo', full, small: shrink(full, full.width, full.height, 1_200) });
+  if (start.kind === 'text') return { media: { kind: 'text' }, stamp: null };
+  if (start.kind === 'photo') return { media: photo(start.photo), stamp: null };
+  if (start.kind === 'video') return { media: { kind: 'video', clip: await readClip(start.source) }, stamp: null };
+  if (start.kind === 'post') return { media: { kind: 'text' }, stamp: await stampOf(start.post) };
+  const { id, data: { media, layers, ...rest } } = start;
+  const [ready] = await Promise.all([openLayers(layers, async (post) => stampOf(await networkApi.post(post))), ...layers.map((layer) => layer.kind === 'card' ? loadCardArt(layer.card) : null)]);
+  const saved = { ...rest, id, layers: ready };
+  if (media.kind === 'text') return { media, stamp: null, saved };
+  const url = URL.createObjectURL(media.kind === 'photo' ? media.photo : media.file);
+  if (media.kind === 'photo') { try { return { media: photo(await readPhoto(url)), stamp: null, saved }; } finally { URL.revokeObjectURL(url); } }
+  return { media: { kind: 'video', clip: { ...media.clip, url, file: media.file } }, stamp: null, saved };
 }
 
+export function StoryStudio({ owner, start, friends, choices, music, onDone, onKept, onBack }: { /** De quién son los borradores. */ owner: string; start: StoryStart; friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; onDone(): void; /** Se guardó como borrador. */ onKept(): void; onBack(error?: string): void }) {
+  useCoverFeed();
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const leave = useRef(onBack);
+  leave.current = onBack;
+  useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
+  useEffect(() => { let live = true; void openStart(start).then((next) => { if (live) setOpened(next); }, (reason) => { if (live) leave.current(errorOf(reason)); }); return () => { live = false; }; }, [start]);
+  if (!opened) return <div className="studio is-opening"><IonSpinner /><p>{start.kind === 'video' ? 'Preparando video…' : start.kind === 'post' ? 'Preparando la publicación…' : 'Preparando…'}</p></div>;
+  return <Editor {...opened} owner={owner} friends={friends} choices={choices} initialMusic={opened.saved ? opened.saved.music : music ?? null} onBack={() => onBack()} onKept={onKept} onDone={onDone} />;
+}
+
+const loadCover = (url: string) => readPhoto(url, 640);
 const musicLayer = ({ title = '', artist = '' }: PostMusic, look = 0): LayerKind => ({ kind: 'music', title, artist, look });
 
-function Editor({ media, friends, choices, initialMusic, stamp, onBack, onDone }: { media: Media; friends: SocialFriend[]; choices: CardChoice[]; initialMusic: PostMusic | null; stamp: PostStamp | null; onBack(): void; onDone(): void }) {
+function Editor({ owner, media, saved: kept, friends, choices, initialMusic, stamp, onBack, onKept, onDone }: Opened & { owner: string; onKept(): void; friends: SocialFriend[]; choices: CardChoice[]; initialMusic: PostMusic | null; onBack(): void; onDone(): void }) {
   const video = media.kind === 'video' ? media.clip : null;
   const natural = useMemo(() => media.kind === 'photo' ? { width: media.full.width, height: media.full.height } : video ?? { width: WIDTH, height: HEIGHT }, [media, video]);
-  const [mode, setMode] = useState<Mode>(media.kind === 'text' && !stamp ? 'text' : 'move');
-  const [frame, setFrame] = useState<Placement>(() => media.kind === 'text' ? HOME : { ...startFrame(natural), scale: startFrame(natural).scale * (video?.zoom ?? 1) });
-  const [colors, setColors] = useState<[string, string]>(() => media.kind === 'photo' ? edgeColors(media.small) : stamp?.photo ? edgeColors(stamp.photo) : media.kind === 'text' ? TONES[0] : ['#23282c', '#101214']);
-  const [filter, setFilter] = useState<FilterId>('normal');
-  const [layers, setLayers] = useState<Layer[]>(() => stamp ? [{ ...HOME, id: 1, kind: 'post', post: stamp, look: 0 }] : initialMusic ? [{ ...HOME, y: .78, id: 1, ...musicLayer(initialMusic) } as Layer] : []);
+  const [mode, setMode] = useState<Mode>(media.kind === 'text' && !stamp && !kept ? 'text' : 'move');
+  const [frame, setFrame] = useState<Placement>(() => kept ? kept.frame : media.kind === 'text' ? HOME : { ...startFrame(natural), scale: startFrame(natural).scale * (video?.zoom ?? 1) });
+  const [colors, setColors] = useState<[string, string]>(() => kept ? kept.colors : media.kind === 'photo' ? edgeColors(media.small) : stamp?.photo ? edgeColors(stamp.photo) : media.kind === 'text' ? TONES[0] : ['#23282c', '#101214']);
+  const [filter, setFilter] = useState<FilterId>(kept?.filter ?? 'normal');
+  const [layers, setLayers] = useState<Layer[]>(() => kept ? kept.layers : stamp ? [{ ...HOME, id: 1, kind: 'post', post: stamp, look: 0 }] : initialMusic ? [{ ...HOME, y: .78, id: 1, ...musicLayer(initialMusic) } as Layer] : []);
   const [music, setMusic] = useState(initialMusic);
   const [picking, setPicking] = useState(false);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [strokes, setStrokes] = useState<Stroke[]>(kept?.strokes ?? []);
   const [editing, setEditing] = useState<Layer | null>(null);
   const [tray, setTray] = useState(false);
-  const [muted, setMuted] = useState(initialMusic?.kind === 'track');
-  const [clip, setClip] = useState(() => ({ start: 0, length: Math.min(STORY_SECONDS, video?.duration ?? 0) }));
+  const [muted, setMuted] = useState(kept?.muted ?? initialMusic?.kind === 'track');
+  const [clip, setClip] = useState(() => kept?.clip ?? ({ start: 0, length: Math.min(STORY_SECONDS, video?.duration ?? 0) }));
   const [dragging, setDragging] = useState<number | null>(null);
   const [overTrash, setOverTrash] = useState(false);
   const [guides, setGuides] = useState({ x: false, y: false });
@@ -83,16 +88,16 @@ function Editor({ media, friends, choices, initialMusic, stamp, onBack, onDone }
   const stage = useRef<HTMLDivElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const size = useStage(holder, mode === 'text');
-  const nextId = useRef(1);
+  const nextId = useRef(Math.max(1, ...layers.map(({ id }) => id)));
 
   useEffect(() => {
     if (!video) return undefined;
     let live = true;
     const count = 9;
-    void grabFrames(video.url, Array.from({ length: count }, (_, index) => video.duration * (index + .5) / count), 220, (canvas, index) => { if (live && !index) setColors(edgeColors(canvas)); })
+    void grabFrames(video.url, Array.from({ length: count }, (_, index) => video.duration * (index + .5) / count), 220, (canvas, index) => { if (live && !index && !kept) setColors(edgeColors(canvas)); })
       .then((next) => { if (live) setThumbs(next); }, () => undefined);
     return () => { live = false; };
-  }, [video]);
+  }, [video, kept]);
 
   const add = (layer: LayerKind, at: Partial<Placement> = {}) => {
     if ('sticker' in layer && layers.filter(interactive).length >= 6) { setError('Caben hasta 6 menciones, encuestas y preguntas.'); return; }
@@ -226,8 +231,25 @@ function Editor({ media, friends, choices, initialMusic, stamp, onBack, onDone }
       const photo = await networkApi.uploadPhoto(renderScene({ base, frame, filter, colors, strokes, layers }));
       const words = layers.flatMap((layer) => layer.kind === 'text' ? [layer.style.text.trim()] : []).join(' ').slice(0, 200);
       await networkApi.createStory({ photo, body: words, tone: 0, audience, media: extra });
+      if (kept) void dropDraft(kept.id).catch(() => undefined);
       workoutHaptics.done();
       onDone();
+    } catch (reason) { setError(errorOf(reason)); setBusy(''); }
+  };
+  /** Todo se guarda como estaba, para seguir editando otro día. */
+  const keepAsDraft = async () => {
+    if (busy) return;
+    setLeaving(false);
+    setError('');
+    setBusy('Guardando borrador…');
+    try {
+      const cover = await loadCover(renderScene({ base: await compose(), frame, filter, colors, strokes, layers }, true));
+      const stored: SavedMedia = media.kind === 'photo' ? { kind: 'photo', photo: await photoBlob(media.full) } : media.kind === 'video'
+        ? { kind: 'video', file: await videoBlob(media.clip), clip: { width: media.clip.width, height: media.clip.height, duration: media.clip.duration, flip: media.clip.flip, zoom: media.clip.zoom } } : { kind: 'text' };
+      const text = layers.flatMap((layer) => layer.kind === 'text' ? [layer.style.text.trim()] : []).join(' ').slice(0, 80);
+      await keepDraft({ id: kept?.id ?? crypto.randomUUID(), owner, kind: 'story', thumb: thumbOf(cover), text, data: { media: stored, frame, colors, filter, layers: layers.map(saveLayer), strokes, music, muted, clip } });
+      workoutHaptics.done();
+      onKept();
     } catch (reason) { setError(errorOf(reason)); setBusy(''); }
   };
 
@@ -237,7 +259,8 @@ function Editor({ media, friends, choices, initialMusic, stamp, onBack, onDone }
     if (editing) setLayers((current) => style.text.trim() ? current.map((layer) => layer.id === editing.id && layer.kind === 'text' ? { ...layer, style } : layer) : current.filter((layer) => layer.id !== editing.id));
     else if (style.text.trim()) add({ kind: 'text', style });
   };
-  const back = () => layers.length || strokes.length ? setLeaving(true) : onBack();
+  const touched = Boolean(layers.length || strokes.length || kept || media.kind !== 'text');
+  const back = () => touched ? setLeaving(true) : onBack();
   const empty = media.kind === 'text' && !layers.length && !strokes.length;
   const unit = size.width / WIDTH;
   const tools = mode === 'move' && dragging === null && !busy;
@@ -252,7 +275,7 @@ function Editor({ media, friends, choices, initialMusic, stamp, onBack, onDone }
       {dragging !== null && <span className={`stage-trash${overTrash ? ' is-over' : ''}`}><IonIcon icon={trashOutline} /></span>}
     </StageFrame></div>
 
-    {tools && <div className="studio-top"><button type="button" className="media-round" aria-label="Regresar" onClick={back}><IonIcon icon={layers.length || strokes.length ? closeOutline : chevronBack} /></button>
+    {tools && <div className="studio-top"><button type="button" className="media-round" aria-label="Regresar" onClick={back}><IonIcon icon={touched ? closeOutline : chevronBack} /></button>
       <div className="studio-tools">
         <button type="button" className="media-round" aria-label="Texto" onClick={() => { setEditing(null); setMode('text'); }}><IonIcon icon={textOutline} /></button>
         <button type="button" className="media-round" aria-label="Stickers" onClick={() => setTray(true)}><IonIcon icon={happyOutline} /></button>
@@ -275,7 +298,7 @@ function Editor({ media, friends, choices, initialMusic, stamp, onBack, onDone }
 
     <MusicPicker open={picking} seconds={seconds} value={music} onPick={choose} onClose={() => setPicking(false)} />
     <StickerTray open={tray} friends={friends} choices={choices} onClose={() => setTray(false)} onAdd={async (layer) => { setTray(false); if (layer.kind === 'card') await loadCardArt(layer.card); add(layer); }} />
-    {leaving && <div className="studio-ask" role="alertdialog" aria-label="¿Descartar la historia?"><div><h2>¿Descartar la historia?</h2><p>Perderás lo que agregaste.</p><button type="button" className="is-danger" onClick={onBack}>Descartar</button><button type="button" onClick={() => setLeaving(false)}>Seguir editando</button></div></div>}
+    {leaving && <div className="studio-ask" role="alertdialog" aria-label="¿Descartar la historia?"><div><h2>¿Descartar la historia?</h2><p>Puedes guardarla como borrador y seguir después. Se conserva 7 días en este dispositivo.</p><button type="button" className="is-main" disabled={empty} onClick={() => void keepAsDraft()}>Guardar borrador</button><button type="button" className="is-danger" onClick={onBack}>{kept ? 'Salir sin guardar cambios' : 'Descartar'}</button><button type="button" onClick={() => setLeaving(false)}>Seguir editando</button></div></div>}
   </div>;
 }
 

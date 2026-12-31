@@ -14,7 +14,7 @@ test('resuelve “regístralo” contra la última comida descrita por el usuari
 });
 
 test('clasifica una fotografía como registro visual antes de asumir comida o ejercicio', () => {
-  assert.equal(classifyCoachTask('Analiza esta imagen', { imageDataUrl: 'data:image/jpeg;base64,AA==' }), 'photo_log');
+  assert.equal(classifyCoachTask('Analiza esta imagen', { images: ['data:image/jpeg;base64,AA=='] }), 'photo_log');
 });
 
 test('reconoce en inglés los mismos registros y consultas', () => {

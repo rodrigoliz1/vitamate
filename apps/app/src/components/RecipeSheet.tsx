@@ -1,17 +1,19 @@
 import { IonIcon, IonModal } from '@ionic/react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline, snowOutline, timeOutline, walletOutline } from 'ionicons/icons';
-import { convertText, ingredientLine, t, translate, type MealPlanOption } from '@vitamate/domain';
+import { chatbubbleEllipsesOutline, chevronForward, closeOutline, heart, restaurantOutline, snowOutline, timeOutline, walletOutline } from 'ionicons/icons';
+import { convertText, favoriteIdOf, ingredientLine, t, translate, type MealPlanOption } from '@vitamate/domain';
 import { mealImageFor } from '../data/staticMedia';
 import { useUnits } from '../state/units';
 
 export const RECIPE_LEVEL = { none: 'muy fácil', basic: 'fácil', intermediate: 'media', advanced: 'avanzada' } as const;
 
 export function MealPhoto({ option }: { option: MealPlanOption }) {
-  const url = mealImageFor(option);
+  // La foto del parecido engañaría: un favorito lleva su propio signo.
+  const favorite = Boolean(favoriteIdOf(option));
+  const url = favorite ? null : mealImageFor(option);
   const [broken, setBroken] = useState('');
-  return url && broken !== url ? <img src={url} alt={translate(option.name)} loading="lazy" decoding="async" onError={() => setBroken(url)} /> : <IonIcon icon={restaurantOutline} />;
+  return url && broken !== url ? <img src={url} alt={translate(option.name)} loading="lazy" decoding="async" onError={() => setBroken(url)} /> : <IonIcon className={favorite ? 'is-favorite' : undefined} icon={favorite ? heart : restaurantOutline} />;
 }
 
 /** Ingredientes con sus medidas, sazonadores y pasos; lo mismo en Nutrición y en la semana. */
@@ -22,14 +24,16 @@ export function RecipeContent({ option }: { option: MealPlanOption }) {
     const item = option.items?.length === option.ingredients.length ? option.items[index] : null;
     return [(item && ingredientLine(item, units)) || convertText(text, units)];
   });
+  if (option.place) return <div className="recipe-content"><section><h3>{t`De ${option.place}`}</h3><p>{t`Sirve ${option.portion ?? '1 porción'}. Las demás comidas del día ya están ajustadas para que quepa.`}</p></section></div>;
   return <div className="recipe-content">
     <section><h3>Ingredientes para una persona</h3><ul>{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>{option.seasonings && <p className="recipe-seasonings"><b>Para sazonar:</b> {translate(option.seasonings)}</p>}</section>
-    <section><h3>Preparación</h3><ol>{option.steps.map((step, index) => <li key={`${index}-${step}`}>{convertText(step, units)}</li>)}</ol></section>
+    {option.steps.length > 0 && <section><h3>Preparación</h3><ol>{option.steps.map((step, index) => <li key={`${index}-${step}`}>{convertText(step, units)}</li>)}</ol></section>}
     {Boolean(option.keepsDays && option.keepsDays > 1) && <p className="recipe-keeps"><IonIcon icon={snowOutline} /> <span>Se conserva {option.keepsDays} días en refrigeración, en un recipiente cerrado.</span></p>}
   </div>;
 }
 
 export function RecipeFacts({ option }: { option: MealPlanOption }) {
+  if (option.place) return null;
   return <p className="recipe-facts"><span><IonIcon icon={timeOutline} /> {option.prepMinutes} min · {RECIPE_LEVEL[option.difficulty]}</span>{Boolean(option.costMxn) && <span><IonIcon icon={walletOutline} /> ≈ ${option.costMxn} por porción</span>}</p>;
 }
 

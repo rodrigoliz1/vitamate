@@ -11,7 +11,7 @@ import '@ionic/react/css/padding.css';
 import '@ionic/react/css/flex-utils.css';
 import '@ionic/react/css/display.css';
 import '@vitamate/design-tokens/index.css';
-import { METRIC_UNITS, type UserProfile, t, uiLocale } from '@vitamate/domain';
+import { ageOnDate, METRIC_UNITS, type UserProfile, t, uiLocale } from '@vitamate/domain';
 import { Onboarding } from './components/Onboarding';
 import { SignupJourney } from './components/SignupJourney';
 import { PlanSelection } from './components/PlanSelection';
@@ -59,6 +59,7 @@ import { MentionPage, SavedPage } from './social/Mentions';
 import { UsernameGate } from './components/UsernameGate';
 import { useSocial } from './state/useSocial';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
+import { allowTables, forgetCoins, syncCoins } from './services/coins';
 import { syncWorkoutActivity } from './services/workoutActivity';
 import { useVitamate } from './state/useVitamate';
 import { usePrivate } from './state/usePrivate';
@@ -95,8 +96,12 @@ const LessonPage = later(() => import('./learn/Reader').then((m) => m.LessonPage
 const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
 const GamesPage = later(() => import('./games/Hub').then((m) => m.GamesPage));
+const CoinsPage = later(() => import('./games/Coins').then((m) => m.CoinsPage));
 const GamePage = later(() => import('./games/Hub').then((m) => m.GamePage));
 const SoloPage = later(() => import('./games/Play').then((m) => m.SoloPage));
+const SchoolPage = later(() => import('./games/School').then((m) => m.SchoolPage));
+const ReviewPage = later(() => import('./games/School').then((m) => m.ReviewPage));
+const ChessLessonPage = later(() => import('./games/School').then((m) => m.ChessLessonPage));
 const MatchPage = later(() => import('./games/Play').then((m) => m.MatchPage));
 const CalendarioPage = later(() => import('./pages/Calendario').then((m) => m.CalendarioPage));
 
@@ -136,6 +141,15 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   const locale = uiLocale();
   const storedLocale = snapshot.profile?.locale;
   useEffect(() => { if (storedLocale && storedLocale !== locale) actions.setLocale(locale); }, [storedLocale, locale, actions.setLocale]);
+  // Las mesas con fichas son para mayores de edad, y no se le enseñan a quien está dejando las apuestas.
+  const grown = ageOnDate(snapshot.profile?.dateOfBirth ?? '') >= 18;
+  const quitting = snapshot.quits.some(({ kind, endedAt }) => kind === 'gambling' && !endedAt);
+  useEffect(() => allowTables(grown && !quitting), [grown, quitting]);
+  // Lo registrado tarda unos segundos en llegar a la cuenta; después se revisa si ganó VITACOINS.
+  const coinsFor = actions.cloud.snapshotReady ? actions.cloud.userId : null;
+  const logged = `${snapshot.meals.length}:${snapshot.workoutSessions.length}:${snapshot.sleepEntries.length}:${snapshot.weightEntries.length}`;
+  useEffect(() => { if (!coinsFor) return undefined; void syncCoins(); return forgetCoins; }, [coinsFor]);
+  useEffect(() => { if (!coinsFor) return undefined; const timer = window.setTimeout(() => void syncCoins(true), 7_000); return () => window.clearTimeout(timer); }, [coinsFor, logged]);
   const [pendingProfile, setPendingProfile] = useState<UserProfile | null>(initialPendingProfile);
   const [pendingRegistrationEmail, setPendingRegistrationEmail] = useState<string | null>(initialPendingEmail);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
@@ -354,7 +368,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/habitos" render={() => <HabitsPage snapshot={snapshot} actions={actions} />} />
             <Route exact path="/habitos/dejar/:id" render={() => <QuitPage snapshot={snapshot} actions={actions} />} />
             <Route exact path="/nutricion" render={() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />} />
-            <Route exact path="/plan-semanal" render={() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onReplaceMealPlanOption={actions.replaceMealPlanOption} />)} />
+            <Route exact path="/plan-semanal" render={() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onSaveDishes={actions.saveFavoriteDishes} onReplaceMealPlanOption={actions.replaceMealPlanOption} />)} />
             <Route exact path="/entrenar" render={() => <Entrenar snapshot={snapshot} friends={social.overview?.friends ?? []} log={log} onAddActivity={training.add} onCompleteWorkout={actions.completeGuidedWorkout} onAddManualWorkout={actions.addManualWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />} />
             <Route
               exact
@@ -386,7 +400,11 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/tienda/guardados" render={() => <SavedProductsPage social={social} />} />
             <Route exact path="/social/tienda/anuncios" render={() => <AdsPage social={social} />} />
             <Route exact path="/aprende/:id" render={() => <LessonPage lessons={snapshot.lessons} onSave={actions.saveLesson} />} />
+            <Route exact path="/vitacoins" render={() => <CoinsPage />} />
             <Route exact path="/juegos" render={() => <GamesPage social={social} />} />
+            <Route exact path="/ajedrez" render={() => <SchoolPage social={social} />} />
+            <Route exact path="/ajedrez/partida/:id" render={() => <ReviewPage social={social} />} />
+            <Route exact path="/ajedrez/leccion/:id" render={() => <ChessLessonPage social={social} />} />
             <Route exact path="/juegos/partida/:id" render={() => <MatchPage social={social} />} />
             <Route exact path="/juegos/:game" render={() => <GamePage social={social} />} />
             <Route exact path="/juegos/:game/jugar" render={() => <SoloPage social={social} />} />

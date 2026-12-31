@@ -1,11 +1,10 @@
-import { GAME_IDS, type GameId, type Skill } from './core.js';
+import { GAME_IDS, type GameId, type GameOutcome, type Skill } from './core.js';
 
 /** Lo que lleva alguien en un juego. Lo cuenta el servidor. */
 export interface GameTally { game: GameId; played: number; wins: number; draws: number; points: number; streak: number; best: number | null; hard: number; friends: number }
 export interface GameStats { tallies: GameTally[]; points: number; week: number; /** Días seguidos con el reto diario resuelto. */ daily: number; dailyBest: number; /** Retos de hoy ya terminados. */ today?: Array<{ game: GameId; outcome: GameOutcome; seconds: number }> }
-export type GameOutcome = 'win' | 'draw' | 'loss';
 
-const BASE: Record<GameId, number> = { chess: 40, checkers: 25, stars: 30, line: 20, domino: 25, cards: 20, sudoku: 30, crossword: 30 };
+const BASE: Record<GameId, number> = { chess: 40, checkers: 25, stars: 30, line: 20, domino: 25, cards: 20, blackjack: 10, poker: 30, sudoku: 30, crossword: 30 };
 /** Puntos de una partida. Ganarle a una amistad vale como el nivel difícil, y con más gente en la mesa vale más. */
 export function gamePoints(game: GameId, outcome: GameOutcome, { level = null, rivals = 1, daily = false, hints = 0 }: { level?: Skill | null; rivals?: number; daily?: boolean; hints?: number }): number {
   const base = BASE[game] * (level ? ({ 1: 1, 2: 1.6, 3: 2.5 })[level] : 2.5);
@@ -44,6 +43,8 @@ export function gameTrophies({ tallies, points, dailyBest }: GameStats): GameTro
     { id: 'line', name: 'Cuatro seguidas', text: 'Gana 5 partidas de Cuatro en línea', tone: 'silver', game: 'line', have: of('line')?.wins ?? 0, need: 5 },
     { id: 'domino', name: 'Capicúa', text: 'Gana 5 partidas de dominó', tone: 'silver', game: 'domino', have: of('domino')?.wins ?? 0, need: 5 },
     { id: 'cards', name: '¡VITA!', text: 'Gana 5 partidas de VitaCards', tone: 'silver', game: 'cards', have: of('cards')?.wins ?? 0, need: 5 },
+    { id: 'blackjack', name: 'Veintiuno', text: 'Sal ganando de 5 mesas de blackjack', tone: 'silver', game: 'blackjack', have: of('blackjack')?.wins ?? 0, need: 5 },
+    { id: 'poker', name: 'Cara de póker', text: 'Sal ganando de 5 mesas de póker', tone: 'silver', game: 'poker', have: of('poker')?.wins ?? 0, need: 5 },
     { id: 'sudoku', name: 'Nueve por nueve', text: 'Resuelve 9 sudokus', tone: 'silver', game: 'sudoku', have: of('sudoku')?.wins ?? 0, need: 9 },
     { id: 'crossword', name: 'Buenas palabras', text: 'Resuelve 9 crucigramas', tone: 'silver', game: 'crossword', have: of('crossword')?.wins ?? 0, need: 9 },
   ];

@@ -61,7 +61,7 @@ export function FeedVideo({ src, poster, seconds, ratio, music, onPlaying, onOpe
   </div>;
 }
 
-export interface ReadyVideo { video: string; poster: string; preview: string; seconds: number; ratio: number }
+export interface ReadyVideo { video: string; poster: string; preview: string; seconds: number; ratio: number; /** El video ya recortado, para guardarlo como borrador. */ file: Blob }
 
 /** Recortar, quitar el sonido y subir. La portada es el primer cuadro del tramo elegido. */
 export function VideoDraft({ clip, onReady, onClose }: { clip: VideoClip | null; onReady(video: ReadyVideo): void; onClose(): void }) {
@@ -98,7 +98,7 @@ function Draft({ clip, onReady, onClose }: { clip: VideoClip; onReady(video: Rea
     const [cover] = await grabFrames(clip.url, [cut.start + .05], 1_280);
     const preview = cover.toDataURL('image/jpeg', .84);
     const [sent, poster] = await Promise.all([uploadVideo(clip, cut.start, cut.length, muted), uploadPhoto(preview)]);
-    onReady({ video: sent.path, poster, preview, seconds: Math.round(cut.length * 10) / 10, ratio });
+    onReady({ video: sent.path, file: sent.body, poster, preview, seconds: Math.round(cut.length * 10) / 10, ratio });
   });
   return <SheetFrame title="Tu video" onClose={onClose}>
     <div className="video-draft"><video ref={player} src={clip.url} playsInline style={{ aspectRatio: String(ratio) }} /><button type="button" className="media-round" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} aria-pressed={muted} onClick={() => setMuted(!muted)}><IonIcon icon={muted ? volumeMuteOutline : volumeHighOutline} /></button></div>

@@ -1,16 +1,15 @@
 import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
-import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, ellipsisHorizontal, folderOpenOutline, hourglassOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
+import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, ellipsisHorizontal, hourglassOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
 import { WeekReview } from '../components/WeekReview';
-import { COACH_VOICE_SECONDS, talksAboutWeight, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
+import { COACH_PHOTOS, COACH_VOICE_SECONDS, talksAboutWeight, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
 import { CoachOptions } from '../components/CoachOptions';
 import { RecordBar, VoicePlayer } from '../media/VoiceNote';
 import { uploadVoice, useVoiceNote, type Recording } from '../media/voice';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { clearCoachMessages, coachVoiceLink, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, hearCoachVoice, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
-import { pickNativePhoto, type NativePhotoSource } from '../services/nativeCamera';
 import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
 import { careContext, coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
 import { confirmsDraft } from '../services/confirmsDraft';
@@ -20,7 +19,10 @@ import type { WellnessReminder } from '../models/reminders';
 import { useEngagement } from '../state/useAchievements';
 import type { RestorableEntry } from '../state/useVitamate';
 import { COACH_LOOKS, useCoachLook, type CoachVoice } from '../state/coachLook';
-import { prepareFoodPhoto } from '../services/imageCompression';
+import { ChatCamera, type ChatMedia } from '../media/ChatCamera';
+import { PhotoViewer } from '../media/Zoom';
+import { CoachPhotos } from '../components/CoachPhotos';
+import { fitPhotos, isPhotoText, photoText } from '../services/coachPhotos';
 
 interface CoachProps {
   snapshot: VitamateSnapshot;
@@ -109,6 +111,9 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+  const [camera, setCamera] = useState<'camera' | 'library' | null>(null);
+  const openCamera = (from: 'camera' | 'library') => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCamera(from); };
+  const [viewing, setViewing] = useState<{ list: string[]; index: number } | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [voice, setVoice] = useCoachLook();
   const look = COACH_LOOKS[voice];
@@ -125,14 +130,12 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   current.current = snapshot;
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const conversationRef = useRef<HTMLElement>(null);
-  const photoAlbumRef = useRef<HTMLInputElement>(null);
-  const photoCameraRef = useRef<HTMLInputElement>(null);
-  const photoFileRef = useRef<HTMLInputElement>(null);
   const documentRef = useRef<HTMLInputElement>(null);
   const lastMessage = messages[messages.length - 1];
   const opening = !lastMessage || Date.now() - Date.parse(lastMessage.createdAt) > QUIET_MS;
   const suggestions = busy || pendingRecord ? [] : quickReplies.length ? quickReplies : messages[messages.length - 1]?.metadata?.week ? WEEK_REPLIES.map((reply) => translate(reply)) : opening ? coachSuggestions(snapshot) : [];
   const startFresh = () => {
+    setStuck(null);
     setPendingQueue([]);
     setLastActions([]);
     setQuickReplies([]);
@@ -533,7 +536,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
     options?: {
       appendUser?: boolean;
       history?: CoachChatMessage[];
-      attachment?: string | { filename: string; mimeType: 'application/pdf'; dataUrl: string };
+      attachment?: { filename: string; mimeType: 'application/pdf'; dataUrl: string };
       voice?: VoiceNote;
     },
   ): Promise<string | null> => {
@@ -610,55 +613,39 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
   };
   const note = useVoiceNote({ limit: COACH_VOICE_SECONDS, onDone: (recording) => void sendVoice(recording), onError: setError });
 
-  const processPhoto = async (preview: string) => {
-    if (preview.length > 7_500_000) return setError('La imagen debe pesar menos de 5.5 MB.');
-    const photoMessage: CoachChatMessage = {
-      id: createId(),
-      role: 'user',
-      content: '📷 Foto enviada a VITACOACH',
-      createdAt: new Date().toISOString(),
-    };
-    appendMessages([photoMessage]);
+  // Lo recién enviado se ve desde aquí; lo de antes, con un enlace.
+  const sentPhotos = useRef(new Map<string, string[]>());
+  const [stuck, setStuck] = useState<{ message: CoachChatMessage; photos: string[] } | null>(null);
+  const deliverPhotos = async (message: CoachChatMessage, photos: string[]) => {
+    setStuck(null);
     setLastActions([]);
     setQuickReplies([]);
     setBusy(true);
     setError('');
     try {
-      const prompt = 'Te mando esta foto. Mira qué es y ayúdame con ella: si es comida, ejercicio ya hecho o una báscula, prepáralo como registro.';
-      const reply = await sendCoachMessage(context(prompt), messages, prompt, preview, photoMessage, snapshot.coachMemories, temporary);
-      await stageReply(reply, photoMessage.id, 'photo', preview);
-      appendMessages([
-        reply.assistantMessage ?? {
-          id: createId(),
-          role: 'assistant',
-          content: reply.response,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+      const prompt = message.content === photoText(photos.length)
+        ? 'Te mando esta foto. Mira qué es y ayúdame con ella: si es comida, ejercicio ya hecho o una báscula, prepáralo como registro.'
+        : message.content;
+      const reply = await sendCoachMessage(context(prompt), messages.filter(({ id }) => id !== message.id), prompt, await fitPhotos(photos), message, snapshot.coachMemories, temporary);
+      if (reply.photos?.length && !temporary) onMergeMessages([{ ...message, metadata: { source: 'TEXT', photos: reply.photos } }]);
+      await stageReply(reply, message.id, 'photo', photos[0]);
+      appendMessages([reply.assistantMessage ?? { id: createId(), role: 'assistant', content: reply.response, createdAt: new Date().toISOString() }]);
       if (!temporary) onApplyMemoryUpdates(reply.memoryUpdates ?? []);
-    } catch (unknownError) {
-      setError(unknownError instanceof Error ? unknownError.message : 'No pudimos analizar la foto.');
+    } catch (reason) {
+      setStuck({ message, photos });
+      setError(reason instanceof Error ? reason.message : 'No pudimos mandar la foto.');
     } finally {
       setBusy(false);
     }
   };
-
-  const handlePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (file.size > 18_000_000) return setError('La imagen debe pesar menos de 18 MB.');
-    try { await processPhoto(await prepareFoodPhoto(file)); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir esa foto. Prueba con otra.'); }
-  };
-
-  const handleNativePhoto = async (source: NativePhotoSource) => {
-    setError('');
-    try {
-      const preview = await pickNativePhoto(source);
-      if (preview) await processPhoto(preview);
-    } catch (unknownError) {
-      if (!String(unknownError).toLocaleLowerCase('es-MX').includes('cancel')) setError(unknownError instanceof Error ? unknownError.message : 'No pudimos abrir la cámara.');
-    }
+  const sendPhotos = ({ photos, body }: ChatMedia) => {
+    setCamera(null);
+    if (busy || !photos.length) return;
+    const message: CoachChatMessage = { id: createId(), role: 'user', content: body || photoText(photos.length), createdAt: new Date().toISOString() };
+    sentPhotos.current.set(message.id, photos);
+    setDraft('');
+    appendMessages([message]);
+    void deliverPhotos(message, photos);
   };
 
   const confirmPendingRecord = async () => {
@@ -737,9 +724,6 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
         <button type="button" className="coach-tool-button" disabled={busy} aria-label={english ? 'Attach' : 'Adjuntar foto o estudio'} onClick={() => setPhotoPickerOpen(true)}>
           <IonIcon icon={add} />
         </button>
-        <input ref={photoCameraRef} hidden type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => void handlePhoto(event)} />
-        <input ref={photoAlbumRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void handlePhoto(event)} />
-        <input ref={photoFileRef} hidden type="file" accept="image/*" onChange={(event) => void handlePhoto(event)} />
         <input ref={documentRef} hidden type="file" accept="application/pdf" onChange={(event) => void handleHealthDocument(event)} />
         <div className="coach-field">
           <textarea
@@ -764,9 +748,10 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
               <IonIcon icon={arrowUp} />
             </button>
           ) : (
+            <><button type="button" className="coach-mic" disabled={busy} aria-label="Cámara y fotos" onClick={() => openCamera('camera')}><IonIcon icon={cameraOutline} /></button>
             <button type="button" className="coach-mic" disabled={busy || Boolean(hearing)} aria-label="Grabar nota de voz" onPointerDown={note.press} onClick={(event) => { if (event.detail === 0) void note.start(); }}>
               <IonIcon icon={micOutline} />
-            </button>
+            </button></>
           )}
         </div>
       </form>}
@@ -831,7 +816,9 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
                     {message.role === 'assistant' && messages[index + 1]?.role !== 'assistant' && <img className="coach-face" src={look.small} alt="" />}
                     <div>
                       {message.metadata?.voice && <VoicePlayer note={message.metadata.voice} link={() => voiceSource(message.metadata!.voice!.clip)} />}
-                      <p>{message.content}</p>
+                      <CoachPhotos photos={message.metadata?.photos} fresh={sentPhotos.current.get(message.id)} onOpen={(list, index) => setViewing({ list, index })} />
+                      {!((message.metadata?.photos || sentPhotos.current.has(message.id)) && isPhotoText(message.content)) && <p>{message.content}</p>}
+                      {stuck?.message.id === message.id && <p className="coach-hearing"><button type="button" onClick={() => void deliverPhotos(stuck.message, stuck.photos)}>Reintentar</button></p>}
                     </div>
                   </article>
                   {message.metadata?.week && <WeekReview week={message.metadata.week} adult={talksAboutWeight(profile)} />}
@@ -909,6 +896,8 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
         </main>
       </IonContent>
       <IonFooter className="coach-input-footer">{composer}</IonFooter>
+      <ChatCamera open={camera !== null} library={camera === 'library'} stills={COACH_PHOTOS} name="VITACOACH" canOnce={false} caption={draft} onClose={() => setCamera(null)} onSend={sendPhotos} />
+      <PhotoViewer photo={viewing ? viewing.list[viewing.index] : null} alt="Foto del chat" place={viewing && viewing.list.length > 1 ? { index: viewing.index, count: viewing.list.length, onStep: (by) => setViewing((now) => now && { ...now, index: Math.max(0, Math.min(now.list.length - 1, now.index + by)) }) } : undefined} onClose={() => setViewing(null)} />
       <IonActionSheet
         isOpen={photoPickerOpen}
         onDidDismiss={() => setPhotoPickerOpen(false)}
@@ -917,23 +906,12 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           {
             text: 'Tomar foto',
             icon: cameraOutline,
-            handler: () => {
-              if (isNativeIos) void handleNativePhoto('camera');
-              else photoCameraRef.current?.click();
-            },
+            handler: () => { window.setTimeout(() => openCamera('camera'), 250); },
           },
           {
-            text: 'Elegir del álbum',
+            text: 'Elegir fotos',
             icon: imagesOutline,
-            handler: () => {
-              if (isNativeIos) void handleNativePhoto('photos');
-              else photoAlbumRef.current?.click();
-            },
-          },
-          {
-            text: 'Elegir archivo de imagen',
-            icon: folderOpenOutline,
-            handler: () => photoFileRef.current?.click(),
+            handler: () => { window.setTimeout(() => openCamera('library'), 250); },
           },
           {
             text: 'Estudio de laboratorio en PDF',

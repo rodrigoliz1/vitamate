@@ -21,6 +21,7 @@ import { moderationRoutes } from './routes/moderation.js';
 import { callRoutes } from './routes/calls.js';
 import { shopRoutes } from './routes/shop.js';
 import { liveRoutes } from './routes/live.js';
+import { coinRoutes } from './routes/coins.js';
 import { gameRoutes } from './routes/games.js';
 import { discoverRoutes } from './routes/discover.js';
 import { togetherRoutes } from './routes/together.js';
@@ -122,6 +123,7 @@ export async function buildApp(options: { logger?: boolean } = {}) {
   await app.register(shopRoutes);
   await app.register(liveRoutes);
   await app.register(gameRoutes);
+  await app.register(coinRoutes);
   await app.register(discoverRoutes);
   await app.register(linkRoutes);
   return app;

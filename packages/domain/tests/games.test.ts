@@ -69,7 +69,7 @@ describe('partidas completas entre bots', () => {
     const long = game === 'chess' ? 1 : 12;
     for (let round = 0; round < long; round += 1) {
       const seats = game === 'domino' || game === 'cards' ? 2 + round % 4 : 2;
-      const goal = game === 'domino' && round % 3 === 0 ? 50 : 0;
+      const goal = game === 'domino' && round % 3 === 0 ? 50 : game === 'blackjack' ? 10 : 0;
       const random = seeded(round * 97 + 5);
       let state: AnyState = engine.start(seats, round, goal);
       const moves: Array<[number, AnyMove]> = [];

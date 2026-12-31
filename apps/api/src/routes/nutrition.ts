@@ -5,9 +5,10 @@ import { FalMealMediaProvider } from '../providers/falMealMedia.js';
 import { requireSupabase, supabaseAdmin } from '../services/supabase.js';
 import { requireAdmin, requireUser } from '../services/auth.js';
 import { requirePremium } from '../repositories/billingRepository.js';
+import { allowPersistentRequest } from '../services/rateLimit.js';
+import { adviseDish, dishRequestSchema } from '../services/dishAdvisor.js';
 
 const fal = new FalMealMediaProvider();
-
 
 export async function nutritionRoutes(app: FastifyInstance) {
   app.get('/v1/nutrition/meal-images', async (request) => {
@@ -17,6 +18,14 @@ export async function nutritionRoutes(app: FastifyInstance) {
     const { data, error } = await requireSupabase().from('meal_media').select('recipe_key,public_url').eq('status', 'ready');
     if (error) throw error;
     return { images: Object.fromEntries((data ?? []).filter((row) => row.public_url).map((row) => [row.recipe_key, row.public_url])) };
+  });
+
+  /** Un platillo que le gusta: cuánto aporta y una versión que quepa mejor en su plan. No guarda nada. */
+  app.post('/v1/nutrition/dish', async (request, reply) => {
+    const { userId } = await requireUser(request);
+    await requirePremium(userId);
+    if (!await allowPersistentRequest(`dish:${userId}`, 8)) return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de pedir otra idea.' });
+    return { proposal: await adviseDish(userId, dishRequestSchema.parse(request.body)) };
   });
 
   app.post('/v1/admin/nutrition/generate-meal-image', async (request) => {

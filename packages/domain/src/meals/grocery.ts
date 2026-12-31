@@ -32,6 +32,8 @@ export function buildWeeklyGroceryList(plan: WeeklyMealPlan, choices: Record<str
   };
   for (const day of plan.days) if (day.dateKey >= from) for (const slot of day.plan.meals) {
     const option = slot.options[choices[slot.id] ?? slot.selectedOptionIndex ?? 0];
+    // Lo que se compra hecho no va al súper.
+    if (option.place) continue;
     option.ingredients.forEach((ingredient, index) => {
       // Si alguien cambió la receta sin actualizar esto, manda el texto.
       const item = option.items?.length === option.ingredients.length ? option.items[index] : null;

@@ -35,7 +35,7 @@ const SYNONYMS: Array<[RegExp, string]> = [
   [/\btomates?\b|\btomato/i, 'jitomate'], [/c[ií]tricos?|citrus/i, 'limón'], [/legumin|legumbre|legume/i, 'frijoles garbanzos lentejas soya edamame ejotes cacahuate'],
   [/hongos?|\bsetas?\b|fungi/i, 'champiñón'], [/repollo/i, 'col'], [/picante|spicy/i, 'chile chipotle'], [/\baves?\b|poultry/i, 'pollo pavo'],
 ];
-const expand = (notes: readonly string[] = []) => notes.flatMap((note) => [note, ...SYNONYMS.filter(([words]) => words.test(note)).map(([, extra]) => extra)]);
+export const foodWords = (notes: readonly string[] = []) => notes.flatMap((note) => [note, ...SYNONYMS.filter(([words]) => words.test(note)).map(([, extra]) => extra)]);
 
 /** Alergias y tipo de alimentación: nunca se flexibilizan. */
 export function isSafeRecipe(recipe: Recipe, profile: UserProfile, allergens: Set<Allergen> = allergensFrom(profile.allergies ?? [])): boolean {
@@ -44,13 +44,13 @@ export function isSafeRecipe(recipe: Recipe, profile: UserProfile, allergens: Se
     omnivore: [], other: [], pescatarian: ['meat'], vegetarian: ['meat', 'fish'], vegan: ['meat', 'fish', 'egg', 'dairy', 'honey'],
   };
   if (foods.some(({ source, allergens: own }) => banned[profile.dietaryPattern].includes(source) || own.some((item) => allergens.has(item)))) return false;
-  const notes = expand(profile.allergies);
+  const notes = foodWords(profile.allergies);
   return !mentions(notes, ...foods.map(({ name }) => name), ...(recipe.seasonings ? [recipe.seasonings] : []));
 }
 
-function candidatesFor(mealType: MealType, profile: UserProfile, needed: number): Recipe[] {
+export function candidatesFor(mealType: MealType, profile: UserProfile, needed: number): Recipe[] {
   const allergens = allergensFrom(profile.allergies ?? []);
-  const dislikes = expand(profile.dislikedFoods);
+  const dislikes = foodWords(profile.dislikedFoods);
   const minutes = Math.max(5, profile.availableCookingMinutes ?? 30);
   const safe = RECIPES.filter((recipe) => isSafeRecipe(recipe, profile, allergens));
   const typed = safe.filter((recipe) => recipe.mealTypes.includes(mealType));
@@ -70,14 +70,14 @@ function candidatesFor(mealType: MealType, profile: UserProfile, needed: number)
 
 // ---------- Metas por comida ----------
 type Ready = { calories: number; proteinG: number; carbohydratesG: number; fatG: number };
-const KEYS = ['calories', 'proteinG', 'carbohydratesG', 'fatG'] as const;
-const readyTarget = (target: NutritionTarget | null): Ready | null =>
+export const MACRO_KEYS = ['calories', 'proteinG', 'carbohydratesG', 'fatG'] as const;
+export const readyTarget = (target: NutritionTarget | null): Ready | null =>
   target?.status === 'calculated' && target.calories !== null && target.proteinG !== null && target.carbohydratesG !== null && target.fatG !== null
     ? { calories: target.calories, proteinG: target.proteinG, carbohydratesG: target.carbohydratesG, fatG: target.fatG } : null;
 
 function slotTargets(target: Ready, shares: number[]): DailyNutritionSummary[] {
   const left = { ...target };
-  return shares.map((share, index) => Object.fromEntries(KEYS.map((key) => {
+  return shares.map((share, index) => Object.fromEntries(MACRO_KEYS.map((key) => {
     const value = index === shares.length - 1 ? left[key] : Math.round(target[key] * share);
     left[key] -= value;
     return [key, value];
@@ -86,7 +86,7 @@ function slotTargets(target: Ready, shares: number[]): DailyNutritionSummary[] {
 
 // ---------- La semana ----------
 /** Fruta de acompañamiento que sí puede comer y no le disgusta. */
-function fruitFor(profile: UserProfile): (foodId: string) => boolean {
+export function fruitFor(profile: UserProfile): (foodId: string) => boolean {
   const avoid = [...(profile.allergies ?? []), ...(profile.dislikedFoods ?? [])];
   return (foodId) => !mentions(avoid, foodById(foodId)!.name, 'fruta');
 }
@@ -101,7 +101,7 @@ const REPEAT: Record<MealType, number> = { breakfast: 5, lunch: 24, dinner: 18, 
 const NEXT_DAY: Record<MealType, number> = { breakfast: 10, lunch: 40, dinner: 40, snack: 5 };
 
 function rate(recipe: Recipe, portion: Portion, profile: UserProfile, seed: string): number {
-  const likes = expand(profile.favoriteFoods);
+  const likes = foodWords(profile.favoriteFoods);
   const foods = recipeFoods(recipe).map(({ name }) => name);
   return 100 - portion.error * 55
     + (likes.length && mentions(likes, recipe.name, ...foods) ? 16 : 0)
@@ -268,12 +268,12 @@ export function generateWeeklyMealPlan(profile: UserProfile, target: NutritionTa
       const meals: Array<Omit<DailyMealPlanSlot, 'id'>> = [];
       order.forEach((decision, position) => {
         const pending = order.slice(position).reduce((sum, { slot }) => sum + shares[slot], 0);
-        const aim = Object.fromEntries(KEYS.map((key) => [key, Math.max(1, (left[key] * shares[decision.slot]) / pending)])) as unknown as DailyNutritionSummary;
+        const aim = Object.fromEntries(MACRO_KEYS.map((key) => [key, Math.max(1, (left[key] * shares[decision.slot]) / pending)])) as unknown as DailyNutritionSummary;
         const second = alternativeFor(decision, today, seen, tight, prices);
         today.add(second.recipe.id);
         seen.set(second.recipe.id, (seen.get(second.recipe.id) ?? 0) + 1);
         const options = [decision.choices[decision.picked].recipe, second.recipe].map((recipe) => optionFromPortion(recipe, decision.mealType, fitPortion(recipe, aim, fruit), prices, imageUrls[recipe.id] ?? null)) as [MealPlanOption, MealPlanOption];
-        for (const key of KEYS) left[key] -= options[0][key];
+        for (const key of MACRO_KEYS) left[key] -= options[0][key];
         const label = decision.mealType === 'snack' && types.indexOf('snack') !== decision.slot ? (decision.slot > types.indexOf('dinner') ? 'Colación nocturna' : 'Colación tarde') : LABELS[decision.mealType];
         meals[decision.slot] = { label, mealType: decision.mealType, target: targets[decision.slot], options, selectedOptionIndex: 0 };
       });

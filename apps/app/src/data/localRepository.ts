@@ -17,7 +17,7 @@ import { generateStarterWorkoutPlan, INTIMACY_OFF, type
   WeightEntry,
   WorkoutPlan,
   WorkoutSession,
-  WeeklyMealPlan,
+  FavoriteDish, WeeklyMealPlan,
 } from '@vitamate/domain';
 import { buildMenu, KEPT_MENUS, needsMenu, withMenu } from '../state/menu';
 import type { ReminderLog, WellnessReminder } from '../models/reminders';
@@ -69,6 +69,8 @@ export interface VitamateSnapshot {
   reminders: WellnessReminder[];
   reminderLogs: ReminderLog[];
   mealPlans: WeeklyMealPlan[];
+  /** Platillos que le gustan: los que entran al plan van una vez por semana. */
+  favoriteDishes: FavoriteDish[];
   habits: Habit[];
   lessons: LessonState[];
   habitLogs: HabitLog[];
@@ -103,6 +105,7 @@ const EMPTY: VitamateSnapshot = {
   reminders: [],
   reminderLogs: [],
   mealPlans: [],
+  favoriteDishes: [],
   habits: [],
   lessons: [],
   habitLogs: [],
@@ -148,7 +151,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
   const legacyPlan = !value.workoutPlan || value.workoutPlan.version !== 'progressive-1.2.0' || value.workoutPlan.days.some((day) => day.exercises.some((exercise) => !exercise.slug || !Array.isArray(exercise.instructions)));
   let mealPlans = normalizeMealPlans(value.mealPlans);
   if (profile && value.nutritionTarget && needsMenu(mealPlans)) {
-    mealPlans = withMenu(mealPlans, buildMenu(profile, value.nutritionTarget, mealPlans, value.meals));
+    mealPlans = withMenu(mealPlans, buildMenu(profile, value.nutritionTarget, mealPlans, value.meals, new Date(), value.favoriteDishes));
   }
   return {
     ...EMPTY,
@@ -172,6 +175,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
     quits: value.quits ?? [],
     quitEvents: value.quitEvents ?? [],
     intimacy: value.intimacy ?? [],
+    favoriteDishes: value.favoriteDishes ?? [],
     mealPlans: mealPlans.slice(-KEPT_MENUS),
     engagement: { ...EMPTY.engagement, ...value.engagement },
     preferences: { ...EMPTY.preferences, ...value.preferences, intimacy: { ...INTIMACY_OFF, ...value.preferences?.intimacy } },
@@ -181,7 +185,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
 
 export const browserLocalRepository = {
   empty(): VitamateSnapshot {
-    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], mealPlans: [], habits: [], lessons: [], habitLogs: [], quits: [], quitEvents: [], intimacy: [], engagement: { trophies: {}, goals: [], level: 1 } };
+    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], mealPlans: [], favoriteDishes: [], habits: [], lessons: [], habitLogs: [], quits: [], quitEvents: [], intimacy: [], engagement: { trophies: {}, goals: [], level: 1 } };
   },
   load(): VitamateSnapshot {
     if (typeof window === 'undefined') return EMPTY;

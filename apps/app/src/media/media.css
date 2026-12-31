@@ -447,3 +447,76 @@
 .chat-shots button { position: relative; flex: 0 0 auto; width: 52px; height: 52px; padding: 0; overflow: hidden; border: 0; border-radius: 9px; color: white; background: none; opacity: .7; }
 .chat-shots [aria-selected='true'] { opacity: 1; box-shadow: 0 0 0 2px var(--brand-lime); }
 .chat-shots button ion-icon { position: absolute; inset: 0; margin: auto; padding: 14px; background: rgba(0, 0, 0, .42); font-size: 1.5rem; }
+.studio-ask .is-main { color: #101214; background: var(--brand-lime); }
+
+/* ---------- Crear: una cámara para todo ---------- */
+.create-stage { position: relative; flex: 0 0 auto; overflow: hidden; border-radius: 18px; }
+.create-live { position: absolute; overflow: hidden; pointer-events: none; transition: left 300ms var(--glide), top 300ms var(--glide), width 300ms var(--glide), height 300ms var(--glide), opacity 200ms; }
+.create-live.is-away { opacity: 0; }
+.create-stage .camera-zoom, .create-stage .camera-start { z-index: 2; }
+.create-stage > ion-spinner { z-index: 3; }
+.create-stage > .studio-note { bottom: 74px; }
+.create-door { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 32px; background: rgba(11, 13, 14, .5); text-align: center; pointer-events: none; animation: fade 200ms ease-out; }
+.create-door :is(h2, p) { max-width: 300px; margin: 0; text-wrap: balance; }
+.create-door h2 { font-size: 1.75rem; letter-spacing: -.02em; }
+.is-create .studio-top { align-items: center; }
+.is-create .studio-top .media-round.is-on { color: #101214; background: var(--brand-lime); }
+.create-gap { width: 44px; }
+.create-drafts { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; color: white; font-size: .875rem; font-weight: 650; }
+.create-drafts b { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; color: #101214; background: var(--brand-lime); font-size: .75rem; }
+.create-tools { position: absolute; z-index: 4; top: calc(var(--safe-top) + 84px); left: 12px; display: grid; gap: 12px; animation: fade 200ms ease-out; }
+.create-tools button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; color: white; background: none; font-size: .9375rem; font-weight: 650; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+.create-tools i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(16, 18, 20, .5); font-size: 1.375rem; transition: transform var(--press), background-color 180ms; }
+.create-tools button:active i { transform: scale(.92); }
+/* Los nombres se leen al llegar y luego dejan ver la foto. */
+.is-collage .create-tools span { animation: hint 4s ease-out forwards; }
+.create-tools .create-ratio { font-size: .8125rem; font-style: normal; }
+.create-tools svg, .collage-layouts svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.create-foot { position: relative; z-index: 4; display: grid; padding-bottom: calc(var(--safe-bottom) + 4px); }
+.create-foot .camera-bar { width: min(100%, 460px); padding: 8px 12px 2px; }
+.create-foot .media-round:disabled { opacity: .3; }
+.create-next { grid-column: 2 / 5; min-width: 168px; min-height: 54px; margin: 15px 0; padding: 0 26px; border: 0; border-radius: 27px; color: #101214; background: var(--brand-lime); font-size: 1.0625rem; font-weight: 700; transition: transform var(--press); animation: fade-up 240ms var(--glide); }
+.camera-bar:has(.create-next) > span { display: none; }
+.camera-bar:has(.create-next) > :last-child:not(.create-next) { grid-column: 5; }
+.create-next:active, .create-go:active { transform: scale(.95); }
+.create-next:disabled { opacity: .4; }
+.create-go { display: grid; place-items: center; width: 72px; height: 72px; margin: 6px; border: 0; border-radius: 50%; color: white; background: #f0503c; font-size: 2rem; transition: transform var(--press); }
+.create-go.is-moment { color: #101214; background: var(--brand-lime); }
+.create-modes { width: 100%; height: 48px; overflow: hidden; touch-action: none; mask-image: linear-gradient(90deg, transparent, #000 18% 82%, transparent); transition: opacity 160ms; }
+.create-modes.is-hidden { opacity: 0; pointer-events: none; }
+.create-modes > div { position: relative; display: flex; width: max-content; transition: transform 320ms var(--glide); }
+.create-modes > .is-dragging { transition: none; }
+.create-modes button { min-height: 48px; padding: 0 13px; border: 0; color: rgba(255, 255, 255, .62); background: none; font-size: .9375rem; font-weight: 700; letter-spacing: .01em; white-space: nowrap; transition: color 200ms; }
+.create-modes [aria-selected='true'] { color: white; }
+.collage { position: absolute; overflow: hidden; touch-action: none; transition: background-color 200ms; }
+.collage-cell { position: absolute; overflow: hidden; background: #000; cursor: grab; }
+.collage-cell.is-empty { display: grid; place-items: center; color: rgba(255, 255, 255, .5); background: #2a2f32; font-size: 1.5rem; font-weight: 700; cursor: pointer; }
+.collage-cell canvas { position: absolute; top: 50%; left: 50%; max-width: none; pointer-events: none; }
+.collage-cell::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--brand-lime); border-radius: inherit; opacity: 0; pointer-events: none; transition: opacity 140ms; }
+.collage-cell:is(.is-chosen, :focus-visible)::after { opacity: 1; }
+.collage.is-swapping .collage-cell:not(.is-chosen) { opacity: .8; }
+.collage-layouts, .collage-actions { position: absolute; right: 0; bottom: 100%; left: 0; display: flex; gap: 8px; padding: 10px 14px; overflow-x: auto; scrollbar-width: none; animation: fade-up 220ms var(--glide); }
+.collage-layouts { background: linear-gradient(transparent, rgba(11, 13, 14, .86) 40%); }
+.collage-layouts::-webkit-scrollbar { display: none; }
+.collage-layouts button { display: grid; flex: 0 0 auto; place-items: center; width: 50px; height: 50px; border: 0; border-radius: 14px; color: white; background: rgba(40, 45, 48, .9); transition: transform var(--press); }
+.collage-layouts [aria-checked='true'] { color: #101214; background: var(--brand-lime); }
+.collage-layouts button:active { transform: scale(.94); }
+.collage-actions { justify-content: center; }
+.collage-layouts + .collage-actions { bottom: calc(100% + 70px); }
+.collage-actions :is(button, span) { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; color: white; background: rgba(16, 18, 20, .82); font-size: .9375rem; font-weight: 650; }
+
+/* La cámara asoma mientras se desliza desde la orilla */
+.camera-peek { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; color: white; background: #0b0d0e; font-size: 2.5rem; transform: translateX(-100%); pointer-events: none; will-change: transform; }
+.camera-peek.is-settling { transition: transform 260ms var(--glide); }
+
+.draft-list .settings-row { gap: 4px; padding-right: 6px; }
+.draft-list .settings-row > button:first-child { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; color: inherit; background: none; text-align: left; }
+.draft-list .social-setting { flex: 1; min-width: 0; }
+.draft-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft-thumb { display: grid; flex: 0 0 auto; place-items: center; width: 48px; height: 64px; overflow: hidden; border-radius: 12px; color: var(--vita-muted); background: var(--fill); font-size: 1.375rem; }
+.draft-thumb img { width: 100%; height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { .create-live, .create-modes > div { transition: none; } .create-next, .collage-layouts, .collage-actions { animation: none; } }
+.drafts-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-bottom: 12px; padding: 0 16px; border: 0; border-radius: 18px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 600; text-align: left; transition: transform var(--press); }
+.drafts-row:active { transform: scale(.985); }
+.drafts-row span { flex: 1; }
+.drafts-row ion-icon { color: var(--vita-muted); font-size: 1.25rem; }

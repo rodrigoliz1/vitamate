@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type LessonState, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, keepBase, reconcileCloudSnapshot, syncHistory } from '../services/cloudRepository';
@@ -12,7 +12,7 @@ import { isCancelled, loadBillingOffers, loadVoiceOffers, manageSubscription, na
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
 import type { WellnessReminder } from '../models/reminders';
 import { useToday } from './today';
-import { buildMenu, needsMenu, withMenu } from './menu';
+import { buildMenu, menuWithDishes, needsMenu, withMenu } from './menu';
 import { notificationPermission, syncReminderNotifications } from '../services/reminders';
 import { clearInbox, closeInbox } from '../services/inbox';
 import { setCoachNotices, syncEngagementNotices } from '../services/engagementNotices';
@@ -306,7 +306,7 @@ export function useVitamate() {
   const today = useToday();
   useEffect(() => {
     if (cloudSnapshotReady && snapshot.profile && snapshot.nutritionTarget && needsMenu(snapshot.mealPlans)) {
-      update((current) => current.profile && needsMenu(current.mealPlans) ? { ...current, mealPlans: withMenu(current.mealPlans, buildMenu(current.profile, current.nutritionTarget, current.mealPlans, current.meals)) } : current);
+      update((current) => current.profile && needsMenu(current.mealPlans) ? { ...current, mealPlans: withMenu(current.mealPlans, buildMenu(current.profile, current.nutritionTarget, current.mealPlans, current.meals, new Date(), current.favoriteDishes)) } : current);
     }
   }, [cloudSnapshotReady, snapshot.mealPlans, snapshot.nutritionTarget, snapshot.profile, today, update]);
 
@@ -612,7 +612,7 @@ export function useVitamate() {
     (input: UserProfile) => {
       const profile = matchRoutine(input, latestSnapshot.current.profile);
       const nutritionTarget = calculateNutritionTarget(profile);
-      const newPlan = buildMenu(profile, nutritionTarget, latestSnapshot.current.mealPlans, latestSnapshot.current.meals);
+      const newPlan = buildMenu(profile, nutritionTarget, latestSnapshot.current.mealPlans, latestSnapshot.current.meals, new Date(), latestSnapshot.current.favoriteDishes);
       update((current) => ({
         ...current,
         profile,
@@ -638,7 +638,7 @@ export function useVitamate() {
         }
         const profile = matchRoutine(merged, current.profile);
         const nutritionTarget = calculateNutritionTarget(profile);
-        const menu = touched(MENU_CHANGES) ? buildMenu(profile, nutritionTarget, current.mealPlans, current.meals) : null;
+        const menu = touched(MENU_CHANGES) ? buildMenu(profile, nutritionTarget, current.mealPlans, current.meals, new Date(), current.favoriteDishes) : null;
         return {
           ...current, profile, nutritionTarget,
           workoutPlan: touched(WORKOUT_CHANGES) ? generateStarterWorkoutPlan(profile) : current.workoutPlan,
@@ -725,6 +725,13 @@ export function useVitamate() {
     },
     [update],
   );
+
+  /** Guarda la lista de platillos y acomoda la semana en curso con ella. */
+  const saveFavoriteDishes = useCallback((change: (dishes: FavoriteDish[]) => FavoriteDish[]) => update((current) => {
+    const favoriteDishes = change(current.favoriteDishes).slice(-FAVORITE_LIMIT);
+    const menu = current.profile ? menuWithDishes(current.profile, current.nutritionTarget, current.mealPlans, current.meals, favoriteDishes) : null;
+    return { ...current, favoriteDishes, mealPlans: menu ? withMenu(current.mealPlans, menu) : current.mealPlans };
+  }), [update]);
 
   const selectMealPlanOption = useCallback(
     (slotId: string, optionIndex: 0 | 1) => {
@@ -1395,6 +1402,7 @@ export function useVitamate() {
     deleteGoal,
     recordAchievements,
     selectMealPlanOption,
+    saveFavoriteDishes,
     replaceMealPlanOption,
     replaceMealPlanIngredient,
     addMeal,

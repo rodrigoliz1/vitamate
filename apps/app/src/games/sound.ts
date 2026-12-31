@@ -21,10 +21,11 @@ function note(frequency: number, at: number, length: number, volume: number, typ
   sound.start(start);
   sound.stop(start + length);
 }
-type Effect = 'place' | 'take' | 'slide' | 'card' | 'bad' | 'turn' | 'win' | 'lose' | 'tick';
+type Effect = 'place' | 'take' | 'slide' | 'card' | 'bad' | 'turn' | 'win' | 'lose' | 'tick' | 'chip';
 const PLAY: Record<Effect, () => void> = {
   place: () => { note(420, 0, .07, .16, 'triangle', 180); }, take: () => { note(300, 0, .09, .2, 'triangle', 110); note(620, .04, .06, .08, 'triangle', 300); }, slide: () => { note(260, 0, .09, .08, 'sine', 340); },
   card: () => { note(900, 0, .05, .06, 'triangle', 420); note(300, .03, .06, .08, 'triangle', 160); }, bad: () => { note(170, 0, .16, .12, 'triangle', 130); }, turn: () => { note(660, 0, .12, .07); note(880, .1, .18, .07); },
+  chip: () => { note(2100, 0, .04, .05, 'triangle', 1500); note(2600, .045, .05, .04, 'triangle', 1900); },
   win: () => { [523, 659, 784, 1047].forEach((tone, index) => note(tone, index * .11, .4, .12)); }, lose: () => { note(392, 0, .3, .1); note(330, .18, .45, .1); }, tick: () => { note(720, 0, .035, .06, 'triangle'); },
 };
 export function sound(effect: Effect): void {

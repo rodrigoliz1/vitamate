@@ -29,7 +29,7 @@ function classifyEnglish(message: string, history: Array<{ role: 'user' | 'assis
 
 export function classifyCoachTask(message: string, attachment: CoachAttachment = {}, history: Array<{ role: 'user' | 'assistant'; content: string }> = []): CoachTask {
   let text = normalize(message);
-  if (attachment.imageDataUrl) return 'photo_log';
+  if (attachment.images?.length) return 'photo_log';
   // Confirmaciones breves como “regístralo” dependen de la última descripción
   // hecha por el usuario. Sólo retomamos texto del usuario, nunca una inferencia
   // del asistente, y únicamente para escoger el esquema de acción.

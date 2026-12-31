@@ -38,7 +38,7 @@ export class CoachOrchestrator {
   }): Promise<CoachOrchestrationResult> {
     const hint = classifyIntentHint(input.message);
     // Lo directo sólo atiende frases simples; cualquier matiz lo lee el modelo.
-    const direct = !input.attachment?.imageDataUrl && !input.attachment?.document && isPlainRecord(input.message);
+    const direct = !input.attachment?.images?.length && !input.attachment?.document && isPlainRecord(input.message);
     const batch = !direct
       ? null
       : await tryDeterministicCoachBatch(
@@ -78,7 +78,7 @@ export class CoachOrchestrator {
     const actions = await Promise.all((reply.actions ?? []).map(async (action) => {
       if (action.type !== 'log_meal' || !action.meal) return action;
       const extracted = action.meal;
-      const sourced = input.attachment?.imageDataUrl ? null : await recalculateMealFromSources({
+      const sourced = input.attachment?.images?.length ? null : await recalculateMealFromSources({
         description: extracted.name,
         mealType: extracted.mealType,
         occurredAt: extracted.occurredAt,

@@ -15,6 +15,7 @@ export * from './engagement/followUp.js';
 export * from './engagement/notices.js';
 export * from './habits.js';
 export * from './quitting.js';
+export * from './coins.js';
 export * from './social.js';
 export * from './network.js';
 export * from './shop.js';
@@ -25,6 +26,7 @@ export * from './meals/recipes.js';
 export * from './meals/portions.js';
 export * from './meals/planner.js';
 export * from './meals/grocery.js';
+export * from './meals/favorites.js';
 
 export type BiologicalSexForCalculation = 'female' | 'male' | 'not_provided';
 export type PrimaryGoal =
@@ -303,10 +305,14 @@ export interface CoachChatMessage {
     endedAt?: string;
     /** La nota de voz que se transcribió. `clip` es su lugar en el almacén, no un enlace. */
     voice?: { clip: string; seconds: number; peaks: number[] };
+    /** Fotos que se mandaron: su lugar en el almacén, no un enlace. */
+    photos?: string[];
     /** Resumen semanal: lleva los datos de esa semana. */
     week?: WeekStats;
   };
 }
+/** Fotos que caben en un mensaje a VITACOACH. */
+export const COACH_PHOTOS = 4;
 /** Lo hablado en este tiempo cabe en un mensaje. */
 export const COACH_VOICE_SECONDS = 180;
 
@@ -366,6 +372,9 @@ export interface MealPlanOption {
   /** Costo aproximado de la porción, por persona. */
   costMxn?: number;
   imageUrl: string | null;
+  /** Platillo favorito: cuánto se sirve y, si se compra hecho, dónde. */
+  portion?: string;
+  place?: string;
 }
 
 export interface PlannedIngredient { foodId: string; amount: number }

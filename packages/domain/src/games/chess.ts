@@ -1,8 +1,12 @@
 import type { Engine, GameEnd, Skill } from './core.js';
 
 /** Ajedrez completo. Casillas de 0 (a8) a 63 (h1); mayúsculas para blancas, «.» vacía. */
-export interface ChessState { board: string; white: boolean; castle: string; passant: number; quiet: number; seen: string[]; last: ChessMove | null; count: number; over?: GameEnd }
+export interface ChessState { board: string; white: boolean; castle: string; passant: number; quiet: number; seen: string[]; last: ChessMove | null; count: number; /** Todas las jugadas, para repasar la partida. Falta en partidas empezadas antes de que existiera el repaso. */ log?: string[]; over?: GameEnd }
 export interface ChessMove { from: number; to: number; promote?: 'q' | 'r' | 'b' | 'n' }
+/** «e2e4», o «e7e8q» al coronar. */
+export const moveText = ({ from, to, promote }: ChessMove): string => `${'abcdefgh'[from % 8]}${8 - (from >> 3)}${'abcdefgh'[to % 8]}${8 - (to >> 3)}${promote ?? ''}`;
+const squareOf = (text: string): number => 'abcdefgh'.indexOf(text[0]) + (8 - Number(text[1])) * 8;
+export const readMove = (text: string): ChessMove => ({ from: squareOf(text), to: squareOf(text.slice(2)), ...(text[4] ? { promote: text[4] as ChessMove['promote'] } : {}) });
 const START = 'rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR';
 const isWhite = (piece: string) => piece >= 'A' && piece <= 'Z';
 const mineIs = (piece: string, white: boolean) => piece !== '.' && isWhite(piece) === white;
@@ -136,7 +140,7 @@ function search(position: Position, depth: number, alpha: number, beta: number, 
 const THINK: Record<Skill, { depth: number; ms: number; noise: number }> = { 1: { depth: 1, ms: 150, noise: 130 }, 2: { depth: 2, ms: 500, noise: 28 }, 3: { depth: 6, ms: 1_400, noise: 0 } };
 
 export const chess: Engine<ChessState, ChessMove> = {
-  start: () => ({ board: START, white: true, castle: 'KQkq', passant: -1, quiet: 0, seen: [`${START}wKQkq`], last: null, count: 0 }),
+  start: () => ({ board: START, white: true, castle: 'KQkq', passant: -1, quiet: 0, seen: [`${START}wKQkq`], last: null, count: 0, log: [] }),
   turn: (state) => state.over ? -1 : state.white ? 0 : 1,
   moves: (state) => state.over ? [] : legal(positionOf(state)),
   play(state, seat, { from, to, promote }) {
@@ -149,7 +153,7 @@ export const chess: Engine<ChessState, ChessMove> = {
     const key = keyOf(next);
     const board = next.board.join('');
     const seen = quiet ? [...state.seen, key] : [key];
-    const result: ChessState = { board, white: next.white, castle: next.castle, passant: next.passant, quiet, seen, last: move, count: state.count + 1 };
+    const result: ChessState = { board, white: next.white, castle: next.castle, passant: next.passant, quiet, seen, last: move, count: state.count + 1, ...(state.log ? { log: [...state.log, moveText(move)] } : {}) };
     if (!legal(next).length) result.over = attacked(next.board, kingOf(next.board, next.white), !next.white) ? { winners: [seat], reason: 'mate' } : { winners: [], reason: 'stalemate' };
     else if (tooFew(board)) result.over = { winners: [], reason: 'material' };
     else if (quiet >= 100) result.over = { winners: [], reason: 'fifty' };
@@ -186,6 +190,72 @@ export const chess: Engine<ChessState, ChessMove> = {
     return best;
   },
 };
+
+/** Lo que piensa el motor de una posición, visto por quien tiene el turno. Un mate vale 90 000 menos las jugadas que faltan. */
+export interface ChessStudy { value: number; best: ChessMove | null; /** Valor de la segunda mejor: dice si había una sola buena. */ second: number | null; depth: number }
+export const MATE = 80_000;
+/** Jugadas propias que faltan para el mate. */
+export const mateIn = (value: number): number => Math.ceil((90_000 - Math.abs(value)) / 2);
+export function studyChess(state: ChessState, ms: number, depth = 6): ChessStudy {
+  const position = positionOf(state);
+  let moves = order(position, legal(position));
+  if (state.over || !moves.length) return { value: state.over?.reason === 'mate' ? -90_000 : 0, best: null, second: null, depth: 0 };
+  const until = Date.now() + ms;
+  let study: ChessStudy = { value: worth(position), best: moves[0], second: null, depth: 0 };
+  for (let deep = 1; deep <= depth; deep += 1) {
+    try {
+      let [top, second] = [-100_000, -100_000];
+      const scored: Array<{ move: ChessMove; value: number }> = [];
+      for (const move of moves) {
+        const next = apply(position, move);
+        const value = -search(next, deep - 1, -100_000, -second, 1, deep === 1 ? Infinity : until);
+        scored.push({ move, value });
+        if (value > top) [top, second] = [value, top]; else if (value > second) second = value;
+      }
+      scored.sort((a, b) => b.value - a.value);
+      moves = scored.map(({ move }) => move);
+      study = { value: top, best: moves[0], second: moves.length > 1 ? second : null, depth: deep };
+      if (Math.abs(top) > MATE && mateIn(top) * 2 <= deep + 1) break;
+    } catch (error) { if (error instanceof OutOfTime) break; throw error; }
+  }
+  return study;
+}
+/** Una posición escrita en la notación FEN de siempre. */
+export function chessFrom(fen: string): ChessState {
+  const [rows, side = 'w', castle = '-', passant = '-'] = fen.split(' ');
+  const board = rows.replace(/\//g, '').replace(/\d/g, (count) => '.'.repeat(Number(count)));
+  return { board, white: side === 'w', castle: castle === '-' ? '' : castle, passant: passant === '-' ? -1 : squareOf(passant), quiet: 0, seen: [], last: null, count: 0, log: [] };
+}
+/** Cuánto gana quien mueve capturando en una casilla, si las dos partes siguen capturando ahí. */
+export function exchange(state: Pick<ChessState, 'board' | 'white' | 'castle' | 'passant'>, square: number): number {
+  const go = (position: Position): number => {
+    const target = position.board[square];
+    if (target === '.' || isWhite(target) === position.white) return 0;
+    const [move] = legal(position, true).filter(({ to }) => to === square).sort((a, b) => VALUE[position.board[a.from].toLowerCase()] - VALUE[position.board[b.from].toLowerCase()]);
+    return move ? Math.max(0, VALUE[target.toLowerCase()] - go(apply(position, move))) : 0;
+  };
+  return go({ ...state, board: [...state.board] });
+}
+/** Piezas contrarias que amenaza la que está en esa casilla. */
+export function preyOf({ board, passant: _passant, castle }: ChessState, square: number): number[] {
+  const white = isWhite(board[square]);
+  return [...new Set(rough({ board: [...board], white, castle, passant: -1 }, true).filter(({ from }) => from === square).map(({ to }) => to))].filter((to) => board[to] !== '.');
+}
+export const pieceWorth = (piece: string): number => VALUE[piece.toLowerCase()] ?? 0;
+export const squareName = (square: number): string => `${'abcdefgh'[square % 8]}${8 - (square >> 3)}`;
+/** La jugada como se escribe en una planilla: «Cf3», «O-O», «Dxf7#». */
+export function moveSign(state: ChessState, move: ChessMove, letters: Record<string, string>): string {
+  const kind = state.board[move.from].toLowerCase();
+  const next = chess.play(state, state.white ? 0 : 1, move);
+  const tail = next?.over?.reason === 'mate' ? '#' : next && inCheck(next) ? '+' : '';
+  if (kind === 'k' && Math.abs(move.to - move.from) === 2) return `${move.to > move.from ? 'O-O' : 'O-O-O'}${tail}`;
+  const takes = state.board[move.to] !== '.' || (kind === 'p' && move.from % 8 !== move.to % 8);
+  const from = squareName(move.from);
+  if (kind === 'p') return `${takes ? `${from[0]}x` : ''}${squareName(move.to)}${move.promote ? `=${letters[move.promote]}` : ''}${tail}`;
+  const twins = chess.moves(state).filter((item) => item.to === move.to && item.from !== move.from && state.board[item.from] === state.board[move.from]);
+  const mark = !twins.length ? '' : twins.every((item) => item.from % 8 !== move.from % 8) ? from[0] : twins.every((item) => item.from >> 3 !== move.from >> 3) ? from[1] : from;
+  return `${letters[kind]}${mark}${takes ? 'x' : ''}${squareName(move.to)}${tail}`;
+}
 
 /** Piezas que ya salieron del tablero, para enseñarlas junto a quien las capturó. */
 export function captured(state: ChessState): { white: string[]; black: string[] } {

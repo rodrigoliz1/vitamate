@@ -5,6 +5,7 @@ import { alarmOutline, barbellOutline, calendarOutline, settingsOutline, chatbub
 import { localDateKey, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, recentSessions, sessionsThisWeek, summarizeNutritionDay, trainingWeek, type TrainingWeek, t, uiLocale } from '@vitamate/domain';
 import type { CareActions } from '../care/actions';
 import { TodayCare } from '../care/Habits';
+import { CoinChip } from '../components/CoinChip';
 import { BrandMark } from '../components/BrandMark';
 import { Flame } from '../components/Medal';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
@@ -46,7 +47,7 @@ const Hoy = ({ snapshot, isPremium, health, care }: { snapshot: VitamateSnapshot
 
   return <IonPage className="app-page"><IonContent fullscreen>
     <main className="page-shell dashboard-shell">
-      <header className="app-header"><BrandMark compact /><Link to="/calendario" className="header-icon" aria-label="Calendario"><IonIcon icon={calendarOutline} /></Link><Link to="/ajustes" className="header-icon" aria-label="Ajustes"><IonIcon icon={settingsOutline} /></Link><Link to="/cuenta" className="avatar-link" aria-label="Tu cuenta">{profile.preferredName.slice(0, 1).toUpperCase()}</Link></header>
+      <header className="app-header"><BrandMark compact /><CoinChip /><Link to="/calendario" className="header-icon" aria-label="Calendario"><IonIcon icon={calendarOutline} /></Link><Link to="/ajustes" className="header-icon" aria-label="Ajustes"><IonIcon icon={settingsOutline} /></Link><Link to="/cuenta" className="avatar-link" aria-label="Tu cuenta">{profile.preferredName.slice(0, 1).toUpperCase()}</Link></header>
       <section className="welcome-block"><p className="page-date">{date}</p><h1>Hola, {profile.preferredName}</h1><p className="welcome-phrase">{phraseOfDay(profile.coachStyle)}</p></section>
       <Link to="/logros" className="streak-card" aria-label={t`Racha de ${streak.current} días. Ver metas y trofeos`}><Flame lit={streak.current > 0} size={46} /><span className="streak-count"><strong>{streak.current}</strong><small>{streak.current === 1 ? 'día' : 'días'}</small></span><WeekDots days={weekDays(active, streak)} /></Link>
       {nextStep && <Link to={nextStep.path} className={`next-step next-step--${nextStep.tone}`}><span><strong>{nextStep.title}</strong><small>{nextStep.body}</small></span><b>{nextStep.action}</b></Link>}

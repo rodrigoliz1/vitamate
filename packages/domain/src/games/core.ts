@@ -1,22 +1,29 @@
 /** Lo común a todos los juegos. Las reglas viven aquí para que el teléfono y el servidor jueguen exactamente igual. */
-export const BOARD_GAMES = ['chess', 'checkers', 'stars', 'line', 'domino', 'cards'] as const;
+export const BOARD_GAMES = ['chess', 'checkers', 'stars', 'line', 'domino', 'cards', 'blackjack', 'poker'] as const;
 export const PUZZLES = ['sudoku', 'crossword'] as const;
 export type BoardGame = typeof BOARD_GAMES[number];
 export type Puzzle = typeof PUZZLES[number];
 export type GameId = BoardGame | Puzzle;
 export const GAME_IDS: readonly GameId[] = [...BOARD_GAMES, ...PUZZLES];
-export const GAME_NAMES: Record<GameId, string> = { chess: 'Ajedrez', checkers: 'Damas', stars: 'Damas chinas', line: 'Cuatro en línea', domino: 'Dominó', cards: 'VitaCards', sudoku: 'Sudoku', crossword: 'Crucigrama' };
+export const GAME_NAMES: Record<GameId, string> = { chess: 'Ajedrez', checkers: 'Damas', stars: 'Damas chinas', line: 'Cuatro en línea', domino: 'Dominó', cards: 'VitaCards', blackjack: 'Blackjack', poker: 'Texas Hold’em', sudoku: 'Sudoku', crossword: 'Crucigrama' };
 export type Skill = 1 | 2 | 3;
 export const SKILL_NAMES: Record<Skill, string> = { 1: 'Fácil', 2: 'Medio', 3: 'Difícil' };
 /** Lugares en la mesa, contando a quien juega: uno contra uno, o hasta cuatro rivales. */
-export const SEATS: Record<BoardGame, { min: number; max: number }> = { chess: { min: 2, max: 2 }, checkers: { min: 2, max: 2 }, stars: { min: 2, max: 2 }, line: { min: 2, max: 2 }, domino: { min: 2, max: 5 }, cards: { min: 2, max: 5 } };
+export const SEATS: Record<BoardGame, { min: number; max: number }> = { chess: { min: 2, max: 2 }, checkers: { min: 2, max: 2 }, stars: { min: 2, max: 2 }, line: { min: 2, max: 2 }, domino: { min: 2, max: 5 }, cards: { min: 2, max: 5 }, blackjack: { min: 1, max: 5 }, poker: { min: 2, max: 5 } };
+/** Mesas con fichas, donde las cartas las reparte VITAMATE. */
+export const TABLE_GAMES = ['blackjack', 'poker'] as const;
+export type TableGame = typeof TABLE_GAMES[number];
+export const isTableGame = (game: GameId): game is TableGame => (TABLE_GAMES as readonly string[]).includes(game);
+export type GameOutcome = 'win' | 'draw' | 'loss';
 
-export type EndReason = 'mate' | 'stalemate' | 'repetition' | 'fifty' | 'material' | 'captured' | 'blocked' | 'home' | 'line' | 'full' | 'limit' | 'empty' | 'score' | 'resigned' | 'timeout';
+export type EndReason = 'mate' | 'stalemate' | 'repetition' | 'fifty' | 'material' | 'captured' | 'blocked' | 'home' | 'line' | 'full' | 'limit' | 'empty' | 'score' | 'resigned' | 'timeout' | 'hands' | 'broke' | 'last' | 'left';
 /** Sin nadie en `winners` fue empate. */
-export interface GameEnd { winners: number[]; reason: EndReason; scores?: number[] }
+export interface GameEnd { winners: number[]; reason: EndReason; scores?: number[]; /** En las mesas con fichas, cómo le fue a cada lugar. */ results?: GameOutcome[] }
+export const outcomeOf = (end: GameEnd, seat: number): GameOutcome => end.results?.[seat] ?? (!end.winners.length ? 'draw' : end.winners.includes(seat) ? 'win' : 'loss');
 
 export interface Engine<S, M> {
-  start(seats: number, seed: number, goal?: number): S;
+  /** `chips` sólo cuenta en las mesas con fichas: con cuántas empieza cada quien. */
+  start(seats: number, seed: number, goal?: number, chips?: number): S;
   /** A quién le toca; -1 si terminó. */
   turn(state: S): number;
   moves(state: S): M[];

@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { IonSpinner } from '@ionic/react';
-import { GAME_NAMES, gameLevel, gameTrophies, localDateKey, rankOf, t, type DailyRow, type GameId, type GameOutcome, type GameStats, type Puzzle, type Skill } from '@vitamate/domain';
+import { GAME_NAMES, gameLevel, gameTrophies, isTableGame, localDateKey, rankOf, t, type DailyRow, type GameId, type GameOutcome, type GameStats, type Puzzle, type Skill } from '@vitamate/domain';
 import { Confetti } from '../components/Celebration';
 import { gamesApi } from '../services/games';
 import { CountUp } from '../social/ui';
 import { DailyTable } from './Ranking';
+import { Coin } from '../components/CoinChip';
 import { GameMedal } from './Trophies';
 import { REASONS } from './rules';
 import { clock } from './store';
 import { Face, type Player } from './tables';
 
-interface Props { game: GameId; outcome: GameOutcome; reason: string; /** Quién ganó, si no fuiste tú. */ text: string; points: number | null; level?: Skill; seconds?: number; daily?: string; before: GameStats | null; scores?: { list: number[]; players: Player[] }; onClose(): void; onAgain?: () => Promise<void> }
-export function ResultSheet({ game, outcome, reason, text, points, seconds, daily, before, scores, onClose, onAgain }: Props) {
+interface Props { game: GameId; outcome: GameOutcome; reason: string; /** Quién ganó, si no fuiste tú. */ text: string; points: number | null; level?: Skill; seconds?: number; daily?: string; before: GameStats | null; scores?: { list: number[]; players: Player[] }; /** VITACOINS con que se levantó y con cuántas entró. */ coins?: { left: number; stake: number }; onClose(): void; onAgain?: () => Promise<void>; /** Ajedrez: ver qué salió bien y qué no. */ onReview?: () => void }
+export function ResultSheet({ game, outcome, reason, text, points, seconds, daily, before, scores, coins, onClose, onAgain, onReview }: Props) {
   const [start] = useState(before);
   const [after, setAfter] = useState<GameStats | null>(null);
   const [rows, setRows] = useState<DailyRow[] | null>(null);
@@ -30,11 +31,12 @@ export function ResultSheet({ game, outcome, reason, text, points, seconds, dail
   return <div className={`game-result is-${outcome}`} role="dialog" aria-modal="true" aria-label={title}>{outcome === 'win' && <Confetti burst={game} />}<div className="result-card">
     <small>{GAME_NAMES[game]}</small><h2>{title}</h2><p>{puzzle ? seconds !== undefined ? t`Tiempo: ${clock(seconds)}` : '' : REASONS[reason] ?? ''}</p>
     {scores && <ul className="result-scores">{[...scores.players].sort((a, b) => scores.list[b.seat] - scores.list[a.seat]).map((player) => <li key={player.seat}><Face player={player} size={30} /><span translate="no">{player.name}</span><b>{scores.list[player.seat]}</b></li>)}</ul>}
+    {coins && <p className="result-coins"><Coin />{coins.left ? t`Te llevas ${coins.left} VITACOINS (${coins.left >= coins.stake ? '+' : '−'}${Math.abs(coins.left - coins.stake)})` : 'Te quedaste sin fichas en esta mesa'}</p>}
     <div className="result-points">{points === null ? <IonSpinner /> : <strong>+<CountUp value={points} /></strong>}<span>puntos</span></div>
     {now && <div className="result-level"><span>{t`Nivel ${now.level}`} · {rankOf(now.level)}</span><i><b style={{ transform: `scaleX(${(after!.points - now.from) / (now.to - now.from)})` }} /></i><small>{t`Faltan ${now.to - after!.points} para el nivel ${now.level + 1}`}</small></div>}
     {fresh.map((trophy) => <div key={trophy.id} className="result-trophy"><GameMedal trophy={trophy} size={56} /><span><small>Nuevo reconocimiento</small><strong>{trophy.name}</strong><em>{trophy.text}</em></span></div>)}
     {rows && rows.length > 0 && <DailyTable rows={rows} />}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <footer>{onAgain && <button type="button" className="pill-button is-primary" disabled={busy || points === null} onClick={() => { setBusy(true); setError(''); void onAgain().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : outcome === 'win' ? 'Otra' : puzzle ? 'Otro' : 'Revancha'}</button>}<button type="button" className="pill-button" onClick={onClose}>Terminar</button></footer>
+    <footer>{onReview && <button type="button" className="pill-button is-primary" onClick={onReview}>Repasar la partida</button>}{onAgain && <button type="button" className={`pill-button${onReview ? '' : ' is-primary'}`} disabled={busy || points === null} onClick={() => { setBusy(true); setError(''); void onAgain().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : outcome === 'win' || isTableGame(game) ? 'Otra' : puzzle ? 'Otro' : 'Revancha'}</button>}<button type="button" className="pill-button" onClick={onClose}>Terminar</button></footer>
   </div></div>;
 }

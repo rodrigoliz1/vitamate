@@ -16,8 +16,8 @@ import { cancelVoiceCall, completeVoiceCall, getVoiceCreditBalance, heartbeatVoi
 import { coachActionInputSchema, executeCoachAction } from '../repositories/coachActionRepository.js';
 import { actionTools, actionTypesFor, toCoachAction } from '../providers/coachActions.js';
 import { CoachOrchestrator } from '../services/coachOrchestrator.js';
-import { COACH_VOICE_SECONDS } from '@vitamate/domain';
-import { confirmVoice, fileLink, readFile, removePhotos } from '../services/socialMedia.js';
+import { COACH_PHOTOS, COACH_VOICE_SECONDS } from '@vitamate/domain';
+import { confirmVoice, fileLink, readFile, removePhotos, storePhoto } from '../services/socialMedia.js';
 import { transcribeVoice } from '../services/voiceNotes.js';
 
 const provider = new OpenAiCoachProvider();
@@ -26,6 +26,7 @@ const orchestrator = new CoachOrchestrator(provider);
 const finiteNumber = z.number().finite();
 const recordId = z.string().min(1).max(80);
 const VOICE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(?:m4a|wav)$/;
+const PHOTO_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/;
 const bodySchema = z.object({
   locale: z.enum(['es-MX', 'en-US']).default('es-MX'),
   currentDateTime: z.string().datetime(),
@@ -36,6 +37,8 @@ const bodySchema = z.object({
     .regex(/^data:image\/(jpeg|png|webp);base64,/)
     .max(6_500_000)
     .optional(),
+  /** Fotos de un mismo mensaje. `imageDataUrl` es lo que mandan las versiones anteriores. */
+  images: z.array(z.string().regex(/^data:image\/jpeg;base64,/).max(3_500_000)).min(1).max(COACH_PHOTOS).optional(),
   document: z
     .object({
       filename: z.string().trim().min(1).max(180),
@@ -258,6 +261,7 @@ const realtimeSchema = bodySchema.omit({
   clientMessage: true,
   memory: true,
   imageDataUrl: true,
+  images: true,
   document: true,
 });
 const historyQuerySchema = z.object({
@@ -446,12 +450,18 @@ export async function coachRoutes(app: FastifyInstance) {
         lastConfirmedAt: memory.updatedAt,
       }));
     }
+    const images = body.images ?? (body.imageDataUrl ? [body.imageDataUrl] : []);
+    // Después de una foto, las siguientes preguntas suelen ser sobre ella: sigue a la vista un rato.
+    const recent = images.length || body.document ? [] : (durableState?.messages ?? []).filter(({ role }) => role === 'user').slice(-3).reverse().find(({ createdAt, metadata }) => metadata.photos?.length && Date.now() - Date.parse(createdAt) < 30 * 60_000)?.metadata.photos ?? [];
+    const earlier = await Promise.all(recent.filter((path) => path.startsWith(`${userId}/`)).map(async (path) => `data:image/jpeg;base64,${(await readFile(path)).toString('base64')}`)).catch(() => []);
+    // Se guardan mientras contesta. En el chat temporal no se guarda ninguna.
+    const saving = images.length && durableState ? Promise.all(images.filter((image) => image.startsWith('data:image/jpeg')).map((image) => storePhoto(userId, image))).catch((error) => { request.log.warn({ error, userId }, 'No fue posible guardar las fotos del mensaje.'); return [] as string[]; }) : Promise.resolve([] as string[]);
     const orchestration = await orchestrator.draft({
       context: body,
       actionTypes: actionTypesFor(body.actionsVersion),
       history: durableState?.messages ?? body.history,
       message: body.message,
-      attachment: { imageDataUrl: body.imageDataUrl, document: body.document },
+      attachment: { images, earlier, document: body.document },
       memories: durableState?.memories ??
           (body.temporary ? [] : body.memory).map((memory) => ({
             key: memory.key,
@@ -462,7 +472,8 @@ export async function coachRoutes(app: FastifyInstance) {
           })),
       conversationSummary: durableState?.conversationSummary ?? '',
       safetyIdentifier,
-    });
+    }).catch(async (error) => { await removePhotos(await saving); throw error; });
+    const photos = await saving;
     const response = orchestration.reply;
     if (response.model !== 'none') {
       request.log.info(
@@ -498,12 +509,13 @@ export async function coachRoutes(app: FastifyInstance) {
         persisted = await persistCoachExchange({
           userId,
           threadId: durableState.threadId,
-          clientMessage: body.clientMessage ?? { content: body.message },
+          clientMessage: { ...(body.clientMessage ?? { content: body.message }), ...(photos.length ? { photos } : {}) },
           assistantContent: response.message,
           memoryUpdates: response.memoryUpdates,
         });
       } catch (error) {
         request.log.error({ error, userId }, 'El proveedor respondió, pero no fue posible persistir el intercambio de VITACOACH.');
+        await removePhotos(photos);
       }
     }
     const nextMessageCount = (durableState?.totalMessageCount ?? 0) + (persisted ? 2 : 0);
@@ -535,6 +547,7 @@ export async function coachRoutes(app: FastifyInstance) {
       action: response.action,
       actions: response.actions,
       quickReplies: response.quickReplies ?? [],
+      photos: persisted ? photos : [],
       assistantMessage: persisted?.assistantMessage ?? fallbackAssistantMessage,
       memoryUpdated: persisted?.memoryUpdated ?? false,
       memoryUpdates: body.temporary ? [] : response.memoryUpdates,
@@ -561,6 +574,12 @@ export async function coachRoutes(app: FastifyInstance) {
     const { userId } = await requireUser(request);
     const { clip } = z.object({ clip: z.string().regex(VOICE_PATH).refine((path) => path.startsWith(`${userId}/`)) }).parse(request.body);
     return { url: await fileLink(clip) };
+  });
+
+  app.post('/v1/coach/photos/links', async (request) => {
+    const { userId } = await requireUser(request);
+    const { photos } = z.object({ photos: z.array(z.string().regex(PHOTO_PATH).refine((path) => path.startsWith(`${userId}/`))).min(1).max(COACH_PHOTOS) }).parse(request.body);
+    return { urls: await Promise.all(photos.map((path) => fileLink(path).catch(() => null))) };
   });
 
   /** Limpia la conversación; `forget` borra también lo que VITACOACH recordaba. */

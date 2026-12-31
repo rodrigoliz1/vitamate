@@ -9,7 +9,7 @@ import { shareLive } from '../services/share';
 import { shopApi } from '../services/shop';
 import { workoutHaptics } from '../services/workoutActivity';
 import { money, ProductPhoto } from '../shop/parts';
-import { AudiencePicker } from '../social/CloseFriends';
+import { AudiencePicker, useMyOpen } from '../social/CloseFriends';
 import { useRemote } from '../social/data';
 import { LoadError, Skeleton, useToast } from '../social/page';
 import { ReportSheet } from '../social/PostCard';
@@ -49,6 +49,7 @@ function Picture({ view }: { view: LiveView }) {
 function Setup({ view, say }: { view: LiveView; say(text: string): void }) {
   const [title, setTitle] = useState('');
   const [audience, setAudience] = useState<SocialAudience>('everyone');
+  const open = useMyOpen();
   const [products, setProducts] = useState<ShopCard[]>([]);
   const [sheet, setSheet] = useState<'products' | 'audience' | null>(null);
   const [count, setCount] = useState(0);
@@ -63,7 +64,7 @@ function Setup({ view, say }: { view: LiveView; say(text: string): void }) {
     {count > 0 && <b className="live-count" key={count} role="status">{count}</b>}
     <form className="live-setup" aria-hidden={busy} onSubmit={(event) => { event.preventDefault(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCount(3); }}>
       <input value={title} maxLength={LIVE_TITLE} enterKeyHint="done" placeholder="¿De qué va tu transmisión?" aria-label="Título" onChange={(event) => setTitle(event.target.value)} />
-      <div className="live-options"><button type="button" onClick={() => setSheet('audience')}><IonIcon icon={eyeOutline} /><span><small>Quién la ve</small><strong>{names[audience]}</strong></span></button>
+      <div className="live-options"><button type="button" onClick={() => setSheet('audience')}><IonIcon icon={eyeOutline} /><span><small>Quién la ve</small><strong>{names[audience === 'everyone' && open === false ? 'followers' : audience]}</strong></span></button>
         {seller && <button type="button" onClick={() => setSheet('products')}><IonIcon icon={bagHandleOutline} /><span><small>Productos</small><strong>{products.length ? products.length === 1 ? '1 producto' : t`${products.length} productos` : 'Agregar'}</strong></span></button>}</div>
       <button type="submit" className="live-go" disabled={!view.stream || busy}>{view.stream && view.phase !== 'starting' ? 'Transmitir en vivo' : <IonSpinner />}</button>
       <p>Tu transmisión no se graba. Al terminar, ya nadie puede verla.</p></form>

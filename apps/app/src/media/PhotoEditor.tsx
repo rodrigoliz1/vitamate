@@ -21,13 +21,13 @@ const ADJUSTMENTS: Array<{ id: Adjustment; name: string; icon: string; from: num
   { id: 'warmth', name: 'Calidez', icon: thermometerOutline, from: -1 }, { id: 'highlights', name: 'Luces', icon: flashOutline, from: -1 }, { id: 'shadows', name: 'Sombras', icon: moonOutline, from: -1 },
   { id: 'fade', name: 'Desvanecer', icon: partlySunnyOutline, from: 0 }, { id: 'sharpness', name: 'Nitidez', icon: triangleOutline, from: 0 }, { id: 'vignette', name: 'Viñeta', icon: ellipseOutline, from: 0 },
 ];
-const PREVIEW = 900;
+export const PREVIEW = 900;
 const degrees = (shot: Shot) => shot.quarter * 90 + shot.angle;
 const sizeOf = ({ width, height }: Size): Size => ({ width, height });
 /** Proporción propia de la foto, dentro de lo que se puede publicar. */
 const naturalRatio = (shot: Shot, mode: EditorMode) => { const { width, height } = shot.full; const ratio = shot.quarter % 2 ? height / width : width / height; return mode === 'post' ? Math.min(1.91, Math.max(.8, ratio)) : Math.min(2, Math.max(.5, ratio)); };
 
-function render(shot: Shot, ratio: number, mode: EditorMode): string {
+export function render(shot: Shot, ratio: number, mode: EditorMode): string {
   const width = mode === 'avatar' ? 640 : ratio >= 1 ? 1_350 : Math.round(1_350 * Math.max(.8, ratio));
   const frame = { width, height: Math.round(width / ratio) };
   const canvas = document.createElement('canvas');

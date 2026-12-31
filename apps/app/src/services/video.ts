@@ -108,10 +108,13 @@ export async function prepareVideo(clip: VideoClip, start: number, duration: num
 }
 
 /** Pide permiso para subir el video de una publicación y lo manda directo al almacén. */
-export async function uploadVideo(clip: VideoClip, start: number, duration: number, muted = false): Promise<{ path: string; start: number }> {
+export async function uploadVideo(clip: VideoClip, start: number, duration: number, muted = false): Promise<{ path: string; start: number; body: Blob }> {
   const { body, start: from } = await prepareVideo(clip, start, duration, muted);
+  return { path: await sendVideo(body), start: from, body };
+}
+export async function sendVideo(body: Blob): Promise<string> {
   const ticket = await networkApi.videoTicket();
   const answer = await plainFetch(ticket.url, { method: 'PUT', headers: { 'content-type': 'video/mp4' }, body }).catch(() => null);
   if (!answer?.ok) throw new Error('No pudimos subir el video. Revisa tu conexión e inténtalo de nuevo.');
-  return { path: ticket.path, start: from };
+  return ticket.path;
 }

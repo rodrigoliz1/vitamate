@@ -1,4 +1,4 @@
-import type { AppLocale, CoachChatMessage, WeekStats, CoachMemory, CoachMemoryUpdate, FoodCatalogItem, GroceryEstimate, GroceryEstimateRequest, HealthDocumentSummary, MealEntry, MealPlanOption, NutritionTarget, SleepEntry, UserProfile, WeightEntry, WorkoutSession } from '@vitamate/domain';
+import type { DishProposal, MealType, AppLocale, CoachChatMessage, WeekStats, CoachMemory, CoachMemoryUpdate, FoodCatalogItem, GroceryEstimate, GroceryEstimateRequest, HealthDocumentSummary, MealEntry, MealPlanOption, NutritionTarget, SleepEntry, UserProfile, WeightEntry, WorkoutSession } from '@vitamate/domain';
 import { supabase } from './supabase';
 import { fetchJsonResponse, responseError } from './http';
 
@@ -296,6 +296,10 @@ export async function estimateGroceryCost(input: GroceryEstimateRequest): Promis
   return data.estimate;
 }
 
+/** Cuánto aporta un platillo y una versión que quepa mejor en el plan. No guarda nada. */
+export const adviseDish = async (input: { locale: 'es-MX' | 'en-US'; name: string; place: string; recipe: string; photo?: string; mealType: MealType; aim: { calories: number; proteinG: number; carbohydratesG: number; fatG: number }; allergies: string[]; dislikes: string[]; dietaryPattern: string; cookingLevel: string; minutes: number; avoid: string[] }): Promise<DishProposal> =>
+  (await request<{ proposal: DishProposal }>('/v1/nutrition/dish', { method: 'POST', body: JSON.stringify(input) })).proposal;
+
 export interface CoachChatContext {
   /** Hábitos y, sólo con permiso, lo que quiere dejar. */
   care?: string[];
@@ -477,6 +481,8 @@ export interface CoachReply {
   action: CoachAction | null;
   actions?: CoachAction[];
   quickReplies?: string[];
+  /** Lugar en el almacén de las fotos que se mandaron. */
+  photos?: string[];
   assistantMessage: CoachChatMessage;
   memoryUpdated: boolean;
   memoryUpdates: CoachMemoryUpdate[];
@@ -508,7 +514,7 @@ export async function resolveCoachTool(name: string, rawArguments: string, timez
   return action;
 }
 
-export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = [], temporary = false): Promise<CoachReply> {
+export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string[] | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = [], temporary = false): Promise<CoachReply> {
   return request<CoachReply>('/v1/coach/chat', {
     method: 'POST',
     body: JSON.stringify({
@@ -534,8 +540,8 @@ export async function sendCoachMessage(context: CoachChatContext, history: Coach
         expiresAt,
         updatedAt,
       })),
-      imageDataUrl: typeof attachment === 'string' ? attachment : undefined,
-      document: typeof attachment === 'object' ? attachment : undefined,
+      images: Array.isArray(attachment) && attachment.length ? attachment : undefined,
+      document: attachment && !Array.isArray(attachment) ? attachment : undefined,
     }),
   });
 }
@@ -543,6 +549,8 @@ export async function sendCoachMessage(context: CoachChatContext, history: Coach
 /** Lo que dice una nota de voz ya subida. */
 export const hearCoachVoice = async (clip: string, locale: 'es-MX' | 'en-US', temporary: boolean): Promise<string> => (await request<{ text: string }>('/v1/coach/voice', { method: 'POST', body: JSON.stringify({ clip, locale, temporary }) })).text;
 export const coachVoiceLink = async (clip: string): Promise<string> => (await request<{ url: string }>('/v1/coach/voice/link', { method: 'POST', body: JSON.stringify({ clip }) })).url;
+
+export const coachPhotoLinks = async (photos: string[]): Promise<(string | null)[]> => (await request<{ urls: (string | null)[] }>('/v1/coach/photos/links', { method: 'POST', body: JSON.stringify({ photos }) })).urls;
 
 export interface CoachHistory { messages: CoachChatMessage[]; clearedAt?: string | null; forgottenAt?: string | null }
 

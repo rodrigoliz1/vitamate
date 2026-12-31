@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { reviewSchema } from '../src/routes/coins.js';
+import { matchSchema, soloSchema } from '../src/routes/games.js';
+import { cleanVersion, dishRequestSchema } from '../src/services/dishAdvisor.js';
+
+const id = '00000000-0000-4000-8000-000000000001';
+const dish = { name: 'Pizza', count: 3, unit: 'rebanadas', gramsTotal: 360, calories: 900, proteinG: 38, carbohydratesG: 100, fatG: 38, ingredients: ['masa'], steps: [], prepMinutes: 0, difficulty: 'none' as const, note: '' };
+
+test('una mesa con VITACOINS sólo acepta juegos de fichas y entradas conocidas', () => {
+  const match = { id, game: 'poker', people: [], bots: 3, level: 2, goal: 10, stake: 100 };
+  assert.equal(matchSchema.safeParse(match).success, true);
+  assert.equal(matchSchema.safeParse({ ...match, stake: 77 }).success, false);
+  assert.equal(matchSchema.safeParse({ ...match, game: 'chess', people: [id], bots: 0, goal: 0 }).success, false);
+  assert.equal(soloSchema.safeParse({ game: 'blackjack', level: 2, seats: 1, goal: 10 }).success, true);
+});
+test('el repaso de ajedrez no acepta números imposibles', () => {
+  const review = { accuracy: 88, brilliant: 0, good: 20, inaccuracy: 2, mistake: 1, blunder: 0, missedMates: 0, hanging: 1, worst: 'e7e8q' };
+  assert.equal(reviewSchema.safeParse(review).success, true);
+  assert.equal(reviewSchema.safeParse({ ...review, accuracy: 120 }).success, false);
+  assert.equal(reviewSchema.safeParse({ ...review, worst: 'z9' }).success, false);
+});
+test('un platillo con cuentas que no cuadran se corrige o se rechaza', () => {
+  assert.equal(cleanVersion(dish)?.calories, 900);
+  assert.ok(Math.abs(cleanVersion({ ...dish, calories: 300 })!.calories - 894) <= 5);
+  assert.equal(cleanVersion({ ...dish, gramsTotal: 120 }), null);
+  assert.equal(dishRequestSchema.safeParse({ name: 'Pizza', mealType: 'dinner', aim: { calories: 600, proteinG: 40, carbohydratesG: 60, fatG: 20 } }).success, true);
+  assert.equal(dishRequestSchema.safeParse({ name: '', mealType: 'dinner', aim: { calories: 600, proteinG: 40, carbohydratesG: 60, fatG: 20 } }).success, false);
+});

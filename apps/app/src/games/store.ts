@@ -3,7 +3,7 @@ import { engineOf, type AnyMove, type AnyState, type GameId, type GameSolo } fro
 import type { PuzzleSave } from './puzzles';
 
 /** Una partida en curso en este teléfono. Se puede cerrar la app y seguir después. */
-export interface SoloSave { solo: GameSolo; /** Lugar de quien juega. */ seat: number; moves: Array<[number, AnyMove]>; puzzle: PuzzleSave | null; /** Hora del teléfono en que empezó a correr el tiempo. */ since: number; local: boolean }
+export interface SoloSave { solo: GameSolo; /** Lugar de quien juega. */ seat: number; moves: Array<[number, AnyMove]>; puzzle: PuzzleSave | null; /** Hora del teléfono en que empezó a correr el tiempo. */ since: number; local: boolean; /** Ajedrez con maestro al lado: explica cada jugada y deja regresar. Cuenta como fácil. */ coach?: boolean }
 const key = (user: string, game: GameId, daily: boolean) => `vitamate.game.${user || 'yo'}.${game}${daily ? '.hoy' : ''}`;
 /** Una partida que ya no se entiende (guardada a medias o por otra versión) se descarta: si no, su pantalla fallaría siempre. */
 const sound = (save: SoloSave): boolean => {
@@ -23,13 +23,13 @@ export function dropSolo(user: string, game: GameId, daily = false): void { try 
 export const clock = (seconds: number): string => { const minutes = Math.floor(seconds / 60); return minutes >= 60 ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}` : `${minutes}:${String(seconds % 60).padStart(2, '0')}`; };
 
 // ---------- Resultados que esperan señal ----------
-interface Pending { id: string; seat?: number; moves?: Array<[number, AnyMove]>; resigned?: boolean; answer?: string | null; hints?: number }
+interface Pending { id: string; seat?: number; moves?: Array<[number, AnyMove]>; resigned?: boolean; helped?: boolean; answer?: string | null; hints?: number }
 const pendingKey = (user: string) => `vitamate.games.pending.${user || 'yo'}`;
 const pending = (user: string): Pending[] => { try { const list: unknown = JSON.parse(localStorage.getItem(pendingKey(user)) ?? '[]'); return Array.isArray(list) ? list as Pending[] : []; } catch { return []; } };
 const keep = (user: string, list: Pending[]) => { try { if (list.length) localStorage.setItem(pendingKey(user), JSON.stringify(list.slice(-10))); else localStorage.removeItem(pendingKey(user)); } catch { /* Sin espacio no se puede guardar. */ } };
 /** Sin red o con el servidor caído vale la pena volver a intentar; un «no» del servidor es definitivo. */
 export const canRetry = (error: unknown): boolean => { const { status = 0 } = error as { status?: number }; return !status || status === 429 || status >= 500; };
-const post = (item: Pending) => item.moves ? gamesApi.finishBoard(item.id, item.seat ?? 0, item.moves, Boolean(item.resigned)) : gamesApi.finishPuzzle(item.id, item.answer ?? null, item.hints ?? 0);
+const post = (item: Pending) => item.moves ? gamesApi.finishBoard(item.id, item.seat ?? 0, item.moves, Boolean(item.resigned), Boolean(item.helped)) : gamesApi.finishPuzzle(item.id, item.answer ?? null, item.hints ?? 0);
 /** Manda un resultado; si no hay señal, lo guarda para después. */
 export async function sendResult(user: string, item: Pending): Promise<GameSolo> {
   try { return await post(item); } catch (error) { if (canRetry(error)) keep(user, [...pending(user).filter(({ id }) => id !== item.id), item]); throw error; }

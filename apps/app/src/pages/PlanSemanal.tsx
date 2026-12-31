@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
-import { bookOutline, cartOutline, chatbubbleEllipsesOutline, chevronBack, chevronForward, closeOutline, locationOutline, refreshOutline } from 'ionicons/icons';
-import { buildWeeklyGroceryList, convertText, foodForItem, formatFood, formatVolume, localDateKey, mealAlternatives, planWeeklyCost, referenceGroceryEstimate, weeklyMealPlanForDate, type DailyMealPlanSlot, type GroceryEstimate, type MealPlanOption, type MeasurementUnits, t, uiLocale, translate } from '@vitamate/domain';
+import { bookOutline, cartOutline, chatbubbleEllipsesOutline, chevronBack, chevronForward, closeOutline, heart, locationOutline, refreshOutline } from 'ionicons/icons';
+import { buildWeeklyGroceryList, convertText, foodForItem, formatFood, formatVolume, localDateKey, mealAlternatives, planWeeklyCost, referenceGroceryEstimate, weeklyMealPlanForDate, favoriteIdOf, type FavoriteDish, type DailyMealPlanSlot, type GroceryEstimate, type MealPlanOption, type MeasurementUnits, t, uiLocale, translate } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import type { VitamateSnapshot } from '../data/localRepository';
+import { FavoriteDishes } from '../components/FavoriteDishes';
 import { MealPhoto, RecipeSheet, SwapSheet } from '../components/RecipeSheet';
 import { forgetPrices, previewBudget, rememberPrices, storedPrices } from '../state/menu';
 import { useToday } from '../state/today';
@@ -31,7 +32,7 @@ const money = (value: number | null | undefined) => value === null || value === 
 const quantityLabel = (quantity: number, unit: 'g' | 'ml' | 'pieza', units: MeasurementUnits) => unit === 'g' ? formatFood(quantity, units.food) : unit === 'ml' ? formatVolume(quantity, units.volume) : `${quantity} ${translate(quantity === 1 ? 'pieza' : 'piezas')}`;
 const confidenceLabel = (value: GroceryEstimate['confidence']) => ({ high: 'Alta', medium: 'Media', low: 'Baja', unavailable: 'Sin datos' }[value]);
 
-const PlanSemanal = ({ snapshot, onSaveBudget, onReplaceMealPlanOption }: { snapshot: VitamateSnapshot; onSaveBudget(weeklyFoodBudgetMxn: number): void; onReplaceMealPlanOption(slotId: string, option: MealPlanOption): void }) => {
+const PlanSemanal = ({ snapshot, onSaveBudget, onSaveDishes, onReplaceMealPlanOption }: { snapshot: VitamateSnapshot; onSaveDishes(change: (dishes: FavoriteDish[]) => FavoriteDish[]): void; onSaveBudget(weeklyFoodBudgetMxn: number): void; onReplaceMealPlanOption(slotId: string, option: MealPlanOption): void }) => {
   const units = useUnits();
   const [activeDay, setActiveDay] = useState(() => (new Date().getDay() + 6) % 7);
   const [groceryOpen, setGroceryOpen] = useState(false);
@@ -89,9 +90,9 @@ const PlanSemanal = ({ snapshot, onSaveBudget, onReplaceMealPlanOption }: { snap
   const draftAmount = Number(budgetDraft);
   useEffect(() => {
     if (!budgetOpen || !(draftAmount >= 300)) return undefined;
-    const timer = window.setTimeout(() => setPreview({ budget: draftAmount, ...previewBudget(profile, snapshot.nutritionTarget, snapshot.mealPlans, snapshot.meals, draftAmount) }), 350);
+    const timer = window.setTimeout(() => setPreview({ budget: draftAmount, ...previewBudget(profile, snapshot.nutritionTarget, snapshot.mealPlans, snapshot.meals, snapshot.favoriteDishes, draftAmount) }), 350);
     return () => window.clearTimeout(timer);
-  }, [budgetOpen, draftAmount, profile, snapshot.meals, snapshot.mealPlans, snapshot.nutritionTarget]);
+  }, [budgetOpen, draftAmount, profile, snapshot.meals, snapshot.mealPlans, snapshot.favoriteDishes, snapshot.nutritionTarget]);
   const alternatives = useMemo(() => {
     if (!swap || !plan) return [];
     const other = swap.options[(swap.selectedOptionIndex ?? 0) === 0 ? 1 : 0];
@@ -139,7 +140,8 @@ const PlanSemanal = ({ snapshot, onSaveBudget, onReplaceMealPlanOption }: { snap
         <p className="budget-status">{over <= 0 ? t`Te quedan unos $${(-over).toLocaleString(uiLocale())} para antojos o comidas fuera.` : adjusted === budget ? t`Es el menú más económico que encontramos para tu meta: pasa unos $${over.toLocaleString(uiLocale())} de tu presupuesto.` : t`Este menú pasa unos $${over.toLocaleString(uiLocale())} de tu presupuesto.`}{over > 0 && adjusted !== budget && <button type="button" onClick={rebalance}>Ajustar el menú</button>}</p>
       </section>
       <nav className="week-day-tabs" aria-label="Días del plan">{plan.days.map((item, index) => <button key={item.dateKey} className={index === activeDay ? 'is-active' : ''} onClick={() => setActiveDay(index)}><span>{translate(item.label).slice(0, 3)}</span><small>{new Date(`${item.dateKey}T12:00:00`).getDate()}</small></button>)}</nav>
-      <section className="weekly-day-plan"><header><h2>{day.label}</h2><span>{eaten} kcal{day.plan.target ? t` de ${day.plan.target.calories}` : ''}</span></header>{!day.plan.meals.length && <p>{day.plan.note}</p>}{day.plan.meals.map((slot) => { const option = slot.options[slot.selectedOptionIndex ?? 0]; return <article className="weekly-meal-card" key={slot.id}><button type="button" className="weekly-meal-image" onClick={() => setRecipe({ option, label: slot.label })} aria-label={t`Ver receta de ${option.name}`}><MealPhoto option={option} /></button><div><small>{slot.label}</small><strong>{option.name}</strong><span>{option.calories} kcal · {option.proteinG} g de proteína · {`${option.prepMinutes}\u00a0min`}{option.costMxn ? ` · ≈\u00a0$${option.costMxn}` : ''}</span></div><div className="weekly-meal-actions"><button type="button" onClick={() => setRecipe({ option, label: slot.label })}><IonIcon icon={bookOutline} /> Ver receta</button><button type="button" onClick={() => setSwap(slot)}><IonIcon icon={refreshOutline} /> Cambiar</button></div></article>; })}{Boolean(day.plan.meals.length) && <p className="meal-plan-note">{day.plan.note}</p>}</section>
+      <section className="weekly-day-plan"><header><h2>{day.label}</h2><span>{eaten} kcal{day.plan.target ? t` de ${day.plan.target.calories}` : ''}</span></header>{!day.plan.meals.length && <p>{day.plan.note}</p>}{day.plan.meals.map((slot) => { const option = slot.options[slot.selectedOptionIndex ?? 0]; return <article className="weekly-meal-card" key={slot.id}><button type="button" className="weekly-meal-image" onClick={() => setRecipe({ option, label: slot.label })} aria-label={t`Ver receta de ${option.name}`}><MealPhoto option={option} /></button><div><small>{slot.label}{favoriteIdOf(option) && <em className="favorite-mark"><IonIcon icon={heart} />Tu favorito</em>}</small><strong>{option.name}</strong><span>{option.portion ? `${option.portion} · ` : ''}{option.calories} kcal · {option.proteinG} g de proteína{option.place ? ` · ${option.place}` : <> · {`${option.prepMinutes}\u00a0min`}</>}{option.costMxn ? ` · ≈\u00a0$${option.costMxn}` : ''}</span></div><div className="weekly-meal-actions"><button type="button" onClick={() => setRecipe({ option, label: slot.label })}><IonIcon icon={bookOutline} /> {option.place ? 'Ver detalle' : 'Ver receta'}</button><button type="button" onClick={() => setSwap(slot)}><IonIcon icon={refreshOutline} /> Cambiar</button></div></article>; })}{Boolean(day.plan.meals.length) && <p className="meal-plan-note">{day.plan.note}</p>}</section>
+      {Boolean(day.plan.meals.length) && <FavoriteDishes snapshot={snapshot} plan={plan} onSave={onSaveDishes} onMessage={setToast} />}
       <button className="grocery-summary-card" onClick={() => setGroceryOpen(true)}><span><IonIcon icon={cartOutline} /></span><div><small>Lista semanal del súper</small><strong>{grocery.items.length} productos · {estimateLoading && !estimate ? 'calculando…' : t`${money(listTotal)} estimados`}</strong><p>{Object.values(checked).filter(Boolean).length} marcados. Toca para ver cantidades y precios.</p></div><IonIcon icon={chevronForward} /></button>
     </main></IonContent></IonPage>
 

@@ -10,7 +10,7 @@ interface Unit { square: number; node: ReactNode; label: string; mine: boolean }
 const names = (square: number) => `${'abcdefgh'[square % 8]}${8 - (square >> 3)}`;
 
 /** Tablero de 8×8: se juega tocando origen y destino, o arrastrando. */
-function SquareBoard({ units, flip, active, targets, marks, alert, path, ghosts, count, kind, onPick, onDrop, picked }: { units: Unit[]; flip: boolean; active: boolean; targets: number[]; marks: number[]; alert: number; path: number[] | null; ghosts: Unit[]; count: number; kind: 'chess' | 'checkers'; picked: number | null; onPick(square: number | null): void; onDrop(square: number): void }) {
+function SquareBoard({ units, flip, active, targets, marks, alert, path, ghosts, count, kind, onPick, onDrop, picked, over }: { over?: ReactNode; units: Unit[]; flip: boolean; active: boolean; targets: number[]; marks: number[]; alert: number; path: number[] | null; ghosts: Unit[]; count: number; kind: 'chess' | 'checkers'; picked: number | null; onPick(square: number | null): void; onDrop(square: number): void }) {
   const board = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ square: number; x: number; y: number; far: boolean } | null>(null);
   const skip = useRef(false);
@@ -59,6 +59,7 @@ function SquareBoard({ units, flip, active, targets, marks, alert, path, ghosts,
       {index % 8 === 0 && <small>{8 - (square >> 3)}</small>}{index >= 56 && <small className="is-file">{'abcdefgh'[square % 8]}</small>}</button>; })}
     {ghosts.map(({ square, node }) => <span key={`g${count}-${square}`} className="board-unit is-gone" style={place(square)}>{node}</span>)}
     {units.map(({ square, node, mine }) => <span key={square} data-piece={square} className={`board-unit${mine && active ? ' is-mine' : ''}${picked === square ? ' is-picked' : ''}${drag?.square === square && drag.far ? ' is-dragging' : ''}`} style={place(square)}>{node}</span>)}
+    {over}
   </div></div>;
 }
 
@@ -72,7 +73,14 @@ function useBefore(board: string, count: number): string {
 }
 
 const isUpper = (piece: string) => piece === piece.toUpperCase();
-export function ChessBoard({ state, seat, active, onMove }: BoardProps<ChessState, ChessMove>) {
+export interface BoardArrow { from: number; to: number; tone: 'good' | 'bad' | 'plain' }
+/** Flechas y calificación encima del tablero, para repasar y aprender. */
+function Overlay({ arrows, badge, flip }: { arrows: BoardArrow[]; badge?: { square: number; node: ReactNode }; flip: boolean }) {
+  const spot = (square: number) => { const [x, y] = [square % 8, square >> 3]; return flip ? { x: 7.5 - x, y: 7.5 - y } : { x: x + .5, y: y + .5 }; };
+  return <><svg className="board-arrows" viewBox="0 0 8 8" aria-hidden="true">{arrows.map(({ from, to, tone }) => { const [a, b] = [spot(from), spot(to)]; const far = Math.hypot(b.x - a.x, b.y - a.y) || 1; const [dx, dy] = [(b.x - a.x) / far, (b.y - a.y) / far]; const [x, y] = [b.x - dx * .44, b.y - dy * .44]; return <g key={`${from}-${to}-${tone}`} className={`is-${tone}`}><line x1={a.x + dx * .3} y1={a.y + dy * .3} x2={x} y2={y} /><path d={`M${b.x - dx * .1} ${b.y - dy * .1}L${x - dy * .24} ${y + dx * .24}L${x + dy * .24} ${y - dx * .24}z`} /></g>; })}</svg>
+    {badge && <span className="board-badge" style={{ left: `${(spot(badge.square).x + .38) * 12.5}%`, top: `${(spot(badge.square).y - .38) * 12.5}%` }}>{badge.node}</span>}</>;
+}
+export function ChessBoard({ state, seat, active, onMove, lit, arrows, badge }: BoardProps<ChessState, ChessMove> & { /** Casillas iluminadas. */ lit?: number[]; arrows?: BoardArrow[]; badge?: { square: number; node: ReactNode } }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [promoting, setPromoting] = useState<ChessMove | null>(null);
   const moves = useMemo(() => active ? chess.moves(state) : [], [active, state]);
@@ -83,7 +91,7 @@ export function ChessBoard({ state, seat, active, onMove }: BoardProps<ChessStat
   const { last } = state;
   const taken = last ? [last.to, ...(before[last.from]?.toLowerCase() === 'p' && last.from % 8 !== last.to % 8 && before[last.to] === '.' ? [(last.from >> 3) * 8 + last.to % 8] : [])].filter((square) => before[square] && before[square] !== '.' && before !== state.board) : [];
   const drop = (to: number) => { const move = moves.find((item) => item.from === picked && item.to === to); if (!move) return; if (move.promote) setPromoting(move); else { onMove(move); setPicked(null); } };
-  return <div className="board-holder"><SquareBoard kind="chess" units={units} flip={!white} active={active && !promoting} picked={picked} targets={picked === null ? [] : [...new Set(moves.filter(({ from }) => from === picked).map(({ to }) => to))]} marks={last ? [last.from, last.to] : []} alert={inCheck(state) ? state.board.indexOf(state.white ? 'K' : 'k') : -1}
+  return <div className="board-holder"><SquareBoard kind="chess" units={units} flip={!white} active={active && !promoting} picked={picked} targets={picked === null ? [] : [...new Set(moves.filter(({ from }) => from === picked).map(({ to }) => to))]} over={(arrows?.length || badge) && <Overlay arrows={arrows ?? []} badge={badge} flip={!white} />} marks={lit ?? (last ? [last.from, last.to] : [])} alert={inCheck(state) ? state.board.indexOf(state.white ? 'K' : 'k') : -1}
     path={last ? [last.from, last.to] : null} ghosts={taken.map((square) => ({ square, node: <ChessPiece piece={before[square]} />, label: '', mine: false }))} count={state.count} onPick={setPicked} onDrop={drop} />
     {promoting && <div className="promote" role="dialog" aria-label="Elige en qué se convierte tu peón"><p>Tu peón se convierte en</p><div>{(['q', 'r', 'b', 'n'] as const).map((kind) => <button key={kind} type="button" aria-label={PIECES[kind]} onClick={() => { onMove({ ...promoting, promote: kind }); setPromoting(null); setPicked(null); }}><ChessPiece piece={white ? kind.toUpperCase() : kind} /></button>)}</div></div>}</div>;
 }

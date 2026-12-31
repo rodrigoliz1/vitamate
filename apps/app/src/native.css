@@ -1051,3 +1051,72 @@ ion-action-sheet .action-sheet-group-cancel.sc-ion-action-sheet-ios .action-shee
   .week-progress-track i::after { transition: none; }
 }
 .history-empty { margin: 4px 0 0; color: var(--vita-muted); font-size: .9375rem; }
+
+/* Fotos en VITACOACH: la burbuja las abraza igual que en los chats. */
+.coach-message > div:has(> .bubble-photo, > .bubble-album) { padding: 5px !important; }
+.coach-message > div:has(> .bubble-photo, > .bubble-album) > p { margin: 7px 8px 5px; }
+.coach-message .bubble-photo.is-waiting { width: 240px; height: 240px; }
+
+/* ---------- Platillos favoritos ---------- */
+.favorite-dishes { margin: 22px 0 0; }
+.favorite-dishes > header h2 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 700; letter-spacing: -.015em; }
+.favorite-dishes > header p { margin: 0 0 12px; color: var(--vita-muted); font-size: .9375rem; line-height: 1.45; }
+.favorite-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 10px 14px; border: 0; color: var(--vita-ink); background: none; text-align: left; }
+.favorite-row + .favorite-row { border-top: 1px solid var(--card-line); }
+.favorite-row > i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; color: var(--accent-text); background: var(--fill); font-size: 1.15rem; }
+.favorite-row > span { display: grid; gap: 1px; min-width: 0; }
+.favorite-row strong { font-size: 1rem; font-weight: 600; line-height: 1.25; }
+.favorite-row small { color: var(--vita-muted); font-size: .875rem; }
+.favorite-row > ion-icon { color: var(--vita-muted); }
+.favorite-add { margin-top: 12px; }
+.favorite-mark { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: var(--accent-text); font-style: normal; font-weight: 600; }
+.is-favorite { color: var(--accent-text); }
+.dish-photo { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 4px 0 18px; padding: 8px 14px; border: 1px dashed var(--vita-line); border-radius: 16px; color: var(--accent-text); background: none; font-size: .9375rem; font-weight: 600; text-align: left; }
+.dish-photo img { width: 48px; height: 48px; border-radius: 11px; object-fit: cover; }
+.dish-photo ion-icon { font-size: 1.35rem; }
+.dish-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.dish-chips button { padding: 0 4px !important; font-size: .875rem !important; }
+.dish-chips button, .dish-days button { min-height: 44px; padding: 0 15px; border: 0; border-radius: 14px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 600; transition: transform 160ms var(--glide), background-color 160ms; }
+.dish-chips button:active, .dish-days button:active { transform: scale(.96); }
+.dish-chips .is-active, .dish-days .is-active { color: var(--on-action); background: var(--vita-action); }
+.dish-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.dish-days button { padding: 0; }
+.dish-card { margin: 0 0 12px; padding: 18px; border-radius: 22px; background: var(--fill); }
+.dish-card.is-pick { background: var(--card); box-shadow: 0 0 0 2px var(--vita-action); }
+.dish-card header small { display: flex; align-items: center; gap: 6px; color: var(--accent-text); font-size: .875rem; font-weight: 600; }
+.dish-card h3 { margin: 2px 0 6px !important; font-size: 1.25rem !important; line-height: 1.2; text-wrap: balance; }
+.dish-card > p { margin: 0 0 14px; color: var(--vita-muted); font-size: .9375rem; line-height: 1.45; }
+.dish-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; }
+.dish-facts dt { color: var(--vita-muted); font-size: .75rem; }
+.dish-facts dd { margin: 1px 0 0; font-size: .9375rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dish-card .dish-saves, .dish-card .dish-alert { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-weight: 600; }
+.dish-card .dish-alert { margin: 0; align-items: start; color: #b3392f; font-weight: 500; }
+:root[data-theme='dark'] .dish-card .dish-alert { color: #f09c94; }
+.dish-alert ion-icon { flex: 0 0 auto; margin-top: 2px; font-size: 1.15rem; }
+.dish-card details { margin-bottom: 14px; }
+.dish-card summary { min-height: 44px; padding: 11px 0; color: var(--accent-text); font-size: .9375rem; font-weight: 600; cursor: pointer; }
+.dish-actions { display: grid; gap: 8px; }
+.dish-card .pill-button, .favorite-add { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.social-form > .text-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; border: 0; background: none; }
+.social-form > .text-button.is-danger { color: #b3392f; }
+:root[data-theme='dark'] .social-form > .text-button.is-danger { color: #f09c94; }
+.dish-note { margin: 0 0 14px !important; color: var(--vita-muted); font-size: .875rem !important; line-height: 1.45; }
+.dish-portion { display: flex; align-items: center; gap: 12px; padding: 13px 15px; border-radius: 17px; background: var(--fill); }
+.dish-portion > ion-icon { flex: 0 0 auto; color: var(--accent-text); font-size: 1.3rem; }
+.dish-portion span { display: grid; gap: 1px; }
+.dish-portion small { color: var(--vita-muted); font-size: .875rem; line-height: 1.35; }
+.dish-preview h3 { margin: 4px 0 6px !important; }
+.dish-preview ul { margin: 0; padding: 0; list-style: none; }
+.dish-preview li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--card-line); }
+.dish-preview li > span { display: grid; min-width: 0; }
+.dish-preview li small { color: var(--vita-muted); font-size: .8125rem; }
+.dish-preview li strong { font-size: .9375rem; font-weight: 500; line-height: 1.3; }
+.dish-preview .is-mine strong { font-weight: 700; }
+.dish-preview li b { flex: 0 0 auto; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dish-preview s { margin-right: 7px; color: var(--vita-muted); font-weight: 400; }
+.dish-preview > p { margin: 12px 0 14px; color: var(--vita-muted); font-size: .9375rem; }
+.dish-preview > p strong { color: var(--vita-ink); }
+
+/* ---------- VITACOINS ---------- */
+.coin { display: inline-block; flex: 0 0 auto; width: 1.35em; height: 1.35em; vertical-align: -.3em; } .coin circle:nth-child(1) { fill: #8a6a12; } .coin circle:nth-child(2) { fill: #f3c74e; } .coin circle:nth-child(3) { fill: none; stroke: #b98a1c; stroke-width: 1.400; } .coin path { fill: none; stroke: #5b430a; stroke-width: 3.200; stroke-linecap: round; stroke-linejoin: round; }
+.coin-chip { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 12px 0 8px; border: 0; border-radius: 22px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-decoration: none; } .coin-chip .coin { font-size: 1.0625rem; } .coin-chip em { position: absolute; z-index: 5; top: 100%; right: 0; padding: 3px 10px; border-radius: 12px; color: #14210a; background: var(--brand-lime, #afd83a); font-style: normal; white-space: nowrap; animation: coin-in 3.4s var(--glide) both; pointer-events: none; } @keyframes coin-in { 0% { opacity: 0; transform: translateY(-8px) scale(.8); } 10%, 80% { opacity: 1; transform: translateY(4px); } 100% { opacity: 0; transform: translateY(0); } }

@@ -15,11 +15,12 @@ const lensOf = (track?: MediaStreamTrack): Lens => {
 const hasTorch = (track?: MediaStreamTrack) => Boolean((track?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch);
 
 /** Cámara en vivo dentro de la app: foto, video, acercamiento y luz. La usan las historias y el chat. */
-export function useLiveCamera({ frame, seconds, photoOnly = false, start = 'environment', onPhoto, onVideo }: { frame: RefObject<HTMLElement>; seconds: number; /** Sin micrófono, y también con la cámara de una computadora. */ photoOnly?: boolean; start?: 'user' | 'environment'; onPhoto(photo: HTMLCanvasElement): void; onVideo(file: Blob, flip: boolean, zoom: number): void }) {
+export function useLiveCamera({ frame, seconds, photoOnly = false, pinch = true, start = 'environment', onPhoto, onVideo, onSwipe }: { /** Pellizcar acerca la cámara. */ pinch?: boolean; /** Deslizar con un dedo: 1 hacia la siguiente, -1 hacia la anterior. */ onSwipe?(step: 1 | -1): void; frame: RefObject<HTMLElement>; seconds: number; /** Sin micrófono, y también con la cámara de una computadora. */ photoOnly?: boolean; start?: 'user' | 'environment'; onPhoto(photo: HTMLCanvasElement): void; onVideo(file: Blob, flip: boolean, zoom: number): void }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef(0);
+  const isRecording = () => recorder.current?.state === 'recording';
   const [facing, setFacing] = useState<'user' | 'environment'>(start);
   const [state, setState] = useState<'opening' | 'live' | 'none'>('opening');
   const [recording, setRecording] = useState(false);
@@ -45,7 +46,13 @@ export function useLiveCamera({ frame, seconds, photoOnly = false, start = 'envi
     setZoom(next);
     if (own) void push();
   }, [push]);
-  useGesture(frame, { onMove: ({ scale, fingers }) => { if (fingers > 1) zoomTo(live.current.zoom * scale); }, onWheel: (factor) => zoomTo(live.current.zoom * factor) }, state === 'live');
+  const path = useRef({ x: 0, y: 0, one: true });
+  useGesture(frame, {
+    onStart: (_event, fingers) => { path.current = { x: 0, y: 0, one: fingers === 1 }; },
+    onMove: ({ dx, dy, scale, fingers }) => { path.current.x += dx; path.current.y += dy; if (fingers > 1) zoomTo(live.current.zoom * scale); },
+    onEnd: () => { const { x, y, one } = path.current; if (onSwipe && one && !isRecording() && Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.4) onSwipe(x < 0 ? 1 : -1); },
+    onWheel: (factor) => zoomTo(live.current.zoom * factor),
+  }, state === 'live' && pinch);
 
   useEffect(() => {
     let active = true;
@@ -113,7 +120,6 @@ export function useLiveCamera({ frame, seconds, photoOnly = false, start = 'envi
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => { const leave = () => { if (document.hidden) finish(); }; document.addEventListener('visibilitychange', leave); return () => document.removeEventListener('visibilitychange', leave); }, [finish]);
-  const isRecording = () => recorder.current?.state === 'recording';
   const turn = () => { workoutHaptics.tap(); setFacing((current) => current === 'user' ? 'environment' : 'user'); };
   return { video, state, facing, silent, recording, torch, lens, zoom, zoomOf: () => live.current.zoom, zoomTo, snap, record, finish, isRecording, turn, canRecord: state === 'live' && Boolean(recordType()) };
 }
