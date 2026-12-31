@@ -1,3 +1,4 @@
+import { LearnDoor } from '../vitalearn/Door';
 import { useMemo, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
@@ -61,6 +62,7 @@ const Logros = ({ snapshot, onAddGoal, onDeleteGoal }: Props) => {
       <GoalRow title="Registrar comidas" detail={t`${Math.min(mealDays, 5)} de 5 días`} ratio={mealDays / 5} />
     </div></section>
 
+    <LearnDoor to="/vitalearn/progreso" title="VITALEARN" detail="Tus logros, niveles y progreso de estudio" />
     <section><header className="section-head"><h2>Tus metas</h2><button type="button" onClick={() => setGoalOpen(true)}><IonIcon icon={addOutline} />Nueva</button></header>
       {goals.length ? <div className="settings-group">{goals.map(({ goal, progress }) => <GoalRow key={goal.id} title={goalTitle(goal, units)} detail={progress.done ? 'Cumplida' : `${goalValue(goal, progress.value, units)}${goal.deadline ? t` · hasta el ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${goal.deadline}T12:00:00`))}` : ''}`} ratio={progress.done ? 1 : progress.ratio} onDelete={() => onDeleteGoal(goal.id)} />)}</div>
         : <button type="button" className="empty-goal" onClick={() => setGoalOpen(true)}><Medal icon="goal" tier={0} size={48} /><span><strong>Ponte una meta</strong><small>Un peso en sentadilla, 12 sesiones, una racha: lo que te mueva.</small></span></button>}

@@ -10,6 +10,8 @@ const storedIdsKey = 'vitamate.engagement.notification-ids.v1';
 let queue: Promise<void> = Promise.resolve();
 let withCoach = false;
 let reserved = 0;
+let learning = 0;
+export const reserveLearnNotices = (count: number): void => { learning = count; };
 /** Lugares que ya ocupan los avisos de VITACYCLE: iOS guarda 64 entre todos. */
 export const reserveNotices = (count: number): void => { reserved = count; };
 /** Sólo quien tiene VITACOACH recibe el aviso de su resumen semanal. */
@@ -20,7 +22,7 @@ async function replaceNotices(snapshot: VitamateSnapshot | null): Promise<void> 
   const previousIds = stored.value ? JSON.parse(stored.value) as number[] : [];
   if (previousIds.length) await LocalNotifications.cancel({ notifications: previousIds.map((id) => ({ id })) });
   const notices = snapshot?.profile && await notificationPermission() === 'granted'
-    ? planNotices({ ...snapshot, profile: snapshot.profile }, routineFor(snapshot.profile), new Date(), Math.max(0, NOTICE_LIMIT - reminderSlotCount(snapshot.reminders) - reserved), withCoach)
+    ? planNotices({ ...snapshot, profile: snapshot.profile }, routineFor(snapshot.profile), new Date(), Math.max(0, NOTICE_LIMIT - reminderSlotCount(snapshot.reminders) - reserved - learning), withCoach)
     : [];
   const training = activeWorkoutRepository.isOpen();
   const notifications = notices.filter((notice) => !(training && notice.kind === 'training' && localDateKey(notice.at) === localDateKey())).map((notice) => ({
@@ -40,6 +42,8 @@ async function replaceNotices(snapshot: VitamateSnapshot | null): Promise<void> 
 /** Reemplaza todos los avisos de seguimiento; `null` los retira (sin sesión). */
 export function syncEngagementNotices(snapshot: VitamateSnapshot | null): Promise<void> {
   if (!Capacitor.isNativePlatform()) return Promise.resolve();
+  // Sin sesión también se retira el recordatorio de estudio.
+  if (!snapshot) void import('../vitalearn/reminder').then((learn) => learn.syncLearnReminder('', false));
   queue = queue.then(() => replaceNotices(snapshot)).catch(() => undefined);
   return queue;
 }

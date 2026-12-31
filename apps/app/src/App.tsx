@@ -98,6 +98,15 @@ const MeetPage = later(() => import('./social/Meet').then((m) => m.MeetPage));
 const ReelsPage = later(() => import('./social/Reels').then((m) => m.ReelsPage));
 const QuitPage = later(() => import('./care/QuitPage').then((m) => m.QuitPage));
 const LessonPage = later(() => import('./learn/Reader').then((m) => m.LessonPage));
+const LearnHome = later(() => import('./vitalearn/Home').then((x) => x.LearnHome));
+const AcademyPage = later(() => import('./vitalearn/Home').then((x) => x.AcademyPage));
+const CoursePage = later(() => import('./vitalearn/Home').then((x) => x.CoursePage));
+const PlayPage = later(() => import('./vitalearn/Play').then((x) => x.PlayPage));
+const ProgressPage = later(() => import('./vitalearn/More').then((x) => x.ProgressPage));
+const LeaguePage = later(() => import('./vitalearn/More').then((x) => x.LeaguePage));
+const LearnSettingsPage = later(() => import('./vitalearn/More').then((x) => x.LearnSettingsPage));
+const CardsPage = later(() => import('./vitalearn/More').then((x) => x.CardsPage));
+const CertificatePage = later(() => import('./vitalearn/More').then((x) => x.CertificatePage));
 const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
 const GamesPage = later(() => import('./games/Hub').then((m) => m.GamesPage));
@@ -411,6 +420,15 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/tienda/guardados" render={() => <SavedProductsPage social={social} />} />
             <Route exact path="/social/tienda/anuncios" render={() => <AdsPage social={social} />} />
             <Route exact path="/aprende/:id" render={() => <LessonPage lessons={snapshot.lessons} onSave={actions.saveLesson} />} />
+            <Route exact path="/vitalearn" render={() => <LearnHome userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalearn/academia/:id" render={() => <AcademyPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalearn/curso/:id" render={() => <CoursePage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalearn/estudiar/:kind/:id" render={() => <PlayPage userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
+            <Route exact path="/vitalearn/progreso" render={() => <ProgressPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalearn/liga" render={() => <LeaguePage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalearn/ajustes" render={() => <LearnSettingsPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalearn/tarjetas/:id" render={() => <CardsPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalearn/certificado/:id" render={() => <CertificatePage userId={actions.cloud.userId} name={snapshot.profile?.fullName || snapshot.profile?.preferredName || ''} />} />
             <Route exact path="/vitacoins" render={() => <CoinsPage />} />
             <Route exact path="/juegos" render={() => <GamesPage social={social} />} />
             <Route exact path="/ajedrez" render={() => <SchoolPage social={social} />} />

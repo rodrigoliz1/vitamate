@@ -37,12 +37,13 @@ final class ShareSheetPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Archivo temporal protegido: se borra al cerrar el menú.
     @objc func shareFile(_ call: CAPPluginCall) {
-        guard let text = call.getString("text"), let name = call.getString("name"), name.range(of: "^[A-Za-z0-9._-]{1,60}$", options: .regularExpression) != nil else {
+        let binary = call.getString("base64").flatMap { Data(base64Encoded: $0) }
+        guard let data = binary ?? call.getString("text").map({ Data($0.utf8) }), let name = call.getString("name"), name.range(of: "^[A-Za-z0-9._-]{1,60}$", options: .regularExpression) != nil else {
             call.reject("El archivo no es válido.")
             return
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        do { try Data(text.utf8).write(to: url, options: [.atomic, .completeFileProtection]) } catch {
+        do { try data.write(to: url, options: [.atomic, .completeFileProtection]) } catch {
             call.reject("No pudimos preparar el archivo.")
             return
         }

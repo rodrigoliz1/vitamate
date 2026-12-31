@@ -4,7 +4,7 @@ import { medalSvg, flameSvg } from '../components/medalArt';
 import { lockupSvg } from '../brand/lockupSvg';
 import { GRAPHITE, GREEN } from '../brand/paths';
 
-interface ShareSheetPlugin { shareLink(options: { url: string; text: string }): Promise<{ completed: boolean }>; shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }>; shareFile(options: { name: string; text: string }): Promise<{ completed: boolean }> }
+interface ShareSheetPlugin { shareLink(options: { url: string; text: string }): Promise<{ completed: boolean }>; shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }>; shareFile(options: { name: string; text?: string; base64?: string }): Promise<{ completed: boolean }> }
 const ShareSheet = registerPlugin<ShareSheetPlugin>('ShareSheet');
 
 export interface ShareCard {
@@ -146,6 +146,16 @@ export async function shareFile(name: string, text: string): Promise<void> {
   if (Capacitor.isNativePlatform()) { await ShareSheet.shareFile({ name, text }); return; }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([text], { type: name.endsWith('.json') ? 'application/json' : 'text/plain;charset=utf-8' }));
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** Igual que `shareFile`, para archivos que no son texto (un PDF). */
+export async function shareBytes(name: string, bytes: Uint8Array, type: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) { let binary = ''; for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000)); await ShareSheet.shareFile({ name, base64: btoa(binary) }); return; }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
   link.download = name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);

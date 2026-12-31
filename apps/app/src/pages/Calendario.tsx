@@ -1,3 +1,5 @@
+import { LearnDoor } from '../vitalearn/Door';
+import { learnDays } from '../vitalearn/days';
 import { useEffect, useMemo, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, IonSpinner, useIonViewDidEnter } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
@@ -59,6 +61,7 @@ export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddAct
   }, [location.pathname, location.search, router, log.adult]);
 
   const flames = log.adult && log.settings.on && log.settings.flame;
+  const studied = [...learnDays(userId)].filter((day) => day.startsWith(month)).length;
   const days = useMemo(() => calendarDays({ ...history, intimacy: flames ? log.entries : [] }), [history, flames, log.entries]);
   // De lo más nuevo a lo más viejo: al menos un año, o desde el primer registro.
   const months = useMemo(() => {
@@ -92,6 +95,7 @@ export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddAct
     </section>
     <CycleCard cycle={cycle} locked={cycleLocked} hidden={Boolean(snapshot.preferences.hideCycle)} onHide={() => { onHideCycle(); say('Listo. Puedes activarlo después desde Ajustes.'); }} />
     <dl className="calendar-totals"><div><dt>Días completos</dt><dd>{totals.both}</dd></div><div><dt>Con ejercicio</dt><dd>{totals.workout}</dd></div><div><dt>Plan cumplido</dt><dd>{totals.food}</dd></div>{flames && <div><dt>Íntimos</dt><dd>{totals.intimacy}</dd></div>}</dl>
+    {studied > 0 && <LearnDoor title="Días de estudio" detail={t`${studied} este mes en VITALEARN`} />}
     <p className="social-note">Un día cuenta en tu plan cuando registras tus comidas y quedas cerca de tus calorías y proteína.</p>
     {log.adult && <Photos photos={photos.data} error={photos.error} onRetry={() => void photos.refresh()} onAdd={() => setAdding({ kind: 'photo' })} onDay={setDay} />}
   </main></IonContent>

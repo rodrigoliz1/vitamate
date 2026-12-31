@@ -1,3 +1,4 @@
+import { LearnDoor } from '../vitalearn/Door';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link, useLocation } from 'react-router-dom';
@@ -522,6 +523,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               <p className="meal-plan-note">{dailyPlan.note}</p>
             </section>
           )}
+          <LearnDoor to="/vitalearn/curso/nutricion-fundamentos" title="Aprende sobre nutrición" detail="Lecciones cortas, sin dietas ni juicios" />
         </main>
       </IonContent>
       <IonModal isOpen={Boolean(mode)} onDidDismiss={() => setMode(null)}>

@@ -1,3 +1,4 @@
+import { LearnDoor } from '../vitalearn/Door';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
@@ -324,6 +325,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
               {(fullHistory || snapshot.workoutSessions.length > shownSessions.length) && <button type="button" className="text-button" aria-expanded={fullHistory} onClick={() => setFullHistory((value) => !value)}>{fullHistory ? 'Ver sólo las recientes' : 'Ver todo el historial'}</button>}
             </section>
           )}
+          <LearnDoor to="/vitalearn/curso/entrenamiento-fundamentos" title="Aprende a entrenar" detail="Series, descanso y técnica, en lecciones cortas" />
         </main>
       </IonContent>
       {activeDay && profile && (
