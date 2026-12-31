@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
 import { socialError } from '../repositories/socialRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
-import { confirmSealed, confirmVideo, readFile, removePhotos, storePhoto, sealedTicket, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
+import { confirmSealed, confirmVideo, fileLink, readFile, removePhotos, storePhoto, sealedTicket, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
 import { searchSongs } from '../services/songSearch.js';
 import { phoneNotice, pushPending } from '../services/socialNotices.js';
 import { assertSellable } from './shop.js';
@@ -49,6 +49,7 @@ export const storyMediaSchema = (user: string) => {
 /** Sobre cerrado en el teléfono. Aquí sólo se revisa su forma: no hay con qué abrirlo. */
 const base64 = (max: number) => z.string().max(max).regex(/^[A-Za-z0-9+/]+={0,2}$/);
 const keyId = z.string().regex(/^[0-9a-f]{32}$/);
+const ONCE_LINK_SECONDS = 600;
 export const sealedSchema = z.object({
   v: z.literal(1), s: keyId, n: base64(64), i: base64(24), c: base64(40_000),
   w: z.record(keyId, z.object({ i: base64(24), k: base64(80) }).strict()).refine((copies) => { const { length } = Object.keys(copies); return length > 0 && length <= GROUP_LIMIT; }),
@@ -388,11 +389,21 @@ export async function networkRoutes(app: FastifyInstance) {
   // La foto viaja en la respuesta y el archivo se borra: no queda un enlace que se pueda volver a abrir.
   app.post('/v1/social/messages/:id/open', async (request) => {
     const user = await socialMember(request, 'message', 60);
+    const { link } = z.object({ link: z.boolean().default(false) }).parse(request.body ?? {});
     const path = await network.openOnce(user, param(request));
+    // Un video no cabe en la respuesta: va por un enlace que vence en minutos, a un archivo cerrado que se borra en cuanto llega.
+    if (link) return { url: await fileLink(path, ONCE_LINK_SECONDS).catch(() => fileLink(path, ONCE_LINK_SECONDS)), path };
     // Ya quedó marcada como abierta: un tropiezo del almacén no debe costarle la foto.
     const bytes = await readFile(path).catch(() => readFile(path));
     await removePhotos([path]);
     return { file: bytes.toString('base64') };
+  });
+  // Ya lo tiene en su teléfono. Sólo se borra lo que ningún mensaje usa; si este aviso no llega, lo recoge la limpieza diaria.
+  app.post('/v1/social/messages/:id/opened', async (request) => {
+    await socialMember(request, 'message', 60);
+    const { path } = z.object({ path: z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.bin$/) }).parse(request.body);
+    await removePhotos(await network.unusedFiles(path.split('/')[0], [path]));
+    return { removed: true };
   });
   // Espacio temporal: aparte del chat normal, 24 horas, y cada persona vacía lo suyo.
   app.get('/v1/social/chats/:id/temporary', async (request) => withPhotos(await network.temporaryChat(await socialMember(request, 'chat', 120), param(request))));

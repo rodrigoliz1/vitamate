@@ -65,8 +65,8 @@ export async function confirmSealed(paths: string[]): Promise<void> {
   }));
 }
 
-export async function fileLink(path: string): Promise<string> {
-  const { data, error } = await requireSupabase().storage.from(BUCKET).createSignedUrl(path, 3_600);
+export async function fileLink(path: string, seconds = 3_600): Promise<string> {
+  const { data, error } = await requireSupabase().storage.from(BUCKET).createSignedUrl(path, seconds);
   if (error || !data) throw Object.assign(new Error('Ese archivo ya no está disponible.'), { statusCode: 404, code: 'FILE_MISSING', cause: error });
   return data.signedUrl;
 }

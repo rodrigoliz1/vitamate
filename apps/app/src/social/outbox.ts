@@ -54,14 +54,15 @@ export function sendOutgoing(me: string, other: string, item: Outgoing): Promise
     try {
       let { draft } = item;
       if (item.sticker && !draft.sticker) { draft = { ...draft, sticker: { file: await uploadSealed(new Blob([item.sticker], { type: 'image/png' })) } }; patch({ draft }); if (session !== boxes) return null; }
-      if ((item.previews.length && !draft.photos) || (item.voice && !draft.voice)) {
+      if ((item.previews.length && !draft.photos && !draft.film) || (item.voice && !draft.voice)) {
         const photo = async (preview: string) => uploadSealed(new Blob([await (await plainFetch(preview)).arrayBuffer()], { type: 'image/jpeg' }));
         if (item.voice) { const { blob, kind, seconds, peaks } = item.voice; draft = { ...draft, voice: { file: await uploadSealed(new Blob([blob], { type: kind === 'wav' ? 'audio/wav' : 'audio/mp4' })), seconds, peaks } }; }
         else if (item.film) {
           const { clip, start, length, muted } = item.film;
           const video = await prepareVideo(clip, start, length, muted);
-          const [file, cover] = await Promise.all([uploadSealed(video.body), photo(item.previews[0])]);
-          draft = { ...draft, photos: [cover], film: { file, start: video.start, seconds: length, ratio: clip.width / clip.height, flip: Boolean(clip.flip), muted } };
+          // Lo de una sola vez va sin portada: sería otra forma de verlo.
+          const [file, cover] = await Promise.all([uploadSealed(video.body), draft.once ? null : photo(item.previews[0])]);
+          draft = { ...draft, ...(cover ? { photos: [cover] } : {}), film: { file, start: video.start, seconds: length, ratio: clip.width / clip.height, flip: Boolean(clip.flip), muted } };
         } else draft = { ...draft, photos: await Promise.all(item.previews.map(photo)) };
         // Si falla el envío, no se vuelve a subir el archivo.
         patch({ draft });

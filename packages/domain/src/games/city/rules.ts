@@ -4,10 +4,11 @@
  * El dinero es sólo de la partida: no vale nada fuera de ella ni se cambia por VITACOINS.
  */
 export type Deck = 'opportunity' | 'event';
-export type District = 1 | 2 | 3 | 4;
+/** En la versión 1, uno de cuatro distritos; en la 2, uno de ocho grupos de color. */
+export type District = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type Tile =
   | { kind: 'start' | 'free' | 'jail' | 'travel'; name: string; icon: string }
-  | { kind: 'city'; name: string; country: string; icon: string; price: number; district: District }
+  | { kind: 'city'; name: string; country: string; icon: string; price: number; district: District; /** Escritura clásica: renta sola, con una a cuatro casas y con hotel, y lo que cuesta cada una. */ rents?: readonly number[]; house?: number }
   | { kind: 'tax'; name: string; icon: string; amount: number }
   | { kind: 'event'; name: string; icon: string; deck: Deck };
 export type CityTile = Extract<Tile, { kind: 'city' }>;
@@ -28,6 +29,20 @@ const BOARD_1: readonly Tile[] = [
   city('París', 'Francia', 'paris', 380, 4), city('Londres', 'Reino Unido', 'londres', 400, 4), city('Nueva York', 'Estados Unidos', 'nueva-york', 450, 4), event('event'), city('Zúrich', 'Suiza', 'zurich', 480, 4), city('San Francisco', 'Estados Unidos', 'san-francisco', 500, 4),
 ];
 
+/** Los mismos lugares, con los grupos de color, las rentas y las casas del juego clásico. La clave es la casilla. */
+const DEEDS_2: Record<number, [group: District, house: number, ...rents: number[]]> = {
+  1: [1, 50, 8, 40, 110, 320, 480, 650], 2: [1, 50, 10, 50, 140, 400, 560, 720],
+  4: [2, 75, 12, 60, 170, 480, 650, 820], 5: [2, 75, 14, 70, 200, 520, 720, 900],
+  8: [3, 100, 16, 80, 220, 600, 800, 1_000], 9: [3, 100, 18, 90, 250, 650, 850, 1_050], 10: [3, 100, 20, 100, 280, 700, 900, 1_100],
+  12: [4, 100, 22, 110, 320, 800, 980, 1_200], 13: [4, 100, 24, 120, 350, 850, 1_030, 1_250],
+  15: [5, 150, 26, 130, 390, 900, 1_100, 1_300], 16: [5, 150, 28, 140, 420, 950, 1_150, 1_350], 17: [5, 150, 30, 150, 450, 1_000, 1_200, 1_400],
+  19: [6, 150, 32, 160, 480, 1_050, 1_250, 1_450], 20: [6, 150, 35, 175, 500, 1_100, 1_300, 1_500],
+  22: [7, 200, 38, 190, 560, 1_200, 1_400, 1_600], 23: [7, 200, 40, 200, 600, 1_250, 1_500, 1_700], 24: [7, 200, 45, 220, 650, 1_350, 1_600, 1_850],
+  26: [8, 200, 48, 240, 700, 1_450, 1_700, 1_950], 27: [8, 200, 55, 275, 800, 1_600, 1_900, 2_200],
+};
+const BOARD_2: readonly Tile[] = BOARD_1.map((tile, at) => { if (tile.kind !== 'city') return tile; const [district, house, ...rents] = DEEDS_2[at]; return { ...tile, district, house, rents }; });
+export const GROUP_NAMES = ['', 'café', 'celeste', 'rosa', 'naranja', 'rojo', 'amarillo', 'verde', 'azul'] as const;
+
 export type CardEffect =
   | { type: 'credit'; amount: number }
   | { type: 'perCity'; amount: number; cap: number }
@@ -36,6 +51,8 @@ export type CardEffect =
   | { type: 'move'; steps: number }
   | { type: 'pay'; amount: number }
   | { type: 'payPerLevel'; amount: number; cap: number }
+  | { type: 'repairs'; house: number; hotel: number }
+  | { type: 'goto'; tile: number }
   | { type: 'slump'; fraction: number }
   | { type: 'jail' };
 export interface CityCard { id: string; deck: Deck; title: string; text: string; effect: CardEffect }
@@ -67,6 +84,12 @@ const CARDS_1: readonly CityCard[] = [
   card('e12', 'Bonificación comunitaria', 'Recibes $75.', { type: 'credit', amount: 75 }),
 ];
 
+const CARDS_2: readonly CityCard[] = CARDS_1.map((item) => ({
+  o7: card('o7', 'Vuelo directo', 'Avanzas hasta Inicio y cobras $200.', { type: 'goto', tile: 0 }),
+  o9: card('o9', 'Incentivo de desarrollo', 'Tu próxima casa u hotel cuesta 25% menos.', { type: 'discount', fraction: .25 }),
+  e10: card('e10', 'Reparaciones generales', 'Pagas $25 por cada casa y $100 por cada hotel.', { type: 'repairs', house: 25, hotel: 100 }),
+} as Record<string, CityCard>)[item.id] ?? item);
+
 export interface CityRules {
   version: number; board: readonly Tile[]; cards: readonly CityCard[];
   cash: number; award: number;
@@ -79,19 +102,32 @@ export interface CityRules {
   travel: number;
   /** Verdadero: lo que se paga por comprar y construir también llena el botín. */
   salesFeedPot: boolean;
-  /** Cuántas propuestas caben en una visita a Parada libre. */
+  /** Cuántas propuestas caben en una visita a Parada libre; en las clásicas, en un turno. */
   offers: number;
+  /**
+   * Reglas clásicas: los dobles repiten turno y al tercero seguido va a la cárcel, caer en Cárcel detiene, se construye parejo
+   * y sólo con el grupo de color completo, se negocia en cualquier momento del turno y quien cobra una quiebra se queda con todo.
+   */
+  classic: boolean;
 }
 export const CITY_RULES: Record<number, CityRules> = {
   1: {
     version: 1, board: BOARD_1, cards: CARDS_1, cash: 2_000, award: 200,
     rent: { base: .12, round: 5, district: .25, levels: [1, 2, 3.5, 5] },
     build: { need: 2, costs: [0, .5, .75, 1], names: ['Ciudad adquirida', 'Desarrollo comercial', 'Complejo empresarial', 'Distrito premium'], refund: .5 },
-    loan: { gives: .5, fee: .1 }, auction: { from: .5, step: 10 }, jail: { fine: 100, tries: 2 }, travel: 3, salesFeedPot: false, offers: 6,
+    loan: { gives: .5, fee: .1 }, auction: { from: .5, step: 10 }, jail: { fine: 100, tries: 2 }, travel: 3, salesFeedPot: false, offers: 6, classic: false,
+  },
+  2: {
+    version: 2, board: BOARD_2, cards: CARDS_2, cash: 2_000, award: 200,
+    rent: { base: 0, round: 1, district: 1, levels: [] },
+    build: { need: 0, costs: [], names: ['Sin casas', '1 casa', '2 casas', '3 casas', '4 casas', 'Hotel'], refund: .5 },
+    loan: { gives: .5, fee: .1 }, auction: { from: .5, step: 10 }, jail: { fine: 100, tries: 3 }, travel: 3, salesFeedPot: false, offers: 4, classic: true,
   },
 };
-export const CITY_VERSION = 1;
-export const CITY_MODES = { 12: 'Express', 24: 'Classic' } as const;
+export const CITY_VERSION = 2;
+/** La partida completa no se juega a rondas: termina cuando queda una persona. El tope sólo evita que sea eterna. */
+export const CITY_FULL = 100;
+export const CITY_MODES = { 12: 'Express', 24: 'Classic', 100: 'Completo' } as const;
 export type CityRounds = keyof typeof CITY_MODES;
 export const START = 0; export const FREE_STOP = 7; export const JAIL = 14; export const TRAVEL = 21;
 /** Fichas que se pueden elegir, con su color de propiedad. */

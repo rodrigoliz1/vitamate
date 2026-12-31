@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { IonIcon, IonModal, IonSpinner, useIonRouter, useIonViewWillEnter } from '@ionic/react';
 import { addOutline, checkmarkCircle, chevronForward, closeCircle, copyOutline, enterOutline, peopleOutline, personAddOutline, playSharp } from 'ionicons/icons';
-import { CITY_MODES, CITY_TOKENS, SKILL_NAMES, TOKEN_NAMES, seatTokens, t, uiLanguage, type CityStats, type CityToken, type GameMatch, type Skill, type SocialPerson } from '@vitamate/domain';
+import { CITY_MODES, CITY_TOKENS, SKILL_NAMES, TOKEN_NAMES, seatTokens, t, uiLanguage, type CityRounds, type CityStats, type CityToken, type GameMatch, type Skill, type SocialPerson } from '@vitamate/domain';
 import { gamesApi, type RoomChange } from '../../services/games';
 import { useRemote, waiting } from '../../social/data';
 import { Avatar, Segments, SheetFrame } from '../../social/ui';
@@ -12,11 +12,11 @@ import { COLORS, cash, media } from './board';
 import { keepToken, myToken } from './token';
 import './lobby.css';
 
-type Mode = 12 | 24;
-const MODES: Array<{ goal: Mode; time: string; text: string }> = [{ goal: 12, time: '15 a 25 minutos', text: '12 rondas. Gana el mayor patrimonio.' }, { goal: 24, time: '35 a 50 minutos', text: '24 rondas, para construir de verdad.' }];
-/** Express o Classic, con sus reglas a la vista desde el principio. */
+type Mode = CityRounds;
+const MODES: Array<{ goal: Mode; time: string; text: string }> = [{ goal: 12, time: '15 a 25 minutos', text: '12 rondas. Gana el mayor patrimonio.' }, { goal: 24, time: '35 a 50 minutos', text: '24 rondas, para construir de verdad.' }, { goal: 100, time: '45 a 90 minutos', text: 'Se juega hasta que quede una sola persona en pie.' }];
+/** Express, Classic o Completo, con sus reglas a la vista desde el principio. */
 function ModePick({ value, disabled, onChange }: { value: Mode; disabled?: boolean; onChange(goal: Mode): void }) {
-  return <div className="city-modes" role="radiogroup" aria-label="Modo de juego">{MODES.map(({ goal, time, text }) => <button key={goal} type="button" role="radio" aria-checked={value === goal} disabled={disabled && value !== goal} onClick={() => { if (!disabled) onChange(goal); }}><strong translate="no">{CITY_MODES[goal]}</strong><span>{text}</span><small>{time}</small></button>)}</div>;
+  return <div className="city-modes" role="radiogroup" aria-label="Modo de juego">{MODES.map(({ goal, time, text }) => <button key={goal} type="button" role="radio" aria-checked={value === goal} disabled={disabled && value !== goal} onClick={() => { if (!disabled) onChange(goal); }}><strong>{CITY_MODES[goal]}</strong><span>{text}</span><small>{time}</small></button>)}</div>;
 }
 function TokenPick({ value, taken = [], onChange }: { value: CityToken; taken?: string[]; onChange(token: CityToken): void }) {
   return <div className="city-tokens" role="radiogroup" aria-label="Tu ficha">{CITY_TOKENS.map((token) => <button key={token} type="button" role="radio" aria-checked={value === token} disabled={taken.includes(token)} aria-label={TOKEN_NAMES[token]} style={{ '--own': COLORS[token] } as CSSProperties} onClick={() => onChange(token)}><img src={media(`token-${token}`)} alt="" /><small>{TOKEN_NAMES[token]}</small></button>)}</div>;
@@ -56,7 +56,7 @@ function JoinRoom({ onClose, onJoined }: { onClose(): void; onJoined(id: string)
 }
 
 function Numbers({ stats }: { stats: CityStats }) {
-  const rows: Array<[string, string | number]> = [['Jugadas', stats.played], ['Ganadas', stats.won], ['Terminadas', stats.completed], ['Rendiciones', stats.surrendered], ['Ganadas en Express', stats.express], ['Ganadas en Classic', stats.classic], ['Ciudades adquiridas', stats.bought], ['Mayor patrimonio', cash(stats.worth)], ['Tratos cerrados', stats.trades], ['Botines', stats.pots]];
+  const rows: Array<[string, string | number]> = [['Jugadas', stats.played], ['Ganadas', stats.won], ['Terminadas', stats.completed], ['Rendiciones', stats.surrendered], ['Ganadas en Express', stats.express], ['Ganadas en Classic', stats.classic], ['Ganadas en Completo', Math.max(0, stats.won - stats.express - stats.classic)], ['Ciudades adquiridas', stats.bought], ['Mayor patrimonio', cash(stats.worth)], ['Tratos cerrados', stats.trades], ['Botines', stats.pots]];
   return <section className="play-card"><h2>Tus números</h2><dl className="city-numbers">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {stats.recent.length > 0 && <><h3>Últimas partidas</h3><ul className="city-recent">{stats.recent.map((item) => <li key={item.at}><span><strong>{item.outcome === 'win' ? 'Ganaste' : item.surrendered ? 'Te rendiste' : item.outcome === 'draw' ? 'Empate' : 'No ganaste'}</strong><small>{CITY_MODES[item.rounds as Mode] ?? ''} · {t`${item.seats} lugares`} · {new Date(item.at).toLocaleDateString(uiLanguage() === 'en' ? 'en-US' : 'es-MX', { day: 'numeric', month: 'short' })}</small></span><b>{cash(item.worth)}</b></li>)}</ul></>}</section>;
 }
@@ -64,7 +64,7 @@ function Numbers({ stats }: { stats: CityStats }) {
 /** El menú de VITACITY: modo, ficha, bots, salas y números. */
 export function CityMenu({ user, friends, matches, say }: { user: string; friends: SocialPerson[]; matches: ReactNode; say(text: string): void }) {
   const router = useIonRouter();
-  const [goal, setGoal] = useState<Mode>(() => localStorage.getItem('vitamate.city.mode') === '24' ? 24 : 12);
+  const [goal, setGoal] = useState<Mode>(() => { const kept = Number(localStorage.getItem('vitamate.city.mode')); return (kept in CITY_MODES ? kept : 12) as Mode; });
   const [look, setLook] = useState(myToken);
   const [rivals, setRivals] = useState(3);
   const [level, setLevel] = useState<Skill>(() => { const kept = Number(localStorage.getItem('vitamate.games.level.city')); return kept === 1 || kept === 3 ? kept : 2; });
@@ -99,7 +99,7 @@ export function CityRoom({ match, players, friends, busy, onChange, onStart, onA
   const bots = seats.flatMap(({ bot, person }) => bot && !person ? [bot] : []);
   const joined = seats.filter(({ status }) => status === 'joined');
   const pending = joined.filter(({ person, ready, seat }) => person && !ready && !(match.hosting && seat === match.mine));
-  const mode = match.goal === 24 ? 24 : 12;
+  const mode = (match.goal in CITY_MODES ? match.goal : 12) as Mode;
   const look = tokens[seats.findIndex(({ seat }) => seat === match.mine)] ?? myToken();
   if (me?.status === 'invited') return <section className="match-lobby city-room"><h2>{t`${host} te invitó a VITACITY`}</h2><p>{MODES.find(({ goal }) => goal === mode)!.text}</p><div className="lobby-actions"><button type="button" className="pill-button" disabled={busy} onClick={() => onAnswer(false)}>Ahora no</button><button type="button" className="pill-button is-primary" disabled={busy} onClick={() => onAnswer(true)}>Entrar a la sala</button></div></section>;
   const share = async () => { const text = t`Juega VITACITY conmigo en VITAMATE. Código de la sala: ${match.code ?? ''}`; try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(match.code ?? ''); say('Código copiado.'); } } catch { /* Cerró la ventana de compartir. */ } };

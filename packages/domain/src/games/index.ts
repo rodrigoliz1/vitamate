@@ -1,6 +1,6 @@
 import { blackjack, blackjackHold, chipsEnd, type BlackjackMove, type BlackjackState } from './blackjack.js';
 import { poker, pokerOptions, type PokerMove, type PokerState } from './poker.js';
-import { city, cityIdle, worthOf, type CityMove, type CityState } from './city/engine.js';
+import { city, cityIdle, cityStart, worthOf, type CityMove, type CityState } from './city/engine.js';
 import { cards, type CardsMove, type CardsState } from './cards.js';
 import { checkers, type CheckersMove, type CheckersState } from './checkers.js';
 import { chess, type ChessMove, type ChessState } from './chess.js';
@@ -25,7 +25,7 @@ export * from './cards.js';
 export * from './deck.js';
 export * from './blackjack.js';
 export * from './poker.js';
-export { CITY_RULES, CITY_VERSION, CITY_MODES, CITY_TOKENS, TOKEN_NAMES, START, FREE_STOP, JAIL, TRAVEL, seatTokens, type CityCard, type CityRounds, type CityRules, type CityTile, type CityToken, type Deck as CityDeck, type District, type Tile as BoardTile } from './city/rules.js';
+export { CITY_RULES, CITY_VERSION, CITY_MODES, CITY_FULL, GROUP_NAMES, CITY_TOKENS, TOKEN_NAMES, START, FREE_STOP, JAIL, TRAVEL, seatTokens, type CityCard, type CityRounds, type CityRules, type CityTile, type CityToken, type Deck as CityDeck, type District, type Tile as BoardTile } from './city/rules.js';
 export * from './city/engine.js';
 export { cityRanking } from './city/bot.js';
 export * from './sudoku.js';
@@ -64,12 +64,14 @@ export function endFor(game: BoardGame, state: AnyState, seat: number): GameEnd 
   return leftEnd(game, state, seat) ?? (game === 'poker' && !(state as PokerState).stacks[seat] && !(state as PokerState).total[seat] ? chipsEnd((state as PokerState).stacks, (state as PokerState).buyin, 'broke') : end);
 }
 
-export interface Replay { game: BoardGame; seats: number; seed: number; goal: number; moves: Array<[seat: number, move: AnyMove]>; /** Quién juega: puede levantarse, o quedarse sin fichas, antes de que acabe la mesa. */ seat?: number }
+export interface Replay { game: BoardGame; seats: number; seed: number; goal: number; moves: Array<[seat: number, move: AnyMove]>; /** Quién juega: puede levantarse, o quedarse sin fichas, antes de que acabe la mesa. */ seat?: number; /** Reglamento de VITACITY con el que se jugó. */ rules?: number }
+/** La posición inicial de una partida contra bots, con las reglas que tenía al empezar. */
+export const soloStart = ({ game, seats, seed, goal }: Pick<Replay, 'seats' | 'seed' | 'goal'> & { game: GameId }, rules?: number): AnyState => game === 'city' ? cityStart(seats, seed, goal, rules) : engineOf(game as BoardGame).start(seats, seed, goal);
 /** Vuelve a jugar una partida desde el principio. Nulo si alguna jugada no valía o si no llegó al final. */
-export function replay({ game, seats, seed, goal, moves, seat = 0 }: Replay): GameEnd | null {
+export function replay({ game, seats, seed, goal, moves, seat = 0, rules }: Replay): GameEnd | null {
   const engine = engineOf(game);
   if (seats < SEATS[game].min || seats > SEATS[game].max) return null;
-  let state = engine.start(seats, seed, goal);
+  let state = soloStart({ game, seats, seed, goal }, rules);
   for (const [who, move] of moves) { const next = engine.play(state, who, move); if (!next) return null; state = next; }
   return endFor(game, state, seat);
 }

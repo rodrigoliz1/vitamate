@@ -540,6 +540,8 @@ html.tabs-hidden .app-tab-bar { display: none; }
 .bubble-once:disabled { opacity: .72; font-weight: 500; }
 .bubble-once ion-icon { font-size: 1.375rem; }
 .once-view { position: absolute; inset: 0; background: #000; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.once-view video { width: 100%; height: 100%; object-fit: contain; }
+.once-bar { position: absolute; top: calc(var(--safe-top) + 2px); right: 12px; left: 12px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .3); overflow: hidden; } .once-bar i { display: block; height: 100%; background: white; transform: scaleX(0); transform-origin: 0 50%; }
 .once-view img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .once-view p { position: absolute; right: 24px; bottom: calc(var(--safe-bottom) + 20px); left: 24px; margin: 0; color: white; text-align: center; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); }
 .once-view .media-round { position: absolute; top: calc(var(--safe-top) + 8px); right: 12px; background: rgba(20, 22, 24, .6); }

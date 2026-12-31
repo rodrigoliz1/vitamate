@@ -123,8 +123,8 @@ export interface ChatMessage {
   /** El grupo todavía no tiene nada que mostrar. */
   empty?: boolean;
   edited?: boolean; forwarded?: boolean; /** Uno de VITAMATE por su nombre, o la imagen de uno propio. */ sticker?: { id?: string; image?: string }; voice?: VoiceNote; photos?: string[]; film?: ChatFilmFile;
-  /** Foto de una vez: el archivo sólo llega al abrirla. */
-  once?: { opened: boolean };
+  /** Foto o video de una vez: el archivo sólo llega al abrirlo. `video` lo sabe el teléfono, no el servidor. */
+  once?: { opened: boolean; video?: boolean };
   temporary?: boolean;
   /** En grupos, quién lo mandó. */
   from?: SocialPerson; event?: ChatEvent;
@@ -159,7 +159,7 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     if (extra === '#photo') return english ? 'Sent you a photo' : 'Te mandó una foto';
     if (extra === '#video') return english ? 'Sent you a video' : 'Te mandó un video';
     if (extra === '#voice') return english ? 'Sent you a voice message' : 'Te mandó una nota de voz';
-    if (extra === '#once') return english ? 'Sent you a view-once photo' : 'Te mandó una foto para ver una vez';
+    if (extra === '#once') return english ? 'Sent you something to view once' : 'Te mandó algo para ver una sola vez';
     if (extra === '#temporary') return english ? 'Sent you a temporary message' : 'Te mandó un mensaje temporal';
     if (extra === '#post') return english ? 'Shared a post with you' : 'Te compartió una publicación';
     if (extra === '#workout') return english ? 'Added you to a workout' : 'Te agregó a un ejercicio';

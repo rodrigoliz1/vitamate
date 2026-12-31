@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { baseRent, buildCost, canBuild, cardOf, city, CITY_RULES, CITY_TOKENS, cityIdle, cityRanking, citiesOf, cityTurn, engineOf, equityOf, endFor, liquidOf, loanOf, minBid, rentOf, repayCost, replay, seatTokens, seeded, worthOf, type AnyMove, type CityEvent, type CityMove, type CityState, type Skill } from '../src/games/index.js';
+import { baseRent, buildCost, canBuild, cardOf, city, CITY_RULES, CITY_TOKENS, cityIdle, cityRanking, citiesOf, cityStart, cityTurn, engineOf, equityOf, endFor, liquidOf, loanOf, minBid, rentOf, repayCost, replay, seatTokens, seeded, worthOf, type AnyMove, type CityEvent, type CityMove, type CityState, type Skill } from '../src/games/index.js';
 
+// El primer reglamento: las partidas que empezaron con él terminan con él. El clásico se prueba en `cityClassic.test.ts`.
 const rules = CITY_RULES[1];
-const start = (seats = 3, seed = 5, goal = 12) => city.start(seats, seed, goal);
+const start = (seats = 3, seed = 5, goal = 12) => cityStart(seats, seed, goal, 1);
 const patch = (state: CityState, change: Partial<CityState>): CityState => ({ ...state, ...change });
 const play = (state: CityState, seat: number, move: CityMove): CityState => { const next = city.play(state, seat, move); assert.ok(next, `no se pudo ${JSON.stringify(move)} en ${state.phase}`); return next; };
 const put = <T>(list: T[], index: number, value: T) => list.map((item, at) => at === index ? value : item);
@@ -354,7 +355,7 @@ test('un nivel más alto le gana al más bajo, y una partida se puede volver a j
     const moves: Array<[number, AnyMove]> = [];
     while (city.turn(state) >= 0) { const seat = city.turn(state); const move = city.bot(state, (seat === game % 2 ? 3 : 1) as Skill, random); moves.push([seat, move]); state = play(state, seat, move); }
     for (const seat of state.result!.winners) wins[seat === game % 2 ? 1 : 0] += 1;
-    if (game < 5) assert.deepEqual(replay({ game: 'city', seats: 2, seed: game * 13, goal: 24, moves, seat: 0 }), state.result);
+    if (game < 5) assert.deepEqual(replay({ game: 'city', seats: 2, seed: game * 13, goal: 24, moves, seat: 0, rules: 1 }), state.result);
   }
   assert.ok(wins[1] > wins[0] * 1.8, wins.join('-'));
   assert.equal(engineOf('city').turn(start()), cityTurn(start()));

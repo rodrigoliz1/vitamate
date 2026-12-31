@@ -1,16 +1,16 @@
 import { gamesApi } from '../services/games';
-import { engineOf, type AnyMove, type AnyState, type GameId, type GameSolo } from '@vitamate/domain';
+import { engineOf, soloStart, type AnyMove, type AnyState, type GameId, type GameSolo } from '@vitamate/domain';
 import type { PuzzleSave } from './puzzles';
 
 /** Una partida en curso en este teléfono. Se puede cerrar la app y seguir después. */
-export interface SoloSave { solo: GameSolo; /** Lugar de quien juega. */ seat: number; moves: Array<[number, AnyMove]>; puzzle: PuzzleSave | null; /** Hora del teléfono en que empezó a correr el tiempo. */ since: number; local: boolean; /** Ajedrez con maestro al lado: explica cada jugada y deja regresar. Cuenta como fácil. */ coach?: boolean }
+export interface SoloSave { solo: GameSolo; /** Lugar de quien juega. */ seat: number; moves: Array<[number, AnyMove]>; puzzle: PuzzleSave | null; /** Reglamento de VITACITY; las guardadas antes no lo traen y son del primero. */ rules?: number; /** Hora del teléfono en que empezó a correr el tiempo. */ since: number; local: boolean; /** Ajedrez con maestro al lado: explica cada jugada y deja regresar. Cuenta como fácil. */ coach?: boolean }
 const key = (user: string, game: GameId, daily: boolean) => `vitamate.game.${user || 'yo'}.${game}${daily ? '.hoy' : ''}`;
 /** Una partida que ya no se entiende (guardada a medias o por otra versión) se descarta: si no, su pantalla fallaría siempre. */
 const sound = (save: SoloSave): boolean => {
   if (!save.solo?.game || !Array.isArray(save.moves)) return false;
   if (save.solo.game === 'sudoku' || save.solo.game === 'crossword') return true;
   const engine = engineOf(save.solo.game);
-  let state: AnyState | null = engine.start(save.solo.seats, save.solo.seed, save.solo.goal);
+  let state: AnyState | null = soloStart(save.solo, save.rules ?? 1);
   for (const item of save.moves) { state = Array.isArray(item) ? engine.play(state, item[0], item[1]) : null; if (!state) return false; }
   return true;
 };

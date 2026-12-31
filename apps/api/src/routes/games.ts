@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ABSENT_SECONDS, ASSIST_SECONDS, BOARD_GAMES, CITY_TOKENS, CLAIM_HOURS, IDLE_LIMIT, cityBeat, cityKeep, idleTimes, isTimed, noteTurn, turnSeconds, type CityState, type CityStats, GAME_IDS, PUZZLES, SEATS, STAKES, TRIAL_CHIPS, botAct, chess, dailyLevel, dailySeed, endFor, engineOf, gamePoints, idleMove, isBoardGame, isTableGame, outcomeOf, potShares, puzzleAnswer, replay, type ChessMove, type TableState, type AnyMove, type AnyState, type BoardGame, type BoardRow, type DailyRow, type GameEnd, type GameId, type GameMatch, type GameOutcome, type GameSolo, type GameStats, type Skill } from '@vitamate/domain';
+import { soloStart, ABSENT_SECONDS, ASSIST_SECONDS, BOARD_GAMES, CITY_FULL, CITY_TOKENS, CLAIM_HOURS, IDLE_LIMIT, cityBeat, cityKeep, idleTimes, isTimed, noteTurn, turnSeconds, type CityState, type CityStats, GAME_IDS, PUZZLES, SEATS, STAKES, TRIAL_CHIPS, botAct, chess, dailyLevel, dailySeed, endFor, engineOf, gamePoints, idleMove, isBoardGame, isTableGame, outcomeOf, potShares, puzzleAnswer, replay, type ChessMove, type TableState, type AnyMove, type AnyState, type BoardGame, type BoardRow, type DailyRow, type GameEnd, type GameId, type GameMatch, type GameOutcome, type GameSolo, type GameStats, type Skill } from '@vitamate/domain';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { callSocial } from '../repositories/socialRepository.js';
@@ -11,9 +11,9 @@ type StoredMatch = GameMatch & { state: AnyState | null; seed: number };
 const gone = (code: string, message: string, statusCode = 409) => Object.assign(new Error(message), { statusCode, code });
 
 const skill = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-const goal = z.union([z.literal(0), z.literal(100), z.literal(200), z.literal(500), z.literal(5), z.literal(10), z.literal(20), z.literal(12), z.literal(24)]).default(0);
+const goal = z.union([z.literal(0), z.literal(100), z.literal(200), z.literal(500), z.literal(5), z.literal(10), z.literal(20), z.literal(12), z.literal(24), z.literal(CITY_FULL)]).default(0);
 /** VITACITY se juega a 12 o 24 rondas; ningún otro juego usa esas metas. */
-const goalFits = ({ game, goal: rounds }: { game: GameId; goal: number }) => (game === 'city') === (rounds === 12 || rounds === 24);
+const goalFits = ({ game, goal: rounds }: { game: GameId; goal: number }) => game === 'city' ? rounds === 12 || rounds === 24 || rounds === CITY_FULL : rounds !== 12 && rounds !== 24;
 const seatNumber = z.number().int().min(0).max(6);
 const tile = z.number().int().min(0).max(27);
 const side = z.object({ tiles: z.array(tile).max(28), cash: z.number().int().min(0).max(1_000_000) }).strict();
@@ -59,7 +59,7 @@ export const matchSchema = z.object({ id, game: z.enum(BOARD_GAMES), people: z.a
   // VITACITY abre sus propias salas.
   .refine(({ game }) => game !== 'city').refine(goalFits);
 const token = z.enum(CITY_TOKENS);
-const rounds = z.union([z.literal(12), z.literal(24)]);
+const rounds = z.union([z.literal(12), z.literal(24), z.literal(CITY_FULL)]);
 export const roomSchema = z.object({ id, goal: rounds, people: z.array(id).max(3).default([]).transform((people) => [...new Set(people)]), bots: z.array(skill).max(3).default([]), look: token }).strict().refine(({ people, bots }) => 1 + people.length + bots.length <= SEATS.city.max);
 export const roomChange = z.object({ look: token, ready: z.boolean(), goal: rounds, bots: z.array(skill).max(3), invite: id, remove: z.number().int().min(0).max(200) }).partial().strict().refine((change) => Object.keys(change).length === 1);
 export const roomCode = z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/);
@@ -157,9 +157,14 @@ async function leaveMatch(user: string, match: StoredMatch, seat: number, why: '
 /** Cómo iba una partida de VITACITY contra bots, para sus estadísticas. */
 function cityEnd(solo: GameSolo, moves: Array<[number, AnyMove]>): CityState {
   const engine = engineOf('city');
-  let state = engine.start(solo.seats, solo.seed, solo.goal);
-  for (const [seat, move] of moves) { const next = engine.play(state, seat, move); if (!next) break; state = next; }
-  return state as CityState;
+  const run = (rules?: number) => {
+    let state = soloStart(solo, rules);
+    for (const [seat, move] of moves) { const next = engine.play(state, seat, move); if (!next) return { state, whole: false }; state = next; }
+    return { state, whole: true };
+  };
+  const now = run();
+  const before = now.whole ? now : run(1);
+  return (before.whole ? before : now).state as CityState;
 }
 /** Las jugadas de una partida de ajedrez, hasta donde sean válidas. */
 function chessLog(moves: Array<[number, unknown]>): string[] {
@@ -214,7 +219,9 @@ export async function gameRoutes(app: FastifyInstance) {
       if (!('moves' in body)) throw gone('GAME_MOVE', 'Esa jugada no se puede hacer.', 400);
       if (!body.resigned) {
         const { game } = solo;
-        const end = replay({ game, seats: solo.seats, seed: solo.seed, goal: solo.goal, moves: body.moves.map(([seat, move]) => [seat, fitsGame(game, move)]), seat: body.seat });
+        const played = (rules?: number) => replay({ game, seats: solo.seats, seed: solo.seed, goal: solo.goal, rules, moves: body.moves.map(([seat, move]) => [seat, fitsGame(game, move)]), seat: body.seat });
+        // Lo que empezó antes de las reglas clásicas, o en una app sin actualizar, se comprueba con su reglamento.
+        const end = played() ?? (game === 'city' ? played(1) : null);
         if (!end || body.seat >= solo.seats) throw gone('GAME_MOVE', 'No pudimos comprobar esta partida.', 400);
         outcome = outcomeOf(end, body.seat);
         reason = end.reason;

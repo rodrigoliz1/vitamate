@@ -18,11 +18,15 @@ export type CityEvent =
   | { type: 'move'; seat: number; from: number; steps: number }
   | { type: 'jump'; seat: number; to: number }
   | { type: 'money'; from: Purse; to: Purse; amount: number; why: MoneyWhy; tile?: number }
-  | { type: 'own'; tile: number; seat: number | null; how: 'buy' | 'auction' | 'trade' | 'free' }
+  | { type: 'own'; tile: number; seat: number | null; how: 'buy' | 'auction' | 'trade' | 'free' | 'take' }
   | { type: 'level'; tile: number; seat: number; level: number; up: boolean }
   | { type: 'loan'; tile: number; seat: number; on: boolean }
   | { type: 'card'; seat: number; card: string }
-  | { type: 'jail'; seat: number; on: boolean; how?: 'card' | 'pay' | 'double' | 'time' }
+  | { type: 'jail'; seat: number; on: boolean; how?: 'card' | 'pay' | 'double' | 'time' | 'tile' | 'triple' }
+  /** Sacó dobles: vuelve a tirar. */
+  | { type: 'again'; seat: number }
+  /** No salieron dobles en la cárcel: cuántos intentos quedan. */
+  | { type: 'stay'; seat: number; left: number }
   | { type: 'auction'; tile: number; bid: number }
   | { type: 'bid'; seat: number; amount: number }
   | { type: 'drop'; seat: number }
@@ -39,6 +43,7 @@ export interface CityState {
   pos: number[]; cash: number[]; out: Array<OutWhy | null>;
   /** Intentos ya hechos en la cárcel; nulo si está libre. */
   jail: Array<number | null>;
+  /** Dobles seguidos de este turno. */ doubles?: number;
   /** Cartas de salida guardadas, descuento pendiente y renta a la mitad pendiente. */
   passes: string[][]; discount: boolean[]; slump: boolean[];
   owner: Array<number | null>; level: number[]; loan: boolean[];
@@ -79,9 +84,14 @@ export function rentOf(state: Holdings, tile: number, level = state.level[tile])
   const found = cityAt(state, tile);
   if (!found || state.loan[tile]) return 0;
   const rules = rulesOf(state);
+  // Con el grupo de color completo, el terreno sin casas cobra el doble.
+  if (found.rents) return found.rents[level] * (level === 0 && fullDistrict(state, tile) ? 1 + rules.rent.district : 1);
   return Math.round(baseRent(rules, found.price) * rules.rent.levels[level] * (level === 0 && fullDistrict(state, tile) ? 1 + rules.rent.district : 1));
 }
-export const buildCost = (state: Pick<CityState, 'rules'>, tile: number, level: number, discount = false): number => Math.round((cityAt(state, tile)?.price ?? 0) * (rulesOf(state).build.costs[level] ?? 0) * (discount ? .75 : 1));
+export const buildCost = (state: Pick<CityState, 'rules'>, tile: number, level: number, discount = false): number => {
+  const found = cityAt(state, tile);
+  return Math.round((found?.house ?? (found?.price ?? 0) * (rulesOf(state).build.costs[level] ?? 0)) * (discount ? .75 : 1));
+};
 export const refundOf = (state: Pick<CityState, 'rules'>, tile: number, level: number): number => Math.floor(buildCost(state, tile, level) * rulesOf(state).build.refund);
 export const loanOf = (state: Pick<CityState, 'rules'>, tile: number): number => Math.round((cityAt(state, tile)?.price ?? 0) * rulesOf(state).loan.gives);
 export const repayCost = (state: Pick<CityState, 'rules'>, tile: number): number => Math.ceil(loanOf(state, tile) * (1 + rulesOf(state).loan.fee));
@@ -93,16 +103,21 @@ export const worthOf = (state: Holdings & Pick<CityState, 'cash'>, seat: number)
 /** Todo lo que podría juntar vendiendo mejoras y financiando. */
 export const liquidOf = (state: Holdings & Pick<CityState, 'cash'>, seat: number): number => state.cash[seat] + citiesOf(state, seat).reduce((sum, tile) => sum + refunds(state, tile) + (state.loan[tile] ? 0 : loanOf(state, tile)), 0);
 
+const ownsGroup = (state: Holdings, seat: number, tile: number): boolean => state.owner[tile] === seat && fullDistrict(state, tile);
+/** En las clásicas, un grupo con casas no se financia ni se cambia: primero se venden. */
+export const groupBuilt = (state: Holdings, tile: number): boolean => rulesOf(state).classic && districtTiles(state, tile).some((item) => state.level[item] > 0);
 export const canBuild = (state: CityState, seat: number, tile: number): boolean => {
-  const { build } = rulesOf(state);
+  const { build, classic } = rulesOf(state);
+  if (classic) return state.level[tile] < build.names.length - 1 && ownsGroup(state, seat, tile) && districtTiles(state, tile).every((item) => !state.loan[item] && state.level[item] >= state.level[tile])
+    && state.cash[seat] >= buildCost(state, tile, state.level[tile] + 1, state.discount[seat]);
   return state.owner[tile] === seat && !state.loan[tile] && state.jail[seat] === null && state.level[tile] < build.costs.length - 1
     && districtTiles(state, tile).filter((item) => state.owner[item] === seat).length >= build.need && state.cash[seat] >= buildCost(state, tile, state.level[tile] + 1, state.discount[seat]);
 };
-export const canSell = (state: CityState, seat: number, tile: number): boolean => state.owner[tile] === seat && state.level[tile] > 0;
-export const canLoan = (state: CityState, seat: number, tile: number): boolean => state.owner[tile] === seat && !state.loan[tile] && state.level[tile] === 0;
+export const canSell = (state: CityState, seat: number, tile: number): boolean => state.owner[tile] === seat && state.level[tile] > 0 && (!rulesOf(state).classic || districtTiles(state, tile).every((item) => state.level[item] <= state.level[tile]));
+export const canLoan = (state: CityState, seat: number, tile: number): boolean => state.owner[tile] === seat && !state.loan[tile] && state.level[tile] === 0 && !groupBuilt(state, tile);
 export const canRepay = (state: CityState, seat: number, tile: number): boolean => state.owner[tile] === seat && state.loan[tile] && state.cash[seat] >= repayCost(state, tile);
 export const minBid = (state: CityState): number => state.auction ? state.auction.leader === null ? state.auction.bid : state.auction.bid + rulesOf(state).auction.step : 0;
-const sideOk = (state: CityState, seat: number, side: Side): boolean => Number.isInteger(side.cash) && side.cash >= 0 && side.cash <= state.cash[seat] && new Set(side.tiles).size === side.tiles.length && side.tiles.every((tile) => state.owner[tile] === seat) && side.tiles.length + side.cash > 0;
+const sideOk = (state: CityState, seat: number, side: Side): boolean => Number.isInteger(side.cash) && side.cash >= 0 && side.cash <= state.cash[seat] && new Set(side.tiles).size === side.tiles.length && side.tiles.every((tile) => state.owner[tile] === seat && !groupBuilt(state, tile)) && side.tiles.length + side.cash > 0;
 /** Los dos lados ponen algo que de verdad tienen. */
 export const tradeOk = (state: CityState, trade: Pick<Trade, 'from' | 'to' | 'give' | 'take'>): boolean => trade.from !== trade.to && !state.out[trade.from] && !state.out[trade.to] && state.out[trade.to] !== undefined && sideOk(state, trade.from, trade.give) && sideOk(state, trade.to, trade.take);
 
@@ -119,7 +134,7 @@ function money(state: CityState, from: Purse, to: Purse, amount: number, why: Mo
   return tell<CityEvent, CityState>({ ...state, cash, pot }, { type: 'money', from, to, amount, why, ...(tile === undefined ? {} : { tile }) });
 }
 const shop = (state: CityState): Purse => rulesOf(state).salesFeedPot ? 'pot' : 'bank';
-const own = (state: CityState, tile: number, seat: number | null, how: 'buy' | 'auction' | 'trade' | 'free'): CityState => tell<CityEvent, CityState>({ ...state, owner: put(state.owner, tile, seat) }, { type: 'own', tile, seat, how });
+const own = (state: CityState, tile: number, seat: number | null, how: 'buy' | 'auction' | 'trade' | 'free' | 'take'): CityState => tell<CityEvent, CityState>({ ...state, owner: put(state.owner, tile, seat) }, { type: 'own', tile, seat, how });
 const count = (state: CityState, seat: number, change: Partial<Tally>): CityState => ({ ...state, tally: put(state.tally, seat, { ...state.tally[seat], ...change }) });
 
 function finish(state: CityState, reason: 'last' | 'score'): CityState {
@@ -138,11 +153,12 @@ function nextTurn(state: CityState): CityState {
   let { at, round } = state;
   do { at += 1; if (at === state.order.length) { at = 0; round += 1; } } while (state.out[state.order[at]]);
   if (round > state.goal) return finish(state, 'score');
-  return tell<CityEvent, CityState>({ ...state, at, round, phase: 'roll', auction: null, trade: null, debt: null, offers: 0 }, { type: 'turn', seat: state.order[at], round });
+  return tell<CityEvent, CityState>({ ...state, at, round, phase: 'roll', auction: null, trade: null, debt: null, offers: 0, doubles: 0 }, { type: 'turn', seat: state.order[at], round });
 }
 /** Ya resolvió la casilla. Si no tiene nada que administrar, su turno termina solo. */
 function manage(state: CityState): CityState {
   const seat = seatOf(state);
+  if (state.doubles && state.jail[seat] === null && !state.out[seat]) return tell<CityEvent, CityState>({ ...state, phase: 'roll', debt: null }, { type: 'again', seat });
   return !citiesOf(state, seat).length || state.jail[seat] !== null ? nextTurn(state) : { ...state, phase: 'manage', debt: null };
 }
 
@@ -158,9 +174,12 @@ function leave(before: CityState, seat: number, why: OutWhy): CityState {
 /** Lo liquida todo; quien cobra recibe lo que se juntó, que siempre es menos que la deuda. */
 function broke(before: CityState, seat: number, to: Purse, tile?: number): CityState {
   let state = before;
+  const heir = rulesOf(state).classic && typeof to === 'number' ? to : null;
   for (const item of citiesOf(state, seat)) {
     state = money(state, 'bank', seat, refunds(state, item), 'sell', item);
-    if (!state.loan[item]) state = money(state, 'bank', seat, loanOf(state, item), 'loan', item);
+    // En las clásicas, si cobra una persona, se queda con las ciudades como están; sólo se venden las casas.
+    if (heir !== null) state = own({ ...state, level: put(state.level, item, 0) }, item, heir, 'take');
+    else if (!state.loan[item]) state = money(state, 'bank', seat, loanOf(state, item), 'loan', item);
   }
   state = money(state, seat, to, state.cash[seat], 'broke', tile);
   state = leave(state, seat, 'broke');
@@ -197,10 +216,16 @@ function land(state: CityState, seat: number): CityState {
   if (tile.kind === 'event') return drawCard(state, seat, tile.deck);
   if (at === FREE_STOP) {
     const next = state.pot > 0 ? count(money(state, 'pot', seat, state.pot, 'pot', at), seat, { pots: state.tally[seat].pots + 1 }) : state;
-    return { ...next, phase: 'market', offers: 0 };
+    return rulesOf(state).classic ? manage(next) : { ...next, phase: 'market', offers: 0 };
   }
+  if (at === JAIL && rulesOf(state).classic) return arrest(state, seat, 'tile');
   if (at === TRAVEL) return { ...state, phase: 'travel' };
   return manage(state);
+}
+/** A la cárcel: ahí termina su turno, aunque haya sacado dobles, y no cobra en Inicio. */
+function arrest(before: CityState, seat: number, how?: 'tile' | 'triple'): CityState {
+  const events: CityEvent[] = [...(before.pos[seat] === JAIL ? [] : [{ type: 'jump', seat, to: JAIL } as const]), { type: 'jail', seat, on: true, ...(how ? { how } : {}) }];
+  return nextTurn(tell<CityEvent, CityState>({ ...before, pos: put(before.pos, seat, JAIL), jail: put(before.jail, seat, 0) }, ...events));
 }
 function drawCard(before: CityState, seat: number, deck: Deck): CityState {
   let state = before;
@@ -215,11 +240,9 @@ function drawCard(before: CityState, seat: number, deck: Deck): CityState {
   if (effect.type === 'slump') return manage({ ...state, slump: put(state.slump, seat, true) });
   if (effect.type === 'release') return manage({ ...state, passes: put(state.passes, seat, [...state.passes[seat], id]) });
   if (effect.type === 'move') return walk(state, seat, effect.steps);
-  if (effect.type === 'jail') {
-    state = tell<CityEvent, CityState>({ ...state, pos: put(state.pos, seat, JAIL), jail: put(state.jail, seat, 0) }, { type: 'jump', seat, to: JAIL }, { type: 'jail', seat, on: true });
-    return nextTurn(state);
-  }
-  const due = effect.type === 'pay' ? effect.amount : Math.min(effect.cap, effect.amount * citiesOf(state, seat).reduce((sum, tile) => sum + state.level[tile], 0));
+  if (effect.type === 'goto') { const size = rulesOf(state).board.length; return walk(state, seat, (effect.tile - state.pos[seat] + size) % size || size); }
+  if (effect.type === 'jail') return arrest(state, seat);
+  const due = effect.type === 'pay' ? effect.amount : effect.type === 'repairs' ? citiesOf(state, seat).reduce((sum, tile) => sum + (state.level[tile] > 4 ? effect.hotel : state.level[tile] * effect.house), 0) : Math.min(effect.cap, effect.amount * citiesOf(state, seat).reduce((sum, tile) => sum + state.level[tile], 0));
   return due ? charge(state, seat, due, 'pot', 'card') : manage(state);
 }
 
@@ -258,10 +281,17 @@ function roll(before: CityState, seat: number): CityState {
   let state = tell<CityEvent, CityState>({ ...drawn, dice }, { type: 'dice', seat, dice });
   const steps = dice[0] + dice[1];
   const tries = state.jail[seat];
-  if (tries === null) return walk(state, seat, steps);
+  const { classic } = rulesOf(state);
+  if (tries === null) {
+    if (!classic) return walk(state, seat, steps);
+    const doubles = dice[0] === dice[1] ? (state.doubles ?? 0) + 1 : 0;
+    // Tres dobles seguidos: a la cárcel sin mover la ficha por el tablero.
+    return doubles === 3 ? arrest(state, seat, 'triple') : walk({ ...state, doubles }, seat, steps);
+  }
   const free = (how: 'double' | 'time') => tell<CityEvent, CityState>({ ...state, jail: put(state.jail, seat, null) }, { type: 'jail', seat, on: false, how });
   if (dice[0] === dice[1]) return walk(free('double'), seat, steps);
-  if (tries + 1 < rulesOf(state).jail.tries) return nextTurn({ ...state, jail: put(state.jail, seat, tries + 1) });
+  const left = rulesOf(state).jail.tries - tries - 1;
+  if (left > 0) return nextTurn(classic ? tell<CityEvent, CityState>({ ...state, jail: put(state.jail, seat, tries + 1) }, { type: 'stay', seat, left }) : { ...state, jail: put(state.jail, seat, tries + 1) });
   state = free('time');
   return charge(state, seat, rulesOf(state).jail.fine, 'pot', 'fine', { steps });
 }
@@ -309,7 +339,7 @@ function act(state: CityState, seat: number, move: CityMove): CityState | null {
     return next.trade && (next.trade.from === seat || next.trade.to === seat) ? { ...next, trade: null } : next;
   }
   // Quien mandó la propuesta la puede retirar mientras no le contesten.
-  if (move.type === 'cancel') return phase === 'market' && state.trade && seat !== state.trade.by && (seat === state.trade.from || seat === state.trade.to) ? tell<CityEvent, CityState>({ ...state, trade: null }, { type: 'answer', seat, yes: false, trade: state.trade }) : null;
+  if (move.type === 'cancel') return state.trade && seat !== state.trade.by && (seat === state.trade.from || seat === state.trade.to) ? tell<CityEvent, CityState>({ ...state, trade: null }, { type: 'answer', seat, yes: false, trade: state.trade }) : null;
   if (seat !== cityTurn(state)) return null;
 
   if (phase === 'auction') {
@@ -327,7 +357,7 @@ function act(state: CityState, seat: number, move: CityMove): CityState | null {
     const other = seat === deal.from ? deal.to : deal.from;
     return move.to === other ? offer(state, seat, move) : null;
   }
-  if (phase === 'market' && move.type === 'offer') return offer(state, seat, move);
+  if (move.type === 'offer') return canOffer(state) ? offer(state, seat, move) : null;
   if ((phase === 'market' || phase === 'manage') && move.type === 'end') return phase === 'market' ? manage(state) : nextTurn(state);
   if (phase === 'buy') {
     const at = state.pos[seat];
@@ -364,6 +394,8 @@ function act(state: CityState, seat: number, move: CityMove): CityState | null {
   const { debt } = next;
   return debt && next.cash[seat] >= debt.amount ? charge({ ...next, debt: null }, seat, debt.amount, debt.to, debt.why, { tile: debt.tile, steps: debt.steps }) : next;
 }
+/** En las clásicas se negocia en cualquier momento del turno propio; antes, sólo en Parada libre. */
+export const canOffer = (state: CityState): boolean => !state.trade && state.offers < rulesOf(state).offers && (state.phase === 'market' || (rulesOf(state).classic && (state.phase === 'roll' || state.phase === 'manage')));
 /** El lugar anterior en la rueda, para que «el que sigue» caiga bien al salirse uno. */
 const before = (live: number[], seat: number): number => live[(live.indexOf(seat) + live.length - 1) % live.length];
 function offer(state: CityState, seat: number, move: Extract<CityMove, { type: 'offer' }>): CityState | null {
@@ -377,21 +409,24 @@ function record(state: CityState): CityState {
   return { ...state, trail: (state.trail ?? []).slice(-KEEP), tally: state.tally.map((item, seat) => state.out[seat] ? item : { ...item, worth: Math.max(item.worth, worthOf(state, seat)) }) };
 }
 
+/** `version`: el reglamento. Una partida nueva usa siempre el último. */
+export function cityStart(seats: number, seed: number, goal = 12, version = CITY_VERSION): CityState {
+  const rules = CITY_RULES[version];
+  const next = seeded(seed);
+  const order = shuffled(Array.from({ length: seats }, (_, seat) => seat), next);
+  const pile = (deck: Deck) => ({ draw: shuffled(rules.cards.filter((item) => item.deck === deck).map(({ id }) => id), next), gone: [] });
+  const all = <T>(value: T): T[] => Array.from({ length: seats }, () => value);
+  const tiles = <T>(value: T): T[] => rules.board.map(() => value);
+  const state: CityState = {
+    rules: rules.version, goal: goal || 12, seed, count: 0, draws: 0, order, at: 0, round: 1, phase: 'roll', pos: all(START), cash: all(rules.cash), out: all(null), jail: all(null), passes: all([]), discount: all(false), slump: all(false),
+    owner: tiles(null), level: tiles(0), loan: tiles(false), pot: 0, dice: null, card: null, decks: { opportunity: pile('opportunity'), event: pile('event') }, auction: null, trade: null, offers: 0, debt: null,
+    tally: all({ bought: 0, worth: rules.cash, trades: 0, pots: 0 }), result: null,
+  };
+  return record(tell<CityEvent, CityState>(state, { type: 'open', order }, { type: 'turn', seat: order[0], round: 1 }));
+}
+
 export const city: Engine<CityState, CityMove> = {
-  start(seats, seed, goal = 12) {
-    const rules = CITY_RULES[CITY_VERSION];
-    const next = seeded(seed);
-    const order = shuffled(Array.from({ length: seats }, (_, seat) => seat), next);
-    const pile = (deck: Deck) => ({ draw: shuffled(rules.cards.filter((item) => item.deck === deck).map(({ id }) => id), next), gone: [] });
-    const all = <T>(value: T): T[] => Array.from({ length: seats }, () => value);
-    const tiles = <T>(value: T): T[] => rules.board.map(() => value);
-    const state: CityState = {
-      rules: rules.version, goal: goal || 12, seed, count: 0, draws: 0, order, at: 0, round: 1, phase: 'roll', pos: all(START), cash: all(rules.cash), out: all(null), jail: all(null), passes: all([]), discount: all(false), slump: all(false),
-      owner: tiles(null), level: tiles(0), loan: tiles(false), pot: 0, dice: null, card: null, decks: { opportunity: pile('opportunity'), event: pile('event') }, auction: null, trade: null, offers: 0, debt: null,
-      tally: all({ bought: 0, worth: rules.cash, trades: 0, pots: 0 }), result: null,
-    };
-    return record(tell<CityEvent, CityState>(state, { type: 'open', order }, { type: 'turn', seat: order[0], round: 1 }));
-  },
+  start: (seats, seed, goal) => cityStart(seats, seed, goal),
   turn: cityTurn,
   moves(state) {
     const seat = cityTurn(state);
@@ -420,17 +455,18 @@ export const city: Engine<CityState, CityMove> = {
 /** Lo que se hace por quien no contesta: nunca gasta ni acepta nada en su nombre. */
 export function cityIdle(state: CityState): CityMove {
   const seat = cityTurn(state);
+  if (state.trade) return { type: 'refuse' };
   if (state.phase === 'roll') return { type: 'roll' };
   if (state.phase === 'buy') return { type: 'pass' };
   if (state.phase === 'auction') return { type: 'drop' };
   if (state.phase === 'travel') return { type: 'go', steps: 0 };
   if (state.phase === 'debt') return raise(state, seat);
-  return state.trade ? { type: 'refuse' } : { type: 'end' };
+  return { type: 'end' };
 }
 /** Cómo juntar dinero perdiendo lo menos posible: primero financiar lo que no completa distrito, luego vender mejoras. */
 export function raise(state: CityState, seat: number): CityMove {
   const mine = citiesOf(state, seat);
   const plain = mine.filter((tile) => canLoan(state, seat, tile)).sort((a, b) => Number(fullDistrict(state, a)) - Number(fullDistrict(state, b)) || loanOf(state, a) - loanOf(state, b));
   if (plain.length) return { type: 'loan', tile: plain[0] };
-  return { type: 'sell', tile: mine.filter((tile) => state.level[tile]).sort((a, b) => state.level[a] - state.level[b] || rentOf(state, a) - rentOf(state, b))[0] };
+  return { type: 'sell', tile: mine.filter((tile) => canSell(state, seat, tile)).sort((a, b) => state.level[a] - state.level[b] || rentOf(state, a) - rentOf(state, b))[0] };
 }

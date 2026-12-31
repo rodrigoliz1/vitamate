@@ -24,20 +24,27 @@ const words = (value: unknown, max: number) => typeof value === 'string' ? value
 const within = (value: unknown, min: number, max: number, other: number) => typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : other;
 const isPart = (value: unknown): value is Part => { const part = value as Part | null; return Boolean(part && typeof part === 'object' && Number.isInteger(part.f) && typeof part.k === 'string' && typeof part.i === 'string' && typeof part.t === 'string'); };
 
-const once = new Map<string, Part>();
+/** Lo de una sola vez: con qué se abre y, si es video, cómo se reproduce. */
+const once = new Map<string, { part: Part; film?: FilmInfo }>();
 function apply(message: ChatMessage, content: Content): ChatMessage {
   const { sealed: _sealed, files = [], ...rest } = message;
   const refTo = (part: Part) => fileRef(files[part.f], { k: part.k, i: part.i, t: part.t });
   const parts = (Array.isArray(content.photos) ? content.photos : []).filter(isPart).slice(0, 10);
   const next: ChatMessage = { ...rest, body: words(content.body, 2_000) };
-  if (message.once) { if (parts[0]) once.set(message.id, parts[0]); return next; }
+  const film = content.film as Partial<FilmInfo> | undefined;
+  const info: FilmInfo | null = film && isPart(film) ? { start: within(film.start, 0, 7_200, 0), seconds: within(film.seconds, .2, POST_VIDEO_SECONDS + 1, 1), ratio: within(film.ratio, .2, 5, .5625), flip: Boolean(film.flip), muted: Boolean(film.muted) } : null;
+  if (message.once) {
+    const part = info ? film as unknown as Part : parts[0];
+    if (part) once.set(message.id, { part, ...(info ? { film: info } : {}) });
+    // Si la descarga se cortó y el enlace sigue vivo, todavía no lo ha visto.
+    return { ...next, once: { opened: message.once.opened && !links.has(message.id), ...(info ? { video: true } : {}) } };
+  }
   const photos = parts.map(refTo).filter(Boolean);
   if (photos.length) next.photo = photos[0];
   if (photos.length > 1) next.photos = photos;
   const voice = content.voice as { seconds?: unknown; peaks?: unknown } | undefined;
   if (isPart(voice)) next.voice = { clip: refTo(voice), seconds: within((voice as { seconds?: unknown }).seconds, .3, VOICE_SECONDS + 2, 1), peaks: (Array.isArray((voice as { peaks?: unknown }).peaks) ? (voice as unknown as { peaks: unknown[] }).peaks : [8]).slice(0, 80).map((peak) => within(peak, 0, 100, 8)) };
-  const film = content.film as Partial<FilmInfo> | undefined;
-  if (isPart(film)) { const info = film as Part & Partial<FilmInfo>; next.film = { video: refTo(info), start: within(info.start, 0, 7_200, 0), seconds: within(info.seconds, .2, POST_VIDEO_SECONDS + 1, 1), ratio: within(info.ratio, .2, 5, .5625), flip: Boolean(info.flip), muted: Boolean(info.muted) }; }
+  if (info) next.film = { video: refTo(film as unknown as Part), ...info };
   const sticker = content.sticker as { id?: unknown } | undefined;
   // Las versiones que no conocen los stickers leen el texto; aquí se quita.
   if (isPart(sticker)) { next.sticker = { image: refTo(sticker) }; next.body = ''; } else if (sticker && typeof sticker.id === 'string') { next.sticker = { id: words(sticker.id, 24) }; next.body = ''; }
@@ -140,11 +147,30 @@ export async function editSealed(chat: string, message: ChatMessage, body: strin
 }
 
 /** El servidor entrega el archivo cerrado una sola vez y lo borra; se abre aquí. */
-export async function openOnce(id: string): Promise<string> {
+export async function openOnce(id: string): Promise<OnceView> {
   const how = once.get(id);
-  if (!how) throw new Error('Este teléfono no tiene la llave de esa foto.');
-  const { file } = await networkApi.openOnce(id);
-  return `data:image/jpeg;base64,${toBase64(await openFile(fromBase64(file), how.k, how.i))}`;
+  if (!how) throw new Error('Este teléfono no tiene la llave para abrirlo.');
+  const { part: { k, i }, film } = how;
+  if (!film) { const { file } = await networkApi.openOnce(id); return { photo: `data:image/jpeg;base64,${toBase64(await openFile(fromBase64(file), k, i))}` }; }
+  // El permiso es uno solo: si la conexión falla a la mitad, el mismo enlace sirve para volver a intentarlo.
+  const link = links.get(id) ?? await networkApi.openOnceVideo(id);
+  links.set(id, link);
+  const data = await download(link.url).catch((error: unknown) => { if ((error as { gone?: boolean }).gone) links.delete(id); throw error; });
+  links.delete(id);
+  void networkApi.onceArrived(id, link.path).catch(() => undefined);
+  return { video: URL.createObjectURL(new Blob([await openFile(data, k, i)], { type: 'video/mp4' })), film };
+}
+export type OnceView = { photo: string } | { video: string; film: FilmInfo };
+const links = new Map<string, { url: string; path: string }>();
+async function download(url: string): Promise<ArrayBuffer> {
+  for (let turn = 1; ; turn += 1) {
+    const answer = await plainFetch(url).catch(() => null);
+    if (answer && answer.status >= 400 && answer.status < 500) throw Object.assign(new Error('Ese video ya no está disponible.'), { gone: true });
+    const data = answer?.ok ? await answer.arrayBuffer().catch(() => null) : null;
+    if (data) return data;
+    if (turn === 3) throw new Error('No se pudo descargar el video. Revisa tu conexión y toca otra vez.');
+    await new Promise((resolve) => window.setTimeout(resolve, turn * 700));
+  }
 }
 
 /** Copia que se manda a moderación sólo porque la persona reportó ese mensaje. */
@@ -186,4 +212,4 @@ export async function sealOldMessages(): Promise<void> {
   } catch { closing = ''; /* Se retoma la próxima vez que se abra la app. */ }
 }
 
-export function forgetSealed(): void { opened.clear(); once.clear(); closing = ''; forgetFiles(); }
+export function forgetSealed(): void { opened.clear(); once.clear(); links.clear(); closing = ''; forgetFiles(); }

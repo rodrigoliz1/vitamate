@@ -10,7 +10,9 @@ export type CityNews =
   | { kind: 'own'; seat: number; tile: number }
   | { kind: 'build'; seat: number; tile: number; level: number }
   | { kind: 'loan'; seat: number; tile: number; on: boolean }
-  | { kind: 'jail'; seat: number; on: boolean }
+  | { kind: 'jail'; seat: number; on: boolean; how?: 'card' | 'pay' | 'double' | 'time' | 'tile' | 'triple' }
+  | { kind: 'again'; seat: number }
+  | { kind: 'stay'; seat: number; left: number }
   | { kind: 'auction' | 'unsold'; tile: number }
   | { kind: 'bid'; seat: number; amount: number }
   | { kind: 'drop'; seat: number }
@@ -52,18 +54,20 @@ export const cityShow: Show<CityScene, CityState, CityEvent> = {
       const cash = scene.cash.map((chips, who) => chips - (who === from ? amount : 0) + (who === to ? amount : 0));
       const pot = scene.pot - (from === 'pot' ? amount : 0) + (to === 'pot' ? amount : 0);
       const cue = why === 'rent' ? 'cityRent' : from === 'pot' ? 'cityPot' : why === 'start' || to === 'pot' || why === 'card' ? 'cityBank' : why === 'broke' || why === 'quit' ? undefined : 'cityCoins';
-      go({ cash, pot, walking: null, news: { kind: 'money', from, to, amount, why, ...(tile === undefined ? {} : { tile }) }, flights: [{ id: `${event.n}`, from: purse(from), to: purse(to), amount }] }, why === 'pot' ? 1_900 : why === 'rent' ? 1_150 : why === 'broke' || why === 'quit' ? 260 : 850, cue ? { cue } : {});
+      go({ cash, pot, walking: null, news: why === 'build' ? scene.news : { kind: 'money', from, to, amount, why, ...(tile === undefined ? {} : { tile }) }, flights: [{ id: `${event.n}`, from: purse(from), to: purse(to), amount }] }, why === 'pot' ? 1_900 : why === 'rent' ? 1_150 : why === 'broke' || why === 'quit' || why === 'build' ? 260 : 850, cue ? { cue } : {});
     } else if (event.type === 'own') {
       const gone = event.seat === null;
-      go({ owner: set(scene.owner, event.tile, event.seat), ...(gone ? { level: set(scene.level, event.tile, 0), loan: set(scene.loan, event.tile, false) } : {}), news: gone ? scene.news : { kind: 'own', seat: event.seat!, tile: event.tile } }, gone ? 70 : 900, gone ? {} : { cue: 'cityBuy' });
+      go({ owner: set(scene.owner, event.tile, event.seat), ...(gone ? { level: set(scene.level, event.tile, 0), loan: set(scene.loan, event.tile, false) } : {}), news: gone ? scene.news : { kind: 'own', seat: event.seat!, tile: event.tile }, ...(event.how === 'take' ? { level: set(scene.level, event.tile, 0) } : {}) }, gone ? 70 : event.how === 'take' ? 320 : 900, gone ? {} : { cue: 'cityBuy' });
     } else if (event.type === 'level') {
       const { up } = event;
-      go({ level: set(scene.level, event.tile, event.level), news: up ? { kind: 'build', seat: event.seat, tile: event.tile, level: event.level } : scene.news }, up ? 1_700 : 350, up ? { cue: 'cityBuild' } : {});
+      go({ level: set(scene.level, event.tile, event.level), news: up ? { kind: 'build', seat: event.seat, tile: event.tile, level: event.level } : scene.news }, up ? event.level > 4 ? 1_500 : 950 : 350, up ? { cue: 'cityBuild' } : {});
     } else if (event.type === 'loan') go({ loan: set(scene.loan, event.tile, event.on), news: { kind: 'loan', seat: event.seat, tile: event.tile, on: event.on } }, 500);
     else if (event.type === 'card') {
       go({ card: { seat: event.seat, id: event.card }, news: null }, CARD_MS, { cue: 'cityCard', pause: true });
       go({ card: null }, 380);
-    } else if (event.type === 'jail') go({ jail: set(scene.jail, event.seat, event.on), walking: null, news: { kind: 'jail', seat: event.seat, on: event.on } }, event.on ? 1_300 : 900, { cue: event.on ? 'cityJail' : 'cityFree' });
+    } else if (event.type === 'jail') go({ jail: set(scene.jail, event.seat, event.on), walking: null, news: { kind: 'jail', seat: event.seat, on: event.on, ...(event.how ? { how: event.how } : {}) } }, event.on ? 1_600 : 900, { cue: event.on ? 'cityJail' : 'cityFree' });
+    else if (event.type === 'again') go({ news: { kind: 'again', seat: event.seat } }, 900, event.seat === seat ? { cue: 'cityTurn' } : {});
+    else if (event.type === 'stay') go({ news: { kind: 'stay', seat: event.seat, left: event.left } }, 1_200);
     else if (event.type === 'auction' || event.type === 'unsold') go({ news: { kind: event.type, tile: event.tile } }, 900, { cue: 'cityGavel' });
     else if (event.type === 'bid') go({ news: { kind: 'bid', seat: event.seat, amount: event.amount } }, 650, { cue: 'cityBid' });
     else if (event.type === 'drop') go({ news: { kind: 'drop', seat: event.seat } }, 420);

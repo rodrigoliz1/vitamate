@@ -270,10 +270,12 @@ function Still({ photo, side }: { photo: HTMLCanvasElement; side?: number }) {
   return <canvas ref={canvas} className="chat-still" width={width} height={height} />;
 }
 
-function FilmEditor({ name, caption, clip, onBack, onSend }: Target & { clip: VideoClip; onBack(): void; onSend(media: ChatMedia): void }) {
+function FilmEditor({ name, caption, canOnce, clip, onBack, onSend }: Target & { canOnce: boolean; clip: VideoClip; onBack(): void; onSend(media: ChatMedia): void }) {
   const [body, setBody] = useState(caption);
   const [cut, setCut] = useState({ start: 0, length: Math.min(POST_VIDEO_SECONDS, clip.duration) });
   const [muted, setMuted] = useState(false);
+  const [once, setOnce] = useState(false);
+  const [note, setNote] = useState('');
   const [trimming, setTrimming] = useState(clip.duration > POST_VIDEO_SECONDS);
   const [thumbs, setThumbs] = useState<HTMLCanvasElement[]>([]);
   const [typing, setTyping] = useState(false);
@@ -295,16 +297,17 @@ function FilmEditor({ name, caption, clip, onBack, onSend }: Target & { clip: Vi
   const deliver = async () => {
     if (busy) return;
     setBusy(true);
-    try { const [cover] = await grabFrames(clip.url, [cut.start + .05], 900); workoutHaptics.done(); onSend({ photos: [], film: { clip, ...cut, muted, cover: cover.toDataURL('image/jpeg', .82) }, body: body.trim(), once: false }); } catch (reason) { setError(errorOf(reason)); setBusy(false); }
+    try { const [cover] = await grabFrames(clip.url, [cut.start + .05], 900); workoutHaptics.done(); onSend({ photos: [], film: { clip, ...cut, muted, cover: cover.toDataURL('image/jpeg', .82) }, body: body.trim(), once: once && canOnce }); } catch (reason) { setError(errorOf(reason)); setBusy(false); }
   };
+  useEffect(() => { if (!note) return undefined; const timer = window.setTimeout(() => setNote(''), 2_200); return () => window.clearTimeout(timer); }, [note]);
   const size = fitFrame(clip.width / clip.height, space);
   return <div className="chat-studio">
     <div className={`chat-canvas${typing ? ' is-typing' : ''}`} ref={holder} style={{ height: space.height || undefined }}><button type="button" className="chat-film" style={{ width: size.width, height: size.height }} aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={() => setPlaying(!playing)}><video ref={player} src={clip.url} playsInline style={clip.flip ? { transform: 'scaleX(-1)' } : undefined} />{!playing && <IonIcon icon={playSharp} />}</button></div>
     <div className="chat-studio-top"><button type="button" className="media-round" aria-label="Descartar y volver" onClick={onBack}><IonIcon icon={closeOutline} /></button><span>
       <button type="button" className={`media-round${trimming ? ' is-on' : ''}`} aria-label="Recortar video" aria-pressed={trimming} onClick={() => setTrimming(!trimming)}><IonIcon icon={cutOutline} /></button>
       <button type="button" className="media-round" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} aria-pressed={muted} onClick={() => { workoutHaptics.tap(); setMuted(!muted); }}><IonIcon icon={muted ? volumeMuteOutline : volumeHighOutline} /></button></span></div>
-    {error && <p className="chat-note" role="alert">{error}</p>}
+    {error ? <p className="chat-note" role="alert">{error}</p> : note && <p className="chat-note" role="status">{note}</p>}
     <footer className="chat-studio-foot">{trimming && !typing && <Trim duration={clip.duration} thumbs={thumbs} value={cut} onChange={setCut} onSeek={(time) => { if (player.current) player.current.currentTime = time; }} />}
       {!trimming && !typing && <p className="chat-film-info"><IonIcon icon={videocamOutline} />{clock(cut.length)}</p>}
-      <SendBar name={name} body={body} busy={busy} onBody={setBody} onFocus={setTyping} onSend={() => void deliver()} /></footer></div>;
+      <SendBar name={name} body={body} once={once} busy={busy} onBody={setBody} onFocus={setTyping} onOnce={canOnce ? () => { workoutHaptics.tap(); setOnce(!once); setNote(once ? 'Se quedará en el chat.' : 'Se podrá abrir una sola vez.'); } : undefined} onSend={() => void deliver()} /></footer></div>;
 }

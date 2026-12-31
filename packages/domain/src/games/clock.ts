@@ -16,7 +16,8 @@ interface Clocked { /** Turnos automáticos seguidos de cada lugar, y en qué tu
 export function turnSeconds(game: BoardGame, state: object): number {
   if (game === 'city') {
     const now = state as CityState;
-    const base = now.trade ? 40 : { roll: 20, buy: 25, auction: 15, travel: 20, market: 60, debt: 40, manage: 30, over: 0 }[now.phase];
+    // En las clásicas se construye y se negocia en el propio turno: hace falta más tiempo.
+    const base = now.trade ? 40 : now.rules > 1 && (now.phase === 'roll' || now.phase === 'manage') ? { roll: 30, manage: 45 }[now.phase] : { roll: 20, buy: 25, auction: 15, travel: 20, market: 60, debt: 40, manage: 30, over: 0 }[now.phase];
     return base + Math.ceil(cityBeat(now) / 1_000);
   }
   const closed = Boolean((state as { closed?: unknown }).closed);

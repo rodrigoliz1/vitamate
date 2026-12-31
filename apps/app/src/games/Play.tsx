@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation, useParams } from 'react-router-dom';
 import { arrowUndoOutline, bulbOutline, closeOutline, ellipsisHorizontal, flagOutline, helpCircleOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
-import { ABSENT_SECONDS, CITY_MODES, CLAIM_HOURS, IDLE_LIMIT, cityBeat, idleTimes, isTimed, turnSeconds, GAME_IDS, GAME_NAMES, ASSIST_SECONDS, chess, isGood, type ChessMove, type GradedMove, SKILL_NAMES, captured, endFor, engineOf, isBoardGame, isTableGame, outcomeOf, potShares, worthOf, localDateKey, t, type AnyMove, type AnyState, type BoardGame, type CardsState, type CityRounds, type CityState, type ChessState, type CheckersState, type DominoState, type LineState, type BlackjackState, type PokerState, type TableState, type GameEnd, type GameId, type GameMatch, type GameSolo, type GameStats, type StarsState } from '@vitamate/domain';
+import { CITY_VERSION, soloStart, ABSENT_SECONDS, CITY_MODES, CLAIM_HOURS, IDLE_LIMIT, cityBeat, idleTimes, isTimed, turnSeconds, GAME_IDS, GAME_NAMES, ASSIST_SECONDS, chess, isGood, type ChessMove, type GradedMove, SKILL_NAMES, captured, endFor, engineOf, isBoardGame, isTableGame, outcomeOf, potShares, worthOf, localDateKey, t, type AnyMove, type AnyState, type BoardGame, type CardsState, type CityRounds, type CityState, type ChessState, type CheckersState, type DominoState, type LineState, type BlackjackState, type PokerState, type TableState, type GameEnd, type GameId, type GameMatch, type GameSolo, type GameStats, type StarsState } from '@vitamate/domain';
 import { useBack } from '../services/useBack';
 import { gamesApi } from '../services/games';
 import { isLive, listenLive } from '../services/live';
@@ -136,7 +136,7 @@ export async function openSolo(user: string, draft: Parameters<typeof gamesApi.s
     local = true;
     solo = { ...draft, id: crypto.randomUUID(), seed: Math.floor(Math.random() * 2 ** 31), startedAt: new Date().toISOString(), elapsed: 0, outcome: null, seconds: null, points: 0, hints: 0 };
   }
-  const save: SoloSave = { solo, seat, moves: [], puzzle: null, since: Date.now() - solo.elapsed * 1_000, local, ...(coach ? { coach } : {}) };
+  const save: SoloSave = { solo, seat, moves: [], puzzle: null, rules: CITY_VERSION, since: Date.now() - solo.elapsed * 1_000, local, ...(coach ? { coach } : {}) };
   writeSolo(user, save);
   return save;
 }
@@ -171,7 +171,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
   const { solo, seat } = save;
   const router = useIonRouter();
   const moves = useRef(save.moves.slice());
-  const [state, setState] = useState<AnyState>(() => { let now = engine.start(solo.seats, solo.seed, solo.goal); for (const [who, move] of save.moves) now = engine.play(now, who, move) ?? now; return now; });
+  const [state, setState] = useState<AnyState>(() => { let now = soloStart(solo, save.rules ?? 1); for (const [who, move] of save.moves) now = engine.play(now, who, move) ?? now; return now; });
   const live = useRef(state);
   /** Ya terminó para ti, aunque los bots pudieran seguir. */
   const done = useRef(false);
@@ -220,7 +220,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     const mine = moves.current.map(([who]) => who).lastIndexOf(seat);
     if (mine < 0 || done.current) return;
     moves.current = moves.current.slice(0, mine);
-    let now = engine.start(solo.seats, solo.seed, solo.goal);
+    let now = soloStart(solo, save.rules ?? 1);
     for (const [who, move] of moves.current) now = engine.play(now, who, move) ?? now;
     live.current = now;
     writeSolo(user, { ...save, moves: moves.current });
@@ -231,7 +231,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     if (turn < 0 || turn === seat || closing || finished || done.current || (staged && calm !== step)) return undefined;
     let gone = false;
     // Cada quien se toma su tiempo; si ya no vas en la mano, se apuran.
-    const wait = game === 'poker' ? (state as PokerState).folded[seat] ? 260 : 650 + Math.random() * 900 : game === 'cards' ? 700 + Math.random() * 500 : game === 'city' ? 700 + Math.random() * 800 : game === 'domino' ? 850 : 380;
+    const wait = game === 'poker' ? (state as PokerState).folded[seat] ? 260 : 650 + Math.random() * 900 : game === 'cards' ? 700 + Math.random() * 500 : game === 'city' ? (state as CityState).phase === 'manage' ? 320 : 700 + Math.random() * 800 : game === 'domino' ? 850 : 380;
     const started = Date.now();
     void think(game, state, solo.level).then(([who, move]) => { window.setTimeout(() => { if (!gone && live.current === state) play(who, move); }, Math.max(0, wait - (Date.now() - started))); });
     return () => { gone = true; };

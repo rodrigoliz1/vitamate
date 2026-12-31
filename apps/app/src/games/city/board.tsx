@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { CITY_RULES, TOKEN_NAMES, seatTokens, t, type CityScene, type CityState, type CityToken } from '@vitamate/domain';
+import { CITY_RULES, TOKEN_NAMES, rentOf, seatTokens, t, type CityScene, type CityState, type CityToken } from '@vitamate/domain';
 import { reducedMotion } from '../../components/Celebration';
 import type { Player } from '../Face';
 import { At, useRoom, type Point } from '../stage';
@@ -13,8 +13,10 @@ export const BANK: Point = { x: 836, y: 318 };
 export const DECKS: Record<'opportunity' | 'event', Point> = { opportunity: { x: 736, y: 590 }, event: { x: 936, y: 590 } };
 export const DICE: Point = { x: 836, y: 694 };
 /** Color con que se marcan las ciudades de cada ficha. */
-export const COLORS: Record<CityToken, string> = { bolt: '#a5d610', bike: '#1795cf', sneaker: '#e9543c', paw: '#fff6de', rocket: '#7a46cc', headphones: '#ee9412' };
-export const DISTRICTS = ['', '#ff7f8a', '#2f8fe0', '#f0b400', '#8d5bd6'];
+export const COLORS: Record<CityToken, string> = { bolt: '#b4e01c', bike: '#3fb2ee', sneaker: '#f2684f', paw: '#ff9fcb', rocket: '#ae86f5', headphones: '#f6a02c' };
+const ZONES: Record<number, string[]> = { 1: ['', '#ff7f8a', '#2f8fe0', '#f0b400', '#8d5bd6'], 2: ['', '#8a5a34', '#7fd6f7', '#e8439a', '#f5871f', '#dd2a2a', '#f7d21e', '#179a52', '#2145c4'] };
+/** El color de un grupo (o de un distrito, en las partidas del primer reglamento). */
+export const zoneColor = (rules: number, district: number): string => ZONES[rules]?.[district] ?? '#8a9296';
 export const media = (name: string) => `/media/vitacity/${name}.webp`;
 export const cash = (amount: number): string => `$${Math.round(amount).toLocaleString('es-MX')}`;
 const BOTS = [{ id: 'luna', name: 'Luna' }, { id: 'tiago', name: 'Tiago' }, { id: 'mara', name: 'Mara' }, { id: 'dante', name: 'Dante' }];
@@ -39,25 +41,48 @@ export const shortName = (name: string) => name === 'Ciudad de México' ? 'CDMX'
 /** Con dos palabras y poca altura, el dibujo va al lado. */
 const SIDE = [8, 24, 27];
 
-interface TileProps { tile: number; rules: number; owner: Citizen | null; level: number; loan: boolean; taken: boolean; here: boolean; glow: boolean; pick: boolean; onOpen(tile: number): void }
-const Tile = memo(function Tile({ tile, rules, owner, level, loan, taken, here, glow, pick, onOpen }: TileProps) {
+type Pair = [x: number, y: number];
+const between = ([ax, ay]: Pair, [bx, by]: Pair, part: number): Pair => [ax + (bx - ax) * part, ay + (by - ay) * part];
+const points = (list: Pair[]) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+/** La franja de color va del lado de adentro, como en el juego clásico: la orilla que ve al centro y su línea de casas. */
+const STRIPS = QUADS.map((quad, tile) => {
+  const [a, b, c, d] = quad as Pair[];
+  const [from, to, farFrom, farTo] = tile < 8 ? [a, b, d, c] : tile < 14 ? [a, d, b, c] : tile < 22 ? [d, c, a, b] : [b, c, a, d];
+  const deep = tile < 8 ? .2 : tile < 14 || tile > 21 ? .17 : .22;
+  const [near, last] = [between(from, farFrom, deep), between(to, farTo, deep)];
+  return { band: [from, to, last, near], line: [between(from, farFrom, deep / 2), between(to, farTo, deep / 2)] as [Pair, Pair], edge: [near, last] as [Pair, Pair] };
+});
+const House = ({ at: [x, y] }: { at: Pair }) => <path className="paint-house" d={`M${x - 10} ${y + 10}v-11l10 -10l10 10v11z`} />;
+const Hotel = ({ at: [x, y] }: { at: Pair }) => <g className="paint-hotel"><path d={`M${x - 25} ${y + 11}v-15l9 -8h32l9 8v15z`} /><path className="is-mark" d={`M${x - 5} ${y - 6}v13M${x + 5} ${y - 6}v13M${x - 5} ${y + .5}h10`} /></g>;
+/** Lo pintado de cada ciudad: toda del color de quien la tiene, con la franja de su grupo y lo construido encima. */
+const Paint = memo(function Paint({ tile, zone, color, level, loan }: { tile: number; zone: string; color: string | null; level: number; loan: boolean }) {
+  const quad = QUADS[tile] as Pair[];
+  const { band, line: [from, to], edge } = STRIPS[tile];
+  return <g className={`paint${color ? ' is-owned' : ''}`}><polygon className="paint-fill" points={points(quad)} style={{ fill: color ?? '#f4f1e8' }} />{loan && <polygon points={points(quad)} fill="url(#paint-loan)" />}<polygon points={points(band)} fill={zone} /><path className="paint-edge" d={`M${edge[0].join(' ')}L${edge[1].join(' ')}`} />
+    {level > 4 ? <Hotel at={between(from, to, .5)} /> : Array.from({ length: level }, (_, index) => <House key={index} at={between(from, to, .5 + (index - (level - 1) / 2) * .22)} />)}<polygon className="paint-line" points={points(quad)} /></g>;
+});
+function Paints({ scene, rules, people }: { scene: CityScene; rules: number; people: Citizen[] }) {
+  return <svg className="city-paint" viewBox="0 0 1672 941" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="paint-loan" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="16" height="16" fill="rgba(255,255,255,.35)" /><rect width="7" height="16" fill="rgba(20,24,26,.3)" /></pattern></defs>
+    {CITY_RULES[rules].board.map((info, tile) => info.kind === 'city' && <Paint key={tile} tile={tile} zone={zoneColor(rules, info.district)} color={scene.owner[tile] === null ? null : people[scene.owner[tile]!].color} level={scene.level[tile]} loan={scene.loan[tile]} />)}</svg>;
+}
+
+interface TileProps { tile: number; rules: number; owner: Citizen | null; /** Lo que se paga hoy por caer aquí. */ rent: number; level: number; loan: boolean; taken: boolean; here: boolean; glow: boolean; pick: boolean; onOpen(tile: number): void }
+const Tile = memo(function Tile({ tile, rules, owner, rent, level, loan, taken, here, glow, pick, onOpen }: TileProps) {
   const { u, sx } = useRoom();
   const box = BOXES[tile];
   const info = CITY_RULES[rules].board[tile];
   const price = info.kind === 'city' ? cash(info.price) : info.kind === 'tax' ? cash(info.amount) : info.kind === 'start' ? `+${cash(CITY_RULES[rules].award)}` : '';
-  const says = [info.name, price, owner ? t`de ${owner.name}` : '', level ? CITY_RULES[rules].build.names[level] : '', loan ? 'financiada' : ''].filter(Boolean).join(', ');
-  return <button type="button" className={`city-tile is-${info.kind}${SIDE.includes(tile) ? ' is-side' : ''}${shortName(info.name).length > 7 && !SIDE.includes(tile) ? ' is-long' : ''}${taken ? tile > 21 ? ' is-taken is-west' : tile > 7 && tile < 14 ? ' is-taken is-east' : ' is-taken' : ''}${owner ? ' is-owned' : ''}${loan ? ' is-loan' : ''}${glow ? ' is-glow' : ''}${here ? ' is-here' : ''}${pick ? ' is-pick' : ''}`} aria-label={says} onClick={() => onOpen(tile)}
-    style={{ left: box.x * sx, top: box.y * u, width: box.w * sx, height: box.h * u, '--own': owner?.color ?? 'transparent', '--lean': `${(Math.atan(box.lean * sx / u) * 180 / Math.PI).toFixed(2)}deg` } as CSSProperties}>
-    <i className="city-mark" aria-hidden="true" />
+  const says = [info.name, price, owner ? t`de ${owner.name}` : '', owner && !loan ? t`renta ${cash(rent)}` : '', level ? CITY_RULES[rules].build.names[level] : '', loan ? 'hipotecada' : ''].filter(Boolean).join(', ');
+  return <button type="button" className={`city-tile is-${info.kind} at-${tile > 21 ? 'west' : tile > 14 ? 'north' : tile > 7 ? 'east' : 'south'}${SIDE.includes(tile) ? ' is-side' : ''}${shortName(info.name).length > 7 && !SIDE.includes(tile) ? ' is-long' : ''}${taken ? tile > 21 ? ' is-taken is-west' : tile > 7 && tile < 14 ? ' is-taken is-east' : ' is-taken' : ''}${owner ? ' is-owned' : ''}${loan ? ' is-loan' : ''}${glow ? ' is-glow' : ''}${here ? ' is-here' : ''}${pick ? ' is-pick' : ''}`} aria-label={says} onClick={() => onOpen(tile)}
+    style={{ left: box.x * sx, top: box.y * u, width: box.w * sx, height: box.h * u, } as CSSProperties}>
     <Landmark icon={info.icon} />
-    <span className="city-label"><b translate={info.kind === 'city' ? 'no' : undefined}>{shortName(info.name)}</b>{price && <em>{price}</em>}</span>
-    {info.kind === 'city' && <i className="city-zone" style={{ background: DISTRICTS[info.district] }} aria-hidden="true">{info.district}</i>}
-    {level > 0 && <i className="city-levels" aria-hidden="true">{Array.from({ length: level }, (_, index) => <u key={index} />)}</i>}
+    <span className="city-label"><b translate={info.kind === 'city' ? 'no' : undefined}>{shortName(info.name)}</b>{owner ? <em className="is-rent">{loan ? 'Hipoteca' : cash(rent)}</em> : price && <em>{price}</em>}</span>
   </button>;
 });
 export function Tiles({ scene, state, people, glow, pick, onOpen }: { scene: CityScene; state: CityState; people: Citizen[]; glow: number | null; pick: number[]; onOpen(tile: number): void }) {
   const at = new Set(scene.pos.filter((_, seat) => !scene.out[seat]));
-  return <>{BOXES.map((_, tile) => <Tile key={tile} tile={tile} rules={state.rules} owner={scene.owner[tile] === null ? null : people[scene.owner[tile]!]} level={scene.level[tile]} loan={scene.loan[tile]} taken={at.has(tile)} here={scene.pos[scene.seat] === tile} glow={glow === tile} pick={pick.includes(tile)} onOpen={onOpen} />)}</>;
+  const holdings = { rules: state.rules, owner: scene.owner, level: scene.level, loan: scene.loan };
+  return <><Paints scene={scene} rules={state.rules} people={people} />{BOXES.map((_, tile) => <Tile key={tile} tile={tile} rules={state.rules} owner={scene.owner[tile] === null ? null : people[scene.owner[tile]!]} rent={scene.owner[tile] === null ? 0 : rentOf(holdings, tile)} level={scene.level[tile]} loan={scene.loan[tile]} taken={at.has(tile)} here={scene.pos[scene.seat] === tile} glow={glow === tile} pick={pick.includes(tile)} onOpen={onOpen} />)}</>;
 }
 
 /** Varias fichas en la misma casilla se acomodan sin tapar el nombre ni el precio. */
@@ -78,9 +103,9 @@ export function Tokens({ scene, people }: { scene: CityScene; people: Citizen[] 
     const corner = tile === 0 || tile === 7;
     const size = one * (west || east ? .74 : north ? .78 : corner ? .86 : 1);
     const out = walking ? 0 : group.indexOf(seat) * 34;
-    const edge = SIDE.includes(tile) ? .6 : .47;
+    const edge = SIDE.includes(tile) ? .6 : .57;
     const dx = west ? -box.w * edge - out : east ? box.w * edge + out : spread * (north ? .86 : 1);
-    const foot = box.y + box.h * (west || east ? .24 : north ? -.24 : corner ? -.1 : -.2);
+    const foot = box.y + box.h * (west || east ? .24 : north ? -.44 : corner ? -.1 : -.2);
     return <div key={seat} className={`city-token${walking ? ' is-walking' : ''}${scene.jail[seat] ? ' is-jailed' : ''}`} style={{ transform: `translate3d(${((box.x + dx) * sx).toFixed(1)}px, ${((foot + dy) * u).toFixed(1)}px, 0)`, zIndex: 20 + Math.round(foot + dy), '--size': `${size}`, '--own': person.color } as CSSProperties} role="img" aria-label={`${person.name}: ${TOKEN_NAMES[person.token]}`}><img key={walking ? `${tile}` : 'still'} src={media(`token-${person.token}`)} alt="" draggable={false} /></div>;
   })}</>;
 }
