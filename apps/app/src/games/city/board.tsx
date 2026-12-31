@@ -18,7 +18,7 @@ const ZONES: Record<number, string[]> = { 1: ['', '#ff7f8a', '#2f8fe0', '#f0b400
 /** El color de un grupo (o de un distrito, en las partidas del primer reglamento). */
 export const zoneColor = (rules: number, district: number): string => ZONES[rules]?.[district] ?? '#8a9296';
 export const media = (name: string) => `/media/vitacity/${name}.webp`;
-export const cash = (amount: number): string => `$${Math.round(amount).toLocaleString('es-MX')}`;
+export const cash = (amount: number): string => `${Math.round(amount) < 0 ? '-' : ''}$${Math.abs(Math.round(amount)).toLocaleString('es-MX')}`;
 const BOTS = [{ id: 'luna', name: 'Luna' }, { id: 'tiago', name: 'Tiago' }, { id: 'mara', name: 'Mara' }, { id: 'dante', name: 'Dante' }];
 
 /** Quién juega, con su ficha, su color y su esquina de la mesa. */

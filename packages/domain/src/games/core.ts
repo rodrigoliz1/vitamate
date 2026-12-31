@@ -16,7 +16,7 @@ export type TableGame = typeof TABLE_GAMES[number];
 export const isTableGame = (game: GameId): game is TableGame => (TABLE_GAMES as readonly string[]).includes(game);
 export type GameOutcome = 'win' | 'draw' | 'loss';
 
-export type EndReason = 'mate' | 'stalemate' | 'repetition' | 'fifty' | 'material' | 'captured' | 'blocked' | 'home' | 'line' | 'full' | 'limit' | 'empty' | 'score' | 'resigned' | 'timeout' | 'hands' | 'broke' | 'last' | 'left';
+export type EndReason = 'mate' | 'stalemate' | 'repetition' | 'fifty' | 'material' | 'captured' | 'blocked' | 'home' | 'line' | 'full' | 'limit' | 'empty' | 'score' | 'resigned' | 'timeout' | 'hands' | 'broke' | 'bankrupt' | 'last' | 'left';
 /** Sin nadie en `winners` fue empate. */
 export interface GameEnd { winners: number[]; reason: EndReason; scores?: number[]; /** En las mesas con fichas, cómo le fue a cada lugar. */ results?: GameOutcome[] }
 export const outcomeOf = (end: GameEnd, seat: number): GameOutcome => end.results?.[seat] ?? (!end.winners.length ? 'draw' : end.winners.includes(seat) ? 'win' : 'loss');

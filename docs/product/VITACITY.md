@@ -26,6 +26,7 @@ Las partidas nuevas usan `CITY_RULES[2]`. Las que empezaron con la versión 1 te
 - Se construye, vende, hipoteca y negocia en cualquier momento del turno propio. Hipotecar da la mitad del precio; liberar cuesta 10% más; las casas se venden a la mitad. Un color con casas no se hipoteca ni se cambia.
 - Quien no puede pagar quiebra: si le debía a una persona, esa persona recibe el efectivo y las ciudades (sin casas); si no, quedan libres.
 - Express son 12 rondas, Classic 24 y Completo se juega hasta que quede una persona (tope de 100 rondas).
+- Sin límite (`goal` 1000) no cuenta rondas y termina con la primera bancarrota; gana quien tenga más patrimonio. Rentas, impuestos, cartas y multas pueden dejar el saldo hasta en -$500 (`CITY_CREDIT`); comprar, construir, pujar y negociar siempre piden tener el dinero. Si alguien se rinde o sale, la partida sigue mientras queden dos.
 - En el tablero cada ciudad se pinta del color de quien la tiene y muestra la renta que se paga en ese momento; la franja es su grupo.
 
 ## Cómo funciona

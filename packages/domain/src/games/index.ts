@@ -25,7 +25,7 @@ export * from './cards.js';
 export * from './deck.js';
 export * from './blackjack.js';
 export * from './poker.js';
-export { CITY_RULES, CITY_VERSION, CITY_MODES, CITY_FULL, GROUP_NAMES, CITY_TOKENS, TOKEN_NAMES, START, FREE_STOP, JAIL, TRAVEL, seatTokens, type CityCard, type CityRounds, type CityRules, type CityTile, type CityToken, type Deck as CityDeck, type District, type Tile as BoardTile } from './city/rules.js';
+export { CITY_RULES, CITY_VERSION, CITY_MODES, CITY_FULL, CITY_OPEN, CITY_CREDIT, GROUP_NAMES, CITY_TOKENS, TOKEN_NAMES, START, FREE_STOP, JAIL, TRAVEL, seatTokens, type CityCard, type CityRounds, type CityRules, type CityTile, type CityToken, type Deck as CityDeck, type District, type Tile as BoardTile } from './city/rules.js';
 export * from './city/engine.js';
 export { cityRanking } from './city/bot.js';
 export * from './sudoku.js';

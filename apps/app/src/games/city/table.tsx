@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { IonIcon } from '@ionic/react';
 import { chevronBack, ellipsisHorizontal, flagOutline, helpCircleOutline, listOutline, lockClosed, musicalNotesOutline, phonePortraitOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
-import { CITY_FULL, CITY_MODES, active, canBuild, canOffer, cardOf, citiesOf, cityShow, cityTurn, rulesOf, t, tileAt, type CityMove, type CityRounds, type CityScene, type CityState } from '@vitamate/domain';
+import { CITY_FULL, CITY_MODES, CITY_OPEN, active, canBuild, canOffer, cardOf, citiesOf, cityShow, cityTurn, rulesOf, t, tileAt, translate, type CityMove, type CityRounds, type CityScene, type CityState } from '@vitamate/domain';
 import { Lockup } from '../../brand/Logo';
 import { CITY_RULES_BEFORE, RULES } from '../rules';
 import type { StageProps } from '../poker';
@@ -32,7 +32,7 @@ function Profile({ person, scene, rules, me, turn, clock, onOpen }: { person: Ci
   const deeds = scene.owner.flatMap((owner, tile) => { const info = tileAt({ rules }, tile); return owner === seat && info.kind === 'city' ? [{ tile, color: zoneColor(rules, info.district) }] : []; });
   return <At {...SEATS_AT[person.corner]} className={`city-who-at is-${person.corner}`}><button type="button" className={`city-profile${turn ? ' is-turn' : ''}${out ? ' is-out' : ''}`} style={{ '--own': person.color } as CSSProperties} onClick={onOpen} aria-label={`${me ? 'Tú' : person.name}, ${cash(scene.cash[seat])}, ${t`${deeds.length} ciudades`}`}>
     <span className="profile-face"><Portrait person={person} size={48} />{turn && clock && <TurnRing key={clock.until} clock={clock} />}{scene.jail[seat] && <i className="profile-jail"><IonIcon icon={lockClosed} aria-label="En la cárcel" /></i>}</span>
-    <span className="profile-text"><strong translate="no">{me ? 'Tú' : person.name}</strong><b>{out ? out === 'broke' ? 'Bancarrota' : 'Salió' : cash(amount)}</b>{!out && <span className="profile-deeds" aria-hidden="true">{deeds.map(({ tile, color }) => <i key={tile} style={{ background: color }} />)}</span>}</span>
+    <span className="profile-text"><strong translate="no">{me ? 'Tú' : person.name}</strong><b className={!out && amount < 0 ? 'is-owing' : undefined}>{out ? out === 'broke' ? 'Bancarrota' : 'Salió' : cash(amount)}</b>{!out && <span className="profile-deeds" aria-hidden="true">{deeds.map(({ tile, color }) => <i key={tile} style={{ background: color }} />)}</span>}</span>
     <img className="profile-token" src={media(`token-${person.token}`)} alt="" />
     {!me && !out && <i className={`profile-signal${person.bot || person.here ? ' is-on' : ''}`} role="img" aria-label={person.bot || person.here ? 'En la mesa' : 'Sin conexión'}><u /><u /><u /></i>}</button></At>;
 }
@@ -51,11 +51,11 @@ const RAISED: Record<number, string[]> = { 1: ['cafe', 'boutique', 'market', 'ki
 function CityTop({ state, scene, frame, onRules, onLog }: { state: CityState; scene: CityScene; frame: Frame; onRules(): void; onLog(): void }) {
   const [open, setOpen] = useState(false);
   const [on, setOn] = useState({ sound: soundOn(), music: tune.on(), buzz: buzz.on() });
-  const last = scene.round >= state.goal;
+  const last = state.goal !== CITY_OPEN && scene.round >= state.goal;
   const flip = (key: keyof typeof on) => { const next = !on[key]; if (key === 'sound') setSound(next); else if (key === 'music') { tune.set(next); if (next) startMusic(); else stopMusic(); } else buzz.set(next); setOn({ ...on, [key]: next }); };
   return <header className="stage-top city-top"><button type="button" className="stage-back" aria-label="Salir" onClick={frame.onExit}><IonIcon icon={chevronBack} aria-hidden="true" /></button>
     <h1 className="city-logo"><Lockup className="stage-lockup" /><b translate="no">VITA<i>CITY</i></b></h1>
-    <span className={`stage-pill${last ? ' is-last' : ''}`}><span>{state.goal === CITY_FULL ? t`Ronda ${scene.round}` : last ? 'Última ronda' : t`Ronda ${scene.round} de ${state.goal}`}</span></span><button type="button" className="stage-back" aria-label="Opciones del juego" aria-expanded={open} onClick={() => setOpen(!open)}><IonIcon icon={ellipsisHorizontal} aria-hidden="true" /></button>
+    <span className={`stage-pill${last ? ' is-last' : ''}`}><span>{state.goal === CITY_FULL || state.goal === CITY_OPEN ? t`Ronda ${scene.round}` : last ? 'Última ronda' : t`Ronda ${scene.round} de ${state.goal}`}</span></span><button type="button" className="stage-back" aria-label="Opciones del juego" aria-expanded={open} onClick={() => setOpen(!open)}><IonIcon icon={ellipsisHorizontal} aria-hidden="true" /></button>
     {open && <><button type="button" className="stage-away" aria-label="Cerrar" onClick={() => setOpen(false)} /><div className="stage-menu" role="menu"><button type="button" role="menuitem" onClick={() => { setOpen(false); onRules(); }}><IonIcon icon={helpCircleOutline} />Cómo se juega</button><button type="button" role="menuitem" onClick={() => { setOpen(false); onLog(); }}><IonIcon icon={listOutline} />Mi portafolio</button>
       <button type="button" role="menuitemcheckbox" aria-checked={on.sound} onClick={() => flip('sound')}><IonIcon icon={on.sound ? volumeHighOutline : volumeMuteOutline} />Sonidos<em>{on.sound ? 'Sí' : 'No'}</em></button><button type="button" role="menuitemcheckbox" aria-checked={on.music} onClick={() => flip('music')}><IonIcon icon={musicalNotesOutline} />Música<em>{on.music ? 'Sí' : 'No'}</em></button><button type="button" role="menuitemcheckbox" aria-checked={on.buzz} onClick={() => flip('buzz')}><IonIcon icon={phonePortraitOutline} />Vibración<em>{on.buzz ? 'Sí' : 'No'}</em></button>
       {frame.onQuit && <button type="button" role="menuitem" className="is-danger" onClick={() => { setOpen(false); frame.onQuit!(); }}><IonIcon icon={flagOutline} />{frame.quit}</button>}</div></>}</header>;
@@ -127,6 +127,6 @@ export function CityTable({ state, seat, locked, players, frame, clock, onMove, 
     {open?.kind === 'person' && <PersonSheet {...sheet} who={open.who} onClose={() => setOpen(null)} />}
     {open?.kind === 'portfolio' && <PortfolioSheet {...sheet} onClose={() => setOpen(null)} />}
     {open?.kind === 'offer' && <OfferSheet key={state.count} {...sheet} onClose={() => setOpen(null)} />}
-    {open?.kind === 'rules' && <Panel wide title={t`Modo ${CITY_MODES[state.goal as CityRounds] ?? 'Express'}`} onClose={() => setOpen(null)}><ol className="city-rules">{(classic ? RULES.city : CITY_RULES_BEFORE).map((rule) => <li key={rule}>{rule}</li>)}</ol></Panel>}
+    {open?.kind === 'rules' && <Panel wide title={t`Modo ${translate(CITY_MODES[state.goal as CityRounds] ?? 'Express')}`} onClose={() => setOpen(null)}><ol className="city-rules">{(classic ? RULES.city : CITY_RULES_BEFORE).map((rule) => <li key={rule}>{rule}</li>)}</ol></Panel>}
   </Ticking.Provider>;
 }

@@ -127,7 +127,10 @@ export const CITY_RULES: Record<number, CityRules> = {
 export const CITY_VERSION = 2;
 /** La partida completa no se juega a rondas: termina cuando queda una persona. El tope sólo evita que sea eterna. */
 export const CITY_FULL = 100;
-export const CITY_MODES = { 12: 'Express', 24: 'Classic', 100: 'Completo' } as const;
+/** Sin límite: no se cuentan rondas. Se puede deber hasta `CITY_CREDIT` y la primera bancarrota termina la partida. */
+export const CITY_OPEN = 1_000;
+export const CITY_CREDIT = 500;
+export const CITY_MODES = { 12: 'Express', 24: 'Classic', 100: 'Completo', 1000: 'Sin límite' } as const;
 export type CityRounds = keyof typeof CITY_MODES;
 export const START = 0; export const FREE_STOP = 7; export const JAIL = 14; export const TRAVEL = 21;
 /** Fichas que se pueden elegir, con su color de propiedad. */

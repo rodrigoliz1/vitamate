@@ -93,3 +93,5 @@
 .city-plot.is-ready::after { position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border-radius: 50%; background: #9ccc0a; box-shadow: 0 0 0 1.500px #15181a; content: ''; } .city-plot > ion-icon { top: 17px; }
 .deed-facts > ul:not(.city-bidders) > li { padding-block: 3px; }
 .city-plot:disabled { opacity: .5; }
+.city-sums dd.is-owing, .profile-text b.is-owing { color: #ff8f7d; }
+.city-profile.is-out .profile-text b { font-size: 11.500px; }

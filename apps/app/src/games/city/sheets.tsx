@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { IonIcon } from '@ionic/react';
 import { addOutline, checkmarkOutline, closeOutline, lockClosedOutline, removeOutline, swapHorizontal } from 'ionicons/icons';
-import { active, buildCost, canBuild, canLoan, canRepay, canSell, citiesOf, cityTurn, districtTiles, estateOf, fullDistrict, GROUP_NAMES, groupBuilt, loanOf, minBid, refundOf, rentOf, repayCost, rulesOf, t, tileAt, tradeOk, translate, worthOf, type CityMove, type CityState, type Trade } from '@vitamate/domain';
+import { active, buildCost, canBuild, canLoan, canRepay, canSell, citiesOf, cityTurn, districtTiles, estateOf, fullDistrict, GROUP_NAMES, creditOf, groupBuilt, shortOf, loanOf, minBid, refundOf, rentOf, repayCost, rulesOf, t, tileAt, tradeOk, translate, worthOf, type CityMove, type CityState, type Trade } from '@vitamate/domain';
 import { Isotype } from '../../brand/Logo';
 import { Face } from '../Face';
 import { Landmark, cash, media, shortName, zoneColor, type Citizen } from './board';
@@ -70,7 +70,7 @@ function TileActs({ state, seat, mine, tile, onMove }: SheetProps & { tile: numb
   const color = info.kind === 'city' ? translate(GROUP_NAMES[info.district]) : '';
   const [house, hotel] = [level < 4, level === 5];
   const blocked = level > 4 ? 'Ya tiene hotel.' : !fullDistrict(state, tile) ? t`Para construir necesitas todas las ciudades del color ${color}.` : districtTiles(state, tile).some((item) => state.loan[item]) ? 'Para construir, libera primero las hipotecas de este color.' : districtTiles(state, tile).some((item) => state.level[item] < level) ? 'Se construye parejo: primero las otras de este color.' : !up && state.phase !== 'debt' ? 'No te alcanza para construir.' : '';
-  const why = open && classic ? blocked : !open ? 'Puedes hacer cambios en tu turno.' : state.loan[tile] ? '' : level >= build.costs.length - 1 ? 'Ya tiene todas sus mejoras.' : group < build.need ? 'Para mejorarla necesitas dos ciudades del mismo distrito.' : !up && state.phase !== 'debt' && state.jail[seat] === null ? 'No te alcanza para la siguiente mejora.' : '';
+  const why = open && state.phase === 'debt' ? '' : open && classic ? blocked : !open ? 'Puedes hacer cambios en tu turno.' : state.loan[tile] ? '' : level >= build.costs.length - 1 ? 'Ya tiene todas sus mejoras.' : group < build.need ? 'Para mejorarla necesitas dos ciudades del mismo distrito.' : !up && state.phase !== 'debt' && state.jail[seat] === null ? 'No te alcanza para la siguiente mejora.' : '';
   return <>{why && <p className="city-hint">{why}</p>}{open && <>{back && <button type="button" onClick={() => onMove({ type: 'repay', tile })}>{t`Liberar por ${cash(repayCost(state, tile))}`}</button>}{loan && <button type="button" onClick={() => onMove({ type: 'loan', tile })}>{t`Hipotecar +${cash(loanOf(state, tile))}`}</button>}{down && <button type="button" onClick={() => onMove({ type: 'sell', tile })}>{classic ? hotel ? t`Vender hotel +${cash(refundOf(state, tile, level))}` : t`Vender casa +${cash(refundOf(state, tile, level))}` : t`Vender mejora +${cash(refundOf(state, tile, level))}`}</button>}{up && <button type="button" className="is-lime" onClick={() => onMove({ type: 'build', tile })}>{classic ? house ? t`Comprar casa ${cash(buildCost(state, tile, level + 1, state.discount[seat]))}` : t`Comprar hotel ${cash(buildCost(state, tile, level + 1, state.discount[seat]))}` : t`Mejorar ${cash(buildCost(state, tile, level + 1, state.discount[seat]))}`}</button>}</>}</>;
 }
 
@@ -80,14 +80,17 @@ export function PortfolioSheet(props: SheetProps) {
   const cities = citiesOf(state, seat);
   const debt = state.debt?.seat === seat ? state.debt : null;
   const [view, setView] = useState<'cities' | 'log'>('cities');
-  const [picked, setPicked] = useState<number | null>(() => (rulesOf(state).classic && !debt ? cities.find((item) => canBuild(state, seat, item)) : undefined) ?? cities[0] ?? null);
-  const tile = picked !== null && state.owner[picked] === seat ? picked : cities[0] ?? null;
+  const [picked, setPicked] = useState<number | null>(() => (rulesOf(state).classic && !debt ? cities.find((item) => canBuild(state, seat, item)) : undefined) ?? null);
+  const useful = (item: number) => canLoan(state, seat, item) || canSell(state, seat, item);
+  // Con una deuda pendiente siempre queda elegida una ciudad que sirva para juntar dinero.
+  const tile = picked !== null && state.owner[picked] === seat && (!debt || useful(picked)) ? picked : (debt ? cities.find(useful) : undefined) ?? cities[0] ?? null;
   const rents = cities.reduce((sum, item) => sum + rentOf(state, item), 0);
   return <Panel wide title={debt ? t`Debes ${cash(debt.amount)}` : 'Mi portafolio'} onClose={onClose} tag={!debt && <span className="city-tabs"><button type="button" aria-pressed={view === 'cities'} onClick={() => setView('cities')}>Ciudades</button><button type="button" aria-pressed={view === 'log'} onClick={() => setView('log')}>Historial</button></span>}
     foot={view === 'cities' && tile !== null ? <TileActs {...props} tile={tile} /> : undefined}>
     {view === 'log' ? <Movements state={state} people={people} seat={seat} /> : <>
-      <dl className="city-sums"><div><dt>Saldo</dt><dd>{cash(state.cash[seat])}</dd></div><div><dt>Patrimonio</dt><dd className="is-lime">{cash(worthOf(state, seat))}</dd></div><div><dt>Rentas</dt><dd>{cash(rents)}</dd></div><div><dt>{debt ? 'Te falta' : 'Ciudades'}</dt><dd>{debt ? cash(Math.max(0, debt.amount - state.cash[seat])) : cities.length}</dd></div></dl>
-      {debt && <p className="city-hint">Vende lo construido o hipoteca ciudades. En cuanto te alcance, se paga y la partida sigue.</p>}
+      <dl className="city-sums"><div><dt>Saldo</dt><dd className={state.cash[seat] < 0 ? 'is-owing' : undefined}>{cash(state.cash[seat])}</dd></div><div><dt>Patrimonio</dt><dd className="is-lime">{cash(worthOf(state, seat))}</dd></div><div><dt>Rentas</dt><dd>{cash(rents)}</dd></div><div><dt>{debt ? 'Te falta' : 'Ciudades'}</dt><dd>{debt ? cash(shortOf(state)) : cities.length}</dd></div></dl>
+      {!debt && state.cash[seat] < 0 && <p className="city-hint">{t`Estás debiendo. Puedes deber hasta ${cash(creditOf(state))}: vende, hipoteca o cobra rentas para recuperarte.`}</p>}
+      {debt && <p className="city-hint">{creditOf(state) ? t`Vende lo construido o hipoteca ciudades. En cuanto puedas pagar sin deber más de ${cash(creditOf(state))}, la partida sigue.` : 'Vende lo construido o hipoteca ciudades. En cuanto te alcance, se paga y la partida sigue.'}</p>}
       {(state.discount[seat] || state.passes[seat].length > 0 || state.slump[seat]) && <p className="city-hint">{[state.discount[seat] ? rulesOf(state).classic ? 'Tu próxima casa u hotel cuesta 25% menos.' : 'Tu próxima mejora cuesta 25% menos.' : '', state.passes[seat].length ? 'Guardas una carta para salir de la cárcel.' : '', state.slump[seat] ? 'La próxima renta que cobres será de la mitad.' : ''].filter(Boolean).map((text) => <span key={text}>{text} </span>)}</p>}
       {cities.length ? <div className="city-plots">{cities.map((item) => <Plot key={item} state={state} tile={item} on={item === tile} ready={!debt && canBuild(state, seat, item)} note={state.loan[item] ? 'Hipotecada' : t`Renta ${cash(rentOf(state, item))}`} onClick={() => setPicked(item)} />)}</div> : <p className="city-empty">Todavía no tienes ciudades. Cae en una libre y cómprala.</p>}
     </>}</Panel>;
@@ -99,7 +102,7 @@ function Movements({ state, people, seat }: Pick<SheetProps, 'state' | 'people' 
 export function PersonSheet({ state, seat, who, people, onClose }: SheetProps & { who: number }) {
   const person = people[who];
   const cities = citiesOf(state, who);
-  return <Panel title={who === seat ? 'Tú' : person.name} onClose={onClose}><div className="city-person"><Portrait person={person} size={56} /><img src={media(`token-${person.token}`)} alt="" /><dl className="city-sums"><div><dt>Saldo</dt><dd>{cash(state.cash[who])}</dd></div><div><dt>Patrimonio</dt><dd className="is-lime">{cash(state.out[who] ? 0 : worthOf(state, who))}</dd></div><div><dt>En ciudades</dt><dd>{cash(estateOf(state, who))}</dd></div></dl></div>
+  return <Panel title={who === seat ? 'Tú' : person.name} onClose={onClose}><div className="city-person"><Portrait person={person} size={56} /><img src={media(`token-${person.token}`)} alt="" /><dl className="city-sums"><div><dt>Saldo</dt><dd className={!state.out[who] && state.cash[who] < 0 ? 'is-owing' : undefined}>{cash(state.out[who] ? 0 : state.cash[who])}</dd></div><div><dt>Patrimonio</dt><dd className="is-lime">{cash(state.out[who] ? 0 : worthOf(state, who))}</dd></div><div><dt>En ciudades</dt><dd>{cash(estateOf(state, who))}</dd></div></dl></div>
     {state.out[who] ? <p className="city-empty">{state.out[who] === 'broke' ? 'Quedó en bancarrota.' : state.out[who] === 'idle' ? 'Salió por inactividad.' : 'Dejó la partida.'}</p> : cities.length ? <div className="city-plots">{cities.map((item) => <Plot key={item} state={state} tile={item} note={state.loan[item] ? 'Hipotecada' : t`Renta ${cash(rentOf(state, item))}`} />)}</div> : <p className="city-empty">Todavía no tiene ciudades.</p>}</Panel>;
 }
 
@@ -137,7 +140,7 @@ export function JailSheet({ state, seat, mine, onMove, onClose }: SheetProps) {
 function Offering({ state, person, me, side, onChange }: { state: CityState; person: Citizen; me: boolean; side: Trade['give']; onChange(side: Trade['give']): void }) {
   const cities = citiesOf(state, person.seat);
   return <div className="city-half"><Who person={person} me={me}><small>{t`Tiene ${cash(state.cash[person.seat])}`}</small></Who>
-    <Stepper label="Dinero" value={side.cash} step={50} max={Math.floor(state.cash[person.seat] / 10) * 10} onChange={(money) => onChange({ ...side, cash: money })} />
+    <Stepper label="Dinero" value={side.cash} step={50} max={Math.max(0, Math.floor(state.cash[person.seat] / 10) * 10)} onChange={(money) => onChange({ ...side, cash: money })} />
     <div className="city-plots is-small">{cities.length ? cities.map((tile) => <Plot key={tile} state={state} tile={tile} on={side.tiles.includes(tile)} disabled={groupBuilt(state, tile)} note={groupBuilt(state, tile) ? 'Con casas' : state.loan[tile] ? 'Hipotecada' : undefined} onClick={() => onChange({ ...side, tiles: side.tiles.includes(tile) ? side.tiles.filter((item) => item !== tile) : [...side.tiles, tile] })} />) : <p className="city-empty">Sin ciudades</p>}</div></div>;
 }
 const NONE: Trade['give'] = { tiles: [], cash: 0 };

@@ -1,5 +1,5 @@
 import { seeded, shuffled, tell, type Engine, type GameEnd, type Told } from '../core.js';
-import { CITY_RULES, CITY_VERSION, FREE_STOP, JAIL, START, TRAVEL, type CityCard, type CityRules, type CityTile, type Deck } from './rules.js';
+import { CITY_CREDIT, CITY_OPEN, CITY_RULES, CITY_VERSION, FREE_STOP, JAIL, START, TRAVEL, type CityCard, type CityRules, type CityTile, type Deck } from './rules.js';
 import { cityBot } from './bot.js';
 
 /** Quién paga o recibe: un lugar, el botín del Banco Central, o el sistema. */
@@ -103,6 +103,11 @@ export const worthOf = (state: Holdings & Pick<CityState, 'cash'>, seat: number)
 /** Todo lo que podría juntar vendiendo mejoras y financiando. */
 export const liquidOf = (state: Holdings & Pick<CityState, 'cash'>, seat: number): number => state.cash[seat] + citiesOf(state, seat).reduce((sum, tile) => sum + refunds(state, tile) + (state.loan[tile] ? 0 : loanOf(state, tile)), 0);
 
+/** Hasta cuánto puede quedar debiendo alguien al pagar una obligación. Comprar, construir u ofrecer siempre pide tener el dinero. */
+export const creditOf = (state: Pick<CityState, 'goal'>): number => state.goal === CITY_OPEN ? CITY_CREDIT : 0;
+/** Lo que falta juntar para poder pagar lo pendiente. */
+export const shortOf = (state: CityState): number => state.debt ? Math.max(0, state.debt.amount - creditOf(state) - state.cash[state.debt.seat]) : 0;
+
 const ownsGroup = (state: Holdings, seat: number, tile: number): boolean => state.owner[tile] === seat && fullDistrict(state, tile);
 /** En las clásicas, un grupo con casas no se financia ni se cambia: primero se venden. */
 export const groupBuilt = (state: Holdings, tile: number): boolean => rulesOf(state).classic && districtTiles(state, tile).some((item) => state.level[item] > 0);
@@ -117,7 +122,7 @@ export const canSell = (state: CityState, seat: number, tile: number): boolean =
 export const canLoan = (state: CityState, seat: number, tile: number): boolean => state.owner[tile] === seat && !state.loan[tile] && state.level[tile] === 0 && !groupBuilt(state, tile);
 export const canRepay = (state: CityState, seat: number, tile: number): boolean => state.owner[tile] === seat && state.loan[tile] && state.cash[seat] >= repayCost(state, tile);
 export const minBid = (state: CityState): number => state.auction ? state.auction.leader === null ? state.auction.bid : state.auction.bid + rulesOf(state).auction.step : 0;
-const sideOk = (state: CityState, seat: number, side: Side): boolean => Number.isInteger(side.cash) && side.cash >= 0 && side.cash <= state.cash[seat] && new Set(side.tiles).size === side.tiles.length && side.tiles.every((tile) => state.owner[tile] === seat && !groupBuilt(state, tile)) && side.tiles.length + side.cash > 0;
+const sideOk = (state: CityState, seat: number, side: Side): boolean => Number.isInteger(side.cash) && side.cash >= 0 && side.cash <= Math.max(0, state.cash[seat]) && new Set(side.tiles).size === side.tiles.length && side.tiles.every((tile) => state.owner[tile] === seat && !groupBuilt(state, tile)) && side.tiles.length + side.cash > 0;
 /** Los dos lados ponen algo que de verdad tienen. */
 export const tradeOk = (state: CityState, trade: Pick<Trade, 'from' | 'to' | 'give' | 'take'>): boolean => trade.from !== trade.to && !state.out[trade.from] && !state.out[trade.to] && state.out[trade.to] !== undefined && sideOk(state, trade.from, trade.give) && sideOk(state, trade.to, trade.take);
 
@@ -137,7 +142,7 @@ const shop = (state: CityState): Purse => rulesOf(state).salesFeedPot ? 'pot' : 
 const own = (state: CityState, tile: number, seat: number | null, how: 'buy' | 'auction' | 'trade' | 'free' | 'take'): CityState => tell<CityEvent, CityState>({ ...state, owner: put(state.owner, tile, seat) }, { type: 'own', tile, seat, how });
 const count = (state: CityState, seat: number, change: Partial<Tally>): CityState => ({ ...state, tally: put(state.tally, seat, { ...state.tally[seat], ...change }) });
 
-function finish(state: CityState, reason: 'last' | 'score'): CityState {
+function finish(state: CityState, reason: 'last' | 'score' | 'bankrupt'): CityState {
   const scores = state.cash.map((_, seat) => state.out[seat] ? 0 : worthOf(state, seat));
   let winners = active(state);
   // Patrimonio, luego efectivo, luego ciudades, luego valor inmobiliario. Si todo empata, ganan juntos.
@@ -152,7 +157,7 @@ function nextTurn(state: CityState): CityState {
   if (active(state).length < 2) return finish(state, 'last');
   let { at, round } = state;
   do { at += 1; if (at === state.order.length) { at = 0; round += 1; } } while (state.out[state.order[at]]);
-  if (round > state.goal) return finish(state, 'score');
+  if (state.goal !== CITY_OPEN && round > state.goal) return finish(state, 'score');
   return tell<CityEvent, CityState>({ ...state, at, round, phase: 'roll', auction: null, trade: null, debt: null, offers: 0, doubles: 0 }, { type: 'turn', seat: state.order[at], round });
 }
 /** Ya resolvió la casilla. Si no tiene nada que administrar, su turno termina solo. */
@@ -183,12 +188,13 @@ function broke(before: CityState, seat: number, to: Purse, tile?: number): CityS
   }
   state = money(state, seat, to, state.cash[seat], 'broke', tile);
   state = leave(state, seat, 'broke');
-  return active(state).length < 2 ? finish(state, 'last') : nextTurn(state);
+  return active(state).length < 2 ? finish(state, 'last') : state.goal === CITY_OPEN ? finish(state, 'bankrupt') : nextTurn(state);
 }
-/** Cobra una obligación. Si no le alcanza pero podría juntarlo, se queda en liquidación; si ni así, quiebra. */
+/** Cobra una obligación. Si no le alcanza pero podría juntarlo, se queda en liquidación; si ni así, quiebra. Donde hay crédito, el saldo puede quedar bajo cero. */
 function charge(state: CityState, seat: number, amount: number, to: Purse, why: MoneyWhy, more: { tile?: number; steps?: number } = {}): CityState {
-  if (state.cash[seat] >= amount) { const paid = { ...money(state, seat, to, amount, why, more.tile), debt: null }; return more.steps ? walk(paid, seat, more.steps) : manage(paid); }
-  if (liquidOf(state, seat) < amount) return broke({ ...state, debt: null }, seat, to, more.tile);
+  const credit = creditOf(state);
+  if (state.cash[seat] + credit >= amount) { const paid = { ...money(state, seat, to, amount, why, more.tile), debt: null }; return more.steps ? walk(paid, seat, more.steps) : manage(paid); }
+  if (liquidOf(state, seat) + credit < amount) return broke({ ...state, debt: null }, seat, to, more.tile);
   return tell<CityEvent, CityState>({ ...state, phase: 'debt', debt: { seat, amount, to, why, ...more } }, { type: 'debt', seat, amount });
 }
 
@@ -392,7 +398,7 @@ function act(state: CityState, seat: number, move: CityMove): CityState | null {
   if (!next) return null;
   // En cuanto junta lo que debe, se paga y la partida sigue.
   const { debt } = next;
-  return debt && next.cash[seat] >= debt.amount ? charge({ ...next, debt: null }, seat, debt.amount, debt.to, debt.why, { tile: debt.tile, steps: debt.steps }) : next;
+  return debt && !shortOf(next) ? charge({ ...next, debt: null }, seat, debt.amount, debt.to, debt.why, { tile: debt.tile, steps: debt.steps }) : next;
 }
 /** En las clásicas se negocia en cualquier momento del turno propio; antes, sólo en Parada libre. */
 export const canOffer = (state: CityState): boolean => !state.trade && state.offers < rulesOf(state).offers && (state.phase === 'market' || (rulesOf(state).classic && (state.phase === 'roll' || state.phase === 'manage')));

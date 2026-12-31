@@ -13,8 +13,8 @@ import { keepToken, myToken } from './token';
 import './lobby.css';
 
 type Mode = CityRounds;
-const MODES: Array<{ goal: Mode; time: string; text: string }> = [{ goal: 12, time: '15 a 25 minutos', text: '12 rondas. Gana el mayor patrimonio.' }, { goal: 24, time: '35 a 50 minutos', text: '24 rondas, para construir de verdad.' }, { goal: 100, time: '45 a 90 minutos', text: 'Se juega hasta que quede una sola persona en pie.' }];
-/** Express, Classic o Completo, con sus reglas a la vista desde el principio. */
+const MODES: Array<{ goal: Mode; time: string; text: string }> = [{ goal: 12, time: '15 a 25 minutos', text: '12 rondas. Gana el mayor patrimonio.' }, { goal: 24, time: '35 a 50 minutos', text: '24 rondas, para construir de verdad.' }, { goal: 100, time: '45 a 90 minutos', text: 'Se juega hasta que quede una sola persona en pie.' }, { goal: 1000, time: 'Sin tiempo fijo', text: 'Sin rondas. Termina con la primera bancarrota y puedes deber hasta $500.' }];
+/** Express, Classic, Completo o Sin límite, con sus reglas a la vista desde el principio. */
 function ModePick({ value, disabled, onChange }: { value: Mode; disabled?: boolean; onChange(goal: Mode): void }) {
   return <div className="city-modes" role="radiogroup" aria-label="Modo de juego">{MODES.map(({ goal, time, text }) => <button key={goal} type="button" role="radio" aria-checked={value === goal} disabled={disabled && value !== goal} onClick={() => { if (!disabled) onChange(goal); }}><strong>{CITY_MODES[goal]}</strong><span>{text}</span><small>{time}</small></button>)}</div>;
 }
@@ -56,7 +56,7 @@ function JoinRoom({ onClose, onJoined }: { onClose(): void; onJoined(id: string)
 }
 
 function Numbers({ stats }: { stats: CityStats }) {
-  const rows: Array<[string, string | number]> = [['Jugadas', stats.played], ['Ganadas', stats.won], ['Terminadas', stats.completed], ['Rendiciones', stats.surrendered], ['Ganadas en Express', stats.express], ['Ganadas en Classic', stats.classic], ['Ganadas en Completo', Math.max(0, stats.won - stats.express - stats.classic)], ['Ciudades adquiridas', stats.bought], ['Mayor patrimonio', cash(stats.worth)], ['Tratos cerrados', stats.trades], ['Botines', stats.pots]];
+  const rows: Array<[string, string | number]> = [['Jugadas', stats.played], ['Ganadas', stats.won], ['Terminadas', stats.completed], ['Rendiciones', stats.surrendered], ['Ganadas en Express', stats.express], ['Ganadas en Classic', stats.classic], ['Ganadas en Completo y Sin límite', Math.max(0, stats.won - stats.express - stats.classic)], ['Ciudades adquiridas', stats.bought], ['Mayor patrimonio', cash(stats.worth)], ['Tratos cerrados', stats.trades], ['Botines', stats.pots]];
   return <section className="play-card"><h2>Tus números</h2><dl className="city-numbers">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {stats.recent.length > 0 && <><h3>Últimas partidas</h3><ul className="city-recent">{stats.recent.map((item) => <li key={item.at}><span><strong>{item.outcome === 'win' ? 'Ganaste' : item.surrendered ? 'Te rendiste' : item.outcome === 'draw' ? 'Empate' : 'No ganaste'}</strong><small>{CITY_MODES[item.rounds as Mode] ?? ''} · {t`${item.seats} lugares`} · {new Date(item.at).toLocaleDateString(uiLanguage() === 'en' ? 'en-US' : 'es-MX', { day: 'numeric', month: 'short' })}</small></span><b>{cash(item.worth)}</b></li>)}</ul></>}</section>;
 }

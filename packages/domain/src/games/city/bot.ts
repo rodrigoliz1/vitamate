@@ -1,10 +1,13 @@
 import type { Skill } from '../core.js';
+import { CITY_OPEN } from './rules.js';
 import { baseRent, buildCost, canBuild, canOffer, canRepay, citiesOf, cityTurn, districtTiles, equityOf, minBid, raise, rentOf, repayCost, rulesOf, seatOf, tileAt, tradeOk, worthOf, type CityMove, type CityState, type Side } from './engine.js';
 
 /**
  * Los bots ven lo mismo que cualquiera en la mesa: ni los dados que vienen ni el orden de los mazos.
  * Fácil juega con cautela y a ojo; Medio cuida su efectivo y sus grupos; Difícil además pesa el riesgo de renta y no regala ventajas.
  */
+/** Rondas que cree que faltan: sin límite no se sabe, así que cuenta con las de una partida normal. */
+const ahead = (state: CityState): number => state.goal === CITY_OPEN ? 30 : state.goal - state.round;
 const priceOf = (state: CityState, tile: number) => { const found = tileAt(state, tile); return found.kind === 'city' ? found.price : 0; };
 
 /** Cuánto vale una ciudad para ese lugar: su precio, más lo que gana si junta distrito. */
@@ -13,7 +16,7 @@ function valueFor(state: CityState, seat: number, tile: number, level: Skill): n
   if (level === 1) return price;
   const others = districtTiles(state, tile).filter((item) => item !== tile);
   const mine = others.filter((item) => state.owner[item] === seat).length;
-  const left = 1 - (state.round - 1) / state.goal;
+  const left = state.goal === CITY_OPEN ? 1 : 1 - (state.round - 1) / state.goal;
   const { classic } = rulesOf(state);
   // En las clásicas sólo se construye con el color completo: la que lo completa vale mucho más.
   let value = price * (1 + left * (classic ? mine === others.length ? 1 : .35 * mine / others.length : .1 * Math.min(2, mine) + (mine === others.length ? .3 : 0)));
@@ -39,7 +42,7 @@ function gain(state: CityState, seat: number, gets: Side, gives: Side, other: nu
 }
 
 /** Cuántas veces caerá alguien ahí de aquí al final: cada turno ajeno cae en una de las 28 casillas. Medio es más optimista de la cuenta. */
-const visits = (state: CityState, level: Skill) => (state.goal - state.round) * (state.out.filter((why) => !why).length - 1) / (level === 3 ? 28 : 15);
+const visits = (state: CityState, level: Skill) => ahead(state) * (state.out.filter((why) => !why).length - 1) / (level === 3 ? 28 : 15);
 function bestBuild(state: CityState, seat: number, level: Skill): number | null {
   const keep = reserve(state, seat, level);
   const options = citiesOf(state, seat).filter((tile) => canBuild(state, seat, tile)).flatMap((tile) => {
@@ -58,19 +61,21 @@ const refused = (state: CityState, seat: number, tile: number) => (state.trail ?
 function proposal(state: CityState, seat: number, level: Skill): CityMove | null {
   let best: { move: CityMove; score: number } | null = null;
   const free = state.cash[seat] - reserve(state, seat, level);
+  // Sin límite de rondas y con los colores repartidos, el dinero sobra y nadie cede: paga de más por completar un color.
+  const eager = state.goal === CITY_OPEN && state.round > 40;
   state.owner.forEach((owner, tile) => {
     if (owner === null || owner === seat || state.out[owner]) return;
     if (!districtTiles(state, tile).some((item) => state.owner[item] === seat)) return;
     if (rulesOf(state).classic && refused(state, seat, tile)) return;
     const wants = sideValue(state, owner, { tiles: [tile], cash: 0 }, 2);
-    const swaps = [[], ...citiesOf(state, seat).filter((item) => !state.level[item] && (rulesOf(state).classic ? !districtTiles(state, item).includes(tile) && !districtTiles(state, item).every((other) => state.owner[other] === seat) : !districtTiles(state, item).some((other) => other !== item && state.owner[other] === seat))).map((item) => [item])];
+    const swaps = [[], ...citiesOf(state, seat).filter((item) => !eager && !state.level[item] && (rulesOf(state).classic ? !districtTiles(state, item).includes(tile) && !districtTiles(state, item).every((other) => state.owner[other] === seat) : !districtTiles(state, item).some((other) => other !== item && state.owner[other] === seat))).map((item) => [item])];
     for (const tiles of swaps) {
       const given = sideValue(state, owner, { tiles, cash: 0 }, 2);
-      const cash = Math.ceil((wants * 1.12 - given) / 10) * 10;
+      const cash = Math.ceil((wants * (eager ? 1.6 : 1.12) - given) / 10) * 10;
       const give: Side = { tiles, cash: Math.max(0, cash) };
-      const take: Side = { tiles: [tile], cash: cash < 0 ? Math.min(state.cash[owner], -cash) : 0 };
+      const take: Side = { tiles: [tile], cash: cash < 0 ? Math.min(Math.max(0, state.cash[owner]), -cash) : 0 };
       if (give.cash > free || !tradeOk(state, { from: seat, to: owner, give, take })) continue;
-      const score = gain(state, seat, take, give, owner, level);
+      const score = gain(state, seat, take, give, owner, level) + (eager ? priceOf(state, tile) * 2 : 0);
       if (score > 15 && score > (best?.score ?? 0)) best = { move: { type: 'offer', to: owner, give, take }, score };
     }
   });
@@ -119,13 +124,15 @@ export function cityBot(state: CityState, level: Skill, random: () => number): C
       if (!steps || owner === seat) return 0;
       if (owner !== null) return -rentOf(state, tile);
       const price = priceOf(state, tile);
-      return price && cash - price >= reserve(state, seat, level) * .7 ? valueFor(state, seat, tile, level) - price + baseRent(rulesOf(state), price) * (state.goal - state.round) * .3 : -5;
+      return price && cash - price >= reserve(state, seat, level) * .7 ? valueFor(state, seat, tile, level) - price + baseRent(rulesOf(state), price) * ahead(state) * .3 : -5;
     };
     if (level === 1) return { type: 'go', steps: Math.floor(random() * 4) };
     return { type: 'go', steps: [0, 1, 2, 3].sort((a, b) => score(b) - score(a))[0] };
   }
   // En las clásicas se puede negociar cada turno: propone de vez en cuando, para no cansar.
-  if (canOffer(state) && level > 1 && state.offers === 0 && (phase === 'market' || (phase === 'manage' && random() < .4))) { const next = proposal(state, seat, level); if (next) return next; }
+  // Sin límite de rondas, Fácil también propone cuando la partida se alarga: si nadie junta un color, no se acabaría nunca.
+  const late = level === 1 && state.goal === CITY_OPEN && state.round > 12;
+  if (canOffer(state) && (level > 1 || late) && state.offers === 0 && (phase === 'market' || (phase === 'manage' && random() < .4))) { const next = proposal(state, seat, late ? 2 : level); if (next) return next; }
   if (phase === 'roll' && state.jail[seat] !== null) {
     const threat = state.owner.reduce<number>((sum, owner, tile) => owner !== null && owner !== seat ? sum + rentOf(state, tile) : sum, 0);
     // Al final, con el tablero caro, conviene quedarse; al principio, salir a comprar.

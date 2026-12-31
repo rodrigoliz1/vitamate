@@ -104,6 +104,8 @@ const endSound = (game: GameId, lost: boolean) => game === 'city' ? lost ? 'city
 /** En VITACITY los bots tienen nombre y cara propios. */
 const seated = (game: GameId, players: Player[], seat: number): Player[] => game === 'city' ? citizens(players, seat) : players;
 const LATER = 'Sin conexión. Tus puntos se suman cuando vuelva la señal.';
+/** A quien quebró se le dice que fue él, no que «alguien» quebró. */
+const reasonFor = (end: { reason: string; scores?: number[] }, seat: number) => end.reason === 'bankrupt' && end.scores?.[seat] === 0 ? 'broke' : end.reason;
 interface Finished { solo: GameSolo | null; outcome: 'win' | 'draw' | 'loss'; reason: string; text: string; points: number | null }
 
 /** Contra VITAMATE, o un pasatiempo. */
@@ -193,7 +195,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     const outcome = end ? outcomeOf(end, seat) : 'loss';
     sound(endSound(game, outcome === 'loss'));
     dropSolo(user, game);
-    const shown: Finished = { solo: null, outcome, reason: end?.reason ?? 'resigned', text: end && outcome === 'loss' && solo.seats > 2 && !isTableGame(game) ? seated(game, players, seat).find((player) => player.seat === end.winners[0])?.name ?? '' : '', points: save.local ? 0 : null };
+    const shown: Finished = { solo: null, outcome, reason: end ? reasonFor(end, seat) : 'resigned', text: end && outcome === 'loss' && solo.seats > 2 && !isTableGame(game) ? seated(game, players, seat).find((player) => player.seat === end.winners[0])?.name ?? '' : '', points: save.local ? 0 : null };
     setFinished(shown);
     if (save.local) return;
     try { const done = await sendResult(user, { id: solo.id, seat, moves: moves.current, resigned: !end, helped: Boolean(save.coach) }); setFinished({ ...shown, solo: done, points: done.points }); onCounted(); } catch (error) { setFinished({ ...shown, points: 0 }); say(canRetry(error) ? LATER : error instanceof Error ? error.message : 'No se pudo guardar el resultado.'); }
@@ -391,7 +393,7 @@ export function MatchPage({ social }: { social: SocialState }) {
   const betting = stake > 0 && !isTableGame(game);
   const title = <h1>{GAME_NAMES[game]}<small>{betting ? t`Bote: ${pot} VITACOINS` : match.stake ? t`Entrada: ${match.stake} VITACOINS` : isTableGame(game) ? 'Mesa de prueba' : 'Con amistades'}{match.goal && !isTableGame(game) ? game === 'city' ? ` · ${CITY_MODES[match.goal as CityRounds] ?? ''}` : t` · a ${match.goal} puntos` : ''}</small></h1>;
   const tools = <Tools game={game} quit={status === 'waiting' ? game === 'city' ? 'Salir de la sala' : 'Cancelar la invitación' : isTableGame(game) ? 'Levantarme de la mesa' : 'Dejar la partida'} onQuit={live && me?.status !== 'invited' ? () => setQuitting(true) : undefined} />;
-  const sheet = result && match.result && match.mine !== null && <ResultSheet game={game} outcome={outcomeOf(match.result, match.mine)} reason={match.result.reason} coins={match.stake ? { left: isTableGame(game) ? Math.floor((match.state as TableState | null)?.stacks[match.mine] ?? 0) : potShares(match.stake, match.seats, match.result)[match.mine] ?? 0, stake: match.stake } : undefined} text={match.result.winners.includes(match.mine) || isTableGame(game) ? '' : seated(game, players, match.mine).find((player) => player.seat === match.result!.winners[0])?.name ?? ''} points={me?.points ?? 0} before={home.data?.stats ?? null} scores={match.result.scores?.some(Boolean) ? { list: match.result.scores, players: seated(game, players, match.mine) } : undefined} onClose={() => goBack('/juegos')} onReview={match.game === 'chess' && ((match.state as ChessState | null)?.log?.length ?? 0) >= 6 ? () => router.push(`/ajedrez/partida/${match.id}`) : undefined} onAgain={async () => {
+  const sheet = result && match.result && match.mine !== null && <ResultSheet game={game} outcome={outcomeOf(match.result, match.mine)} reason={reasonFor(match.result, match.mine)} coins={match.stake ? { left: isTableGame(game) ? Math.floor((match.state as TableState | null)?.stacks[match.mine] ?? 0) : potShares(match.stake, match.seats, match.result)[match.mine] ?? 0, stake: match.stake } : undefined} text={match.result.winners.includes(match.mine) || isTableGame(game) ? '' : seated(game, players, match.mine).find((player) => player.seat === match.result!.winners[0])?.name ?? ''} points={me?.points ?? 0} before={home.data?.stats ?? null} scores={match.result.scores?.some(Boolean) ? { list: match.result.scores, players: seated(game, players, match.mine) } : undefined} onClose={() => goBack('/juegos')} onReview={match.game === 'chess' && ((match.state as ChessState | null)?.log?.length ?? 0) >= 6 ? () => router.push(`/ajedrez/partida/${match.id}`) : undefined} onAgain={async () => {
       const people = match.seats.flatMap((seat) => seat.person && seat.seat !== match.mine ? [seat.person.id] : []);
       const next = game === 'city' ? await gamesApi.room({ id: crypto.randomUUID(), goal: match.goal, people, bots: match.seats.flatMap((seat) => seat.bot && !seat.person ? [seat.bot] : []), look: myToken() }) : await gamesApi.invite({ id: crypto.randomUUID(), game, people, bots: match.seats.filter((seat) => !seat.person).length, level: match.seats.find((seat) => seat.bot && !seat.person)?.bot ?? 2, goal: match.goal, stake: match.stake });
       if (match.stake) void syncCoins(true);

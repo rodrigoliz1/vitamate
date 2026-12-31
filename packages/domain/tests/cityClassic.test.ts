@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCost, canBuild, canLoan, canOffer, canSell, city, CITY_FULL, CITY_RULES, CITY_VERSION, cityIdle, cityRanking, citiesOf, cityStart, cityTurn, districtTiles, GROUP_NAMES, rentOf, repayCost, replay, seeded, type AnyMove, type CityEvent, type CityMove, type CityState, type Skill } from '../src/index.js';
+import { buildCost, canBuild, canLoan, canOffer, canSell, city, CITY_CREDIT, CITY_FULL, CITY_OPEN, CITY_RULES, CITY_VERSION, cityIdle, cityRanking, citiesOf, cityStart, cityTurn, districtTiles, GROUP_NAMES, rentOf, repayCost, replay, seeded, type AnyMove, type CityEvent, type CityMove, type CityState, type Skill } from '../src/index.js';
 
 const rules = CITY_RULES[2];
 const start = (seats = 3, seed = 5, goal = 12) => cityStart(seats, seed, goal);
@@ -149,7 +149,7 @@ test('clásicas: el dinero nunca aparece ni se pierde, se construye parejo y nin
   for (let game = 0; game < 260; game += 1) {
     const random = seeded(game * 31 + 7);
     const seats = 2 + game % 3;
-    let state = cityStart(seats, game, [12, 24, CITY_FULL][game % 3]);
+    let state = cityStart(seats, game, [12, 24, CITY_FULL, CITY_OPEN][game % 4 === 0 && game % 8 ? 3 : game % 3]);
     // Un tercio de las mesas empieza con poco dinero y rentas altas, para provocar deudas y quiebras.
     if (game % 4 === 0) state = patch(state, { cash: state.cash.map(() => 260), owner: state.owner.map((_, tile) => rules.board[tile].kind === 'city' && tile > 14 ? 0 : null), level: state.level.map((_, tile) => rules.board[tile].kind === 'city' && tile > 14 ? 3 : 0) });
     let steps = 0;
@@ -163,7 +163,7 @@ test('clásicas: el dinero nunca aparece ni se pierde, se construye parejo y nin
       const move: CityMove = luck < .004 ? { type: 'quit' } : luck < .1 ? cityIdle(state) : luck < .6 ? city.bot(state, (1 + game % 3) as Skill, random) : options[Math.floor(random() * options.length)];
       const next = play(state, seat, move);
       assert.equal(cashIn(next) - cashIn(state), flows(next.trail!.filter(({ n }) => n > (state.told ?? 0))), JSON.stringify(move));
-      assert.ok(next.pot >= 0 && next.cash.every((cash) => cash >= 0 && Number.isInteger(cash)));
+      assert.ok(next.pot >= 0 && next.cash.every((cash) => cash >= (state.goal === CITY_OPEN ? -CITY_CREDIT : 0) && Number.isInteger(cash)));
       next.owner.forEach((owner, tile) => { assert.ok(owner === null || !next.out[owner]); if (owner === null) assert.ok(!next.level[tile] && !next.loan[tile]); assert.ok(!(next.loan[tile] && next.level[tile])); });
       next.owner.forEach((owner, tile) => {
         if (!next.level[tile]) return;
@@ -196,4 +196,46 @@ test('clásicas: el nivel alto gana más, la partida completa termina sola y se 
   }
   assert.ok(wins[1] > wins[0] * 1.8, wins.join('-'));
   assert.ok(last > 70, `${last} de 80 terminaron con una sola persona`);
+});
+
+test('sin límite: se puede deber hasta $500, la primera bancarrota termina la partida y no hay última ronda', () => {
+  const open = cityStart(3, 5, CITY_OPEN);
+  const seat = cityTurn(open);
+  const [rival, third] = [0, 1, 2].filter((item) => item !== seat);
+  // Todo el color con hotel: una renta grande y conocida.
+  const tile = 27;
+  const rent = rentOf({ ...open, owner: open.owner.map((_, at) => districtTiles(open, tile).includes(at) ? rival : null), level: open.level.map((_, at) => districtTiles(open, tile).includes(at) ? 5 : 0) }, tile);
+  const owned = (cash: number, mine: number[] = []) => landOn(patch(open, { cash: open.cash.map((value, who) => who === seat ? cash : value), owner: open.owner.map((_, at) => districtTiles(open, tile).includes(at) ? rival : mine.includes(at) ? seat : null), level: open.level.map((_, at) => districtTiles(open, tile).includes(at) ? 5 : 0) }), tile);
+  const paid = (state: CityState) => state.trail!.reduce((sum, event) => sum + (event.type === 'money' && event.why === 'rent' ? event.amount : 0), 0);
+
+  // Justo hasta -500: paga completo, sigue jugando y quien cobra recibe todo.
+  const edge = owned(rent - CITY_CREDIT);
+  assert.deepEqual([edge.cash[seat], edge.out[seat], edge.result, paid(edge)], [-CITY_CREDIT, null, null, rent]);
+  assert.ok(city.moves({ ...edge, at: edge.order.indexOf(seat), phase: 'manage' }).every(({ type }) => type !== 'build' && type !== 'repay'));
+
+  // Un peso más, sin nada que vender: bancarrota y se acaba, aunque queden dos personas.
+  const fallen = owned(rent - CITY_CREDIT - 1);
+  assert.equal(fallen.out[seat], 'broke');
+  assert.equal(fallen.phase, 'over');
+  assert.deepEqual([fallen.result!.reason, fallen.result!.winners], ['bankrupt', [rival]]);
+  assert.equal(fallen.out[third], null);
+
+  // Con una ciudad que hipotecar todavía se salva: primero junta y luego se cobra sola.
+  const saved = owned(rent - CITY_CREDIT - 1, [1]);
+  assert.equal(saved.phase, 'debt');
+  const after = play(saved, seat, cityIdle(saved));
+  assert.deepEqual([after.debt, after.out[seat], after.result], [null, null, null]);
+  assert.ok(after.cash[seat] < 0 && after.cash[seat] >= -CITY_CREDIT);
+
+  // Sin última ronda, y en los demás modos no hay crédito.
+  let long = patch(open, { round: 5_000 });
+  while (city.turn(long) === seat || long.round === 5_000) long = play(long, city.turn(long), cityIdle(long));
+  assert.ok(long.round > 5_000 && !long.result);
+  for (let game = 0; game < 24; game += 1) {
+    let state = cityStart(2 + game % 3, game * 7 + 1, CITY_OPEN);
+    const random = seeded(game);
+    let moves = 0;
+    while (city.turn(state) >= 0) { assert.ok((moves += 1) < 12_000, 'no termina'); const turn = city.turn(state); state = play(state, turn, city.bot(state, (1 + game % 3) as Skill, random)); }
+    assert.equal(state.out.filter((why) => why === 'broke').length, 1);
+  }
 });
