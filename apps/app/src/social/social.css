@@ -562,7 +562,7 @@ button.chat-fading.is-new { border-style: solid; border-color: transparent; colo
 .chat-pull.is-ready > span { transform: scale(1.14); }
 .chat-pull svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .chat-pull circle { fill: none; stroke: var(--fill-strong); stroke-width: 3; }
-.chat-pull circle + circle { stroke: var(--vita-sage); stroke-linecap: round; }
+.chat-pull circle + circle { stroke: var(--vita-sage); stroke-linecap: round; stroke-dashoffset: calc(1 - var(--pull)); }
 .chat-pull small { padding: 4px 12px; border-radius: 12px; background: var(--card); font-size: .8125rem; font-weight: 600; }
 
 /* Qué es este espacio y cómo salir, siempre a la vista. */
@@ -575,12 +575,13 @@ button.chat-fading.is-new { border-style: solid; border-color: transparent; colo
 .chat-row b.is-fleeting { display: inline-flex; align-items: center; gap: 2px; }
 
 /* Vaciar sosteniendo: late en rojo mientras corre la cuenta. */
-.chat-wipe { position: absolute; z-index: 30; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; color: white; text-align: center; pointer-events: none; animation: wipe-in 200ms ease-out; background: radial-gradient(circle at 50% 50%, rgba(190, 26, 26, calc(.5 + var(--done) * .34)), rgba(84, 6, 6, calc(.62 + var(--done) * .3))); }
+.chat-wipe { position: absolute; z-index: 30; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; color: white; text-align: center; pointer-events: none; animation: wipe-in 200ms ease-out; background: radial-gradient(circle at 50% 50%, rgba(190, 26, 26, .68), rgba(84, 6, 6, .8)); }
 .chat-wipe::before { position: absolute; inset: 0; content: ''; box-shadow: inset 0 0 90px rgba(255, 60, 48, .95); animation: wipe-beat .85s ease-in-out infinite; }
 .chat-wipe > span { position: relative; display: grid; place-items: center; width: 132px; height: 132px; animation: wipe-pulse .85s ease-in-out infinite; }
 .chat-wipe svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .chat-wipe circle { fill: rgba(0, 0, 0, .22); stroke: rgba(255, 255, 255, .25); stroke-width: 6; }
-.chat-wipe circle + circle { fill: none; stroke: white; stroke-linecap: round; }
+.chat-wipe circle + circle { fill: none; stroke: white; stroke-linecap: round; animation: wipe-ring 3500ms linear both; }
+@keyframes wipe-ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .chat-wipe b { position: relative; font-size: 3.5rem; font-variant-numeric: tabular-nums; line-height: 1; }
 .chat-wipe strong { position: relative; margin-top: 8px; font-size: 1.125rem; }
 .chat-wipe small { position: relative; font-size: .9375rem; }

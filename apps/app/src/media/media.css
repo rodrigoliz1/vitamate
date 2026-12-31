@@ -97,7 +97,7 @@
 /* ---------- Estudio ---------- */
 .studio { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: var(--safe-top); color: white; background: #0b0d0e; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .studio.is-opening { align-items: center; justify-content: center; gap: 12px; }
-.studio-stage { display: flex; flex: 1; align-items: flex-start; justify-content: center; min-height: 0; overflow: hidden; }
+.studio-stage { display: flex; flex: 1; align-items: flex-start; justify-content: center; min-height: 0; overflow: hidden; overflow: clip; }
 .studio-stage > .stage { touch-action: none; }
 .studio.is-move .stage-layer { cursor: grab; }
 .studio .stage-layer :is(button, input) { pointer-events: none; }
@@ -163,7 +163,7 @@
 .text-top .pill-button { margin-left: auto; }
 .text-top .is-left { clip-path: inset(0 30% 0 0); } .text-top .is-right { clip-path: inset(0 0 0 30%); }
 .text-top [aria-pressed='true'] { color: #101214; background: white; }
-.text-field { display: grid; align-items: center; justify-items: center; padding: 8px 24px 8px 44px; overflow-y: auto; }
+.text-field { display: grid; overscroll-behavior: contain; align-items: center; justify-items: center; padding: 8px 24px 8px 44px; overflow-y: auto; }
 .text-field textarea { width: 100%; max-width: 520px; padding: .1em .34em; overflow: hidden; border: 0; border-radius: .26em; outline: 0; background: none; font-size: var(--text-size) !important; line-height: 1.24; resize: none; caret-color: var(--brand-lime); -webkit-user-select: text; user-select: text; }
 .text-field textarea::placeholder { color: rgba(255, 255, 255, .6); }
 .text-bottom { display: grid; gap: 12px; }
@@ -215,12 +215,13 @@
 .pill-button.is-wide { width: 100%; min-height: 50px; margin-top: 8px; }
 
 /* ---------- Visor de historias ---------- */
-.story-viewer { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; padding-top: var(--safe-top); color: white; background: #0b0d0e; will-change: transform; -webkit-user-select: none; user-select: none; }
+.story-viewer { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; overflow: clip; padding-top: var(--safe-top); color: white; background: #0b0d0e; will-change: transform; -webkit-user-select: none; user-select: none; }
 .story-holder { position: relative; display: flex; flex: 1; align-items: flex-start; justify-content: center; min-height: 0; }
-.story-person.from-right { animation: from-right 300ms var(--glide); }
-.story-person.from-left { animation: from-left 300ms var(--glide); }
-@keyframes from-right { from { opacity: .3; transform: translateX(34%) scale(.94); } }
-@keyframes from-left { from { opacity: .3; transform: translateX(-34%) scale(.94); } }
+.story-track { position: relative; display: flex; flex: 1; align-items: flex-start; justify-content: center; align-self: stretch; touch-action: none; }
+.story-track.is-sliding { will-change: transform; }
+.story-peek { position: absolute; top: 0; left: calc(100% + 14px); display: flex; justify-content: center; width: 100%; visibility: hidden; pointer-events: none; }
+.story-peek.is-previous { left: calc(-100% - 14px); }
+.is-sliding > .story-peek { visibility: visible; }
 .story-stage { background: linear-gradient(160deg, var(--tone-bg), var(--tone-deep)); }
 .story-stage.has-photo { background: #15181a; }
 .story-touch { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; padding: 84px 28px 40px; touch-action: none; -webkit-touch-callout: none; }
@@ -229,7 +230,7 @@
 .story-touch > .story-blur { object-fit: cover; filter: blur(36px) brightness(.55); transform: scale(1.15); }
 .story-touch > p { position: relative; margin: 0; font-size: 1.75rem; font-weight: 700; line-height: 1.25; letter-spacing: -.015em; text-align: center; overflow-wrap: anywhere; white-space: pre-wrap; text-wrap: balance; }
 .has-photo .story-touch > p { align-self: end; padding: 10px 14px; border-radius: 14px; background: rgba(0, 0, 0, .52); font-size: 1.125rem; font-weight: 600; }
-.story-touch > ion-spinner { position: absolute; color: white; }
+.story-touch > ion-spinner { position: absolute; color: white; animation: fade 200ms 260ms both; }
 .story-stage > header { position: absolute; z-index: 2; top: 0; right: 0; left: 0; padding: 10px 10px 28px; background: linear-gradient(rgba(0, 0, 0, .46), transparent); pointer-events: none; transition: opacity 160ms; }
 .story-stage > header > div:nth-child(2) { display: flex; align-items: center; gap: 2px; }
 .story-stage > header small { flex: 1; padding-left: 8px; color: rgba(255, 255, 255, .82); font-size: .875rem; white-space: nowrap; }
@@ -253,7 +254,7 @@
   .story-arrow:hover { background: rgba(255, 255, 255, .28); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .story-person, .studio-panel, .stage-trash { animation-name: fade !important; }
+  .studio-panel, .stage-trash { animation-name: fade !important; }
   .editor-frame canvas.is-settling, .sticker-options button::before { transition: none; }
 }
 .camera-shutter:disabled { opacity: .4; }
@@ -351,9 +352,7 @@
 .story-mine { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .story-mine .story-views ion-icon:last-child { opacity: .7; font-size: 1rem; }
 .story-viewer > .story-note { z-index: 30; }
-.story-insights { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; padding-top: var(--safe-top); background: #0b0d0e; transform: translateY(var(--shift)); transition: transform 380ms var(--glide), visibility 0s 380ms; visibility: hidden; }
-.story-insights.is-open { visibility: visible; transition: transform 380ms var(--glide); }
-.story-insights.is-held { visibility: visible; transition: none; }
+.story-insights { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; padding-top: var(--safe-top); background: #0b0d0e; transform: translateY(100%); visibility: hidden; will-change: transform; }
 .story-insights > header { display: flex; justify-content: space-between; padding: 4px 8px; }
 .story-insights > header button, .insight-bar > button, .insight-chat { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; color: white; background: none; font-size: 1.625rem; }
 .insight-strip { display: flex; flex: 0 0 auto; align-items: flex-end; gap: 10px; padding: 0 calc(50% - 50px) 18px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -384,11 +383,10 @@
 .insight-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 16px 20px; text-align: center; }
 .insight-empty > ion-icon { color: var(--vita-muted); font-size: 2rem; }
 .insight-note { margin: 18px 0 0; color: var(--vita-muted); font-size: .875rem; text-align: center; }
-@media (prefers-reduced-motion: reduce) { .story-insights { transition-duration: 1ms !important; transition-delay: 0s !important; } }
 
 /* ---------- Cámara y editor del chat ---------- */
-.chat-studio { position: absolute; inset: 0; overflow: hidden; color: white; background: #000; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.chat-live { position: absolute; inset: 0; overflow: hidden; margin: 0 auto; touch-action: none; }
+.chat-studio { position: absolute; inset: 0; overflow: hidden; overflow: clip; color: white; background: #000; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.chat-live { position: absolute; inset: 0; overflow: hidden; overflow: clip; margin: 0 auto; touch-action: none; }
 @media (min-width: 700px) { .chat-live { width: min(100%, calc(100vh * .62)); } }
 .chat-live ion-spinner { z-index: 2; }
 .chat-glow { position: absolute; z-index: 9; inset: 0; background: #fff8ec; }
@@ -420,6 +418,8 @@
 .chat-pick :is(h2, p) { margin: 0; } .chat-pick p { margin-bottom: 12px; color: rgba(255, 255, 255, .74); }
 .chat-pick .pill-button { gap: 8px; }
 .chat-canvas { position: absolute; top: 0; right: 0; left: 0; display: grid; place-items: center; overflow: hidden; }
+.chat-canvas { transition: transform 250ms cubic-bezier(.2, .7, .3, 1); }
+.native-keyboard-open .chat-canvas.is-typing { transform: translateY(calc(var(--native-keyboard-height, 0px) * -.36)); }
 .chat-canvas .stage { border-radius: 0; background: #000; touch-action: none; }
 .chat-still { display: block; width: 100%; height: 100%; }
 .chat-studio .draw-top { padding-top: calc(var(--safe-top) + 8px); }
@@ -429,6 +429,7 @@
 .chat-film video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .chat-film ion-icon { position: absolute; inset: 0; margin: auto; font-size: 4rem; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .5)); }
 .chat-film-info { display: flex; align-items: center; justify-self: start; gap: 6px; margin: 0 16px; padding: 5px 11px; border-radius: 14px; background: rgba(28, 31, 33, .62); font-size: .8125rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.chat-studio.is-waiting { display: grid; place-items: center; }
 .chat-studio-foot { position: absolute; z-index: 4; right: 0; bottom: 0; left: 0; display: grid; justify-items: center; gap: 12px; padding: 34px 0 calc(var(--safe-bottom) + 10px); background: linear-gradient(transparent, rgba(0, 0, 0, .6) 40%); animation: fade 180ms ease-out; }
 .chat-send-bar { display: grid; gap: 10px; width: min(100%, 620px); padding: 0 12px; }
 .chat-caption { display: flex; align-items: flex-end; border-radius: 24px; background: rgba(34, 38, 40, .88); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
@@ -450,7 +451,7 @@
 .studio-ask .is-main { color: #101214; background: var(--brand-lime); }
 
 /* ---------- Crear: una cámara para todo ---------- */
-.create-stage { position: relative; flex: 0 0 auto; overflow: hidden; border-radius: 18px; }
+.create-stage { position: relative; flex: 0 0 auto; overflow: hidden; overflow: clip; border-radius: 18px; }
 .create-live { position: absolute; overflow: hidden; pointer-events: none; transition: left 300ms var(--glide), top 300ms var(--glide), width 300ms var(--glide), height 300ms var(--glide), opacity 200ms; }
 .create-live.is-away { opacity: 0; }
 .create-stage .camera-zoom, .create-stage .camera-start { z-index: 2; }

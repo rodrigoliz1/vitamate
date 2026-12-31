@@ -63,7 +63,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>VITAMATE guarda en tus Fotos las historias e imágenes que decidas conservar.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>VITAMATE usa tus fotos para analizar alimentos y compartir las que elijas con VITACOACH o con tus amigos. En la cámara del chat te muestra las más recientes; nada sale de tu teléfono hasta que lo mandas.</string>
+	<string>VITAMATE usa tus fotos para analizar alimentos y compartir las que elijas con VITACOACH o con tus amigos. Te muestra lo más reciente y tus álbumes para que elijas; nada sale de tu teléfono hasta que lo mandas.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

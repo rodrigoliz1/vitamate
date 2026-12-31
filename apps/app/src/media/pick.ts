@@ -1,6 +1,7 @@
 import { Camera, MediaType, MediaTypeSelection } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
 import type { NativePhotoSource } from '../services/nativeCamera';
+import { galleryReady, openGallery } from './choose';
 
 /** Archivo elegido. En el teléfono `path` permite recortar el video sin cargarlo completo. */
 export interface Picked { kind: 'photo' | 'video'; url: string; path?: string; file?: Blob }
@@ -9,6 +10,7 @@ const PHOTO = { quality: 92, targetWidth: MAX_SIDE, targetHeight: MAX_SIDE, corr
 const cancelled = (reason: unknown) => /cancel/i.test(String((reason as Error)?.message ?? reason));
 
 export async function pickMedia({ source = 'photos', videos = false, limit = 1 }: { source?: NativePhotoSource | 'video'; videos?: boolean | 'only'; limit?: number } = {}): Promise<Picked[]> {
+  if (source === 'photos' && galleryReady()) return openGallery({ videos, limit });
   if (Capacitor.isNativePlatform()) {
     try {
       if (source !== 'photos' && (await Camera.requestPermissions({ permissions: ['camera'] })).camera === 'denied') throw new Error('Permite el acceso a Cámara para VITAMATE en Ajustes.');

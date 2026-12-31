@@ -21,6 +21,9 @@ import type { RestorableEntry } from '../state/useVitamate';
 import { COACH_LOOKS, useCoachLook, type CoachVoice } from '../state/coachLook';
 import { ChatCamera, type ChatMedia } from '../media/ChatCamera';
 import { PhotoViewer } from '../media/Zoom';
+import { pickMedia, type Picked } from '../media/pick';
+import { takeHandOff } from '../media/shared';
+import { openPath } from '../services/navigate';
 import { CoachPhotos } from '../components/CoachPhotos';
 import { fitPhotos, isPhotoText, photoText } from '../services/coachPhotos';
 
@@ -113,8 +116,10 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
-  const [camera, setCamera] = useState<'camera' | 'library' | null>(null);
-  const openCamera = (from: 'camera' | 'library') => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCamera(from); };
+  /** Abierta con lo que ya se eligió; vacía, con la cámara. */
+  const [camera, setCamera] = useState<Picked[] | null>(null);
+  const openCamera = (items: Picked[] = []) => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCamera(items); };
+  const choosePhotos = async () => { try { const items = await pickMedia({ limit: COACH_PHOTOS }); if (items.length) openCamera(items); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir esa foto. Prueba con otra.'); } };
   const [viewing, setViewing] = useState<{ list: string[]; index: number } | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [voice, setVoice] = useCoachLook();
@@ -293,6 +298,13 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
     const prefill = new URLSearchParams(location.search).get('draft');
     if (prefill) setDraft(prefill);
   }, [location.search]);
+  // Fotos compartidas desde la app Fotos.
+  useEffect(() => {
+    if (location.pathname !== '/coach' || !new URLSearchParams(location.search).has('compartido')) return;
+    const items = takeHandOff();
+    if (items.length) setCamera(items);
+    openPath('/coach', true);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (isNativeIos) return undefined;
@@ -751,7 +763,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
               <IonIcon icon={arrowUp} />
             </button>
           ) : (
-            <><button type="button" className="coach-mic" disabled={busy} aria-label="Cámara y fotos" onClick={() => openCamera('camera')}><IonIcon icon={cameraOutline} /></button>
+            <><button type="button" className="coach-mic" disabled={busy} aria-label="Cámara y fotos" onClick={() => openCamera()}><IonIcon icon={cameraOutline} /></button>
             <button type="button" className="coach-mic" disabled={busy || Boolean(hearing)} aria-label="Grabar nota de voz" onPointerDown={note.press} onClick={(event) => { if (event.detail === 0) void note.start(); }}>
               <IonIcon icon={micOutline} />
             </button></>
@@ -899,7 +911,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
         </main>
       </IonContent>
       <IonFooter className="coach-input-footer">{composer}</IonFooter>
-      <ChatCamera open={camera !== null} library={camera === 'library'} stills={COACH_PHOTOS} name="VITACOACH" canOnce={false} caption={draft} onClose={() => setCamera(null)} onSend={sendPhotos} />
+      <ChatCamera open={camera !== null} items={camera ?? undefined} stills={COACH_PHOTOS} name="VITACOACH" canOnce={false} caption={draft} onClose={() => setCamera(null)} onSend={sendPhotos} />
       <PhotoViewer photo={viewing ? viewing.list[viewing.index] : null} alt="Foto del chat" place={viewing && viewing.list.length > 1 ? { index: viewing.index, count: viewing.list.length, onStep: (by) => setViewing((now) => now && { ...now, index: Math.max(0, Math.min(now.list.length - 1, now.index + by)) }) } : undefined} onClose={() => setViewing(null)} />
       <IonActionSheet
         isOpen={photoPickerOpen}
@@ -909,12 +921,12 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
           {
             text: 'Tomar foto',
             icon: cameraOutline,
-            handler: () => { window.setTimeout(() => openCamera('camera'), 250); },
+            handler: () => { window.setTimeout(() => openCamera(), 250); },
           },
           {
             text: 'Elegir fotos',
             icon: imagesOutline,
-            handler: () => { window.setTimeout(() => openCamera('library'), 250); },
+            handler: () => { window.setTimeout(() => void choosePhotos(), 250); },
           },
           {
             text: 'Estudio de laboratorio en PDF',

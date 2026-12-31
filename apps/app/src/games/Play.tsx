@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter, useIonViewWillLeave } from '@ionic/react';
+import { IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation, useParams } from 'react-router-dom';
 import { arrowUndoOutline, bulbOutline, closeOutline, ellipsisHorizontal, flagOutline, helpCircleOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
 import { ABSENT_SECONDS, CITY_MODES, CLAIM_HOURS, IDLE_LIMIT, cityBeat, idleTimes, isTimed, turnSeconds, GAME_IDS, GAME_NAMES, ASSIST_SECONDS, chess, isGood, type ChessMove, type GradedMove, SKILL_NAMES, captured, endFor, engineOf, isBoardGame, isTableGame, outcomeOf, potShares, worthOf, localDateKey, t, type AnyMove, type AnyState, type BoardGame, type CardsState, type CityRounds, type CityState, type ChessState, type CheckersState, type DominoState, type LineState, type BlackjackState, type PokerState, type TableState, type GameEnd, type GameId, type GameMatch, type GameSolo, type GameStats, type StarsState } from '@vitamate/domain';
@@ -117,6 +117,8 @@ export function SoloPage({ social }: { social: SocialState }) {
   const [save, setSave] = useState<SoloSave | null>(() => game ? readSolo(user, game, daily) : null);
   const home = useRemote('games', () => gamesApi.home(localDateKey()));
   useIonViewWillLeave(closeSound);
+  // La pantalla puede seguir viva desde antes: al volver se abre la partida que esté guardada ahora.
+  useIonViewWillEnter(() => { const stored = game ? readSolo(user, game, daily) : null; if (stored) setSave((current) => current?.solo.id === stored.solo.id ? current : stored); }, [user, game, daily]);
   if (!game || !save) return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell game-page"><NavBar title={game ? GAME_NAMES[game] : 'Juegos'} back="/juegos" /><section className="empty-state"><h2>No hay una partida abierta</h2><p>Empieza una nueva cuando quieras.</p><button type="button" className="pill-button is-primary" onClick={() => goBack(game ? `/juegos/${game}` : '/juegos')}>Ir al juego</button></section></main></IonContent></IonPage>;
   const back = () => goBack(`/juegos/${game}`);
   const props = { user, save, before: home.data?.stats ?? null, onAgain: setSave, onBack: back, onCounted: () => void home.refresh() };

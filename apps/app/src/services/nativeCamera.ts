@@ -1,5 +1,6 @@
 import { Camera } from '@capacitor/camera';
 import { Capacitor } from '@capacitor/core';
+import { pickMedia, readPhoto } from '../media/pick';
 
 export type NativePhotoSource = 'camera' | 'photos';
 
@@ -16,9 +17,11 @@ export async function pickNativePhoto(source: NativePhotoSource): Promise<string
   if (!Capacitor.isNativePlatform()) return null;
   // Se pide aquí para que, si se niega, el aviso salga en el idioma de la app.
   if (source === 'camera' && (await Camera.requestPermissions({ permissions: ['camera'] })).camera === 'denied') throw new Error('Permite el acceso a Cámara para VITAMATE en Ajustes.');
-  const media = source === 'camera'
-    ? await Camera.takePhoto({ quality: 80, targetWidth: 1280, targetHeight: 1280, correctOrientation: true })
-    : (await Camera.chooseFromGallery({ quality: 80, targetWidth: 1280, targetHeight: 1280, correctOrientation: true, limit: 1 })).results[0];
+  if (source === 'photos') {
+    const [item] = await pickMedia({ source });
+    return item ? (await readPhoto(item.url, 1_280)).toDataURL('image/jpeg', .8) : null;
+  }
+  const media = await Camera.takePhoto({ quality: 80, targetWidth: 1280, targetHeight: 1280, correctOrientation: true });
   if (!media?.webPath) return null;
   const response = await fetch(media.webPath);
   if (!response.ok) throw new Error('No pudimos abrir la fotografía seleccionada.');

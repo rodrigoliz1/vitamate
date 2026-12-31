@@ -12,7 +12,8 @@ import { clampView, coverScale, fitFrame, START, zoomAt, type Size } from './geo
 import { useGesture } from './gesture';
 import { DraftsSheet, useDrafts } from './Drafts';
 import type { Draft, PostDraft } from './draftStore';
-import { pickMedia, readPhoto, shrink } from './pick';
+import { ShelfFace } from './Gallery';
+import { pickMedia, readPhoto, shrink, type Picked } from './pick';
 import { StageFrame, useStage } from './Stage';
 import { StoryStudio, type StoryStart } from './StoryStudio';
 import { useLiveCamera, useShutter } from './useLiveCamera';
@@ -35,16 +36,19 @@ const centered = (ratio: number, size: Size): Box => { const box = fitFrame(rati
 const place = ({ left, top, width, height }: Box): CSSProperties => ({ left, top, width, height });
 let nextKey = 0;
 
-interface Props { owner: string; mode?: CreateMode; friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; /** Publicación que se lleva a la historia. */ post?: SocialPost | null; onStory(): void; onKept(): void; onCompose(start: ComposeStart): void; onLive(): void; onMoment(): void; onClose(): void }
+interface Props { owner: string; mode?: CreateMode; friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; /** Algo ya elegido para la historia, como lo que se comparte desde Fotos. */ given?: Picked; /** Publicación que se lleva a la historia. */ post?: SocialPost | null; onStory(): void; onKept(): void; onCompose(start: ComposeStart): void; onLive(): void; onMoment(): void; onClose(): void }
 
 /** Una sola cámara para todo lo que se comparte: se desliza entre publicación, historia, collage, reel y en vivo. */
-export function CreateStudio({ owner, mode: first = 'story', friends, choices, music, post, onStory, onKept, onCompose, onLive, onMoment, onClose }: Props) {
+export function CreateStudio({ owner, mode: first = 'story', friends, choices, music, given, post, onStory, onKept, onCompose, onLive, onMoment, onClose }: Props) {
   const [mode, setMode] = useState<CreateMode>(first);
-  const [story, setStory] = useState<StoryStart | null>(() => post ? { kind: 'post', post } : null);
+  const [story, setStory] = useState<StoryStart | null>(() => post ? { kind: 'post', post } : given?.kind === 'video' ? { kind: 'video', source: given } : null);
   const [error, setError] = useState('');
   const collage = useCollage();
+  const [reading, setReading] = useState(given?.kind === 'photo');
+  useEffect(() => { if (given?.kind !== 'photo') return; void readPhoto(given.url).then((photo) => setStory({ kind: 'photo', photo }), (reason) => setError(errorOf(reason))).finally(() => setReading(false)); }, [given]);
   useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
   if (story) return <StoryStudio owner={owner} start={story} friends={friends} choices={choices} music={music} onDone={onStory} onKept={onKept} onBack={(failed) => { if (post) { onClose(); return; } setError(failed ?? ''); setStory(null); }} />;
+  if (reading) return <div className="studio is-camera chat-studio is-waiting"><IonSpinner /></div>;
   return <Camera owner={owner} mode={mode} collage={collage} error={error} onError={setError} onMode={(next) => { workoutHaptics.tap(); setError(''); setMode(next); }} onStory={setStory} onCompose={onCompose} onLive={onLive} onMoment={onMoment} onClose={onClose} />;
 }
 
@@ -227,7 +231,7 @@ function Camera({ owner, mode, collage, error, onError, onMode, onStory, onCompo
       {collaging && layouts && <div className="collage-layouts" role="radiogroup" aria-label="Diseño del collage">{LAYOUTS.map(({ id, cells }) => <button type="button" role="radio" key={id} aria-checked={collage.layout.id === id} aria-label={t`${cells.length} fotos`} onClick={() => { workoutHaptics.tap(); collage.choose(id); }}><LayoutIcon id={id} /></button>)}</div>}
       {collaging && chosen !== null && <div className="collage-actions" role="group" aria-label="Foto elegida">{collage.swapping ? <span>Toca la foto con la que se cambia.</span> : <><button type="button" onClick={() => pick(chosen)}><IonIcon icon={imagesOutline} />Cambiar</button><button type="button" onClick={() => { workoutHaptics.tap(); collage.setSwapping(true); }}><IonIcon icon={swapHorizontalOutline} />Mover</button><button type="button" onClick={() => { workoutHaptics.tap(); collage.remove(chosen); }}><IonIcon icon={state === 'live' ? refreshOutline : trashOutline} />{state === 'live' ? 'Repetir' : 'Quitar'}</button></>}</div>}
       {(state !== 'none' || collaging) && <div className="camera-bar">
-        <button type="button" className="media-round" aria-label={mode === 'reel' ? 'Elegir un video' : 'Elegir foto o video'} disabled={busy || door || ready} onClick={() => pick()}><IonIcon icon={imagesOutline} /></button><span />
+        <button type="button" className="media-round" aria-label={mode === 'reel' ? 'Elegir un video' : 'Elegir foto o video'} disabled={busy || door || ready} onClick={() => pick()}><ShelfFace key={mode} kind={mode === 'reel' ? 'videos' : collaging ? 'photos' : 'all'} /></button><span />
         {ready || (collaging && state === 'none') ? <button type="button" className="create-next" disabled={!ready && (busy || state === 'opening')} onClick={() => ready ? finish() : pick()}>{ready ? 'Continuar' : 'Elegir fotos'}</button>
           : door ? <button type="button" className={`create-go is-${mode}`} onClick={mode === 'live' ? onLive : onMoment} aria-label={mode === 'live' ? 'Transmitir en vivo' : 'Abrir momentos'}><IonIcon icon={mode === 'live' ? radioOutline : sparklesOutline} /></button>
             : mode === 'reel' ? <button type="button" className={`camera-shutter is-film${recording ? ' is-on' : ''}`} disabled={!canRecord || busy} style={{ '--limit': `${REEL_SECONDS}s` } as CSSProperties} aria-label={recording ? 'Terminar video' : 'Grabar video'} onClick={() => { if (recording) camera.finish(); else camera.record(); }}><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" /></svg><i /></button>

@@ -39,6 +39,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ShareSheetPlugin())
         bridge?.registerPluginInstance(SocialInboxPlugin())
         bridge?.registerPluginInstance(VideoToolsPlugin())
+        bridge?.registerPluginInstance(PhotoShelfPlugin())
         bridge?.registerPluginInstance(DeviceLockPlugin())
         bridge?.registerPluginInstance(PrivateVaultPlugin())
         bridge?.registerPluginInstance(CycleHealthPlugin())

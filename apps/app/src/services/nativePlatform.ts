@@ -8,7 +8,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { captureInvite } from './social';
 import { supabase } from './supabase';
 import { initializeReminderNotifications } from './reminders';
-import { openPath } from './navigate';
+import { openPath, visit } from './navigate';
 
 export const isNativeIos = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
 
@@ -34,6 +34,8 @@ export function setDarkScreen(on: boolean): void { darkScreens += on ? 1 : -1; p
 function paintSystemBars(): void {
   const dark = splashShown || currentTheme === 'dark';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101214' : '#F6F7F3');
+  // Las esquinas del teclado dejan ver el fondo: que sea del color de la pantalla.
+  document.documentElement.classList.toggle('is-dark-screen', dark);
   // En Capacitor, Style.Light significa texto oscuro sobre fondo claro.
   if (Capacitor.isNativePlatform()) void StatusBar.setStyle({ style: dark || darkScreens > 0 ? Style.Dark : Style.Light }).catch(() => undefined);
 }
@@ -42,6 +44,13 @@ export function setNativeTheme(theme: 'light' | 'dark'): void {
   currentTheme = theme;
   paintSystemBars();
   if (Capacitor.isNativePlatform()) void Keyboard.setStyle({ style: theme === 'dark' ? KeyboardStyle.Dark : KeyboardStyle.Light }).catch(() => undefined);
+}
+
+/** Mientras algo claro cubre una pantalla oscura, la hora y el teclado van con el tema de la app. Regresa cómo dejarlo como estaba. */
+export function borrowNativeTheme(): () => void {
+  const before = currentTheme;
+  setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  return () => setNativeTheme(before);
 }
 
 /** La pantalla de inicio es grafito en ambos temas: la hora va en blanco hasta que se retira. */
@@ -63,11 +72,21 @@ export function setKeyboardAccessory(visible: boolean): void {
   if (isNativeIos) void Keyboard.setAccessoryBarVisible({ isVisible: visible }).catch(() => undefined);
 }
 
+/** Al abrir el teclado, iOS puede recorrer por dentro una pantalla que no se desliza y dejarla corrida. Se regresa a su sitio. */
+function keepStill(event: Event): void {
+  const box = event.target;
+  if (!(box instanceof HTMLElement) || (!box.scrollTop && !box.scrollLeft) || box === document.activeElement || !box.contains(document.activeElement)) return;
+  if (document.activeElement === document.body || !document.documentElement.classList.contains('native-keyboard-open')) return;
+  const { overflowY, overflowX } = getComputedStyle(box);
+  if (overflowY === 'hidden' && box.scrollTop) box.scrollTop = 0;
+  if (overflowX === 'hidden' && box.scrollLeft) box.scrollLeft = 0;
+}
+
 /** Centra el campo activo dentro de la lista que lo contiene, ya con la altura reducida. */
 function revealFocusedField(): void {
   const field = document.activeElement;
   if (!(field instanceof HTMLElement) || !field.matches('input, textarea, select')) return;
-  if (field.closest('.coach-composer, .chat-composer, .story-viewer, .live')) return;
+  if (field.closest('.coach-composer, .chat-composer, .story-viewer, .live, .chat-studio')) return;
   field.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
@@ -75,6 +94,8 @@ async function handleDeepLink(urlString: string): Promise<void> {
   let url: URL;
   try { url = new URL(urlString); } catch { return; }
   if (url.protocol !== 'mx.vitamate:' && !(url.protocol === 'https:' && ['app.vitamate.mx', 'vitamate.mx'].includes(url.hostname))) return;
+  // Lo que se compartió desde Fotos ya espera en el teléfono.
+  if (url.protocol === 'mx.vitamate:' && url.host === 'compartir') { window.dispatchEvent(new CustomEvent('vitamate:shared')); return; }
   const code = url.searchParams.get('code');
   if (code && supabase) await supabase.auth.exchangeCodeForSession(code).catch(() => undefined);
   const rawPath = url.protocol === 'mx.vitamate:'
@@ -85,7 +106,9 @@ async function handleDeepLink(urlString: string): Promise<void> {
   if (path === '/social') captureInvite(url);
   const full = `${path}${path.startsWith('/social') && !url.searchParams.has('sesion') ? url.search : ''}`;
   const destination = isSocialPath(full) ? full : allowed.has(path) || isSocialPath(path) || /^\/(?:social\/u|aprende|habitos\/dejar|social\/tienda\/(?:p|t))\/[\w.-]+$/.test(path) ? path : '/hoy';
-  openPath(`${destination}${destination.includes('?') ? '' : url.searchParams.has('checkout') || url.searchParams.has('sesion') ? url.search : ''}`);
+  // Al volver de pagar, la hoja que inició el pago sigue ahí.
+  const paying = url.searchParams.has('checkout') || url.searchParams.has('sesion');
+  (paying ? openPath : visit)(`${destination}${destination.includes('?') ? '' : paying ? url.search : ''}`);
 }
 
 export async function initializeNativePlatform(): Promise<void> {
@@ -106,18 +129,21 @@ export async function initializeNativePlatform(): Promise<void> {
   const status = await Network.getStatus().catch(() => null);
   if (status) updateNetwork(status.connected);
   await Network.addListener('networkStatusChange', ({ connected }) => updateNetwork(connected));
+  let settled = 0;
   await Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => {
     document.documentElement.classList.add('native-keyboard-open');
     document.documentElement.style.setProperty('--native-keyboard-height', `${keyboardHeight}px`);
-    window.requestAnimationFrame(() => {
-      revealFocusedField();
-      window.dispatchEvent(new CustomEvent('vitamate:keyboard'));
-    });
+    window.dispatchEvent(new CustomEvent('vitamate:keyboard'));
+    // Cuando la pantalla ya tiene su nueva altura, el campo se acomoda.
+    window.clearTimeout(settled);
+    settled = window.setTimeout(() => { revealFocusedField(); window.dispatchEvent(new CustomEvent('vitamate:keyboard')); }, 260);
   });
+  document.addEventListener('scroll', keepStill, true);
   document.addEventListener('focusin', () => {
     if (document.documentElement.classList.contains('native-keyboard-open')) window.requestAnimationFrame(revealFocusedField);
   });
   await Keyboard.addListener('keyboardWillHide', () => {
+    window.clearTimeout(settled);
     document.documentElement.classList.remove('native-keyboard-open');
     document.documentElement.style.removeProperty('--native-keyboard-height');
   });

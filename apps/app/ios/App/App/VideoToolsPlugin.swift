@@ -16,7 +16,6 @@ final class VideoToolsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "discard", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "savePhoto", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveVideo", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "recent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openRecent", returnType: CAPPluginReturnPromise)
     ]
 
@@ -240,39 +239,6 @@ final class VideoToolsPlugin: CAPPlugin, CAPBridgedPlugin {
                 try await Self.addToLibrary { PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil) }
                 call.resolve()
             } catch { call.reject(Self.message(error)) }
-        }
-    }
-
-    // MARK: - Lo más reciente del carrete, para la cámara del chat
-
-    /// Miniaturas de lo último. Sin `ask` nunca aparece la pregunta de permiso: la decide la persona.
-    @objc func recent(_ call: CAPPluginCall) {
-        let ask = call.getBool("ask") ?? false
-        let limit = min(40, max(1, call.getInt("limit") ?? 24))
-        Task {
-            var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-            if status == .notDetermined && ask { status = await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
-            guard status == .authorized || status == .limited else {
-                return call.resolve(["state": status == .notDetermined ? "ask" : "denied", "items": []])
-            }
-            let options = PHFetchOptions()
-            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-            options.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
-            options.fetchLimit = limit
-            let request = PHImageRequestOptions()
-            request.isSynchronous = true
-            request.deliveryMode = .highQualityFormat
-            request.resizeMode = .fast
-            // Lo que sólo está en iCloud se muestra con la miniatura del teléfono.
-            request.isNetworkAccessAllowed = false
-            var items: [[String: Any]] = []
-            PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
-                PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 180, height: 180), contentMode: .aspectFill, options: request) { image, _ in
-                    guard let data = image?.jpegData(compressionQuality: 0.7) else { return }
-                    items.append(["id": asset.localIdentifier, "thumb": "data:image/jpeg;base64," + data.base64EncodedString(), "video": asset.mediaType == .video, "seconds": asset.duration])
-                }
-            }
-            call.resolve(["state": "ok", "items": items])
         }
     }
 

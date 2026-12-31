@@ -4,5 +4,5 @@
 "NSLocationWhenInUseUsageDescription" = "Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás.";
 "NSMicrophoneUsageDescription" = "VITAMATE usa el micrófono para tus llamadas con VITACOACH y con tus amigos, tus transmisiones en vivo, las notas de voz que mandas y el sonido de los videos que grabas.";
 "NSPhotoLibraryAddUsageDescription" = "VITAMATE guarda en tus Fotos las historias e imágenes que decidas conservar.";
-"NSPhotoLibraryUsageDescription" = "VITAMATE usa tus fotos para analizar alimentos y compartir las que elijas con VITACOACH o con tus amigos. En la cámara del chat te muestra las más recientes; nada sale de tu teléfono hasta que lo mandas.";
+"NSPhotoLibraryUsageDescription" = "VITAMATE usa tus fotos para analizar alimentos y compartir las que elijas con VITACOACH o con tus amigos. Te muestra lo más reciente y tus álbumes para que elijas; nada sale de tu teléfono hasta que lo mandas.";
 "NSFaceIDUsageDescription" = "VITAMATE usa Face ID para abrir tu registro privado.";

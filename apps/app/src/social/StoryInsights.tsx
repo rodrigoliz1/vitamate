@@ -1,25 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { IonIcon, IonSpinner, useIonRouter } from '@ionic/react';
 import { chatbubbleOutline, closeOutline, downloadOutline, eyeOutline, heart, heartOutline, trashOutline } from 'ionicons/icons';
 import { t, type SocialStory, type StoryViewerPerson } from '@vitamate/domain';
+import { createTrail } from '../media/spring';
 import { networkApi } from '../services/network';
 import { stableUrl } from './data';
 import { Avatar, Verified } from './ui';
 
-/** Quién vio tu historia. Sube con el dedo desde la historia y baja igual. */
-export function StoryInsights({ stories, index, open, lift, saving, onIndex, onClose, onSave, onDelete, onLeave }: { stories: SocialStory[]; index: number; open: boolean; /** Cuánto se ha jalado hacia arriba, en pixeles. */ lift: number; saving: boolean; onIndex(index: number): void; onClose(): void; onSave(): void; onDelete(): void; onLeave(): void }) {
+/** Quién vio tu historia. Sube con el dedo desde la historia y baja igual; su lugar lo pinta la historia. */
+export function StoryInsights({ stories, index, open, active, panel, saving, onIndex, onClose, onDrag, onRelease, onSave, onDelete, onLeave }: { stories: SocialStory[]; index: number; open: boolean; /** Abierta o subiendo con el dedo. */ active: boolean; panel: RefObject<HTMLElement>; saving: boolean; onIndex(index: number): void; onClose(): void; /** Cuánto se ha bajado, en pixeles. */ onDrag(by: number): void; onRelease(speed: number): void; onSave(): void; onDelete(): void; onLeave(): void }) {
   const router = useIonRouter();
   const [people, setPeople] = useState<Record<string, StoryViewerPerson[]>>({});
   const [failed, setFailed] = useState('');
   const [tab, setTab] = useState<'seen' | 'liked'>('seen');
   const [turn, setTurn] = useState(0);
-  const [drop, setDrop] = useState(0);
   const strip = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const grab = useRef<{ y: number; at: number; on: boolean } | null>(null);
+  const drag = useRef({ onDrag, onRelease });
+  drag.current = { onDrag, onRelease };
   const settle = useRef(0);
   const story = stories[index];
-  const active = open || lift > 0;
   useEffect(() => {
     if (!active || !story) return undefined;
     let live = true;
@@ -27,7 +27,7 @@ export function StoryInsights({ stories, index, open, lift, saving, onIndex, onC
     void networkApi.storyViewers(story.id).then((next) => { if (live) setPeople((known) => ({ ...known, [story.id]: next })); }, (reason: Error) => { if (live) setFailed(reason.message); });
     return () => { live = false; };
   }, [active, story, turn]);
-  useEffect(() => { if (!open) { setDrop(0); setTab('seen'); } }, [open]);
+  useEffect(() => { if (!open) setTab('seen'); }, [open]);
   // La miniatura elegida queda al centro.
   useLayoutEffect(() => {
     const track = strip.current;
@@ -46,28 +46,43 @@ export function StoryInsights({ stories, index, open, lift, saving, onIndex, onC
     }, 110);
   };
   // Se baja con el dedo desde cualquier parte, si la lista está hasta arriba.
-  const down = (event: PointerEvent) => { if (event.pointerType === 'mouse' || (list.current?.contains(event.target as Node) && list.current.scrollTop > 0)) return; grab.current = { y: event.clientY, at: Date.now(), on: false }; };
-  const move = (event: PointerEvent) => {
-    const held = grab.current;
-    if (!held) return;
-    const by = event.clientY - held.y;
-    if (!held.on && by > 10) { held.on = true; held.y = event.clientY; event.currentTarget.setPointerCapture(event.pointerId); }
-    if (!held.on && by < -10) { grab.current = null; return; }
-    if (held.on) setDrop(Math.max(0, event.clientY - held.y));
-  };
-  const up = (event: PointerEvent) => {
-    const held = grab.current;
-    grab.current = null;
-    if (!held?.on) return;
-    const by = event.clientY - held.y;
-    if (by > 130 || by / Math.max(1, Date.now() - held.at) > .5) onClose(); else setDrop(0);
-  };
+  useEffect(() => {
+    const element = panel.current;
+    if (!element || !open) return undefined;
+    let held: { x: number; y: number; on: boolean; trail: ReturnType<typeof createTrail> } | null = null;
+    const down = (event: TouchEvent) => {
+      const [touch] = event.touches;
+      const reading = list.current?.contains(event.target as Node) && list.current.scrollTop > 0;
+      if (event.touches.length > 1 && held?.on) return;
+      held = event.touches.length > 1 || reading ? null : { x: touch.clientX, y: touch.clientY, on: false, trail: createTrail() };
+    };
+    const move = (event: TouchEvent) => {
+      if (!held) return;
+      const [touch] = event.touches;
+      const by = touch.clientY - held.y;
+      if (!held.on) {
+        if (Math.max(Math.abs(by), Math.abs(touch.clientX - held.x)) < 4) return;
+        if (by <= Math.abs(touch.clientX - held.x)) { held = null; return; }
+        held.on = true;
+        held.y = touch.clientY;
+      }
+      if (event.cancelable) event.preventDefault();
+      held.trail.add(touch.clientX, touch.clientY);
+      drag.current.onDrag(Math.max(0, touch.clientY - held.y));
+    };
+    const up = (event: TouchEvent) => { const last = held; held = null; if (last?.on) drag.current.onRelease(event.type === 'touchcancel' ? 0 : last.trail.speed().vy); };
+    element.addEventListener('touchstart', down, { passive: true });
+    element.addEventListener('touchmove', move, { passive: false });
+    element.addEventListener('touchend', up);
+    element.addEventListener('touchcancel', up);
+    return () => { element.removeEventListener('touchstart', down); element.removeEventListener('touchmove', move); element.removeEventListener('touchend', up); element.removeEventListener('touchcancel', up); };
+  }, [open, panel]);
   const known = story ? people[story.id] : undefined;
   const liked = known?.filter((person) => person.liked) ?? [];
   const shown = tab === 'liked' ? liked : [...liked, ...(known?.filter((person) => !person.liked) ?? [])];
   const go = (path: string) => { onLeave(); window.setTimeout(() => router.push(path), 260); };
   const views = known?.length ?? story?.views ?? 0;
-  return <section className={`story-insights${open ? ' is-open' : ''}${lift || drop ? ' is-held' : ''}`} aria-label="Quién la vio" aria-hidden={!open} style={{ '--shift': open ? `${drop}px` : `calc(100% - ${lift}px)` } as CSSProperties} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { grab.current = null; setDrop(0); }}>
+  return <section className="story-insights" ref={panel} aria-label="Quién la vio" aria-hidden={!open}>
     <header><span aria-hidden="true" /><button type="button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></header>
     <div className="insight-strip" ref={strip} onScroll={scrolled}>{stories.map((item, place) => <button type="button" key={item.id} className={`tone-${item.tone}${place === index ? ' is-on' : ''}`} aria-label={t`Historia ${place + 1} de ${stories.length}`} aria-pressed={place === index} onClick={() => place === index ? onClose() : onIndex(place)}>{item.photo ? <img src={stableUrl(item.photo)} alt="" draggable={false} /> : <span translate="no">{item.body}</span>}<small><IonIcon icon={eyeOutline} />{people[item.id]?.length ?? item.views ?? 0}</small></button>)}</div>
     <div className="insight-panel"><i className="insight-notch" aria-hidden="true" />

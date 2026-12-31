@@ -49,6 +49,8 @@ import { CallLayer } from './social/CallLayer';
 import { NoticeBanner, NoticesPage } from './social/Notices';
 import { HabitsPage } from './care/Habits';
 import './care/care.css';
+import { GalleryHost } from './media/Gallery';
+import { ShareHost } from './media/ShareHost';
 import { LeaveSheet } from './social/Links';
 import { SearchPage } from './social/Search';
 import { HashtagPage } from './social/Hashtags';
@@ -73,6 +75,7 @@ import './features.css';
 import './native.css';
 import './social/social.css';
 import './media/media.css';
+import './media/gallery.css';
 import './social/together.css';
 import './social/archive.css';
 import './pages/calendario.css';
@@ -500,6 +503,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         <LiveLayer userId={social.userId} />
         <CallLayer userId={social.userId} />
         <LeaveSheet />
+        <ShareHost social={social} premium={premium} />
+        <GalleryHost />
         <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />
         {celebration && <SubscriptionCelebration entitlement={celebration} isOpen onDismiss={() => setCelebration(null)} />}
         {achievements.streakNotice !== null && <StreakNotice days={achievements.streakNotice} onDone={achievements.clearStreak} />}

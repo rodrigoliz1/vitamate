@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { Capacitor } from '@capacitor/core';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { addOutline, cameraReverseOutline, closeOutline, createOutline, cropOutline, cutOutline, downloadOutline, flash, flashOff, imagesOutline, playSharp, send, timeOutline, trashOutline, videocamOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
 import { POST_VIDEO_SECONDS, STORY_SECONDS, t, type Placement } from '@vitamate/domain';
 import { savePhoto } from '../services/gallery';
 import { setNativeTheme } from '../services/nativePlatform';
-import { grabFrames, readClip, VideoTools, type RecentItem, type VideoClip } from '../services/video';
+import { grabFrames, readClip, type VideoClip } from '../services/video';
 import { workoutHaptics } from '../services/workoutActivity';
 import { fitFrame, type Size } from './geometry';
+import { takeItem } from './choose';
+import { ShelfFace, Thumb, useLatest } from './Gallery';
 import { useGesture } from './gesture';
 import { PhotoEditor, type EditorStart } from './PhotoEditor';
-import { pickMedia, readPhoto, shrink } from './pick';
+import { pickMedia, readPhoto, shrink, type Picked } from './pick';
+import type { ShelfItem } from './shelf';
 import { placed } from './Stage';
 import { Drawing, NEW_TEXT, PaintedLayer, TextEditor, Trim } from './StoryStudio';
 import { renderPhoto, WIDTH, type Layer, type LayerKind, type Stroke, type TextStyle } from './story';
@@ -20,8 +22,8 @@ import { useLiveCamera, useShutter } from './useLiveCamera';
 export interface ChatFilm { clip: VideoClip; start: number; length: number; muted: boolean; cover: string }
 export interface ChatMedia { photos: string[]; film?: ChatFilm; body: string; once: boolean }
 interface Shot { key: number; source: HTMLCanvasElement; small: HTMLCanvasElement; strokes: Stroke[]; layers: Layer[] }
-/** `stills`: sólo fotos, y cuántas. `library`: abre directo el carrete. */
-interface Target { name: string; canOnce: boolean; caption: string; stills?: number; library?: boolean }
+/** `stills`: sólo fotos, y cuántas. `items`: ya se eligió qué mandar. */
+interface Target { name: string; canOnce: boolean; caption: string; stills?: number; items?: Picked[] }
 export const CHAT_PHOTOS = 10;
 const HOME: Placement = { x: .5, y: .5, scale: 1, rotation: 0 };
 const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
@@ -38,38 +40,39 @@ export function ChatCamera({ open, onSend, onClose, ...target }: Target & { open
 function Studio({ onSend, onClose, ...target }: Target & { onSend(media: ChatMedia): void; onClose(): void }) {
   const [shots, setShots] = useState<Shot[]>([]);
   const [clip, setClip] = useState<VideoClip | null>(null);
-  const [opening, setOpening] = useState(false);
+  const { stills, items: given } = target;
+  const [opening, setOpening] = useState(Boolean(given?.length));
   const [error, setError] = useState('');
   useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
   const work = async (action: () => Promise<void>) => { setOpening(true); setError(''); try { await action(); } catch (reason) { setError(errorOf(reason)); } finally { setOpening(false); } };
   const openClip = (source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'>) => work(async () => setClip(await readClip(source)));
-  const { stills } = target;
   const limit = stills ?? CHAT_PHOTOS;
   const pick = async (more = false) => {
     let items: Awaited<ReturnType<typeof pickMedia>> = [];
     try { items = await pickMedia({ source: 'photos', videos: !more && !stills, limit: limit - (more ? shots.length : 0) }); } catch (reason) { setError(errorOf(reason)); }
+    await receive(items);
+  };
+  const receive = async (items: Picked[]) => {
     if (!items.length) return;
     // Un video va solo; si se eligieron fotos y videos juntos se mandan las fotos.
     const photos = items.filter(({ kind }) => kind === 'photo');
     if (!photos.length) { await openClip(items[0]); return; }
     await work(async () => { const next = (await Promise.all(photos.map(({ url }) => readPhoto(url)))).map(shotOf); setShots((current) => [...current, ...next].slice(0, limit)); });
   };
-  const picked = useRef(false);
-  useEffect(() => { if (target.library && !picked.current) { picked.current = true; void pick(); } });
-  const recent = (item: RecentItem) => work(async () => {
-    const { path } = await VideoTools.openRecent({ id: item.id });
-    const url = Capacitor.convertFileSrc(path);
-    if (item.video) { setClip(await readClip({ url, path })); return; }
-    try { setShots([shotOf(await readPhoto(url))]); } finally { void VideoTools.discard({ path }).catch(() => undefined); }
-  });
-  if (clip) return <FilmEditor {...target} clip={clip} onBack={() => setClip(null)} onSend={onSend} />;
-  if (shots.length) return <PhotoStudio {...target} shots={shots} adding={opening} onShots={setShots} onAdd={() => void pick(true)} onSend={onSend} />;
+  const received = useRef(false);
+  useEffect(() => { if (given?.length && !received.current) { received.current = true; void receive(given); } });
+  /** Lo que ya venía elegido no pasó por la cámara: al descartarlo se regresa a donde estaba. */
+  const back = (clear: () => void) => { if (given?.length) onClose(); else clear(); };
+  const recent = async (item: ShelfItem) => { let items: Picked[] = []; await work(async () => { items = [await takeItem(item)]; }); await receive(items); };
+  if (clip) return <FilmEditor {...target} clip={clip} onBack={() => back(() => setClip(null))} onSend={onSend} />;
+  if (shots.length) return <PhotoStudio {...target} shots={shots} adding={opening} onShots={setShots} onBack={() => back(() => setShots([]))} onAdd={() => void pick(true)} onSend={onSend} />;
+  if (given?.length) return <div className="chat-studio is-waiting"><div className="chat-studio-top"><button type="button" className="media-round" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div>{opening ? <IonSpinner /> : error && <p className="chat-note" role="alert">{error}</p>}</div>;
   return <Camera stills={stills} error={error} opening={opening} onPhoto={(photo) => { setError(''); setShots([shotOf(photo)]); }} onVideo={(file, flip, zoom) => void openClip({ url: URL.createObjectURL(file), file, flip, zoom })} onPick={() => void pick()} onRecent={(item) => void recent(item)} onClose={onClose} />;
 }
 
 // ---------- Cámara ----------
 
-function Camera({ stills, error, opening, onPhoto, onVideo, onPick, onRecent, onClose }: { stills?: number; error: string; opening: boolean; onPhoto(photo: HTMLCanvasElement): void; onVideo(file: Blob, flip: boolean, zoom: number): void; onPick(): void; onRecent(item: RecentItem): void; onClose(): void }) {
+function Camera({ stills, error, opening, onPhoto, onVideo, onPick, onRecent, onClose }: { stills?: number; error: string; opening: boolean; onPhoto(photo: HTMLCanvasElement): void; onVideo(file: Blob, flip: boolean, zoom: number): void; onPick(): void; onRecent(item: ShelfItem): void; onClose(): void }) {
   const frame = useRef<HTMLDivElement>(null);
   const camera = useLiveCamera({ frame, seconds: STORY_SECONDS, onPhoto, onVideo });
   const { video, state, facing, lens, zoom, zoomTo, recording } = camera;
@@ -102,7 +105,7 @@ function Camera({ stills, error, opening, onPhoto, onVideo, onPick, onRecent, on
       {error && <p className="studio-note" role="alert">{error}</p>}
       {!recording && <Recent stills={Boolean(stills)} disabled={opening} onOpen={onRecent} onAll={onPick} />}
       {state !== 'none' && <><div className="chat-shoot">
-        <button type="button" className="media-round" aria-label="Abrir el carrete" onClick={onPick}><IonIcon icon={imagesOutline} /></button>
+        <button type="button" className="media-round" aria-label="Abrir la galería" onClick={onPick}><ShelfFace kind={stills ? 'photos' : 'all'} /></button>
         {state === 'live' && steps.length > 1 ? <button type="button" className="media-round chat-zoom" aria-label="Acercamiento" onClick={nextZoom}>{`${Math.round(zoom * 10) / 10}×`}</button> : <span />}
         {mode === 'photo' ? <button type="button" className="camera-shutter" disabled={state !== 'live' || opening} style={{ '--limit': `${STORY_SECONDS}s` } as CSSProperties} aria-label={stills ? 'Tomar foto' : t`Tomar foto. Mantén presionado para grabar hasta ${STORY_SECONDS} segundos`} {...hold}><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" /></svg><i /></button>
           : <button type="button" className={`camera-shutter is-film${recording ? ' is-on' : ''}`} disabled={!canRecord || opening} style={{ '--limit': `${STORY_SECONDS}s` } as CSSProperties} aria-label={recording ? 'Terminar video' : 'Grabar video'} onClick={toggle}><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" /></svg><i /></button>}
@@ -112,16 +115,13 @@ function Camera({ stills, error, opening, onPhoto, onVideo, onPick, onRecent, on
     </footer></div>;
 }
 
-/** Tira con lo último del carrete. El permiso se pide sólo si la persona lo toca. */
-function Recent({ stills, disabled, onOpen, onAll }: { stills: boolean; disabled: boolean; onOpen(item: RecentItem): void; onAll(): void }) {
-  const [state, setState] = useState<'ok' | 'ask' | 'denied' | null>(null);
-  const [items, setItems] = useState<RecentItem[]>([]);
-  const load = useCallback((ask: boolean) => { if (!Capacitor.isNativePlatform()) return; void VideoTools.recent({ ask, limit: 24 }).then((next) => { setState(next.state); setItems(stills ? next.items.filter(({ video }) => !video) : next.items); }).catch(() => undefined); }, [stills]);
-  useEffect(() => load(false), [load]);
-  if (state === 'ask') return <button type="button" className="chat-recent-ask" onClick={() => load(true)}><IonIcon icon={imagesOutline} />Ver mis fotos recientes aquí</button>;
+/** Tira con lo último que se guardó en el teléfono. El permiso se pide sólo si la persona lo toca. */
+function Recent({ stills, disabled, onOpen, onAll }: { stills: boolean; disabled: boolean; onOpen(item: ShelfItem): void; onAll(): void }) {
+  const { access, items, ask } = useLatest(30, stills ? 'photos' : 'all');
+  if (access === 'ask') return <button type="button" className="chat-recent-ask" onClick={ask}><IonIcon icon={imagesOutline} />Ver mis fotos recientes aquí</button>;
   if (!items.length) return null;
-  return <div className="chat-recent" role="group" aria-label="Lo más reciente">{items.map((item) => <button type="button" key={item.id} disabled={disabled} aria-label={item.video ? 'Video reciente' : 'Foto reciente'} onClick={() => { workoutHaptics.tap(); onOpen(item); }}><img src={item.thumb} alt="" draggable={false} />{item.video && <small>{clock(item.seconds)}</small>}</button>)}
-    <button type="button" className="is-more" aria-label="Abrir el carrete" onClick={onAll}><IonIcon icon={imagesOutline} /></button></div>;
+  return <div className="chat-recent" role="group" aria-label="Lo más reciente">{items.map((item) => <button type="button" key={item.id} disabled={disabled} aria-label={item.video ? 'Video reciente' : 'Foto reciente'} onClick={() => { workoutHaptics.tap(); onOpen(item); }}><Thumb id={item.id} />{item.video && <small>{clock(item.seconds)}</small>}</button>)}
+    <button type="button" className="is-more" aria-label="Abrir la galería" onClick={onAll}><IonIcon icon={imagesOutline} /></button></div>;
 }
 
 // ---------- Antes de mandar ----------
@@ -129,7 +129,7 @@ function Recent({ stills, disabled, onOpen, onAll }: { stills: boolean; disabled
 /** Texto, foto de una vez, para quién y enviar. Queda sobre el teclado. */
 function SendBar({ name, body, once, busy, onBody, onOnce, onAdd, onFocus, onSend }: { name: string; body: string; once?: boolean; busy: boolean; onBody(body: string): void; onOnce?(): void; onAdd?(): void; onFocus(on: boolean): void; onSend(): void }) {
   const field = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => { const element = field.current; if (element) { element.style.height = 'auto'; element.style.height = `${element.scrollHeight}px`; } }, [body]);
+  useLayoutEffect(() => { const element = field.current; if (element) { element.style.height = 'auto'; if (element.scrollHeight) element.style.height = `${element.scrollHeight}px`; } }, [body]);
   return <form className="chat-send-bar" onSubmit={(event) => { event.preventDefault(); onSend(); }}>
     <div className="chat-caption">{onAdd && <button type="button" aria-label="Agregar más fotos" onClick={onAdd}><IonIcon icon={addOutline} /></button>}
       <textarea ref={field} rows={1} maxLength={1_000} value={body} aria-label="Comentario" placeholder="Añadir un comentario" onFocus={() => onFocus(true)} onBlur={() => onFocus(false)} onChange={(event) => onBody(event.target.value)} />
@@ -155,7 +155,7 @@ function useSpace(typing: boolean) {
   return { holder, space };
 }
 
-function PhotoStudio({ name, canOnce, caption, stills = CHAT_PHOTOS, shots, adding, onShots, onAdd, onSend }: Target & { shots: Shot[]; adding: boolean; onShots(change: (shots: Shot[]) => Shot[]): void; onAdd(): void; onSend(media: ChatMedia): void }) {
+function PhotoStudio({ name, canOnce, caption, stills = CHAT_PHOTOS, shots, adding, onShots, onBack, onAdd, onSend }: Target & { onBack(): void; shots: Shot[]; adding: boolean; onShots(change: (shots: Shot[]) => Shot[]): void; onAdd(): void; onSend(media: ChatMedia): void }) {
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<'move' | 'text' | 'draw'>('move');
   const [body, setBody] = useState(caption);
@@ -238,12 +238,12 @@ function PhotoStudio({ name, canOnce, caption, stills = CHAT_PHOTOS, shots, addi
   };
   const tools = mode === 'move' && dragging === null;
   return <div className="chat-studio">
-    <div className="chat-canvas" ref={holder} style={{ height: space.height || undefined }}><div ref={stage} className="stage" style={{ width: size.width, height: size.height }}>
+    <div className={`chat-canvas${typing ? ' is-typing' : ''}`} ref={holder} style={{ height: space.height || undefined }}><div ref={stage} className="stage" style={{ width: size.width, height: size.height }}>
       <Still photo={shot.small} />
       <Drawing key={shot.key} height={Math.round(WIDTH / ratio)} strokes={shot.strokes} active={mode === 'draw'} stage={stage} onStroke={(stroke) => change(({ strokes }) => ({ strokes: [...strokes, stroke] }))} onUndo={() => change(({ strokes }) => ({ strokes: strokes.slice(0, -1) }))} onDone={() => setMode('move')} />
       {shot.layers.map((layer) => layer.id === editing?.id ? null : <div key={layer.id} data-layer={layer.id} className={`stage-layer${dragging === layer.id && overTrash ? ' is-leaving' : ''}`} style={placed(layer)}><PaintedLayer layer={layer} unit={unit} busy={dragging === layer.id} /></div>)}
       {dragging !== null && <span className={`stage-trash${overTrash ? ' is-over' : ''}`}><IonIcon icon={trashOutline} /></span>}</div></div>
-    {tools && <div className="chat-studio-top"><button type="button" className="media-round" aria-label="Descartar y volver a la cámara" onClick={() => onShots(() => [])}><IonIcon icon={closeOutline} /></button><span>
+    {tools && <div className="chat-studio-top"><button type="button" className="media-round" aria-label="Descartar y volver" onClick={onBack}><IonIcon icon={closeOutline} /></button><span>
       <button type="button" className="media-round" aria-label="Guardar imagen" onClick={() => void keep()}><IonIcon icon={downloadOutline} /></button>
       <button type="button" className="media-round" aria-label="Recortar y ajustar" onClick={() => setCrop({ sources: [shot.strokes.length || shot.layers.length ? painted(shot) : shot.source.toDataURL('image/jpeg', .94)] })}><IonIcon icon={cropOutline} /></button>
       <button type="button" className="media-round" aria-label="Poner la hora" onClick={() => add({ kind: 'time', look: 0, at: Date.now() })}><IonIcon icon={timeOutline} /></button>
@@ -299,8 +299,8 @@ function FilmEditor({ name, caption, clip, onBack, onSend }: Target & { clip: Vi
   };
   const size = fitFrame(clip.width / clip.height, space);
   return <div className="chat-studio">
-    <div className="chat-canvas" ref={holder} style={{ height: space.height || undefined }}><button type="button" className="chat-film" style={{ width: size.width, height: size.height }} aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={() => setPlaying(!playing)}><video ref={player} src={clip.url} playsInline style={clip.flip ? { transform: 'scaleX(-1)' } : undefined} />{!playing && <IonIcon icon={playSharp} />}</button></div>
-    <div className="chat-studio-top"><button type="button" className="media-round" aria-label="Descartar y volver a la cámara" onClick={onBack}><IonIcon icon={closeOutline} /></button><span>
+    <div className={`chat-canvas${typing ? ' is-typing' : ''}`} ref={holder} style={{ height: space.height || undefined }}><button type="button" className="chat-film" style={{ width: size.width, height: size.height }} aria-label={playing ? 'Pausar' : 'Reproducir'} onClick={() => setPlaying(!playing)}><video ref={player} src={clip.url} playsInline style={clip.flip ? { transform: 'scaleX(-1)' } : undefined} />{!playing && <IonIcon icon={playSharp} />}</button></div>
+    <div className="chat-studio-top"><button type="button" className="media-round" aria-label="Descartar y volver" onClick={onBack}><IonIcon icon={closeOutline} /></button><span>
       <button type="button" className={`media-round${trimming ? ' is-on' : ''}`} aria-label="Recortar video" aria-pressed={trimming} onClick={() => setTrimming(!trimming)}><IonIcon icon={cutOutline} /></button>
       <button type="button" className="media-round" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} aria-pressed={muted} onClick={() => { workoutHaptics.tap(); setMuted(!muted); }}><IonIcon icon={muted ? volumeMuteOutline : volumeHighOutline} /></button></span></div>
     {error && <p className="chat-note" role="alert">{error}</p>}

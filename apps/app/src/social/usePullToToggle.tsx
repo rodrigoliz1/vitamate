@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { IonIcon } from '@ionic/react';
 import { hourglassOutline } from 'ionicons/icons';
+import { useMotion } from '../media/spring';
 import { workoutHaptics } from '../services/workoutActivity';
 
 const REACH = 96;
@@ -10,7 +11,11 @@ const REACH = 96;
  * anclada abajo: su final es scrollTop 0 y hacia arriba es negativo.
  */
 export function usePullToToggle(list: RefObject<HTMLDivElement>, enabled: boolean, onToggle: () => void, onlyEnd = false): { element(on: boolean): ReactNode } {
-  const [pull, setPull] = useState({ amount: 0, from: 'end' as 'end' | 'start' });
+  // El avance se pinta directo: la conversación no se vuelve a dibujar con cada movimiento del dedo.
+  const [side, setSide] = useState<'end' | 'start' | null>(null);
+  const [ready, setReady] = useState(false);
+  const mark = useRef<HTMLDivElement | null>(null);
+  const motion = useMotion((value) => mark.current?.style.setProperty('--pull', String(Math.min(1, Math.max(0, value)))), 0, .004);
   const latest = useRef(onToggle);
   latest.current = onToggle;
   useEffect(() => {
@@ -36,16 +41,16 @@ export function usePullToToggle(list: RefObject<HTMLDivElement>, enabled: boolea
       const before = amount;
       amount = Math.max(0, Math.min(1, (from === 'end' ? -dy - 12 : dy - 12) / REACH));
       if (before < 1 && amount === 1) workoutHaptics.tap();
-      if (before !== amount) setPull({ amount, from });
+      if (before !== amount) { setSide(from); setReady(amount === 1); motion.set(amount); }
     };
-    const up = () => { if (amount === 1) latest.current(); origin = null; from = null; amount = 0; setPull((current) => ({ ...current, amount: 0 })); };
+    const up = () => { if (amount === 1) latest.current(); origin = null; from = null; amount = 0; setReady(false); motion.to(0, 0, () => setSide(null)); };
     element.addEventListener('touchstart', down, { passive: true });
     element.addEventListener('touchmove', move, { passive: true });
     element.addEventListener('touchend', up);
     element.addEventListener('touchcancel', up);
     return () => { element.removeEventListener('touchstart', down); element.removeEventListener('touchmove', move); element.removeEventListener('touchend', up); element.removeEventListener('touchcancel', up); };
-  }, [list, enabled, onlyEnd]);
-  return { element: (on) => pull.amount > 0 && <div className={`chat-pull is-${pull.from}${pull.amount === 1 ? ' is-ready' : ''}`} style={{ '--pull': pull.amount } as CSSProperties} role="status"><span><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle cx="22" cy="22" r="19" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - pull.amount} /></svg><IonIcon icon={hourglassOutline} /></span><small>{pull.amount === 1 ? on ? 'Suelta para salir del chat temporal' : 'Suelta para el chat temporal' : on ? 'Sigue deslizando para salir del chat temporal' : 'Sigue deslizando para el chat temporal'}</small></div> };
+  }, [list, enabled, onlyEnd, motion]);
+  return { element: (on) => side && <div ref={(node) => { mark.current = node; node?.style.setProperty('--pull', String(Math.min(1, Math.max(0, motion.get())))); }} className={`chat-pull is-${side}${ready ? ' is-ready' : ''}`} role="status"><span><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle cx="22" cy="22" r="19" pathLength="1" strokeDasharray="1" /></svg><IonIcon icon={hourglassOutline} /></span><small>{ready ? on ? 'Suelta para salir del chat temporal' : 'Suelta para el chat temporal' : on ? 'Sigue deslizando para salir del chat temporal' : 'Sigue deslizando para el chat temporal'}</small></div> };
 }
 
 /** Vaciar el chat temporal: hay que deslizar hacia abajo y sostener. */
@@ -54,7 +59,8 @@ const STEADY = 44;
 const WARN_MS = 1_500;
 const CLEAR_MS = 5_000;
 export function useHoldToClear(list: RefObject<HTMLDivElement>, enabled: boolean, onClear: () => void): ReactNode {
-  const [held, setHeld] = useState(0);
+  /** Segundos que faltan; cero mientras no se sostiene. */
+  const [left, setLeft] = useState(0);
   const latest = useRef(onClear);
   latest.current = onClear;
   useEffect(() => {
@@ -65,13 +71,13 @@ export function useHoldToClear(list: RefObject<HTMLDivElement>, enabled: boolean
     let since = 0;
     let timer = 0;
     let beat = 0;
-    const stop = () => { window.clearInterval(timer); timer = 0; since = 0; beat = 0; setHeld(0); };
+    const stop = () => { window.clearInterval(timer); timer = 0; since = 0; beat = 0; setLeft(0); };
     const tick = () => {
       const time = performance.now() - since;
       if (time < WARN_MS) return;
       const second = Math.floor((time - WARN_MS) / 1_000) + 1;
-      if (second !== beat) { beat = second; workoutHaptics.tap(); }
-      if (time < CLEAR_MS) { setHeld(time); return; }
+      if (second !== beat && time < CLEAR_MS) { beat = second; workoutHaptics.tap(); }
+      if (time < CLEAR_MS) { setLeft(Math.ceil((CLEAR_MS - time) / 1_000)); return; }
       stop();
       from = null;
       workoutHaptics.set();
@@ -97,7 +103,6 @@ export function useHoldToClear(list: RefObject<HTMLDivElement>, enabled: boolean
     element.addEventListener('touchcancel', up);
     return () => { stop(); element.removeEventListener('touchstart', down); element.removeEventListener('touchmove', move); element.removeEventListener('touchend', up); element.removeEventListener('touchcancel', up); };
   }, [list, enabled]);
-  if (!held) return null;
-  const done = (held - WARN_MS) / (CLEAR_MS - WARN_MS);
-  return <div className="chat-wipe" style={{ '--done': done } as CSSProperties} role="status"><span><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" /><circle cx="60" cy="60" r="54" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - done} /></svg><b>{Math.ceil((CLEAR_MS - held) / 1_000)}</b></span><strong>Sigue así para vaciar el chat temporal</strong><small>Suelta para cancelar</small></div>;
+  if (!left) return null;
+  return <div className="chat-wipe" role="status"><span><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" /><circle cx="60" cy="60" r="54" pathLength="1" strokeDasharray="1" style={{ animationDuration: `${CLEAR_MS - WARN_MS}ms` }} /></svg><b>{left}</b></span><strong>Sigue así para vaciar el chat temporal</strong><small>Suelta para cancelar</small></div>;
 }

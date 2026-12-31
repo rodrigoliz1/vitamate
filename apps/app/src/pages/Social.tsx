@@ -18,6 +18,9 @@ import { MomentDoor, useMoments } from '../social/Moments';
 import { Retos } from '../social/Retos';
 import { errorText, InviteSheet, Sheet } from '../social/Sheets';
 import { CreateStudio, type ComposeStart, type CreateMode } from '../media/CreateStudio';
+import type { Picked } from '../media/pick';
+import { takeHandOff } from '../media/shared';
+import { readClip } from '../services/video';
 import { useEdgeCamera } from '../social/useEdgeCamera';
 import { clipOf } from '../media/MusicPicker';
 import { StoryRail, StoryViewer } from '../social/Stories';
@@ -41,6 +44,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   /** La cámara y en qué modo se abrió. */
   const [creating, setCreating] = useState<CreateMode | null>(null);
   const [start, setStart] = useState<ComposeStart | null>(null);
+  const [given, setGiven] = useState<Picked>();
   const [watching, setWatching] = useState<number | null>(null);
   const [music, setMusic] = useState<PostMusic | null>(null);
   const [telling, setTelling] = useState<SocialPost | null>(null);
@@ -121,13 +125,19 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const edge = useEdgeCamera(visible && !creating, Boolean(me), () => setCreating('story'));
   /** Primero se va la cámara: dos pantallas no la pueden usar a la vez. */
   const after = (next: () => void) => { setCreating(null); window.setTimeout(next, 340); };
-  // Desde otra pantalla se puede pedir la cámara en un modo.
+  // Desde otra pantalla se puede pedir la cámara en un modo, o llegar con algo ya elegido.
   useEffect(() => {
     const asked = location.pathname === '/social' ? new URLSearchParams(location.search).get('crear') : null;
     if (!visible || !me || !asked) return;
     router.push('/social', 'none', 'replace');
-    if (['post', 'story', 'collage', 'reel'].includes(asked)) setCreating(asked as CreateMode);
-  }, [visible, me, location.pathname, location.search, router]);
+    if (!['post', 'story', 'collage', 'reel'].includes(asked)) return;
+    const items = new URLSearchParams(location.search).has('compartido') ? takeHandOff() : [];
+    if (!items.length || asked === 'story') { setGiven(items[0]); setCreating(asked as CreateMode); return; }
+    const photos = items.filter(({ kind }) => kind === 'photo').slice(0, 4);
+    const compose = (next: ComposeStart) => { setStart(next); setComposing(true); };
+    if (photos.length) compose({ reel: false, sources: photos.map(({ url }) => url) });
+    else void readClip(items[0]).then((clip) => compose({ reel: asked === 'reel', clip }), (reason: Error) => say(reason.message));
+  }, [visible, me, location.pathname, location.search, router, say]);
 
   return <IonPage className="app-page"><IonContent fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void Promise.all([refresh(), reloadFeed(), reloadStories(), reloadMoments(), reloadLive()]).finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
@@ -157,7 +167,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
 
   {me && <>
     <Sheet open={composing} onClose={() => { setComposing(false); setMusic(null); setDraft(''); setStart(null); }}><PostComposer reel={start?.reel} start={start} initialBody={draft} initialMusic={music} me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onKept={() => { setComposing(false); say('Guardamos tu borrador por 7 días.'); }} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say(post.video && start?.reel ? 'Tu reel ya se ve.' : 'Publicado.'); }} /></Sheet>
-    <IonModal className="full-modal" isOpen={creating !== null} enterAnimation={edge.enter} leaveAnimation={edge.leave} onDidDismiss={() => { setCreating(null); setTelling(null); if (!composing) setMusic(null); }}>{creating && <CreateStudio owner={me.id} mode={creating} music={music} post={telling} friends={overview?.friends ?? []} choices={choices} onClose={() => setCreating(null)}
+    <IonModal className="full-modal" isOpen={creating !== null} enterAnimation={edge.enter} leaveAnimation={edge.leave} onDidDismiss={() => { setCreating(null); setTelling(null); setGiven(undefined); if (!composing) setMusic(null); }}>{creating && <CreateStudio owner={me.id} mode={creating} music={music} given={given} post={telling} friends={overview?.friends ?? []} choices={choices} onClose={() => setCreating(null)}
       onStory={() => { setCreating(null); void reloadStories(); say('Tu historia ya se ve.'); }} onKept={() => { setCreating(null); say('Guardamos tu borrador por 7 días.'); }} onCompose={(next) => after(() => { setStart(next); setComposing(true); })} onLive={() => after(() => void openStudio(say))} onMoment={() => after(() => router.push('/social/momentos'))} />}</IonModal>
     <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); setTarget(undefined); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} storyId={target} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
     <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {

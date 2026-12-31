@@ -1,0 +1,51 @@
+/* Galería propia: sobre cualquier pantalla, con el tema de la app. */
+.gallery { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; overflow: clip; padding-top: var(--safe-top); color: var(--vita-ink); background: var(--vita-cream); -webkit-user-select: none; user-select: none; }
+.gallery > header { display: grid; flex: 0 0 auto; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; min-height: 52px; padding: 4px 10px; }
+.gallery-title { display: flex; align-items: center; justify-self: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 0 12px; border: 0; color: var(--vita-ink); background: none; font-size: 1.0625rem; font-weight: 650; }
+.gallery-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gallery-title ion-icon { flex: 0 0 auto; transition: transform 240ms var(--glide); }
+.gallery-title.is-open ion-icon { transform: rotate(180deg); }
+.gallery-kinds { display: flex; flex: 0 0 auto; justify-content: center; gap: 6px; padding: 0 12px 10px; }
+.gallery-kinds button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 18px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 600; transition: background-color 160ms, color 160ms, transform var(--press); }
+.gallery-kinds button:active { transform: scale(.96); }
+.gallery-kinds button[aria-selected='true'] { color: var(--vita-cream); background: var(--vita-ink); }
+.gallery-limited { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; padding: 4px 16px 8px; color: var(--vita-muted); font-size: .875rem; }
+.gallery-limited span { flex: 1 1 180px; }
+.gallery-limited button { min-height: 40px; padding: 0; border: 0; color: var(--accent-text); background: none; font-weight: 650; }
+.gallery-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.gallery-grid { position: relative; margin-bottom: calc(var(--safe-bottom) + 84px); contain: layout style; }
+.gallery-grid > button { position: absolute; top: 0; left: 0; display: block; padding: 1px; border: 0; background: none; contain: strict; }
+.gallery-grid > button > span { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: var(--fill); }
+.gallery-grid img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 200ms var(--glide); }
+.gallery-grid .is-on img { transform: scale(.88); border-radius: 10px; }
+.gallery-grid small { position: absolute; right: 6px; bottom: 5px; color: white; font-size: .75rem; font-weight: 650; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0, 0, 0, .85); }
+.gallery-grid i { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid white; border-radius: 50%; color: #101214; background: rgba(0, 0, 0, .22); font-size: .8125rem; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gallery-grid .is-on i { border-color: var(--brand-lime); background: var(--brand-lime); }
+.gallery-empty { display: grid; flex: 1; place-items: center; place-content: center; gap: 10px; min-height: 60%; padding: 24px 32px; text-align: center; }
+.gallery-empty > ion-icon { color: var(--vita-muted); font-size: 2.5rem; }
+.gallery-empty h2 { margin: 0; font-size: 1.25rem; } .gallery-empty p { max-width: 320px; margin: 0 0 8px; color: var(--vita-muted); line-height: 1.45; }
+.gallery-albums { position: absolute; z-index: 3; top: calc(var(--safe-top) + 52px); right: 0; bottom: 0; left: 0; visibility: hidden; overflow-y: auto; overscroll-behavior: contain; background: var(--vita-cream); opacity: 0; transform: translateY(-14px); transition: opacity 180ms, transform 260ms var(--glide), visibility 0s 260ms; }
+.gallery-albums.is-open { visibility: visible; opacity: 1; transform: none; transition: opacity 180ms, transform 260ms var(--glide); }
+.gallery-albums ul { margin: 0; padding: 4px 16px calc(var(--safe-bottom) + 20px); list-style: none; }
+.gallery-albums button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 6px 0; border: 0; color: var(--vita-ink); background: none; text-align: left; }
+.gallery-albums button > span:first-child { flex: 0 0 64px; height: 64px; overflow: hidden; border-radius: 12px; background: var(--fill); }
+.gallery-albums img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gallery-albums button > span:last-child { display: grid; gap: 2px; min-width: 0; } .gallery-albums strong { overflow: hidden; font-size: 1rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .gallery-albums small { color: var(--vita-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.gallery-albums [aria-pressed='true'] strong { color: var(--accent-text); }
+.gallery > footer { position: absolute; z-index: 2; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px calc(var(--safe-bottom) + 12px); border-top: .5px solid var(--vita-line); background: var(--vita-cream); font-weight: 600; transform: translateY(110%); transition: transform 280ms var(--glide); }
+.gallery > footer.is-on { transform: none; }
+.gallery > footer .pill-button { min-width: 112px; min-height: 48px; }
+.gallery-error { position: absolute; z-index: 4; bottom: calc(var(--safe-bottom) + 92px); left: 50%; width: max-content; max-width: calc(100% - 48px); margin: 0; padding: 10px 16px; border-radius: 18px; color: white; background: rgba(28, 31, 33, .92); font-size: .9375rem; text-align: center; transform: translateX(-50%); }
+.gallery-wait { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; color: white; background: rgba(0, 0, 0, .34); animation: fade 160ms 200ms both; }
+
+/* Lo que llega de Fotos con Compartir */
+.shared-strip { display: flex; gap: 8px; margin: 0 -4px 16px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+.shared-strip > * { flex: 0 0 auto; width: 96px; height: 128px; border-radius: 16px; background: var(--fill); object-fit: cover; }
+.shared-doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin-bottom: 18px; }
+.shared-doors button { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 84px; padding: 8px 4px; border: 0; border-radius: 20px; color: var(--vita-ink); background: var(--fill); font-size: .8125rem; font-weight: 600; transition: transform var(--press); }
+.shared-doors button:active { transform: scale(.96); }
+.shared-doors ion-icon { color: var(--accent-text); font-size: 1.625rem; }
+
+/* La última foto, en el botón de la galería */
+button.media-round:has(> img) { overflow: hidden; padding: 0; border-radius: 13px; }
+.media-round > img { width: 100%; height: 100%; border: 2px solid rgba(255, 255, 255, .85); border-radius: inherit; object-fit: cover; }

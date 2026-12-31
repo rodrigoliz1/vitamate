@@ -21,6 +21,9 @@ import { RecordBar, VoicePlayer } from '../media/VoiceNote';
 import { useVoiceNote, type Recording } from '../media/voice';
 import { plainFetch } from '../services/video';
 import { PhotoViewer } from '../media/Zoom';
+import { openPath } from '../services/navigate';
+import type { Picked } from '../media/pick';
+import { takeHandOff } from '../media/shared';
 import { VitaSticker } from '../stickers/art';
 import { keepSticker } from '../stickers/library';
 import { StickerPanel, type StickerPick } from '../stickers/Panel';
@@ -134,7 +137,15 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const [options, setOptions] = useState(false);
   const [stickers, setStickers] = useState(false);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
-  const [camera, setCamera] = useState(false);
+  /** Abierta con lo que ya se eligió; vacía, con la cámara. */
+  const [camera, setCamera] = useState<Picked[] | null>(null);
+  const place = useLocation();
+  useEffect(() => {
+    if (place.pathname !== `/social/mensajes/${id}` || !new URLSearchParams(place.search).has('compartido')) return;
+    const items = takeHandOff();
+    if (items.length) setCamera(items);
+    openPath(`/social/mensajes/${id}`, true);
+  }, [place.pathname, place.search, id]);
   const [film, setFilm] = useState<ChatMessage | null>(null);
   const [photo, setPhoto] = useState<{ list: string[]; index: number } | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
@@ -227,7 +238,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
     setReply(null);
     void deliver({ message, previews: images, voice, film: shot, ...(sticker && 'image' in sticker ? { sticker: sticker.image } : {}), state: 'sending', draft: { ...(sticker && 'id' in sticker ? { sticker: { id: sticker.id } } : {}), id: key, body, replyTo: message.replyTo?.id ?? null, ref: null, ...(message.replyTo ? { quote: { body: message.replyTo.body.slice(0, 140), photo: message.replyTo.hasPhoto, voice: message.replyTo.hasVoice, video: message.replyTo.hasVideo, sticker: message.replyTo.hasSticker } } : {}), ...(single ? { once: true } : {}), ...(temporary ? { temporary } : {}) } });
   };
-  const sendMedia = ({ photos, film: shot, body, once: single }: ChatMedia) => { setCamera(false); compose({ body, images: shot ? [shot.cover] : photos, film: shot, single }); if (text) clearField(false); };
+  const sendMedia = ({ photos, film: shot, body, once: single }: ChatMedia) => { setCamera(null); compose({ body, images: shot ? [shot.cover] : photos, film: shot, single }); if (text) clearField(false); };
   const saveSticker = async (message: ChatMessage) => { try { if (!message.sticker?.image) return; await keepSticker(me, await (await plainFetch(await openRef(message.sticker.image))).blob()); say('Guardado en tus stickers.'); } catch (reason) { say(errorText(reason)); } };
   const voice = useVoiceNote({ limit: VOICE_SECONDS, onDone: (recording) => compose({ voice: recording }), onError: say });
   const clearField = (focus = true) => { setText(''); if (field.current) { field.current.style.height = 'auto'; if (focus) field.current.focus(); } };
@@ -332,7 +343,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
     {canWrite ? voice.recording ? <div className="chat-composer"><RecordBar voice={voice} /></div> : <form className="chat-composer" onSubmit={submit}>
       {editing ? <div className="chat-reply"><span><strong>Editar mensaje</strong><small translate="no">{editing.body}</small></span><button type="button" aria-label="Dejar de editar" onClick={() => { setEditing(null); clearField(); }}><IonIcon icon={closeOutline} /></button></div>
         : reply && <div className="chat-reply"><span><strong translate="no">{reply.mine ? translate('Tú') : reply.from?.name ?? person?.name}</strong><small translate="no">{isWritten(reply) ? reply.body : translate(preview(reply))}</small></span><button type="button" aria-label="Quitar respuesta" onClick={() => setReply(null)}><IonIcon icon={closeOutline} /></button></div>}
-      <span className="chat-tools"><button type="button" className="chat-tool" aria-label="Cámara y fotos" disabled={Boolean(editing)} onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCamera(true); }}><IonIcon icon={cameraOutline} /></button>
+      <span className="chat-tools"><button type="button" className="chat-tool" aria-label="Cámara y fotos" disabled={Boolean(editing)} onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCamera([]); }}><IonIcon icon={cameraOutline} /></button>
       {canFade && !temporary && !text && !editing && <button type="button" className="chat-tool" aria-label="Registrar ejercicio juntos" onClick={() => setMoving('new')}><IonIcon icon={fitnessOutline} /></button>}</span>
       <div className="chat-field"><textarea ref={field} rows={1} maxLength={2_000} value={text} aria-label="Escribe un mensaje" placeholder={temporary ? 'Mensaje temporal' : 'Mensaje'} onChange={(event) => { setText(event.target.value); if (event.target.value) channel.current?.typing(); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} onKeyDown={(event) => { if (event.key === 'Escape' && editing) { setEditing(null); clearField(); } }} />{!text && !editing && <button type="button" className="chat-sticker" aria-label="Stickers" onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setStickers(true); }}><StickerIcon /></button>}</div>
       {text.trim() || editing ? <button type="submit" className={`chat-send${text.trim() ? ' is-ready' : ''}`} aria-label={editing ? 'Guardar cambios' : 'Enviar'} disabled={!text.trim()} onPointerDown={(event) => event.preventDefault()}><IonIcon icon={editing ? checkmark : arrowUp} /></button>
@@ -341,7 +352,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   </main></IonContent>
     {menu && <MessageMenu message={menu.message} card={cardFor(menu.message)} box={menu.box} group={isGroup} canWrite={canWrite} onEdit={() => { edit(menu.message); setMenu(null); }} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
       onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onForward={() => { const { message } = menu; setMenu(null); setForwarding(message); }} onKeep={() => { void saveSticker(menu.message); setMenu(null); }} onDelete={() => { void remove(menu.message); setMenu(null); }} onReport={() => { setReporting(menu.message); setMenu(null); }} />}
-    <ChatCamera open={camera} name={person?.name ?? ''} canOnce={!isGroup} caption={text} onClose={() => setCamera(false)} onSend={sendMedia} />
+    <ChatCamera open={camera !== null} items={camera ?? undefined} name={person?.name ?? ''} canOnce={!isGroup} caption={text} onClose={() => setCamera(null)} onSend={sendMedia} />
     <Sheet open={stickers} onClose={() => setStickers(false)}><StickerPanel owner={me} onClose={() => setStickers(false)} onPick={(sticker) => { setStickers(false); compose({ sticker }); }} /></Sheet>
     <Sheet open={Boolean(forwarding)} onClose={() => setForwarding(null)}>{forwarding && <ForwardSheet message={forwarding} friends={social.overview?.friends ?? []} onClose={() => setForwarding(null)} onDone={(text) => { setForwarding(null); say(text); void refresh(); }} />}</Sheet>
     <Sheet open={moving !== null} onClose={() => setMoving(null)}>{moving === 'new' ? person && <ActivityForm weightKg={training.weightKg} friends={[person]} initialFriend={id} onClose={() => setMoving(null)} onSave={(activity, count) => { training.add(activity); setMoving(null); say(count ? 'Guardado en tu historial y enviado.' : 'Guardado en tu historial.'); void refresh(); }} />

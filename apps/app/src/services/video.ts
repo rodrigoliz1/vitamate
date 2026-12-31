@@ -3,12 +3,10 @@ import { STORY_SECONDS } from '@vitamate/domain';
 import { networkApi } from './network';
 
 interface VideoToolsPlugin {
-  recent(options: { ask?: boolean; limit?: number }): Promise<{ state: 'ok' | 'ask' | 'denied'; items: RecentItem[] }>; openRecent(options: { id: string }): Promise<{ path: string }>;
+  openRecent(options: { id: string }): Promise<{ path: string }>;
   trim(options: { path: string; start: number; duration: number; muted: boolean }): Promise<{ path: string }>; append(options: { path?: string; data: string }): Promise<{ path: string }>; discard(options: { path: string }): Promise<void>;
   savePhoto(options: { data: string }): Promise<void>;
   saveVideo(options: { path: string; start: number; duration: number; muted: boolean; flip: boolean; x: number; y: number; scale: number; rotation: number; colors: [string, string]; matrix?: number[]; overlay?: string; music?: { url: string; start: number } }): Promise<void> }
-/** Lo último del carrete. `ask`: todavía no se ha pedido permiso. */
-export interface RecentItem { id: string; thumb: string; video: boolean; seconds: number }
 export const VideoTools = registerPlugin<VideoToolsPlugin>('VideoTools');
 const MAX_BYTES = 45_000_000;
 export interface VideoClip { url: string; path?: string; file?: Blob; width: number; height: number; duration: number; flip?: boolean; /** Ampliación con la que se grabó, si la cámara no la aplicó. */ zoom?: number }

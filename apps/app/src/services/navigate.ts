@@ -8,3 +8,14 @@ export function openPath(path: string, replace = false): void {
   window.history.replaceState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
+
+/** Cierra las hojas abiertas para que no tapen el destino. `keep`: la que se cierra por su cuenta. */
+export function closeSheets(keep?: string): void {
+  for (const sheet of document.querySelectorAll<HTMLIonModalElement>('ion-modal.show-modal')) if (!keep || !sheet.querySelector(keep)) { sheet.animated = false; void sheet.dismiss(); }
+}
+
+/** Un enlace o un aviso llevó a otra pantalla. */
+export function visit(path: string): void {
+  if (`${window.location.pathname}${window.location.search}` !== path) closeSheets();
+  openPath(path);
+}

@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { registerPushDevice, removePushDevice } from './api';
-import { openPath } from './navigate';
+import { visit } from './navigate';
 
 let configuredForUser: string | null = null;
 let deviceToken: string | null = null;
@@ -38,7 +38,7 @@ export async function enableRemoteNotifications(userId: string): Promise<'regist
   });
   await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
     const path = typeof notification.data?.path === 'string' && /^\/[a-z]/.test(notification.data.path) ? notification.data.path : '/hoy';
-    openPath(path);
+    visit(path);
   });
   await PushNotifications.register();
   return 'registered';
