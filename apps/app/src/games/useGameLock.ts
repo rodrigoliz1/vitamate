@@ -15,15 +15,15 @@ function hold(by: 1 | -1): void {
  * Con la partida abierta sólo se sale con el botón «Salir»: ni el gesto desde la orilla ni el botón de regresar del navegador la cierran.
  * `free` la suelta justo antes de irse.
  */
-export function useGameLock(playing: boolean, turns: boolean, dark = false): { asking: boolean; ask(): void; stay(): void; free(): void } {
+export function useGameLock(playing: boolean, wide: boolean, dark = false): { asking: boolean; ask(): void; stay(): void; free(): void } {
   const history = useHistory();
   const [visible, setVisible] = useState(true);
   const [asking, setAsking] = useState(false);
   const loose = useRef<() => void>(() => undefined);
   useIonViewWillEnter(() => setVisible(true));
   useIonViewWillLeave(() => setVisible(false));
-  // Mientras se ve el resultado la mesa sigue girada; se endereza al salir de la pantalla.
-  useEffect(() => { if (!visible) return undefined; enterGame(turns); return leaveGame; }, [visible, turns]);
+  // Mientras se ve el resultado la mesa sigue acostada; se endereza al salir de la pantalla.
+  useEffect(() => { if (!visible) return undefined; enterGame(wide); return leaveGame; }, [visible, wide]);
   useEffect(() => { if (!visible || !dark) return undefined; setDarkScreen(true); return () => setDarkScreen(false); }, [visible, dark]);
   const on = playing && visible;
   useEffect(() => {

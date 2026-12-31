@@ -27,6 +27,7 @@ export * from './poker.js';
 export * from './sudoku.js';
 export * from './crossword.js';
 export * from './rewards.js';
+export * from './show.js';
 
 export interface GameStates { chess: ChessState; checkers: CheckersState; stars: StarsState; line: LineState; domino: DominoState; cards: CardsState; blackjack: BlackjackState; poker: PokerState }
 export interface GameMoves { chess: ChessMove; checkers: CheckersMove; stars: StarsMove; line: LineMove; domino: DominoMove; cards: CardsMove; blackjack: BlackjackMove; poker: PokerMove }
@@ -90,9 +91,22 @@ export interface GameHome { stats: GameStats; matches: GameMatch[] }
 /** Horas sin jugar para poder dar por ganada una partida de dos, y segundos para que un bot juegue un turno en una mesa grande. */
 export const CLAIM_HOURS = 48;
 export const ASSIST_SECONDS = 60;
+/** En las mesas, a quien ya se fue se le espera menos. */
+export const ABSENT_SECONDS = 10;
 /** VITACOINS con las que se puede sentar alguien a una mesa, y cuántas mesas al día. */
 export const STAKES = [50, 100, 250, 500] as const;
 export const COIN_TABLES_A_DAY = 10;
+/**
+ * El bote de una partida apostada: lo que pusieron todas las personas, también las que se fueron. Se lo lleva quien gana;
+ * si nadie gana, o ganó quien ya no está, se reparte entre quienes siguen. Nunca se pierde ni aparece una ficha.
+ */
+export function potShares(stake: number, seats: Array<Pick<MatchSeat, 'seat' | 'person' | 'status'>>, end: GameEnd): Record<number, number> {
+  const pot = stake * seats.filter(({ person }) => person).length;
+  const here = seats.filter(({ person, status }) => person && status === 'joined').map(({ seat }) => seat);
+  const won = here.filter((seat) => end.winners.includes(seat));
+  const takers = won.length ? won : here;
+  return Object.fromEntries(takers.map((seat, index) => [seat, Math.floor(pot / takers.length) + (index < pot % takers.length ? 1 : 0)]));
+}
 
 /** El reto del día es el mismo para todas las personas. */
 export const dailySeed = (game: Puzzle, day: string): number => seedOf(`${game}:${day}`);

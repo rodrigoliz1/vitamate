@@ -24,7 +24,7 @@ export const COIN_WAYS: Array<{ reason: keyof typeof COINS; name: string; text: 
   { reason: 'streak', name: 'Siete días seguidos', text: 'Cada vez que completas siete' },
   { reason: 'chess', name: 'Lección de ajedrez', text: 'La primera vez que la terminas' },
 ];
-export const COIN_NAMES: Record<CoinReason, string> = { welcome: 'Bienvenida', visit: 'Abriste VITAMATE', meal: 'Comida registrada', workout: 'Entrenamiento terminado', sleep: 'Sueño registrado', weight: 'Peso registrado', puzzle: 'Reto del día resuelto', week: 'Semana activa', streak: 'Siete días seguidos', chess: 'Lección de ajedrez', table_in: 'Entrada a una mesa', table_out: 'Fichas al levantarte de la mesa', table_back: 'Entrada devuelta' };
+export const COIN_NAMES: Record<CoinReason, string> = { welcome: 'Bienvenida', visit: 'Abriste VITAMATE', meal: 'Comida registrada', workout: 'Entrenamiento terminado', sleep: 'Sueño registrado', weight: 'Peso registrado', puzzle: 'Reto del día resuelto', week: 'Semana activa', streak: 'Siete días seguidos', chess: 'Lección de ajedrez', table_in: 'Entrada a una partida', table_out: 'Lo que te llevaste de una partida', table_back: 'Entrada devuelta' };
 
 /** Lunes de la semana de ese día. */
 export const weekStartOf = (day: string): string => { const date = new Date(`${day}T12:00:00Z`); date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7); return date.toISOString().slice(0, 10); };

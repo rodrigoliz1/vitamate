@@ -9,7 +9,7 @@ export const GAME_NAMES: Record<GameId, string> = { chess: 'Ajedrez', checkers: 
 export type Skill = 1 | 2 | 3;
 export const SKILL_NAMES: Record<Skill, string> = { 1: 'Fácil', 2: 'Medio', 3: 'Difícil' };
 /** Lugares en la mesa, contando a quien juega: uno contra uno, o hasta cuatro rivales. */
-export const SEATS: Record<BoardGame, { min: number; max: number }> = { chess: { min: 2, max: 2 }, checkers: { min: 2, max: 2 }, stars: { min: 2, max: 2 }, line: { min: 2, max: 2 }, domino: { min: 2, max: 5 }, cards: { min: 2, max: 5 }, blackjack: { min: 1, max: 5 }, poker: { min: 2, max: 5 } };
+export const SEATS: Record<BoardGame, { min: number; max: number }> = { chess: { min: 2, max: 2 }, checkers: { min: 2, max: 2 }, stars: { min: 2, max: 2 }, line: { min: 2, max: 2 }, domino: { min: 2, max: 5 }, cards: { min: 2, max: 5 }, blackjack: { min: 1, max: 5 }, poker: { min: 2, max: 7 } };
 /** Mesas con fichas, donde las cartas las reparte VITAMATE. */
 export const TABLE_GAMES = ['blackjack', 'poker'] as const;
 export type TableGame = typeof TABLE_GAMES[number];
@@ -33,6 +33,16 @@ export interface Engine<S, M> {
   /** Lo que puede ver ese lugar: las manos y el mazo ajenos no salen del servidor. */
   view(state: S, seat: number): S;
   bot(state: S, level: Skill, random: () => number): M;
+}
+
+/**
+ * Lo que fue pasando en la mesa, en orden y numerado. Una sola jugada puede abrir cartas, pagar y repartir de nuevo:
+ * la pantalla lo cuenta paso por paso, y si se perdió algo sabe exactamente dónde iba.
+ */
+export type Told<E> = E & { n: number };
+export function tell<E extends object, S extends { trail?: Array<Told<E>>; told?: number }>(state: S, ...events: E[]): S {
+  let told = state.told ?? 0;
+  return { ...state, trail: [...state.trail ?? [], ...events.map((event) => ({ ...event, n: told += 1 }))], told };
 }
 
 /** Azar repetible: la misma semilla da siempre la misma partida. */

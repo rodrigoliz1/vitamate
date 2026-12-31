@@ -31,7 +31,7 @@ export function MatchRow({ match }: { match: GameMatch }) {
   const names = others.map((seat) => seat.person?.name ?? 'VITAMATE').join(', ');
   const [text, hot] = match.status === 'waiting' ? mine?.status === 'invited' ? ['Te invitaron a jugar', true] : ['Esperando a que entren', false]
     : match.status === 'done' ? [match.result?.winners.includes(match.mine ?? -1) ? 'Ganaste' : match.result?.winners.length ? 'Terminó' : 'Empate', false] : match.turn === match.mine ? ['Es tu turno', true] : ['Esperando su jugada', false];
-  return <Link to={`/juegos/partida/${match.id}`} className={`match-row${hot ? ' is-hot' : ''}`}><GameCover game={match.game} /><span><strong>{GAME_NAMES[match.game]}</strong><small translate="no">{names}</small><em>{text}</em></span><i className="match-faces" aria-hidden="true">{others.slice(0, 3).map((seat) => seat.person ? <Avatar key={seat.seat} person={seat.person} size={30} /> : null)}</i><IonIcon icon={chevronForward} aria-hidden="true" /></Link>;
+  return <Link to={`/juegos/partida/${match.id}`} className={`match-row${hot ? ' is-hot' : ''}`}><GameCover game={match.game} /><span><strong>{GAME_NAMES[match.game]}</strong><small translate="no">{names}</small><em>{text}</em></span>{match.stake ? <b className="match-stake" aria-label={t`${match.stake} VITACOINS`}><Coin />{match.stake}</b> : null}<i className="match-faces" aria-hidden="true">{others.slice(0, 3).map((seat) => seat.person ? <Avatar key={seat.seat} person={seat.person} size={30} /> : null)}</i><IonIcon icon={chevronForward} aria-hidden="true" /></Link>;
 }
 
 export function LevelCard({ stats }: { stats: GameStats }) {
@@ -79,7 +79,7 @@ export function GamesPage({ social }: { social: SocialState }) {
     <CoinBanner />
     {open.length > 0 && <section className="game-section"><h2>Tus partidas</h2><div className="match-list">{[...open].sort((a, b) => Number(mine(b)) - Number(mine(a))).map((match) => <MatchRow key={match.id} match={match} />)}</div></section>}
     <section className="game-section"><h2>Reto del día</h2><p className="game-note">El mismo para todas las personas. Compara tu tiempo.</p><div className="daily-doors">{PUZZLES.map((game) => <DailyDoor key={game} game={game} stats={data?.stats ?? null} user={social.userId ?? ''} busy={daily.busy} onOpen={() => void daily.open(game)} />)}</div></section>
-    <section className="game-section"><h2>Elige un juego</h2><div className="game-grid">{GAME_IDS.filter((game) => canSee(game, tables)).map((game) => { const tally = data?.stats.tallies.find((item) => item.game === game); return <Link key={game} to={`/juegos/${game}`} className={`game-tile is-${game}`}><GameCover game={game} /><strong>{GAME_NAMES[game]}</strong><small>{HOOKS[game]}</small>{tally ? <em>{tally.wins === 1 ? '1 victoria' : t`${tally.wins} victorias`}</em> : <em>{isBoardGame(game) ? game === 'blackjack' ? 'De 1 a 5' : SEATS[game].max > 2 ? 'De 2 a 5' : 'Uno contra uno' : 'En solitario'}</em>}</Link>; })}</div></section>
+    <section className="game-section"><h2>Elige un juego</h2><div className="game-grid">{GAME_IDS.filter((game) => canSee(game, tables)).map((game) => { const tally = data?.stats.tallies.find((item) => item.game === game); return <Link key={game} to={`/juegos/${game}`} className={`game-tile is-${game}`}><GameCover game={game} /><strong>{GAME_NAMES[game]}</strong><small>{HOOKS[game]}</small>{tally ? <em>{tally.wins === 1 ? '1 victoria' : t`${tally.wins} victorias`}</em> : <em>{isBoardGame(game) ? game === 'blackjack' ? 'De 1 a 5' : game === 'poker' ? 'De 2 a 7' : SEATS[game].max > 2 ? 'De 2 a 5' : 'Uno contra uno' : 'En solitario'}</em>}</Link>; })}</div></section>
     {data && <FriendsBoard game={null} />}
     {data && <section className="game-section"><h2>Reconocimientos</h2><p className="game-note">{t`${list.filter(({ have, need }) => have >= need).length} de ${list.length} conseguidos`}</p><ul className="medal-grid">{[...list].sort((a, b) => b.have / b.need - a.have / a.need).map((trophy) => <li key={trophy.id}><GameMedal trophy={trophy} /><strong>{trophy.name}</strong><small>{trophy.text}</small>{trophy.have < trophy.need && <em>{`${trophy.have}/${trophy.need}`}</em>}</li>)}</ul></section>}
     {recent.length > 0 && <section className="game-section"><h2>Recientes</h2><div className="match-list">{recent.map((match) => <MatchRow key={match.id} match={match} />)}</div></section>}
@@ -91,6 +91,7 @@ function InviteSheet({ game, friends, onClose, onMade }: { game: BoardGame; frie
   const [people, setPeople] = useState<string[]>([]);
   const [bots, setBots] = useState(0);
   const chips = isTableGame(game);
+  const { tables } = useCoins();
   const [goal, setGoal] = useState(chips ? 10 : 0);
   const [stake, setStake] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -101,19 +102,26 @@ function InviteSheet({ game, friends, onClose, onMade }: { game: BoardGame; frie
   const toggle = (person: string) => { const next = people.includes(person) ? people.filter((item) => item !== person) : room === 1 ? [person] : people.length < room ? [...people, person] : people; setPeople(next); setBots((now) => Math.min(now, room - next.length)); };
   return <SheetFrame title={room > 1 ? t`Invita hasta ${room} amistades` : 'Elige con quién'} onClose={onClose}>
     {friends.length ? <div className="invite-list">{friends.map((friend) => <button type="button" key={friend.id} aria-pressed={people.includes(friend.id)} disabled={!people.includes(friend.id) && spare <= 0 && room > 1} onClick={() => toggle(friend.id)}><Avatar person={friend} size={44} /><span><strong translate="no">{friend.name}</strong><small translate="no">@{friend.username}</small></span><i /></button>)}</div> : <p className="game-note">Todavía no tienes amistades aquí. Agrégalas desde Social para invitarlas.</p>}
-    {room > 1 && game !== 'blackjack' && people.length > 0 && <><h3>{game === 'poker' ? 'Lugares para VitaBots' : 'Lugares para VITAMATE'}</h3><Segments<string> label="Lugares para VITAMATE" value={String(bots)} onChange={(value) => setBots(Number(value))} options={Array.from({ length: Math.min(3, spare) + 1 }, (_, index) => ({ value: String(index), label: index ? String(index) : 'Ninguno' }))} /></>}
+    {tables && <StakePicker game={game} value={stake} people={1 + people.length} onChange={setStake} />}
+    {room > 1 && game !== 'blackjack' && people.length > 0 && (chips || !stake) && <><h3>{game === 'poker' ? 'Lugares para VitaBots' : 'Lugares para VITAMATE'}</h3><Segments<string> label="Lugares para VITAMATE" value={String(bots)} onChange={(value) => setBots(Number(value))} options={Array.from({ length: Math.min(game === 'poker' ? 5 : 3, spare) + 1 }, (_, index) => ({ value: String(index), label: index ? String(index) : 'Ninguno' }))} /></>}
     {(game === 'domino' || game === 'cards') && <><h3>¿Hasta dónde?</h3><GoalPicker game={game} value={goal} onChange={setGoal} /></>}
-    {chips && <><h3>Manos</h3><HandsPicker value={goal} onChange={setGoal} /><h3>¿Con qué se juega?</h3><StakePicker value={stake} onChange={setStake} />{stake > 0 && <p className="game-note" style={{ margin: '4px 0 0' }}>Cada persona pone lo mismo al aceptar.</p>}</>}
+    {chips && <><h3>Manos</h3><HandsPicker value={goal} onChange={setGoal} /></>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button type="button" className="pill-button is-primary is-wide" disabled={!people.length || busy} onClick={() => { setBusy(true); setError(''); void gamesApi.invite({ id, game, people, bots, level: 2, goal, stake }).then((match) => { if (stake) void syncCoins(true); onMade(match.id); }, (reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : 'Invitar'}</button>
+    <button type="button" className="pill-button is-primary is-wide" disabled={!people.length || busy} onClick={() => { setBusy(true); setError(''); void gamesApi.invite({ id, game, people, bots: stake && !chips ? 0 : bots, level: 2, goal, stake }).then((match) => { if (stake) void syncCoins(true); onMade(match.id); }, (reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : stake ? t`Invitar y poner ${stake}` : 'Invitar'}</button>
   </SheetFrame>;
 }
-/** Con qué se juega: fichas de prueba iguales para todos, o VITACOINS. */
-function StakePicker({ value, onChange }: { value: number; onChange(value: number): void }) {
+/** Juego simple, o con VITACOINS de entrada. `people` son quienes ponen: con ellas se arma el bote. */
+function StakePicker({ game, value, people = 0, onChange }: { game: BoardGame; value: number; people?: number; onChange(value: number): void }) {
   const { home } = useCoins();
+  const [open, setOpen] = useState(value > 0);
+  const chips = isTableGame(game);
   const full = (home?.tables ?? 0) >= COIN_TABLES_A_DAY;
-  return <><div className="stake-grid" role="group" aria-label="Con qué se juega"><button type="button" className="is-trial" aria-pressed={!value} onClick={() => onChange(0)}>De prueba<small>{t`${TRIAL_CHIPS.toLocaleString('es-MX')} fichas para cada quien`}</small></button>{STAKES.map((stake) => <button key={stake} type="button" aria-pressed={value === stake} disabled={!home || full || home.balance < stake} aria-label={t`${stake} VITACOINS`} onClick={() => onChange(stake)}><Coin />{stake}</button>)}</div>
-    <p className="game-note" style={{ margin: '8px 0 0' }}>{full ? 'Ya abriste diez mesas con VITACOINS hoy. Mañana hay más.' : home ? t`Tienes ${home.balance} VITACOINS. Se ganan cuidándote.` : ''}</p></>;
+  const can = (stake: number) => Boolean(home) && !full && home!.balance >= stake;
+  return <><h3>¿Cómo quieres jugar?</h3><Segments<'simple' | 'coins'> label="Cómo quieres jugar" value={open ? 'coins' : 'simple'} onChange={(next) => { setOpen(next === 'coins'); onChange(next === 'coins' && can(STAKES[0]) ? STAKES[0] : 0); }} options={[{ value: 'simple', label: 'Juego simple' }, { value: 'coins', label: 'Apostar VITACOINS' }]} />
+    {open ? <><div className="stake-grid" role="group" aria-label="Cuánto pone cada quien">{STAKES.map((stake) => <button key={stake} type="button" aria-pressed={value === stake} disabled={!can(stake)} aria-label={t`${stake} VITACOINS`} onClick={() => onChange(stake)}><Coin />{stake}</button>)}</div>
+      {value > 0 && people > 1 && !chips && <p className="stake-pot"><Coin /><span>{t`Bote: ${value * people} VITACOINS`}</span><small>Se lo lleva quien gane. Si empatan, cada quien recupera lo suyo.</small></p>}
+      <p className="game-note" style={{ margin: '8px 0 0' }}>{full ? 'Ya abriste diez mesas con VITACOINS hoy. Mañana hay más.' : home ? <>{t`Tienes ${home.balance} VITACOINS. Se ganan cuidándote.`}{people > 0 && <> Cada persona pone lo mismo al aceptar.</>}</> : ''}</p></>
+      : <p className="game-note" style={{ margin: '8px 0 0' }}>{chips ? t`${TRIAL_CHIPS.toLocaleString('es-MX')} fichas de prueba para cada quien. No tocas tus VITACOINS.` : 'Por diversión y puntos. No tocas tus VITACOINS.'}</p>}</>;
 }
 /** Cuántas manos se juegan en las mesas con fichas. */
 const HandsPicker = ({ value, onChange }: { value: number; onChange(value: number): void }) => <Segments<string> label="Cuántas manos" value={String(value)} onChange={(next) => onChange(Number(next))} options={[5, 10, 20, 0].map((hands) => ({ value: String(hands), label: hands ? String(hands) : 'Libre' }))} />;
@@ -130,7 +138,7 @@ export function GamePage({ social }: { social: SocialState }) {
   const user = social.userId ?? '';
   const { data, refresh } = useHome(social);
   const [level, setLevel] = useState<Skill>(() => { const kept = Number(localStorage.getItem(`vitamate.games.level.${game}`)); return kept === 1 || kept === 3 ? kept : 2; });
-  const [against, setAgainst] = useState(3);
+  const [against, setAgainst] = useState(game === 'poker' ? 6 : 3);
   const [goal, setGoal] = useState(chips ? 10 : 0);
   const [stake, setStake] = useState(0);
   const [coach, setCoach] = useState(() => localStorage.getItem('vitamate.chess.coach') === '1');
@@ -164,11 +172,11 @@ export function GamePage({ social }: { social: SocialState }) {
     {puzzle && <section className="play-card"><h2>Reto del día</h2><p>{t`Nivel: ${SKILL_NAMES[dailyLevel(today)]}. Vale la mitad más de puntos.`}</p><button type="button" className="pill-button is-primary is-wide" disabled={daily.busy} onClick={() => void daily.open(puzzle)}>{daily.busy ? <IonSpinner /> : data?.stats.today?.some((item) => item.game === game) ? 'Ver mi resultado' : 'Jugar el de hoy'}</button>{board.data && board.data.length > 0 && <DailyTable rows={board.data} />}</section>}
     <section className="play-card"><h2>{puzzle ? 'Juego libre' : game === 'blackjack' ? 'Contra la casa' : game === 'poker' ? 'Contra VitaBots' : 'Contra VITAMATE'}</h2>{game !== 'blackjack' && levels}
       {(game === 'domino' || game === 'cards') && <><h3>Rivales</h3><Segments<string> label="Rivales" value={String(against)} onChange={(value) => setAgainst(Number(value))} options={[1, 2, 3, 4].map((value) => ({ value: String(value), label: String(value) }))} /><h3>¿Hasta dónde?</h3><GoalPicker game={game} value={goal} onChange={setGoal} /></>}
-      {chips && <>{game === 'poker' && <><h3>Rivales</h3><Segments<string> label="Rivales" value={String(against)} onChange={(value) => setAgainst(Number(value))} options={[1, 2, 3, 4].map((value) => ({ value: String(value), label: String(value) }))} /></>}<h3>Manos</h3><HandsPicker value={goal} onChange={setGoal} /><h3>¿Con qué se juega?</h3><StakePicker value={stake} onChange={setStake} /></>}
+      {chips && <>{game === 'poker' && <><h3>Rivales</h3><Segments<string> label="Rivales" value={String(against)} onChange={(value) => setAgainst(Number(value))} options={[1, 2, 3, 4, 5, 6].map((value) => ({ value: String(value), label: String(value) }))} /></>}<h3>Manos</h3><HandsPicker value={goal} onChange={setGoal} /><StakePicker game={game as BoardGame} value={stake} onChange={setStake} /></>}
       {isBoardGame(game) && SEATS[game].max === 2 && <><h3>¿Quién abre?</h3><Segments<'0' | '1'> label="Quién abre" value={side} onChange={setSide} options={[{ value: '0', label: game === 'chess' ? 'Yo, con blancas' : 'Yo' }, { value: '1', label: 'VITAMATE' }]} /></>}
       {game === 'chess' && <label className="coach-switch"><span><strong>Jugar con maestro</strong><small>Explica tus jugadas y deja regresarlas. Suma como nivel fácil.</small></span><input type="checkbox" role="switch" checked={coach} onChange={(event) => { setCoach(event.target.checked); localStorage.setItem('vitamate.chess.coach', event.target.checked ? '1' : '0'); }} /></label>}
       <button type="button" className={`pill-button is-wide${puzzle ? '' : ' is-primary'}`} disabled={busy} onClick={() => void start()}>{busy ? <IonSpinner /> : open && !stake ? 'Empezar de nuevo' : chips ? 'Sentarme a la mesa' : 'Jugar'}</button></section>
-    {isBoardGame(game) && <section className="play-card"><h2>Con amistades</h2><p>{game === 'blackjack' ? 'Hasta cinco en la mesa, todos contra la casa.' : SEATS[game].max > 2 ? 'De una a cuatro. Si faltan, VITAMATE ocupa un lugar.' : 'Uno contra uno. No hace falta estar conectados al mismo tiempo.'}</p><button type="button" className="pill-button is-wide" onClick={() => setInviting(true)}><IonIcon icon={peopleOutline} />Invitar</button></section>}
+    {isBoardGame(game) && <section className="play-card"><h2>Con amistades</h2><p>{game === 'blackjack' ? 'Hasta cinco en la mesa, todos contra la casa.' : game === 'poker' ? 'De una a seis. Si faltan, los VitaBots ocupan un lugar.' : SEATS[game].max > 2 ? 'De una a cuatro. Si faltan, VITAMATE ocupa un lugar.' : 'Uno contra uno. No hace falta estar conectados al mismo tiempo.'}{tables && !chips && <> Pueden apostar VITACOINS o jugar sin apostar.</>}</p><button type="button" className="pill-button is-wide" onClick={() => setInviting(true)}><IonIcon icon={peopleOutline} />Invitar</button></section>}
     {tally && <dl className="tally"><div><dt>Victorias</dt><dd>{tally.wins}</dd></div>{puzzle ? <div><dt>Mejor tiempo</dt><dd>{tally.best === null ? '-' : clock(tally.best)}</dd></div> : <div><dt>Empates</dt><dd>{tally.draws}</dd></div>}<div><dt>Mejor racha</dt><dd>{tally.streak}</dd></div><div><dt>Puntos</dt><dd>{tally.points}</dd></div></dl>}
     {data && <FriendsBoard game={game} />}
   </main></IonContent>

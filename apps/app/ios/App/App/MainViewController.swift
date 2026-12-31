@@ -18,20 +18,15 @@ final class MainViewController: CAPBridgeViewController {
     /// En plena partida, el primer gesto desde la orilla no saca de la app: hace falta repetirlo.
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { playing ? .all : [] }
 
-    func setGame(playing: Bool, turns: Bool) {
+    func setGame(playing: Bool, wide: Bool) {
         if playing && !self.playing { wasAwake = UIApplication.shared.isIdleTimerDisabled }
         if playing || self.playing { UIApplication.shared.isIdleTimerDisabled = playing || wasAwake }
         self.playing = playing
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        Self.orientations = turns ? .allButUpsideDown : .portrait
+        Self.orientations = wide ? .landscape : .portrait
         if #available(iOS 16.0, *) { setNeedsUpdateOfSupportedInterfaceOrientations() } else { UIViewController.attemptRotationToDeviceOrientation() }
-        if !turns { rotate(to: .portrait) }
-    }
-
-    func turnGame() {
-        guard let scene = view.window?.windowScene else { return }
-        rotate(to: scene.interfaceOrientation.isLandscape ? .portrait : .landscapeRight)
+        rotate(to: Self.orientations)
     }
 
     private func rotate(to mask: UIInterfaceOrientationMask) {

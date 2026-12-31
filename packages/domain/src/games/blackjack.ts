@@ -1,5 +1,5 @@
 import { HIDDEN, TRIAL_CHIPS, rankOfCard, shoeOf, tableBase } from './deck.js';
-import type { Engine, GameEnd, GameOutcome } from './core.js';
+import { tell, type Engine, type GameEnd, type GameOutcome, type Told } from './core.js';
 
 /**
  * Blackjack como en el Strip de Las Vegas: seis barajas, la casa se planta en todos los 17, el blackjack paga 3 a 2
@@ -9,7 +9,18 @@ import type { Engine, GameEnd, GameOutcome } from './core.js';
 export type BlackjackResult = 'blackjack' | 'win' | 'push' | 'lose' | 'bust';
 export interface BlackjackHand { cards: number[]; bet: number; doubled?: boolean; split?: boolean; done?: boolean; result?: BlackjackResult; /** Lo que regresó a la persona, con su apuesta. */ paid?: number }
 export interface BlackjackClosed { dealer: number[]; hands: BlackjackHand[][]; insured: number[]; /** Ganancia o pérdida de cada quien en la mano. */ net: number[] }
+export type BlackjackEvent =
+  | { type: 'open'; stacks: number[] }
+  | { type: 'bet'; seat: number; amount: number }
+  | { type: 'deal'; round: number; cards: number[][]; up: number; shuffled: boolean }
+  | { type: 'insure'; seat: number; amount: number }
+  | { type: 'act'; seat: number; at: number; act: 'hit' | 'stand' | 'double' | 'split'; /** Lo que salió del mazo. */ cards: number[] }
+  | { type: 'leave'; seat: number }
+  | { type: 'turn'; /** La tapada de la casa. */ card: number }
+  | { type: 'draw'; card: number }
+  | { type: 'pay'; closed: BlackjackClosed; stacks: number[] };
 export interface BlackjackState {
+  trail?: Array<Told<BlackjackEvent>>; told?: number;
   buyin: number; base: number; stacks: number[]; /** Fichas en juego de cada quien en esta mano. */ total: number[]; left: boolean[];
   phase: 'bet' | 'insurance' | 'play'; turn: number; /** Mano que se juega, si separó. */ at: number;
   /** Nulo mientras no decide; cero es no jugar esta mano. */ bets: Array<number | null>; insured: Array<number | null>;
@@ -46,7 +57,9 @@ export function chipsEnd(stacks: number[], buyin: number, reason: GameEnd['reaso
 function openRound(state: BlackjackState): BlackjackState {
   const seats = state.stacks.map((_, seat) => seat);
   const ready = seats.filter((seat) => playing(state, seat));
-  const next: BlackjackState = { ...state, phase: 'bet', at: 0, total: seats.map(() => 0), bets: seats.map((seat) => ready.includes(seat) ? null : 0), insured: seats.map(() => null), hands: seats.map(() => []), dealer: [], turn: ready[0] ?? -1 };
+  // Se guarda lo de esta mano y la anterior: con eso basta para ponerse al día.
+  const start = (state.trail ?? []).map(({ type }) => type).lastIndexOf('open');
+  const next: BlackjackState = { ...tell<BlackjackEvent, BlackjackState>({ ...state, trail: (state.trail ?? []).slice(Math.max(0, start)) }, { type: 'open', stacks: state.stacks }), phase: 'bet', at: 0, total: seats.map(() => 0), bets: seats.map((seat) => ready.includes(seat) ? null : 0), insured: seats.map(() => null), hands: seats.map(() => []), dealer: [], turn: ready[0] ?? -1 };
   if (!ready.length) return { ...next, turn: -1, over: chipsEnd(state.stacks, state.buyin, seats.some((seat) => state.left[seat]) ? 'left' : 'broke') };
   if (state.goal && state.round >= state.goal) return { ...next, turn: -1, over: chipsEnd(state.stacks, state.buyin, 'hands') };
   return next;
@@ -63,7 +76,7 @@ function deal(state: BlackjackState): BlackjackState {
   const cards = bets.map(() => [] as number[]);
   for (let pass = 0; pass < 2; pass += 1) { for (const seat of seats) cards[seat].push(shoe.shift()!); dealer.push(shoe.shift()!); }
   const hands = cards.map((hand, seat) => hand.length ? [{ cards: hand, bet: bets[seat], ...(natural({ cards: hand }) ? { done: true } : {}) }] : []);
-  const next: BlackjackState = { ...state, shoe, shoes, stock: shoe.length, dealer, hands, closed: null, round: state.round + 1 };
+  const next: BlackjackState = { ...tell<BlackjackEvent, BlackjackState>(state, { type: 'deal', round: state.round + 1, cards, up: dealer[0], shuffled: fresh }), shoe, shoes, stock: shoe.length, dealer, hands, closed: null, round: state.round + 1 };
   if (rankOfCard(dealer[0]) === 12) {
     const insured = hands.map((hand, seat) => hand.length && state.stacks[seat] >= bets[seat] / 2 ? null : 0);
     const open = firstOpen(insured);
@@ -83,6 +96,7 @@ function advance(state: BlackjackState): BlackjackState {
   const { dealer, shoe } = { dealer: [...state.dealer], shoe: [...state.shoe] };
   const alive = state.hands.flat().some((hand) => blackjackTotal(hand.cards).total <= 21 && !natural(hand));
   while (alive && blackjackTotal(dealer).total < 17) dealer.push(shoe.shift()!);
+  // Se voltea la tapada y luego sale cada carta.
   return settle({ ...state, dealer, shoe, stock: shoe.length });
 }
 function settle(state: BlackjackState): BlackjackState {
@@ -99,7 +113,9 @@ function settle(state: BlackjackState): BlackjackState {
   }));
   insured.forEach((amount, seat) => { if (amount && houseNatural) stacks[seat] += amount * 3; });
   const net = stacks.map((chips, seat) => chips - state.stacks[seat] - state.total[seat]);
-  return openRound({ ...state, stacks, closed: { dealer: state.dealer, hands, insured, net } });
+  const closed: BlackjackClosed = { dealer: state.dealer, hands, insured, net };
+  const [, hidden, ...drawn] = state.dealer;
+  return openRound({ ...tell<BlackjackEvent, BlackjackState>(state, { type: 'turn', card: hidden }, ...drawn.map((card) => ({ type: 'draw' as const, card })), { type: 'pay', closed, stacks }), stacks, closed });
 }
 const spend = (state: BlackjackState, seat: number, amount: number): BlackjackState => ({ ...state, stacks: state.stacks.map((chips, index) => index === seat ? chips - amount : chips), total: state.total.map((chips, index) => index === seat ? chips + amount : chips) });
 const firstOpen = (list: Array<number | null>): number => list.findIndex((item) => item === null);
@@ -115,8 +131,10 @@ export function blackjackMoves(state: BlackjackState): Array<BlackjackMove['type
 
 function play(state: BlackjackState, seat: number, move: BlackjackMove): BlackjackState | null {
   if (state.over || state.left[seat] !== false) return null;
-  const base: BlackjackState = { ...state, count: state.count + 1, last: { seat, type: move.type } };
+  const plain: BlackjackState = { ...state, count: state.count + 1, last: { seat, type: move.type } };
+  const said = (event: BlackjackEvent) => tell<BlackjackEvent, BlackjackState>(plain, event);
   if (move.type === 'leave') {
+    const base = said({ type: 'leave', seat });
     const left = base.left.map((gone, index) => gone || index === seat);
     if (state.phase === 'bet') { const bets = base.bets.map((bet, index) => index === seat ? bet ?? 0 : bet); const returned = base.bets[seat] ?? 0; const next = { ...spend(base, seat, -returned), left, bets: bets.map((bet, index) => index === seat ? 0 : bet) }; const open = firstOpen(next.bets); return open >= 0 ? { ...next, turn: open } : deal(next); }
     // A media mano, lo que ya apostó se queda en la mesa.
@@ -129,6 +147,7 @@ function play(state: BlackjackState, seat: number, move: BlackjackMove): Blackja
     if (move.type !== 'bet' || state.bets[seat] !== null) return null;
     const { min, max } = betRange(state, seat);
     if (!Number.isInteger(move.amount) || (move.amount !== 0 && (move.amount < min || move.amount > max || move.amount % 2))) return null;
+    const base = said({ type: 'bet', seat, amount: move.amount });
     const next = { ...spend(base, seat, move.amount), bets: base.bets.map((bet, index) => index === seat ? move.amount : bet) };
     const open = firstOpen(next.bets);
     return open >= 0 ? { ...next, turn: open } : deal(next);
@@ -136,6 +155,7 @@ function play(state: BlackjackState, seat: number, move: BlackjackMove): Blackja
   if (state.phase === 'insurance') {
     if ((move.type !== 'insure' && move.type !== 'decline') || state.insured[seat] !== null) return null;
     const amount = move.type === 'insure' ? state.hands[seat][0].bet / 2 : 0;
+    const base = said({ type: 'insure', seat, amount });
     const next = { ...spend(base, seat, amount), insured: base.insured.map((item, index) => index === seat ? amount : item) };
     const open = firstOpen(next.insured);
     return open >= 0 ? { ...next, turn: open } : peek(next);
@@ -144,15 +164,16 @@ function play(state: BlackjackState, seat: number, move: BlackjackMove): Blackja
   const shoe = [...state.shoe];
   const hand = state.hands[seat][state.at];
   const put = (next: BlackjackState, ...fresh: BlackjackHand[]) => advance({ ...next, shoe, stock: shoe.length, hands: next.hands.map((list, index) => index === seat ? [...list.slice(0, state.at), ...fresh, ...list.slice(state.at + 1)] : list) });
-  if (move.type === 'stand') return put(base, { ...hand, done: true });
+  const { at } = state;
+  if (move.type === 'stand') return put(said({ type: 'act', seat, at, act: 'stand', cards: [] }), { ...hand, done: true });
   if (move.type === 'split') {
     const aces = rankOfCard(hand.cards[0]) === 12;
     const halves = hand.cards.map((card): BlackjackHand => { const cards = [card, shoe.shift()!]; return { cards, bet: hand.bet, split: true, ...(aces || blackjackTotal(cards).total === 21 ? { done: true } : {}) }; });
-    return put(spend(base, seat, hand.bet), ...halves);
+    return put(spend(said({ type: 'act', seat, at, act: 'split', cards: halves.map(({ cards }) => cards[1]) }), seat, hand.bet), ...halves);
   }
   const cards = [...hand.cards, shoe.shift()!];
-  if (move.type === 'double') return put(spend(base, seat, hand.bet), { ...hand, cards, bet: hand.bet * 2, doubled: true, done: true });
-  return put(base, { ...hand, cards, ...(blackjackTotal(cards).total >= 21 ? { done: true } : {}) });
+  if (move.type === 'double') return put(spend(said({ type: 'act', seat, at, act: 'double', cards: cards.slice(-1) }), seat, hand.bet), { ...hand, cards, bet: hand.bet * 2, doubled: true, done: true });
+  return put(said({ type: 'act', seat, at, act: 'hit', cards: cards.slice(-1) }), { ...hand, cards, ...(blackjackTotal(cards).total >= 21 ? { done: true } : {}) });
 }
 
 /** Lo que conviene según la estrategia básica para estas reglas. */

@@ -7,11 +7,17 @@ import { cleanVersion, dishRequestSchema } from '../src/services/dishAdvisor.js'
 const id = '00000000-0000-4000-8000-000000000001';
 const dish = { name: 'Pizza', count: 3, unit: 'rebanadas', gramsTotal: 360, calories: 900, proteinG: 38, carbohydratesG: 100, fatG: 38, ingredients: ['masa'], steps: [], prepMinutes: 0, difficulty: 'none' as const, note: '' };
 
-test('una mesa con VITACOINS sólo acepta juegos de fichas y entradas conocidas', () => {
+test('con VITACOINS se apuesta entre personas y con entradas conocidas', () => {
   const match = { id, game: 'poker', people: [], bots: 3, level: 2, goal: 10, stake: 100 };
   assert.equal(matchSchema.safeParse(match).success, true);
   assert.equal(matchSchema.safeParse({ ...match, stake: 77 }).success, false);
-  assert.equal(matchSchema.safeParse({ ...match, game: 'chess', people: [id], bots: 0, goal: 0 }).success, false);
+  // Entre amistades se puede apostar en cualquier juego, pero nunca con bots en la mesa.
+  assert.equal(matchSchema.safeParse({ ...match, game: 'chess', people: [id], bots: 0, goal: 0 }).success, true);
+  assert.equal(matchSchema.safeParse({ ...match, game: 'cards', people: [id], bots: 1, goal: 0 }).success, false);
+  assert.equal(matchSchema.safeParse({ ...match, game: 'cards', people: [id], bots: 1, goal: 0, stake: 0 }).success, true);
+  assert.equal(matchSchema.safeParse({ ...match, game: 'chess', people: [], bots: 1, goal: 0 }).success, false);
+  assert.equal(matchSchema.safeParse({ ...match, bots: 6 }).success, true);
+  assert.equal(matchSchema.safeParse({ ...match, bots: 7 }).success, false);
   assert.equal(soloSchema.safeParse({ game: 'blackjack', level: 2, seats: 1, goal: 10 }).success, true);
 });
 test('el repaso de ajedrez no acepta números imposibles', () => {

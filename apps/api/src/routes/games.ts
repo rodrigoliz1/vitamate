@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ASSIST_SECONDS, BOARD_GAMES, CLAIM_HOURS, GAME_IDS, PUZZLES, SEATS, STAKES, TRIAL_CHIPS, botAct, chess, dailyLevel, dailySeed, endFor, engineOf, gamePoints, idleMove, isBoardGame, isTableGame, outcomeOf, puzzleAnswer, replay, type ChessMove, type TableState, type AnyMove, type AnyState, type BoardGame, type BoardRow, type DailyRow, type GameEnd, type GameId, type GameMatch, type GameOutcome, type GameSolo, type GameStats, type Skill } from '@vitamate/domain';
+import { ABSENT_SECONDS, ASSIST_SECONDS, BOARD_GAMES, CLAIM_HOURS, GAME_IDS, PUZZLES, SEATS, STAKES, TRIAL_CHIPS, botAct, chess, dailyLevel, dailySeed, endFor, engineOf, gamePoints, idleMove, isBoardGame, isTableGame, outcomeOf, potShares, puzzleAnswer, replay, type ChessMove, type TableState, type AnyMove, type AnyState, type BoardGame, type BoardRow, type DailyRow, type GameEnd, type GameId, type GameMatch, type GameOutcome, type GameSolo, type GameStats, type Skill } from '@vitamate/domain';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { callSocial } from '../repositories/socialRepository.js';
@@ -33,11 +33,12 @@ const SHAPES: Record<BoardGame, (move: object) => boolean> = {
 };
 const fitsGame = (game: BoardGame, move: unknown): AnyMove => { if (!SHAPES[game](move as object)) throw gone('GAME_MOVE', 'Esa jugada no se puede hacer.', 400); return move as AnyMove; };
 
-export const soloSchema = z.object({ game: z.enum(GAME_IDS as [GameId, ...GameId[]]), level: skill, seats: z.number().int().min(1).max(5).default(1), goal, daily: today.nullable().default(null), language: z.enum(['es', 'en']).default('es') })
+export const soloSchema = z.object({ game: z.enum(GAME_IDS as [GameId, ...GameId[]]), level: skill, seats: z.number().int().min(1).max(7).default(1), goal, daily: today.nullable().default(null), language: z.enum(['es', 'en']).default('es') })
   .refine(({ game, seats, daily }) => isBoardGame(game) ? seats >= SEATS[game].min && seats <= SEATS[game].max && !daily : seats === 1);
-export const matchSchema = z.object({ id, game: z.enum(BOARD_GAMES), people: z.array(id).max(4), bots: z.number().int().min(0).max(4).default(0), level: skill.default(2), goal, stake: z.union([z.literal(0), z.literal(STAKES[0]), z.literal(STAKES[1]), z.literal(STAKES[2]), z.literal(STAKES[3])]).default(0) })
+export const matchSchema = z.object({ id, game: z.enum(BOARD_GAMES), people: z.array(id).max(6), bots: z.number().int().min(0).max(6).default(0), level: skill.default(2), goal, stake: z.union([z.literal(0), z.literal(STAKES[0]), z.literal(STAKES[1]), z.literal(STAKES[2]), z.literal(STAKES[3])]).default(0) })
   // Con fichas se puede jugar sin amistades: blackjack contra la casa y póker contra los bots.
-  .refine(({ game, people, bots, stake }) => { const seats = 1 + people.length + bots; return seats <= SEATS[game].max && seats >= SEATS[game].min && (isTableGame(game) ? game === 'poker' || !bots : people.length > 0 && !stake); });
+  // En los demás juegos se apuesta sólo entre personas: ningún bot ocupa un lugar cuando hay bote.
+  .refine(({ game, people, bots, stake }) => { const seats = 1 + people.length + bots; return seats <= SEATS[game].max && seats >= SEATS[game].min && (isTableGame(game) ? game === 'poker' || !bots : people.length > 0 && !(stake && bots)); });
 
 /** Lo que sale al teléfono: sin semilla y sólo con la mano propia. */
 function shown({ seed: _seed, state, ...match }: StoredMatch): GameMatch {
@@ -47,8 +48,8 @@ function shown({ seed: _seed, state, ...match }: StoredMatch): GameMatch {
 const read = (user: string, match: string) => callSocial<StoredMatch>('game_match_get', { p_user: user, p_id: match });
 const humans = ({ seats }: GameMatch) => seats.flatMap(({ person }) => person ? [person.id] : []);
 
-/** Puntos de un lugar y, en las mesas con fichas, cuántas se lleva. */
-const scoreOf = (match: StoredMatch, state: AnyState, outcome: GameOutcome, seat: number) => ({ seat, outcome, points: gamePoints(match.game, outcome, { rivals: Math.max(1, match.seats.length - 1) }), ...(isTableGame(match.game) ? { chips: Math.floor((state as TableState).stacks[seat]) } : {}) });
+/** Puntos de un lugar y cuántas fichas se lleva: las suyas en las mesas, o su parte del bote en los demás juegos. */
+const scoreOf = (match: StoredMatch, state: AnyState, outcome: GameOutcome, seat: number, end?: GameEnd) => ({ seat, outcome, points: gamePoints(match.game, outcome, { rivals: Math.max(1, match.seats.length - 1) }), ...(isTableGame(match.game) ? { chips: Math.floor((state as TableState).stacks[seat]) } : match.stake && end ? { chips: potShares(match.stake, match.seats, end)[seat] ?? 0 } : {}) });
 /** Si a las personas se les acabaron las fichas, los bots no siguen jugando solos. */
 function allBroke(match: StoredMatch, state: AnyState): GameEnd | null {
   if (match.game !== 'poker') return null;
@@ -59,7 +60,7 @@ function allBroke(match: StoredMatch, state: AnyState): GameEnd | null {
 async function save(match: StoredMatch, state: AnyState, forced?: GameEnd): Promise<boolean> {
   const engine = engineOf(match.game);
   const end = forced ?? engine.end(state) ?? allBroke(match, state);
-  const points = end ? match.seats.map(({ seat }) => scoreOf(match, state, outcomeOf(end, seat), seat)) : [];
+  const points = end ? match.seats.map(({ seat }) => scoreOf(match, state, outcomeOf(end, seat), seat, end)) : [];
   const saved = await callSocial<boolean>('game_match_save', { p_id: match.id, p_version: match.version, p_state: state, p_turn: end ? -1 : engine.turn(state), p_result: end, p_points: points });
   if (saved) await pushPending(humans(match));
   return saved;
@@ -146,7 +147,7 @@ export async function gameRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'game', 60);
     const body = z.union([
       z.object({ answer: z.string().max(200).nullable(), hints: z.number().int().min(0).max(99) }).strict(),
-      z.object({ seat: z.number().int().min(0).max(4), moves: z.array(z.tuple([z.number().int().min(0).max(4), moveSchema])).max(4_000), resigned: z.boolean().default(false), helped: z.boolean().default(false) }).strict(),
+      z.object({ seat: z.number().int().min(0).max(6), moves: z.array(z.tuple([z.number().int().min(0).max(6), moveSchema])).max(4_000), resigned: z.boolean().default(false), helped: z.boolean().default(false) }).strict(),
     ]).parse(request.body);
     const solo = await callSocial<GameSolo | null>('game_solo_get', { p_user: user, p_id: param(request) });
     if (!solo) throw gone('GAME_NOT_FOUND', 'Esa partida ya no está disponible.', 404);
@@ -226,22 +227,33 @@ export async function gameRoutes(app: FastifyInstance) {
     else if (match.status === 'playing' && match.state && mine !== null && isTableGame(match.game)) await leaveTable(user, match, mine);
     else if (match.status === 'playing' && match.state && mine !== null) {
       if (match.seats.length === 2) { if (!await save(match, match.state, { winners: [1 - mine], reason: 'resigned' })) throw gone('GAME_BUSY', 'La partida cambió. Inténtalo de nuevo.'); }
-      else await callSocial('game_match_drop', { p_id: match.id, p_seat: mine });
+      else {
+        await callSocial('game_match_drop', { p_id: match.id, p_seat: mine });
+        // Con bote no se sigue contra bots: si queda una sola persona, ganó.
+        for (let turn = 0; match.stake && turn < 3; turn += 1) {
+          const rest = await read(user, match.id);
+          const here = rest.seats.filter(({ person, status }) => person && status === 'joined');
+          if (rest.status !== 'playing' || !rest.state || here.length !== 1 || await save(rest, rest.state, { winners: [here[0].seat], reason: 'resigned' })) break;
+        }
+      }
     }
     return { left: true };
   });
-  /** Cuando a alguien se le olvida: en una mesa grande un bot juega ese turno; entre dos, después de dos días se gana. */
+  /** Cuando a alguien se le olvida: en una mesa un bot juega ese turno; en los tableros de dos, después de dos días se gana. */
   app.post('/v1/games/matches/:id/nudge', async (request) => {
     const user = await socialMember(request, 'game', 60);
     const match = await read(user, param(request));
     const seat = match.seats.find((item) => item.seat === match.turn);
     const waited = Date.now() - Date.parse(match.turnAt);
     if (match.status !== 'playing' || !match.state || !seat || seat.bot || match.turn === match.mine || match.mine === null) throw gone('GAME_MOVE', 'No hace falta: la partida sigue.');
-    if (match.seats.length === 2 && !isTableGame(match.game)) {
+    const quick = isTableGame(match.game) || match.game === 'cards';
+    if (match.seats.length === 2 && !quick) {
       if (waited < CLAIM_HOURS * 3_600_000) throw gone('GAME_SOON', 'Dale más tiempo para jugar.');
       await save(match, match.state, { winners: [match.mine], reason: 'timeout' });
     } else {
-      if (waited < ASSIST_SECONDS * 1_000 || seat.idle < ASSIST_SECONDS) throw gone('GAME_SOON', 'Dale más tiempo para jugar.');
+      // En las mesas de cartas hay un minuto por turno, y menos si la persona ya no está. En dominó sólo se cubre a quien se fue.
+      const absent = seat.idle >= ASSIST_SECONDS;
+      if (quick ? waited < (absent ? ABSENT_SECONDS : ASSIST_SECONDS) * 1_000 : waited < ASSIST_SECONDS * 1_000 || !absent) throw gone('GAME_SOON', 'Dale más tiempo para jugar.');
       const next = engineOf(match.game).play(match.state, match.turn, idleMove(match.game, match.state) ?? engineOf(match.game).bot(match.state, 2, Math.random));
       if (next) await save(match, next);
     }

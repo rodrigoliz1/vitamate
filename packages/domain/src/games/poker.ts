@@ -1,15 +1,24 @@
 import { chipsEnd } from './blackjack.js';
 import { HIDDEN, TRIAL_CHIPS, shoeOf, tableBase } from './deck.js';
-import type { Engine, GameEnd, Skill } from './core.js';
+import { tell, type Engine, type GameEnd, type Skill, type Told } from './core.js';
 
-/** Texas Hold'em sin límite, de dos a cinco lugares. VITAMATE reparte y no juega: cada quien contra los demás. */
+/** Texas Hold'em sin límite, de dos a siete lugares. VITAMATE reparte y no juega: cada quien contra los demás. */
 export type PokerAct = 'fold' | 'check' | 'call' | 'raise' | 'leave';
 export type PokerMove = { type: Exclude<PokerAct, 'raise'> } | { type: 'raise'; /** Hasta cuánto sube su apuesta en esta ronda. */ amount: number };
 export type PokerRank = 'high' | 'pair' | 'two' | 'three' | 'straight' | 'flush' | 'full' | 'four' | 'straightFlush' | 'royal';
 export const POKER_NAMES: Record<PokerRank, string> = { high: 'Carta alta', pair: 'Par', two: 'Dos pares', three: 'Tercia', straight: 'Escalera', flush: 'Color', full: 'Full', four: 'Póker', straightFlush: 'Escalera de color', royal: 'Escalera real' };
 export interface PokerPot { amount: number; winners: number[] }
 export interface PokerClosed { board: number[]; /** Cartas de cada quien; sólo las de quienes llegaron a enseñarlas. */ holes: number[][]; pots: PokerPot[]; net: number[]; ranks: Array<PokerRank | null>; best: number[][]; shown: boolean }
+export type PokerEvent =
+  | { type: 'hand'; round: number; blind: number; button: number; stacks: number[] }
+  | { type: 'blind'; seat: number; amount: number }
+  | { type: 'deal'; /** En el orden en que se reparten. */ order: number[]; holes: number[][] }
+  | { type: 'act'; seat: number; act: PokerAct; /** Fichas que puso. */ put: number; /** En cuánto quedó su apuesta. */ bet: number; allIn: boolean }
+  | { type: 'street'; cards: number[] }
+  | { type: 'show'; holes: number[][] }
+  | { type: 'win'; closed: PokerClosed; stacks: number[] };
 export interface PokerState {
+  trail?: Array<Told<PokerEvent>>; told?: number;
   buyin: number; blind: number; stacks: number[]; /** Puesto en esta mano. */ total: number[]; /** Puesto en esta ronda de apuestas. */ bets: number[]; left: boolean[];
   holes: number[][]; board: number[]; deck: number[]; folded: boolean[]; acted: boolean[];
   button: number; small: number; big: number; turn: number; street: 0 | 1 | 2 | 3; current: number; /** Lo mínimo que puede crecer la apuesta. */ step: number;
@@ -90,8 +99,13 @@ function openHand(state: PokerState): PokerState {
   const holes: number[][] = seats.map(() => []);
   for (let pass = 0; pass < 2; pass += 1) for (let step = 1; step <= seats.length; step += 1) { const seat = (button + step) % seats.length; if (ready(seat)) holes[seat].push(deck.shift()!); }
   const dealt = put(put({ ...clean, blind, round, button, small, big, holes, deck, folded: seats.map((seat) => !ready(seat)), current: blind, step: blind }, small, blind / 2), big, blind);
-  return pass(dealt, big);
+  // Se guarda lo de esta mano y la anterior: con eso basta para ponerse al día.
+  const start = (state.trail ?? []).map(({ type }) => type).lastIndexOf('hand');
+  const order = seats.map((_, step) => (button + step + 1) % seats.length).filter(ready);
+  return pass(tell<PokerEvent, PokerState>({ ...dealt, trail: (state.trail ?? []).slice(Math.max(0, start)) }, { type: 'hand', round, blind, button, stacks: state.stacks }, { type: 'blind', seat: small, amount: dealt.bets[small] }, { type: 'blind', seat: big, amount: dealt.bets[big] }, { type: 'deal', order, holes }), big);
 }
+const openHoles = (state: PokerState, alive: number[]) => state.holes.map((hole, seat) => alive.includes(seat) ? hole : hole.map(() => HIDDEN));
+const shownYet = ({ trail = [] }: PokerState): boolean => { const types = trail.map(({ type }) => type); return types.lastIndexOf('show') > types.lastIndexOf('hand'); };
 /** A quién le toca, o la siguiente calle si ya nadie tiene que decidir. */
 function pass(state: PokerState, from: number): PokerState {
   const alive = seatsOf(state).filter((seat) => inHand(state, seat));
@@ -103,11 +117,13 @@ function pass(state: PokerState, from: number): PokerState {
   const turn = nextSeat(state, from, (seat) => withChips.includes(seat) && (owes(seat) || (!alone && !state.acted[seat])));
   if (turn >= 0) return { ...state, turn };
   if (state.street === 3) return finish(state);
+  // Si ya nadie puede apostar, las cartas se enseñan antes de abrir lo que falta.
+  if (alone && !shownYet(state)) return pass(tell<PokerEvent, PokerState>(state, { type: 'show', holes: openHoles(state, alive) }), from);
   const deck = [...state.deck];
   deck.shift();
   const street = state.street + 1 as PokerState['street'];
   const board = [...state.board, ...deck.splice(0, street === 1 ? 3 : 1)];
-  return pass({ ...state, deck, board, street, bets: state.bets.map(() => 0), acted: state.acted.map(() => false), current: 0, step: state.blind }, state.button);
+  return pass({ ...tell<PokerEvent, PokerState>(state, { type: 'street', cards: board.slice(state.board.length) }), deck, board, street, bets: state.bets.map(() => 0), acted: state.acted.map(() => false), current: 0, step: state.blind }, state.button);
 }
 function finish(state: PokerState): PokerState {
   const seats = seatsOf(state);
@@ -135,7 +151,8 @@ function finish(state: PokerState): PokerState {
     board: state.board, holes: state.holes.map((hole, seat) => shown && alive.includes(seat) ? hole : hole.map(() => HIDDEN)), pots, shown,
     net: seats.map((seat) => stacks[seat] - state.stacks[seat] - state.total[seat]), ranks: scores.map((score) => score < 0 ? null : pokerRank(score)), best: seats.map((seat) => scores[seat] < 0 ? [] : bestFive([...state.holes[seat], ...state.board])),
   };
-  return openHand({ ...state, stacks, closed });
+  const seen = shown && !shownYet(state) ? tell<PokerEvent, PokerState>(state, { type: 'show', holes: closed.holes }) : state;
+  return openHand({ ...tell<PokerEvent, PokerState>(seen, { type: 'win', closed, stacks }), stacks, closed });
 }
 
 export interface PokerOptions { call: number; canCheck: boolean; canRaise: boolean; min: number; max: number }
@@ -151,8 +168,10 @@ export const pokerPot = (state: PokerState): number => state.total.reduce((sum, 
 function play(state: PokerState, seat: number, move: PokerMove): PokerState | null {
   if (state.over || state.left[seat] !== false) return null;
   const mark = (list: boolean[]) => list.map((item, index) => item || index === seat);
-  const base: PokerState = { ...state, closed: null, count: state.count + 1, last: { seat, type: move.type, amount: 0 } };
+  const plain: PokerState = { ...state, closed: null, count: state.count + 1, last: { seat, type: move.type, amount: 0 } };
+  const said = (chips: number, allIn = false) => tell<PokerEvent, PokerState>(plain, { type: 'act', seat, act: move.type, put: chips, bet: state.bets[seat] + chips, allIn });
   if (move.type === 'leave') {
+    const base = said(0);
     const left = { ...base, left: mark(base.left), folded: mark(base.folded) };
     const alive = seatsOf(left).filter((other) => inHand(left, other));
     if (alive.length === 1) return finish(left);
@@ -160,13 +179,15 @@ function play(state: PokerState, seat: number, move: PokerMove): PokerState | nu
   }
   if (seat !== state.turn) return null;
   const { call, canCheck, canRaise, min, max } = pokerOptions(state, seat);
-  if (move.type === 'fold') return pass({ ...base, folded: mark(base.folded), acted: mark(base.acted) }, seat);
-  if (move.type === 'check') return canCheck ? pass({ ...base, acted: mark(base.acted) }, seat) : null;
-  if (move.type === 'call') return canCheck ? null : pass({ ...put(base, seat, call), acted: mark(base.acted), last: { seat, type: 'call', amount: call, allIn: call === state.stacks[seat] } }, seat);
+  if (move.type === 'fold') { const base = said(0); return pass({ ...base, folded: mark(base.folded), acted: mark(base.acted) }, seat); }
+  if (move.type === 'check') return canCheck ? pass({ ...said(0), acted: mark(state.acted) }, seat) : null;
+  if (move.type === 'call') { const allIn = call === state.stacks[seat]; return canCheck ? null : pass({ ...put(said(call, allIn), seat, call), acted: mark(state.acted), last: { seat, type: 'call', amount: call, allIn } }, seat); }
   if (move.type !== 'raise' || !canRaise || !Number.isInteger(move.amount) || move.amount > max || (move.amount < min && move.amount !== max)) return null;
   const grew = move.amount - state.current;
   const full = grew >= state.step;
-  return pass({ ...put(base, seat, move.amount - state.bets[seat]), current: move.amount, step: full ? grew : state.step, acted: full ? base.acted.map((_, index) => index === seat) : mark(base.acted), last: { seat, type: 'raise', amount: move.amount, allIn: move.amount === max } }, seat);
+  const chips = move.amount - state.bets[seat];
+  const allIn = move.amount === max;
+  return pass({ ...put(said(chips, allIn), seat, chips), current: move.amount, step: full ? grew : state.step, acted: full ? state.acted.map((_, index) => index === seat) : mark(state.acted), last: { seat, type: 'raise', amount: move.amount, allIn } }, seat);
 }
 
 // ---------- Los bots ----------
@@ -207,6 +228,7 @@ function bot(state: PokerState, level: Skill, random: () => number): PokerMove {
   return odds > price + slack || (call <= state.blind / 2 && odds > fair * .6) ? { type: 'call' } : { type: 'fold' };
 }
 
+const masked = (holes: number[][], seat: number) => holes.map((hole, index) => index === seat ? hole : hole.map(() => HIDDEN));
 export const poker: Engine<PokerState, PokerMove> = {
   start(seats, seed, goal = 0, chips = TRIAL_CHIPS) {
     const each = <T>(value: T): T[] => Array.from({ length: seats }, () => value);
@@ -220,6 +242,6 @@ export const poker: Engine<PokerState, PokerMove> = {
   },
   play,
   end: (state) => state.over ?? null,
-  view: (state, seat) => ({ ...state, seed: 0, deck: [], holes: state.holes.map((hole, index) => index === seat ? hole : hole.map(() => HIDDEN)) }),
+  view: (state, seat) => ({ ...state, seed: 0, deck: [], holes: masked(state.holes, seat), trail: state.trail?.map((event) => event.type === 'deal' ? { ...event, holes: masked(event.holes, seat) } : event) }),
   bot,
 };

@@ -38,26 +38,27 @@ const SIGNS: Record<CardColor, string> = {
   sky: 'M12 2s8 9 8 14a8 8 0 0 1-16 0c0-5 8-14 8-14z', sun: 'M12 6.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM12 1v3M12 20v3M1 12h3M20 12h3M4 4l2.200 2.200M17.800 17.800L20 20M20 4l-2.200 2.200M6.200 17.800L4 20',
 };
 export const ColorSign = ({ color }: { color: CardColor }) => <svg viewBox="0 0 24 24" className="card-sign" aria-hidden="true"><path d={SIGNS[color]} /></svg>;
-export const CARD_NAMES: Record<CardColor, string> = { lime: 'verde', coral: 'coral', sky: 'azul', sun: 'amarillo' };
-const face = ({ kind, value }: VitaCard): ReactNode => kind === 'number' ? <text x="50" y="92" className="card-number">{value}</text>
-  : kind === 'two' ? <text x="50" y="90" className="card-number is-plus">+2</text>
-  : kind === 'four' ? <text x="50" y="90" className="card-number is-plus">+4</text>
-  : kind === 'pause' ? <g className="card-glyph"><rect x="32" y="48" width="12" height="44" rx="6" /><rect x="56" y="48" width="12" height="44" rx="6" /></g>
+export const CARD_NAMES: Record<CardColor, string> = { lime: 'verde', coral: 'rojo', sky: 'azul', sun: 'amarillo' };
+const face = ({ kind, value }: VitaCard): ReactNode => kind === 'number' ? <text x="50" y="94" className="card-number">{value}</text>
+  : kind === 'two' || kind === 'four' ? <text x="49" y="88" className="card-number is-plus">{kind === 'two' ? '+2' : '+4'}</text>
+  : kind === 'pause' ? <g className="card-glyph is-line"><path d="M29 48l20 22-20 22M52 48l20 22-20 22" /></g>
   : kind === 'turn' ? <g className="card-glyph is-line"><path d="M29 66a21 21 0 0 1 36-15l5 5M71 74a21 21 0 0 1-36 15l-5-5" /><path d="M71 42v15H56M29 98V83h15" /></g>
-  : <g className="card-wheel"><path d="M50 70V44a26 26 0 0 1 26 26z" /><path d="M50 70h26a26 26 0 0 1-26 26z" /><path d="M50 70v26a26 26 0 0 1-26-26z" /><path d="M50 70H24a26 26 0 0 1 26-26z" /></g>;
+  : <g className="card-wheel"><path d="M50 67V38a29 29 0 0 1 29 29z" /><path d="M53 70h26a29 29 0 0 1-26 29z" /><path d="M47 73v26a29 29 0 0 1-26-26z" /><path d="M47 67H21a29 29 0 0 1 26-29z" /></g>;
 const corner = ({ kind, value }: VitaCard) => kind === 'number' ? value : kind === 'two' ? '+2' : kind === 'four' ? '+4' : '';
 export function cardName(card: VitaCard): string {
   const what = card.kind === 'number' ? String(card.value) : ({ two: 'más dos', pause: 'pausa', turn: 'media vuelta', wild: 'comodín', four: 'comodín más cuatro' } as Record<string, string>)[card.kind];
   return card.color ? `${what} ${CARD_NAMES[card.color]}` : what;
 }
-/** Carta: carriles de una pista de atletismo sobre el color, y su número al centro. */
+/** Franjas en diagonal, como en una pista: dos juegos claros arriba y abajo, y una sombra que cruza. */
+const STRIPES = 'M58 5L42 27h12L70 5zM74 5L58 27h8L82 5zM86 5L70 27h26V5zM42 135l16-22H46l-16 22zM26 135l16-22h-8l-16 22zM14 135l16-22H4v22z';
+/** Carta de VitaCards. En los comodines, el color elegido se ve en la orilla. */
 export function CardFace({ card, back, color }: { card?: VitaCard; back?: boolean; color?: CardColor }) {
-  if (back || !card || card.id < 0) return <svg viewBox="0 0 100 140" className="vita-card is-back" aria-hidden="true"><rect className="card-body" width="100" height="140" rx="13" /><g className="card-lanes">{[24, 36, 48, 60, 72].map((r) => <circle key={r} cx="50" cy="70" r={r} />)}</g><rect className="card-frame" x="5" y="5" width="90" height="130" rx="9" /><path className="card-leaf" d="M32 55l18 34 18-34" /></svg>;
+  if (back || !card || card.id < 0) return <svg viewBox="0 0 100 140" className="vita-card is-back" aria-hidden="true"><rect className="card-frame" width="100" height="140" rx="11" /><rect className="card-body" x="3.500" y="3.500" width="93" height="133" rx="8" /><path className="card-rays" d="M8 60L60 8M8 46L46 8M8 32L32 8M8 74L74 8M92 80L40 132M92 94L54 132M92 108L68 132M92 66L26 132" /><path className="card-leaf" d="M34 58l16 25 16-25" /></svg>;
   const tone = card.color ?? color;
   return <svg viewBox="0 0 100 140" className={`vita-card is-${card.color ?? 'wild'}${!card.color && tone ? ` has-${tone}` : ''}`} aria-hidden="true">
-    <rect className="card-body" width="100" height="140" rx="13" /><g className="card-lanes">{[30, 44, 58, 72, 86, 100].map((r) => <circle key={r} cx="100" cy="140" r={r} />)}</g><rect className="card-frame" x="5" y="5" width="90" height="130" rx="9" />
-    {face(card)}<text x="13" y="28" className="card-corner">{corner(card)}</text><g transform="rotate(180 50 70)"><text x="13" y="28" className="card-corner">{corner(card)}</text></g>
-    {card.color && <><svg x="72" y="11" width="16" height="16" viewBox="0 0 24 24" className="card-sign"><path d={SIGNS[card.color]} /></svg><svg x="12" y="113" width="16" height="16" viewBox="0 0 24 24" className="card-sign"><path d={SIGNS[card.color]} /></svg></>}</svg>;
+    <rect className="card-frame" width="100" height="140" rx="11" /><rect className="card-body" x="3.500" y="3.500" width="93" height="133" rx="8" /><path className="card-shadow" d="M96.500 40L34 136.500h54.500a8 8 0 0 0 8-8z" /><path className="card-stripes" d={STRIPES} />
+    {face(card)}<text x="10" y="29" className="card-corner">{corner(card)}</text><g transform="rotate(180 50 70)"><text x="10" y="29" className="card-corner">{corner(card)}</text></g>
+    {card.color && <svg x={corner(card) === '' ? 9 : 76} y="10" width="15" height="15" viewBox="0 0 24 24" className="card-sign"><path d={SIGNS[card.color]} /></svg>}</svg>;
 }
 
 export function Marble({ seat }: { seat: number }) {
