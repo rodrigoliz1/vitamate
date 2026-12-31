@@ -7,6 +7,7 @@ export type CardKind = 'number' | 'pause' | 'turn' | 'two' | 'wild' | 'four';
 export interface VitaCard { id: number; color: CardColor | null; kind: CardKind; value?: number }
 export interface CardsState {
   hands: VitaCard[][]; deck: VitaCard[]; pile: VitaCard[]; color: CardColor; turn: number; way: 1 | -1;
+  /** Cartas de +2 y +4 acumuladas que alguien se va a llevar. Falta en partidas anteriores a esta regla. */ due?: number;
   /** Carta recién robada que todavía se puede poner. */ drew: number | null;
   /** Se quedó con una carta y no avisó: la pueden cachar hasta que juegue alguien más. */ risk: number | null; safe: boolean[];
   sizes: number[]; stock: number; scores: number[]; goal: number; seed: number; round: number; deals: number; last: CardsLast | null; count: number;
@@ -28,12 +29,16 @@ const HAND = 7;
 export const cardPoints = ({ kind, value = 0 }: VitaCard): number => kind === 'number' ? value : kind === 'wild' || kind === 'four' ? 50 : 20;
 export const fits = (card: VitaCard, state: Pick<CardsState, 'pile' | 'color'>): boolean => { const top = state.pile[state.pile.length - 1]; return !card.color || card.color === state.color || (card.kind === top.kind && (card.kind !== 'number' || card.value === top.value)); };
 
+const plus = ({ kind }: VitaCard): number => kind === 'two' ? 2 : kind === 'four' ? 4 : 0;
+/** Si esa carta se puede poner ahora. Con un +2 o +4 pendiente sólo se responde con otro, del color que sea. */
+export const playable = (card: VitaCard, state: Pick<CardsState, 'pile' | 'color' | 'due' | 'drew'>): boolean => card.id >= 0 && (state.due ? plus(card) > 0 : fits(card, state) && (state.drew === null || card.id === state.drew));
+
 function deal(seats: number, seed: number, scores: number[], goal: number, round: number, starter: number): CardsState {
   const deck = shuffled(DECK, seeded(seed + round * 7919));
   const hands = Array.from({ length: seats }, () => deck.splice(0, HAND));
   // La primera siempre es un número, para empezar parejos.
   const first = deck.splice(deck.findIndex(({ kind }) => kind === 'number'), 1);
-  return { hands, deck, pile: first, color: first[0].color!, turn: starter, way: 1, drew: null, risk: null, safe: hands.map(() => false), sizes: hands.map(({ length }) => length), stock: deck.length, scores, goal, seed, round, deals: 0, last: null, count: 0, closed: null };
+  return { hands, deck, pile: first, color: first[0].color!, turn: starter, way: 1, due: 0, drew: null, risk: null, safe: hands.map(() => false), sizes: hands.map(({ length }) => length), stock: deck.length, scores, goal, seed, round, deals: 0, last: null, count: 0, closed: null };
 }
 /** Roba del mazo; si se acaba, revuelve lo jugado menos la carta de arriba. */
 function take(state: CardsState, seat: number, count: number): CardsState {
@@ -63,7 +68,7 @@ export const cards: Engine<CardsState, CardsMove> = {
   moves(state) {
     if (state.over) return [];
     const hand = state.hands[state.turn];
-    const usable = hand.filter((card) => card.id >= 0 && fits(card, state) && (state.drew === null || card.id === state.drew));
+    const usable = hand.filter((card) => playable(card, state));
     const out: CardsMove[] = usable.flatMap((card) => card.color ? [{ type: 'card' as const, id: card.id }] : CARD_COLORS.map((color) => ({ type: 'card' as const, id: card.id, color })));
     return [...out, state.drew === null ? { type: 'draw' } : { type: 'keep' }];
   },
@@ -78,6 +83,8 @@ export const cards: Engine<CardsState, CardsMove> = {
     const base: CardsState = { ...state, risk: state.risk === seat ? state.risk : null, count, closed: null };
     if (move.type === 'draw') {
       if (state.drew !== null) return null;
+      // Llevarse lo acumulado cuesta el turno.
+      if (state.due) return { ...take(base, seat, state.due), due: 0, risk: null, turn: after(state), last: { seat, type: 'draw', took: state.due } };
       const drawn = take(base, seat, 1);
       const got = drawn.hands[seat].length > state.hands[seat].length ? drawn.hands[seat][drawn.hands[seat].length - 1] : null;
       const last: CardsLast = { seat, type: 'draw', took: got ? 1 : 0 };
@@ -85,17 +92,24 @@ export const cards: Engine<CardsState, CardsMove> = {
     }
     if (move.type === 'keep') return state.drew === null ? null : { ...base, drew: null, turn: after(state), last: { seat, type: 'keep' } };
     const card = state.hands[seat].find(({ id }) => id === move.id);
-    if (!card || !fits(card, state) || (state.drew !== null && card.id !== state.drew) || (!card.color && !CARD_COLORS.includes(move.color as CardColor))) return null;
+    if (!card || !playable(card, state) || (!card.color && !CARD_COLORS.includes(move.color as CardColor))) return null;
     const color = card.color ?? move.color!;
     const hands = state.hands.map((hand, index) => index === seat ? hand.filter(({ id }) => id !== card.id) : hand);
     const left = hands[seat].length;
     let next: CardsState = { ...base, hands, sizes: hands.map(({ length }) => length), pile: [...state.pile, card], color, drew: null, risk: left === 1 && !move.vita ? seat : null, safe: state.safe.map((safe, index) => index === seat ? left === 1 && Boolean(move.vita) : safe), last: { seat, type: 'card', card, color, ...(left === 1 && move.vita ? { vita: true } : {}) } };
     if (card.kind === 'turn') next.way = state.way === 1 ? -1 : 1;
-    // Entre dos personas, el giro también salta el turno.
-    const skips = card.kind === 'pause' || card.kind === 'two' || card.kind === 'four' || (card.kind === 'turn' && hands.length === 2);
     const hit = after(next);
-    if (skips) { const took = card.kind === 'two' ? 2 : card.kind === 'four' ? 4 : 0; if (took) next = take(next, hit, took); next.last = { ...next.last!, hit, ...(took ? { took } : {}) }; }
-    next.turn = after(next, skips ? 2 : 1);
+    const due = (state.due ?? 0) + plus(card);
+    if (plus(card)) {
+      // Quien tiene otro +2 o +4 decide si responde. Si no tiene, o si la mano ya terminó, se lleva todo.
+      if (left && hands[hit].some((item) => plus(item))) return { ...next, due, turn: hit };
+      next = { ...take(next, hit, due), due: 0, turn: after(next, 2), last: { ...next.last!, hit, took: due } };
+    } else {
+      // Entre dos personas, el giro también salta el turno.
+      const skips = card.kind === 'pause' || (card.kind === 'turn' && hands.length === 2);
+      if (skips) next.last = { ...next.last!, hit };
+      next.turn = after(next, skips ? 2 : 1);
+    }
     return left ? next : finish(next, seat);
   },
   end: (state) => state.over ?? null,
@@ -106,18 +120,20 @@ export const cards: Engine<CardsState, CardsMove> = {
   },
   bot(state, level: Skill, random) {
     const hand = state.hands[state.turn];
-    const usable = hand.filter((card) => fits(card, state) && (state.drew === null || card.id === state.drew));
+    const usable = hand.filter((card) => playable(card, state));
     const vita = hand.length === 2 && random() < ({ 1: .55, 2: .85, 3: 1 } as Record<Skill, number>)[level];
     if (!usable.length) return state.drew === null ? { type: 'draw' } : { type: 'keep' };
     const counts = new Map(CARD_COLORS.map((color) => [color, hand.filter((card) => card.color === color).length]));
     const favorite = [...CARD_COLORS].sort((a, b) => counts.get(b)! - counts.get(a)! || random() - .5)[0];
-    if (level === 1 && random() < .5) { const card = usable[Math.floor(random() * usable.length)]; return { type: 'card', id: card.id, ...(card.color ? {} : { color: favorite }), ...(vita ? { vita } : {}) }; }
+    if (level === 1 && random() < .8) { const card = usable[Math.floor(random() * usable.length)]; return { type: 'card', id: card.id, ...(card.color ? {} : { color: favorite }), ...(vita ? { vita } : {}) }; }
     const danger = state.sizes[after(state)] <= 2;
     const value = (card: VitaCard) => {
       let total = cardPoints(card) * .12 + random() * .5;
       if (card.color) total += counts.get(card.color)! * .8;
       // Los comodines se guardan para cuando hacen falta.
       if (!card.color) total -= danger || hand.length <= 3 ? 0 : 9;
+      // Quien juega difícil responde con el +2 y guarda el +4, y se reserva uno para defenderse.
+      if (level === 3 && !danger && plus(card)) total -= state.due ? card.kind === 'four' ? 6 : 0 : hand.length > 3 && hand.filter((item) => plus(item)).length === 1 ? 3 : 0;
       if (danger && ['two', 'four', 'pause'].includes(card.kind)) total += level === 3 ? 12 : 6;
       return total;
     };

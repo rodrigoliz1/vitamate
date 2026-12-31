@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonPage, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
+import { useBack } from '../services/useBack';
 import { arrowUp, closeOutline, heart, heartOutline, pin as pinIcon } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, threadComments, type SocialComment, type SocialPerson } from '@vitamate/domain';
@@ -24,6 +25,7 @@ export function ThreadPage({ social }: { social: SocialState }) {
 export function Thread({ id, social, onClose, onCount }: { id: string; social: SocialState; onClose?(): void; onCount?(count: number): void }) {
   const sheet = Boolean(onClose);
   const router = useIonRouter();
+  const goBack = useBack();
   const [say, toast] = useToast();
   const { data: post, error, refresh, update } = useRemote(`post:${id}`, () => networkApi.post(id));
   const [text, setText] = useState('');
@@ -94,7 +96,7 @@ export function Thread({ id, social, onClose, onCount }: { id: string; social: S
     <button type="button" className={`comment-like${comment.liked ? ' is-liked' : ''}`} aria-pressed={Boolean(comment.liked)} aria-label={comment.liked ? 'Quitar me gusta' : 'Me gusta'} onClick={(event) => { if (!comment.liked) burst(centerOf(event.currentTarget), heart); void like(comment); }}><IonIcon icon={comment.liked ? heart : heartOutline} /></button></article>;
   const body = <main className="chat-shell">{onClose ? <header className="comments-head"><h2>{count ? t`Comentarios: ${count}` : 'Comentarios'}</h2><button type="button" className="icon-button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></header> : <NavBar title="Publicación" />}
     <div className="thread-scroll" ref={scroller}>{!post ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton tall rows={1} /> : <>
-      {!sheet && <PostCard open post={post} myId={myId} onChange={(next) => update((current) => ({ ...current, ...next, thread: current.thread, comments: current.comments }))} onRemoved={() => router.canGoBack() ? router.goBack() : router.push('/social', 'back', 'replace')} onShare={() => setSharing(true)} onMessage={say} />}
+      {!sheet && <PostCard open post={post} myId={myId} onChange={(next) => update((current) => ({ ...current, ...next, thread: current.thread, comments: current.comments }))} onRemoved={() => goBack('/social')} onShare={() => setSharing(true)} onMessage={say} />}
       {!sheet && post.likes > 0 && <button type="button" className="likers-link" onClick={() => void networkApi.likers(id).then(setLikers, (reason) => say(errorText(reason)))}><IonIcon icon={heart} />{post.likes === 1 ? 'A 1 persona le gusta' : t`A ${post.likes} personas les gusta`}</button>}
       <section className="comments">{threads.length ? threads.map(({ replies, ...comment }) => {
         const shown = open.includes(comment.id) || replies.length < 3 ? replies : [];

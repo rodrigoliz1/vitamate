@@ -1,11 +1,12 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { IonIcon, IonToast, useIonRouter } from '@ionic/react';
+import { IonIcon, IonToast } from '@ionic/react';
 import { chevronBack } from 'ionicons/icons';
+import { useBack } from '../services/useBack';
 
 /** Barra fija de las pantallas que se abren desde Amigos. */
 export function NavBar({ title, children, back = '/social' }: { title: ReactNode; children?: ReactNode; back?: string }) {
-  const router = useIonRouter();
-  return <header className="nav-bar"><button type="button" className="nav-back" aria-label="Volver" onClick={() => router.canGoBack() ? router.goBack() : router.push(back, 'back', 'replace')}><IonIcon icon={chevronBack} /></button><div className="nav-title">{typeof title === 'string' ? <h1>{title}</h1> : title}</div><div className="nav-actions">{children}</div></header>;
+  const goBack = useBack();
+  return <header className="nav-bar"><button type="button" className="nav-back" aria-label="Volver" onClick={() => goBack(back)}><IonIcon icon={chevronBack} /></button><div className="nav-title">{typeof title === 'string' ? <h1>{title}</h1> : title}</div><div className="nav-actions">{children}</div></header>;
 }
 
 export function useToast(): [(text: string) => void, ReactNode] {

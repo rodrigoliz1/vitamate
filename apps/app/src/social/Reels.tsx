@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonPage, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
+import { useBack } from '../services/useBack';
 import { add, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, ellipsisHorizontal, eyeOutline, filmOutline, heart, heartOutline, paperPlaneOutline, play, volumeHigh, volumeMute } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
 import { t, uiLocale, type ShopCard, type SocialPost } from '@vitamate/domain';
@@ -35,6 +36,7 @@ export function ReelsPage({ social }: { social: SocialState }) {
 /** Videos a pantalla completa, uno a la vez. Con `first` empieza en ése y sigue con los demás. */
 function Reels({ first, social }: { first: string | null; social: SocialState }) {
   const router = useIonRouter();
+  const goBack = useBack();
   const [say, toast] = useToast();
   const [posts, setPosts] = useState<SocialPost[] | null>(null);
   const [error, setError] = useState('');
@@ -101,7 +103,7 @@ function Reels({ first, social }: { first: string | null; social: SocialState })
 
   return <IonPage className="app-page reels-page"><IonContent fullscreen scrollY={false}>
     <main className={`reels-shell${clean ? ' is-clean' : ''}${busy ? ' is-busy' : ''}${talking ? ' is-talking' : ''}`}>
-      <header className="reels-top"><button type="button" aria-label="Volver" onClick={() => router.canGoBack() ? router.goBack() : router.push('/social', 'back', 'replace')}><IonIcon icon={chevronBack} /></button><h1>Reels</h1>{speed !== 1 && !clean && <button type="button" className="reel-speed" translate="no" aria-label="Volver a velocidad normal" onClick={() => setSpeed(1)}>{speedName(speed)}</button>}
+      <header className="reels-top"><button type="button" aria-label="Volver" onClick={() => goBack('/social')}><IonIcon icon={chevronBack} /></button><h1>Reels</h1>{speed !== 1 && !clean && <button type="button" className="reel-speed" translate="no" aria-label="Volver a velocidad normal" onClick={() => setSpeed(1)}>{speedName(speed)}</button>}
         <button type="button" aria-label={sound ? 'Quitar sonido' : 'Activar sonido'} onClick={() => setSound(!sound)}><IonIcon icon={sound ? volumeHigh : volumeMute} /></button>
         {me && <button type="button" aria-label="Crear reel" onClick={() => { setFeatured([]); setComposing(true); }}><IonIcon icon={add} /></button>}</header>
       {!posts?.length ? <div className="reels-empty">{!posts && !error ? <IonSpinner aria-label="Cargando" /> : <><IonIcon icon={filmOutline} /><h2>{error ? 'No pudimos cargar esto' : 'Todavía no hay reels'}</h2><p>{error || 'Sé la primera persona en subir uno: tu rutina, tu receta o tu carrera de hoy.'}</p><button type="button" className="pill-button is-primary" onClick={() => error ? void load() : setComposing(true)}>{error ? 'Reintentar' : 'Crear reel'}</button></>}</div>

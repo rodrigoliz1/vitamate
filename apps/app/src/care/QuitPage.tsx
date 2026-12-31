@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { IonActionSheet, IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter } from '@ionic/react';
+import { IonActionSheet, IonAlert, IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
+import { useBackTo } from '../services/useBack';
 import { useParams } from 'react-router-dom';
 import { checkmark, createOutline, ellipsisHorizontal, lockClosedOutline, medkitOutline, trashOutline } from 'ionicons/icons';
 import { localDateKey, planFor, QUIT_KINDS, quitCheckId, quitName, quitStats, SMOKE_FREE, t, translate, uiLocale, type Quit, type QuitEvent } from '@vitamate/domain';
@@ -17,7 +18,7 @@ const money = (value: number) => `$${value.toLocaleString(uiLocale())}`;
 
 export function QuitPage({ snapshot, actions }: { snapshot: VitamateSnapshot; actions: CareActions }) {
   const { id } = useParams<{ id: string }>();
-  const router = useIonRouter();
+  const backTo = useBackTo();
   const [say, toast] = useToast();
   const [now, setNow] = useState(() => new Date());
   const [open, setOpen] = useState<'urge' | 'slip' | 'edit' | 'amount' | null>(null);
@@ -57,7 +58,7 @@ export function QuitPage({ snapshot, actions }: { snapshot: VitamateSnapshot; ac
     <IonModal isOpen={open === 'amount'} onDidDismiss={() => setOpen((value) => value === 'amount' ? null : value)}>{open === 'amount' && <Amount quit={quit} onClose={() => setOpen(null)} onSave={(value) => { check(value); setOpen(null); say(value <= (quit.limitPerDay ?? 0) ? 'Dentro de tu límite.' : 'Anotado. Mañana vas otra vez.'); }} />}</IonModal>
     <IonModal isOpen={open === 'edit'} onDidDismiss={() => setOpen((value) => value === 'edit' ? null : value)}>{open === 'edit' && <QuitForm quit={quit} onClose={() => setOpen(null)} onSave={(next) => { actions.saveQuit(next); setOpen(null); say('Plan guardado.'); }} />}</IonModal>
     <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} buttons={[{ text: 'Editar mi plan', icon: createOutline, handler: () => { window.setTimeout(() => setOpen('edit'), 320); } }, { text: 'Eliminar', icon: trashOutline, role: 'destructive', handler: () => { window.setTimeout(() => setRemoving(true), 320); } }, { text: 'Cancelar', role: 'cancel' }]} />
-    <IonAlert isOpen={removing} onDidDismiss={() => setRemoving(false)} header="¿Eliminar este plan?" message="Se borran tus registros y no se pueden recuperar." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Eliminar', role: 'destructive', handler: () => { router.push('/habitos', 'back', 'replace'); window.setTimeout(() => actions.deleteQuit(quit.id), 400); } }]} />{toast}</IonPage>;
+    <IonAlert isOpen={removing} onDidDismiss={() => setRemoving(false)} header="¿Eliminar este plan?" message="Se borran tus registros y no se pueden recuperar." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Eliminar', role: 'destructive', handler: () => { backTo('/habitos'); window.setTimeout(() => actions.deleteQuit(quit.id), 400); } }]} />{toast}</IonPage>;
 }
 
 /** Un tropiezo se anota sin regaños y se vuelve parte del plan. */

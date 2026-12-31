@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, useEffect, type CSSProperties } from 'react';
 import { IonIcon } from '@ionic/react';
 import { refreshOutline } from 'ionicons/icons';
-import { CARD_COLORS, cardPoints, domino, fits, t, type CardColor, type CardsMove, type CardsState, type DominoMove, type DominoState, type SocialPerson, type Tile, type VitaCard } from '@vitamate/domain';
+import { CARD_COLORS, cardPoints, domino, playable, t, type CardColor, type CardsMove, type CardsState, type DominoMove, type DominoState, type SocialPerson, type Tile, type VitaCard } from '@vitamate/domain';
 import { reducedMotion } from '../components/Celebration';
 import { Avatar } from '../social/ui';
 import { CARD_NAMES, CardFace, ColorSign, DominoTile, cardName } from './art';
@@ -122,15 +122,21 @@ export function CardsTable({ state, seat, active, players, onMove }: TableProps<
     const [who, much] = last.type === 'draw' ? [last.seat, last.took ?? 0] : [last.hit, last.took ?? 0];
     if (who !== undefined) for (let index = 0; index < much; index += 1) fly(table.current, '.cards-deck', `[data-seat='${who}'] ${who === seat ? '' : '.seat-face'}`, backing('.cards-deck svg'), 120 + index * 110);
   }, [count, last, seat]);
-  const usable = (card: VitaCard) => active && fits(card, state) && (state.drew === null || state.drew === card.id);
+  const usable = (card: VitaCard) => active && playable(card, state);
+  const due = state.due ?? 0;
   const put = (card: VitaCard, color?: CardColor) => { onMove({ type: 'card', id: card.id, ...(color ? { color } : {}), ...(armed && hand.length === 2 ? { vita: true } : {}) }); setAsking(null); setArmed(false); };
   const nameOf = (who: number) => who === seat ? 'Tú' : players.find((player) => player.seat === who)?.name ?? '';
-  const note = !last ? ' ' : last.type === 'catch' ? t`${nameOf(last.seat)} cachó a ${nameOf(last.hit!)}: roba 2` : last.type === 'vita' || last.vita ? t`${nameOf(last.seat)}: ¡VITA!` : last.took && last.hit !== undefined ? t`${nameOf(last.hit)} roba ${last.took}` : last.hit !== undefined ? t`${nameOf(last.hit)} pierde el turno` : last.type === 'draw' ? t`${nameOf(last.seat)} robó` : last.type === 'keep' ? t`${nameOf(last.seat)} pasó` : ' ';
+  const mine = last?.seat === seat;
+  const hitMe = last?.hit === seat;
+  const note = !last ? ' ' : last.type === 'catch' ? mine ? t`Cachaste a ${nameOf(last.hit!)}: roba 2` : hitMe ? t`${nameOf(last.seat)} te cachó: robas 2` : t`${nameOf(last.seat)} cachó a ${nameOf(last.hit!)}: roba 2` : last.type === 'vita' || last.vita ? t`${nameOf(last.seat)}: ¡VITA!`
+    : due ? state.turn === seat ? t`Van ${due} cartas acumuladas` : t`Van ${due}. ${nameOf(state.turn)} puede responder`
+    : last.took && last.hit !== undefined ? hitMe ? t`Robas ${last.took} y pierdes el turno` : t`${nameOf(last.hit)} roba ${last.took} y pierde el turno` : last.hit !== undefined ? hitMe ? 'Pierdes el turno' : t`${nameOf(last.hit)} pierde el turno`
+    : last.type === 'draw' ? (last.took ?? 0) > 1 ? mine ? t`Robaste ${last.took!}` : t`${nameOf(last.seat)} robó ${last.took!}` : mine ? 'Robaste una' : t`${nameOf(last.seat)} robó` : last.type === 'keep' ? mine ? 'Pasaste' : t`${nameOf(last.seat)} pasó` : ' ';
   const spread = Math.min(46, (Math.min(window.innerWidth, 620) - 40 - 74) / Math.max(1, hand.length - 1));
   return <div ref={table} className={`game-table is-cards is-${state.color}`}>
     <div className="table-rivals">{around(players, seat).map((player) => <Seat key={player.seat} player={player} turn={state.turn === player.seat && !state.over} count={state.sizes[player.seat]} score={state.scores[player.seat]} goal={state.goal} note={state.safe[player.seat] && state.sizes[player.seat] === 1 ? '¡VITA!' : undefined}><i className="seat-fan" aria-hidden="true">{Array.from({ length: Math.min(6, state.sizes[player.seat]) }, (_, index) => <s key={index} style={{ '--at': index - (Math.min(6, state.sizes[player.seat]) - 1) / 2 } as CSSProperties} />)}</i></Seat>)}</div>
     <div className="cards-middle"><span className={`cards-way${state.way === 1 ? '' : ' is-back'}`} aria-label={state.way === 1 ? 'Se juega hacia la derecha' : 'Se juega hacia la izquierda'}><IonIcon icon={refreshOutline} aria-hidden="true" /></span>
-      <button type="button" className={`cards-deck${active && state.drew === null ? ' is-ready' : ''}`} disabled={!active || state.drew !== null} aria-label={t`Robar una carta. Quedan ${state.stock}`} onClick={() => onMove({ type: 'draw' })}><CardFace back /><CardFace back /></button>
+      <button type="button" className={`cards-deck${active && state.drew === null ? ' is-ready' : ''}`} disabled={!active || state.drew !== null} aria-label={due ? t`Llevarte las ${due} cartas acumuladas` : t`Robar una carta. Quedan ${state.stock}`} onClick={() => onMove({ type: 'draw' })}><CardFace back /><CardFace back />{due > 0 && <b className="cards-due" key={due} aria-hidden="true">+{due}</b>}</button>
       <span className="cards-pile" role="img" aria-label={t`Arriba hay ${cardName(state.pile[state.pile.length - 1])}. Color: ${CARD_NAMES[state.color]}`}>{state.pile.slice(-4).map((card, index, all) => <span key={card.id} style={{ '--tilt': `${tilt(card.id)}deg` } as CSSProperties} className={index === all.length - 1 ? 'is-top' : ''}><CardFace card={card} color={state.color} /></span>)}</span>
       <span className="cards-color" key={state.color}><ColorSign color={state.color} />{CARD_NAMES[state.color]}</span></div>
     <p className="table-note" key={count} aria-live="polite">{note}</p>
@@ -138,7 +144,8 @@ export function CardsTable({ state, seat, active, players, onMove }: TableProps<
       <div className="table-bar">
         {state.risk !== null && state.risk !== seat && state.hands[seat] ? <button type="button" className="table-button is-hot" onClick={() => onMove({ type: 'catch' })}>{t`¡Te caché, ${nameOf(state.risk)}!`}</button> : state.risk === seat ? <button type="button" className="table-button is-hot" onClick={() => onMove({ type: 'vita' })}>¡VITA!</button>
           : active && hand.length === 2 && hand.some(usable) ? <button type="button" className={`table-button${armed ? ' is-on' : ' is-hot'}`} aria-pressed={armed} onClick={() => setArmed(!armed)}>¡VITA!</button> : null}
-        <p aria-live="polite">{active ? state.drew !== null ? 'Puedes poner la que robaste' : hand.some(usable) ? 'Tu turno' : 'No tienes: roba una' : ' '}</p>
+        <p aria-live="polite">{active ? due ? t`Responde con un +2 o un +4, o llévate ${due}` : state.drew !== null ? 'Puedes poner la que robaste' : hand.some(usable) ? 'Tu turno' : 'No tienes: roba una' : ' '}</p>
+        {active && due > 0 && <button type="button" className="table-button" onClick={() => onMove({ type: 'draw' })}>{t`Robar ${due}`}</button>}
         {active && state.drew !== null && <button type="button" className="table-button" onClick={() => onMove({ type: 'keep' })}>Quedármela</button>}</div>
       <div className="cards-hand" style={{ '--spread': `${spread}px` } as CSSProperties}>{hand.map((card, index) => { const middle = (hand.length - 1) / 2; return <button type="button" key={card.id} disabled={!usable(card)} className={`${usable(card) ? 'is-ready' : ''}${asking?.id === card.id ? ' is-picked' : ''}`} style={{ '--at': index - middle, '--lift': Math.abs(index - middle) / Math.max(1, middle) } as CSSProperties} aria-label={cardName(card)} onClick={() => card.color ? put(card) : setAsking(asking?.id === card.id ? null : card)}><CardFace card={card} /></button>; })}</div>
     </div>

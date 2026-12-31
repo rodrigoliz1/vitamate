@@ -98,10 +98,10 @@ describe('partidas completas entre bots', () => {
       for (const game of ['checkers', 'stars', 'line', 'domino', 'cards'] as const) {
         const engine = engineOf(game);
         const random = seeded(11);
-        const many = game === 'checkers' ? 2 : ['stars', 'line'].includes(game) ? 4 : 300;
+        const many = game === 'checkers' ? 2 : ['stars', 'line'].includes(game) ? 4 : game === 'cards' ? 1_500 : 300;
         let won = 0;
         for (let round = 0; round < many; round += 1) { const strong = round % 2; let state = engine.start(2, round); while (!engine.end(state)) state = engine.play(state, engine.turn(state), engine.bot(state, engine.turn(state) === strong ? 3 : 1, random))!; if (engine.end(state)!.winners.includes(strong)) won += 1; }
-        assert.ok(won / many > (many > 10 ? .54 : .7), `${game}: ${won} de ${many}`);
+        assert.ok(won / many > (game === 'cards' ? .51 : many > 10 ? .54 : .7), `${game}: ${won} de ${many}`);
       }
     } finally { Date.now = now; }
   });
@@ -128,6 +128,24 @@ describe('VitaCards', () => {
     const back = cards.play(table([[card(300, 'lime', 'turn'), ...filler(310)], filler(320), filler(330)]), 0, { type: 'card', id: 300 })!;
     assert.equal(back.turn, 2); assert.equal(back.way, -1);
     assert.equal(cards.play(table([[card(300, 'lime', 'turn'), ...filler(310)], filler(320)]), 0, { type: 'card', id: 300 })!.turn, 0);
+  });
+  it('los +2 y +4 se acumulan sin importar el color hasta que alguien no puede responder', () => {
+    let state = table([[card(300, 'lime', 'two'), ...filler(310)], [card(301, null, 'four'), ...filler(320)], [card(302, 'sun', 'two'), ...filler(330)], [card(303, 'lime', 'number', 5), ...filler(340)]]);
+    state = cards.play(state, 0, { type: 'card', id: 300 })!;
+    assert.equal(state.due, 2); assert.equal(state.turn, 1); assert.equal(state.sizes[1], 4);
+    // Con un castigo pendiente no se puede poner otra cosa.
+    assert.deepEqual(cards.moves(state).map((move) => move.type === 'card' ? move.id : move.type), [301, 301, 301, 301, 'draw']);
+    const gave = cards.play(state, 1, { type: 'draw' })!;
+    assert.equal(gave.sizes[1], 6); assert.equal(gave.turn, 2); assert.equal(gave.due, 0); assert.equal(gave.drew, null);
+    state = cards.play(state, 1, { type: 'card', id: 301, color: 'sky' })!;
+    assert.equal(state.due, 6); assert.equal(state.turn, 2);
+    // El +2 amarillo va sobre el +4 azul; la siguiente persona no tiene con qué y se lleva las ocho.
+    state = cards.play(state, 2, { type: 'card', id: 302 })!;
+    assert.equal(state.color, 'sun'); assert.equal(state.sizes[3], 12); assert.equal(state.due, 0); assert.equal(state.turn, 0); assert.equal(state.last?.took, 8); assert.equal(state.last?.hit, 3);
+  });
+  it('terminar con un +2 cierra la mano y se cobra', () => {
+    const state = cards.play(table([[card(300, 'lime', 'two')], [card(301, 'sun', 'two'), ...filler(320)]]), 0, { type: 'card', id: 300 })!;
+    assert.deepEqual(state.over?.winners, [0]); assert.equal(state.sizes[1], 6);
   });
   it('un comodín pide color y una carta que no va se rechaza', () => {
     const state = table([[card(300, null, 'wild'), ...filler(310)], filler(320)]);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
+import { useBackTo } from '../services/useBack';
 import { archiveOutline, bookmarkOutline, chatbubbleOutline, ellipsisHorizontal, fitnessOutline, flagOutline, lockClosedOutline, personAddOutline, settingsOutline, shareOutline, sparklesOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, uiLocale, weeklyRatio, type SocialConnection, type SocialProfile } from '@vitamate/domain';
@@ -30,6 +31,7 @@ type Open = 'followers' | 'following' | 'edit' | 'settings' | 'block' | 'remove'
 export function ProfilePage({ social, snapshot, training }: { social: SocialState; snapshot: VitamateSnapshot; training: Training }) {
   const { id } = useParams<{ id: string }>();
   const router = useIonRouter();
+  const backTo = useBackTo();
   const [say, toast] = useToast();
   const [sheet, setSheet] = useState<Open>(null);
   const [menu, setMenu] = useState(false);
@@ -91,7 +93,7 @@ export function ProfilePage({ social, snapshot, training }: { social: SocialStat
       <Sheet open={sheet === 'challenge'} onClose={close}><ChallengeForm friends={friends} initialFriend={id} onClose={close} onSave={async (challenge) => { await social.run(() => socialApi.createChallenge(challenge)); say('Reto creado. Les llegó la invitación.'); close(); }} /></Sheet>
       <Sheet open={sheet === 'move'} onClose={close}><ActivityForm weightKg={training.weightKg} friends={friends} initialFriend={id} onClose={close} onSave={(activity, count) => { training.add(activity); close(); say(count ? 'Guardado en tu historial y enviado.' : 'Guardado en tu historial.'); }} /></Sheet>
       <Sheet open={sheet === 'remove'} onClose={close}><SheetFrame title={t`¿Eliminar a ${person.name}?`} onClose={close}><p>Dejarán de ver sus semanas, de seguirse y de poder escribirse. Los retos que ya empezaron siguen. No le avisamos.</p><IonButton expand="block" color="danger" disabled={busy} onClick={() => { close(); void act(() => social.run(() => socialApi.removeFriend(id)), 'Ya no son amigos.'); }}>Eliminar de mis amigos</IonButton></SheetFrame></Sheet>
-      <Sheet open={sheet === 'block'} onClose={close}><BlockSheet person={person} onClose={close} onBlocked={async (text) => { say(text); await social.refresh(); close(); window.setTimeout(() => router.push('/social', 'back', 'replace'), 700); }} /></Sheet>
+      <Sheet open={sheet === 'block'} onClose={close}><BlockSheet person={person} onClose={close} onBlocked={async (text) => { say(text); await social.refresh(); close(); window.setTimeout(() => backTo('/social'), 700); }} /></Sheet>
       {me && <Sheet open={sheet === 'post'} onClose={close}><PostComposer me={me} friends={friends} isOpen={person.isOpen} choices={choices} onClose={close} onPosted={(post) => { posts.update((current) => [post, ...current]); void profile.refresh(); close(); say('Publicado.'); }} /></Sheet>}
       <PhotoViewer photo={sheet === 'photo' && person.avatar ? stableUrl(person.avatar) : null} alt={t`Foto de ${person.name}`} onClose={close} />
     </>}{toast}</IonPage>;

@@ -5,6 +5,6 @@ import { setNavigator } from '../services/navigate';
 /** Puente para lo que abre pantallas desde fuera de React. */
 export function Navigator() {
   const router = useIonRouter();
-  useEffect(() => { setNavigator((path, replace) => router.push(path, 'none', replace ? 'replace' : 'push')); return () => setNavigator(null); }, [router]);
+  useEffect(() => { setNavigator((path, replace) => router.push(path, 'none', replace ? router.routeInfo.pushedByRoute === path ? 'pop' : 'replace' : 'push')); return () => setNavigator(null); }, [router]);
   return null;
 }

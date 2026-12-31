@@ -3,6 +3,7 @@ import { IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter, useIonV
 import { useLocation, useParams } from 'react-router-dom';
 import { ellipsisHorizontal, flagOutline, helpCircleOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
 import { CLAIM_HOURS, GAME_IDS, GAME_NAMES, ASSIST_SECONDS, SKILL_NAMES, captured, engineOf, isBoardGame, localDateKey, t, type AnyMove, type AnyState, type BoardGame, type CardsState, type ChessState, type CheckersState, type DominoState, type LineState, type GameEnd, type GameId, type GameMatch, type GameSolo, type GameStats, type StarsState } from '@vitamate/domain';
+import { useBack } from '../services/useBack';
 import { gamesApi } from '../services/games';
 import { isLive, listenLive } from '../services/live';
 import type { SocialState } from '../state/useSocial';
@@ -73,14 +74,14 @@ export function SoloPage({ social }: { social: SocialState }) {
   useHiddenTabs();
   const { game: raw } = useParams<{ game: string }>();
   const daily = useLocation().search.includes('reto=1');
-  const router = useIonRouter();
+  const goBack = useBack();
   const game = GAME_IDS.find((item) => item === raw) ?? null;
   const user = social.userId ?? '';
   const [save, setSave] = useState<SoloSave | null>(() => game ? readSolo(user, game, daily) : null);
   const home = useRemote('games', () => gamesApi.home(localDateKey()));
   useIonViewWillLeave(closeSound);
-  if (!game || !save) return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell game-page"><NavBar title={game ? GAME_NAMES[game] : 'Juegos'} back="/juegos" /><section className="empty-state"><h2>No hay una partida abierta</h2><p>Empieza una nueva cuando quieras.</p><button type="button" className="pill-button is-primary" onClick={() => router.push(game ? `/juegos/${game}` : '/juegos', 'back', 'replace')}>Ir al juego</button></section></main></IonContent></IonPage>;
-  const back = () => router.push(`/juegos/${game}`, 'back', 'replace');
+  if (!game || !save) return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell game-page"><NavBar title={game ? GAME_NAMES[game] : 'Juegos'} back="/juegos" /><section className="empty-state"><h2>No hay una partida abierta</h2><p>Empieza una nueva cuando quieras.</p><button type="button" className="pill-button is-primary" onClick={() => goBack(game ? `/juegos/${game}` : '/juegos')}>Ir al juego</button></section></main></IonContent></IonPage>;
+  const back = () => goBack(`/juegos/${game}`);
   const props = { user, save, before: home.data?.stats ?? null, onAgain: setSave, onBack: back, onCounted: () => void home.refresh() };
   return isBoardGame(game) ? <BotGame key={save.solo.id} {...props} game={game} me={social.overview?.me ?? null} /> : <PuzzleGame key={save.solo.id} {...props} />;
 }
@@ -187,6 +188,7 @@ export function MatchPage({ social }: { social: SocialState }) {
   useHiddenTabs();
   const { id } = useParams<{ id: string }>();
   const router = useIonRouter();
+  const goBack = useBack();
   const [match, setMatch] = useState<GameMatch | null>(null);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -251,15 +253,15 @@ export function MatchPage({ social }: { social: SocialState }) {
     <NavBar back="/juegos" title={<h1>{GAME_NAMES[game]}<small>Con amistades{match.goal ? t` · a ${match.goal} puntos` : ''}</small></h1>}><Tools game={game} quit={status === 'waiting' ? 'Cancelar la invitación' : 'Dejar la partida'} onQuit={live && me?.status !== 'invited' ? () => setQuitting(true) : undefined} /></NavBar>
     {status === 'waiting' ? <section className="match-lobby"><GameCover game={game} /><h2>{me?.status === 'invited' ? t`${host?.name ?? ''} te invitó a jugar` : 'Esperando a que entren'}</h2>
       <ul>{match.seats.map((seat) => <li key={seat.seat}><Face player={players[match.seats.indexOf(seat)]} size={44} /><span><strong translate="no">{seat.seat === match.mine ? 'Tú' : players[match.seats.indexOf(seat)].name}</strong><small>{seat.bot ? 'Juega VITAMATE' : seat.status === 'joined' ? 'En la mesa' : seat.status === 'left' ? 'No puede' : 'Invitación enviada'}</small></span><i className={`is-${seat.status}`} /></li>)}</ul>
-      {me?.status === 'invited' ? <div className="lobby-actions"><button type="button" className="pill-button" disabled={sending} onClick={() => { void gamesApi.answer(id, false).then(() => { void refresh(); router.push('/juegos', 'back', 'replace'); }, (reason: Error) => say(reason.message)); }}>Ahora no</button><button type="button" className="pill-button is-primary" disabled={sending} onClick={() => void send(() => gamesApi.answer(id, true))}>Jugar</button></div>
+      {me?.status === 'invited' ? <div className="lobby-actions"><button type="button" className="pill-button" disabled={sending} onClick={() => { void gamesApi.answer(id, false).then(() => { void refresh(); goBack('/juegos'); }, (reason: Error) => say(reason.message)); }}>Ahora no</button><button type="button" className="pill-button is-primary" disabled={sending} onClick={() => void send(() => gamesApi.answer(id, true))}>Jugar</button></div>
         : match.hosting && match.seats.filter((seat) => seat.status === 'joined').length >= 2 ? <button type="button" className="pill-button is-primary" disabled={sending} onClick={() => void send(() => gamesApi.begin(id))}>Empezar sin esperar</button> : <p>Empieza sola cuando todas las personas contesten. Puedes salir: te avisamos.</p>}</section>
-      : status === 'cancelled' || !match.state ? <section className="empty-state"><h2>Esta partida se canceló</h2><p>Puedes empezar otra cuando quieras.</p><button type="button" className="pill-button is-primary" onClick={() => router.push(`/juegos/${game}`, 'back', 'replace')}>Jugar otra</button></section>
+      : status === 'cancelled' || !match.state ? <section className="empty-state"><h2>Esta partida se canceló</h2><p>Puedes empezar otra cuando quieras.</p><button type="button" className="pill-button is-primary" onClick={() => goBack(`/juegos/${game}`)}>Jugar otra</button></section>
       : <><Table game={game} state={match.state} seat={match.mine ?? 0} active={status === 'playing' && match.turn === match.mine && !sending && !closing} players={players} onMove={move} />
         {late && <button type="button" className="match-late" disabled={sending} onClick={() => void send(() => gamesApi.nudge(id))}>{match.seats.length === 2 ? t`${turnSeat.person?.name ?? ''} dejó de jugar. Dar la partida por ganada` : t`${turnSeat.person?.name ?? ''} no responde. Que VITAMATE juegue su turno`}</button>}
         {closing && <RoundEnd closed={closing} scores={(match.state as DominoState).scores} goal={match.goal} players={players} seat={match.mine ?? 0} />}</>}
   </main></IonContent>
-    <IonAlert isOpen={quitting} header={status === 'waiting' ? '¿Cancelar la invitación?' : '¿Dejar la partida?'} message={status === 'waiting' ? '' : match.seats.length > 2 ? 'Cuenta como derrota y VITAMATE toma tu lugar.' : 'Cuenta como derrota.'} buttons={[{ text: 'Seguir', role: 'cancel' }, { text: 'Dejarla', role: 'destructive', handler: () => { void gamesApi.leave(id).then(() => { void refresh(); router.push('/juegos', 'back', 'replace'); }, (reason: Error) => say(reason.message)); } }]} onDidDismiss={() => setQuitting(false)} />
-    {result && match.result && match.mine !== null && <ResultSheet game={game} outcome={outcomeOf(match.result, match.mine)} reason={match.result.reason} text={match.result.winners.includes(match.mine) ? '' : players.find((player) => player.seat === match.result!.winners[0])?.name ?? ''} points={me?.points ?? 0} before={home.data?.stats ?? null} scores={match.result.scores?.some(Boolean) ? { list: match.result.scores, players } : undefined} onClose={() => router.push('/juegos', 'back', 'replace')} onAgain={async () => {
+    <IonAlert isOpen={quitting} header={status === 'waiting' ? '¿Cancelar la invitación?' : '¿Dejar la partida?'} message={status === 'waiting' ? '' : match.seats.length > 2 ? 'Cuenta como derrota y VITAMATE toma tu lugar.' : 'Cuenta como derrota.'} buttons={[{ text: 'Seguir', role: 'cancel' }, { text: 'Dejarla', role: 'destructive', handler: () => { void gamesApi.leave(id).then(() => { void refresh(); goBack('/juegos'); }, (reason: Error) => say(reason.message)); } }]} onDidDismiss={() => setQuitting(false)} />
+    {result && match.result && match.mine !== null && <ResultSheet game={game} outcome={outcomeOf(match.result, match.mine)} reason={match.result.reason} text={match.result.winners.includes(match.mine) ? '' : players.find((player) => player.seat === match.result!.winners[0])?.name ?? ''} points={me?.points ?? 0} before={home.data?.stats ?? null} scores={match.result.scores?.some(Boolean) ? { list: match.result.scores, players } : undefined} onClose={() => goBack('/juegos')} onAgain={async () => {
       const people = match.seats.flatMap((seat) => seat.person && seat.seat !== match.mine ? [seat.person.id] : []);
       const next = await gamesApi.invite({ id: crypto.randomUUID(), game, people, bots: match.seats.filter((seat) => !seat.person).length, level: 2, goal: match.goal });
       router.push(`/juegos/partida/${next.id}`, 'forward', 'replace');
