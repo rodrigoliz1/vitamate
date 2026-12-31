@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { IonContent, IonIcon, IonPage } from '@ionic/react';
+import { barbell, bookOutline, checkmark, lockClosed, mic, star, trophy, chatbubbleEllipses, sparkles } from 'ionicons/icons';
+import { Link, useHistory } from 'react-router-dom';
+import { t, uiLanguage } from '@vitamate/domain';
+import { courseLangs, LINGO_COURSES, LINGO_LANGS, LINGO_NODES, LINGO_RULES, lingoDue, lingoNext, lingoUnits, type LingoCourseId, type LingoProfile } from '@vitamate/domain/lingo';
+import { NavBar } from '../social/page';
+import { Pico } from './Pico';
+import { lingoActions, useLingo, type LingoState } from './store';
+import './vitalingo.css';
+
+export interface LingoProps { userId: string | null }
+export const nameOf = (course: LingoCourseId) => LINGO_LANGS[courseLangs(course).to][uiLanguage()];
+export const flagOf = (course: LingoCourseId) => LINGO_LANGS[courseLangs(course).to].flag;
+export const unitTitle = (title: [string, string]) => title[uiLanguage() === 'en' ? 1 : 0];
+
+export function Shell({ title, back = '/vitalingo', actions, children }: { title: string; back?: string; actions?: ReactNode; children: ReactNode }) {
+  return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell sub-page lg"><NavBar title={title} back={back}>{actions}</NavBar>{children}</main></IonContent></IonPage>;
+}
+
+/** Racha, gemas y vidas, siempre a la vista. */
+export function Counters({ state }: { state: LingoState }) {
+  const { progress, profile, today } = state;
+  return <div className="lg-counters">
+    <Link to="/vitalingo/perfil" aria-label="Idioma y ajustes"><span translate="no">{flagOf(profile.course)}</span></Link>
+    <Link to="/vitalingo/perfil" className={progress.days.has(today) ? 'is-lit' : ''} aria-label={t`Racha: ${progress.streak}`}><span aria-hidden="true">🔥</span>{progress.streak}</Link>
+    <Link to="/vitalingo/tienda" aria-label={t`Gemas: ${progress.gems}`}><span aria-hidden="true">💎</span>{progress.gems}</Link>
+    <Link to="/vitalingo/tienda" aria-label={t`Vidas: ${progress.hearts}`}><span aria-hidden="true">❤️</span>{progress.hearts}</Link>
+  </div>;
+}
+
+export function CoursePicker({ value, onPick }: { value: LingoCourseId; onPick(course: LingoCourseId): void }) {
+  return <div className="lg-picker">{LINGO_COURSES.map((course) => <button type="button" key={course} aria-pressed={value === course} onClick={() => onPick(course)}>
+    <span translate="no">{LINGO_LANGS[courseLangs(course).to].flag}</span><strong translate="no">{nameOf(course)}</strong><small translate="no">{uiLanguage() === 'en' ? 'from' : 'desde'} {LINGO_LANGS[courseLangs(course).from][uiLanguage()].toLowerCase()}</small></button>)}</div>;
+}
+
+function Onboarding({ state }: { state: LingoState }) {
+  const history = useHistory();
+  const [step, setStep] = useState(0);
+  const [draft, setDraft] = useState<LingoProfile>(state.profile);
+  const change = (changes: Partial<LingoProfile>) => setDraft((now) => ({ ...now, ...changes }));
+  const choice = (on: boolean, label: string, tap: () => void) => <button type="button" key={label} className="lg-choice" aria-pressed={on} onClick={tap}>{label}</button>;
+  const finish = (test: boolean) => {
+    lingoActions.profile({ ...draft, onboarded: true });
+    if (test) history.push(`/vitalingo/saltar/${lingoUnits(draft.course)[0].id}`);
+  };
+  const steps: ReactNode[] = [
+    <><h2>¿Qué idioma quieres aprender?</h2><CoursePicker value={draft.course} onPick={(course) => change({ course })} /></>,
+    <><h2>¿Para qué lo quieres?</h2>{['Viajar', 'Trabajo o estudios', 'Hablar con gente', 'Entrenar la mente', 'Por gusto'].map((reason) => choice(draft.reason === reason, reason, () => change({ reason })))}</>,
+    <><h2>Tu meta diaria</h2>{([[10, 'Tranquila'], [20, 'Normal'], [30, 'Seria'], [50, 'Intensa']] as const).map(([goal, label]) => choice(draft.goal === goal, t`${label}: ${goal} XP al día`, () => change({ goal })))}</>,
+    <><h2>¿Quieres un recordatorio?</h2>{choice(!draft.reminder, 'No, gracias', () => change({ reminder: '' }))}{['08:00', '13:00', '20:00'].map((value) => choice(draft.reminder === value, t`Sí, a las ${value}`, () => change({ reminder: value })))}</>,
+    <><h2>¿Desde dónde empiezas?</h2><button type="button" className="lg-main" onClick={() => finish(false)}>Empiezo de cero</button><button type="button" className="lg-quiet" onClick={() => finish(true)}>Ya sé algo: hacer una prueba</button></>,
+  ];
+  return <Shell title="VitaLingo" back="/hoy">
+    <div className="lg-hello"><Pico mood={step ? 'idle' : 'happy'} size={110} /><p>{step === 0 ? '¡Hola! Soy Pico. Vamos a aprender un idioma poquito a poco.' : 'Muy bien. Una pregunta más.'}</p></div>
+    <section className="lg-step">{steps[step]}</section>
+    <div className="lg-row">{step > 0 && <button type="button" className="lg-quiet" onClick={() => setStep(step - 1)}>Atrás</button>}{step < steps.length - 1 && <button type="button" className="lg-main" onClick={() => setStep(step + 1)}>Continuar</button>}</div>
+  </Shell>;
+}
+
+const ICONS = [star, star, chatbubbleEllipses, mic, trophy];
+const BEND = [0, 46, 68, 46, 0, -46, -68, -46];
+
+export function LingoHome({ userId }: LingoProps) {
+  const state = useLingo(userId);
+  const { progress, profile, today } = state;
+  const [open, setOpen] = useState('');
+  const current = useRef<HTMLButtonElement>(null);
+  const units = lingoUnits(profile.course);
+  const done = progress.courses.get(profile.course)?.done;
+  const next = lingoNext(profile.course, progress);
+  const due = lingoDue(profile.course, progress, today).length;
+  useEffect(() => { const timer = window.setTimeout(() => { if (progress.courses.get(profile.course)?.lessons) current.current?.scrollIntoView({ block: 'center' }); }, 250); return () => window.clearTimeout(timer); }, [profile.onboarded, profile.course]);
+  if (!profile.onboarded) return <Onboarding state={state} />;
+  let position = 0;
+  return <Shell title="VitaLingo" back="/hoy">
+    <Counters state={state} />
+    <div className="lg-goal"><span>{t`Meta de hoy: ${Math.min(progress.today.xp, profile.goal)} de ${profile.goal} XP`}</span><i><b style={{ width: `${Math.min(100, progress.today.xp / profile.goal * 100)}%` }} /></i></div>
+    <nav className="lg-tabs" aria-label="Secciones de VitaLingo">
+      <Link to="/vitalingo/practica"><IonIcon icon={barbell} />Practicar{due > 0 && <b>{due}</b>}</Link>
+      <Link to="/vitalingo/liga"><IonIcon icon={trophy} />Liga</Link>
+      <Link to="/vitalingo/tienda"><IonIcon icon={sparkles} />Tienda</Link>
+      <Link to="/vitalingo/perfil"><IonIcon icon={checkmark} />Logros</Link>
+    </nav>
+    {units.map((unit, index) => <section key={unit.id} className={`lg-unit tone-${index % 4}`}>
+      <header><span><small>{t`Unidad ${index + 1}`}</small><strong translate="no">{unit.icon} {unitTitle(unit.title)}</strong></span><Link to={`/vitalingo/guia/${unit.id}`} aria-label="Guía de la unidad"><IonIcon icon={bookOutline} /></Link></header>
+      <ol>{LINGO_NODES.map((level, node) => {
+        const key = `${unit.id}:${node}`;
+        const finished = Boolean(done?.has(key));
+        const now = next?.unit === unit.id && next.node === node;
+        const bend = BEND[position++ % BEND.length];
+        return <li key={key} style={{ transform: `translateX(${bend}px)` }}>
+          {now && <span className="lg-here">Empieza</span>}
+          <button type="button" ref={now ? current : undefined} className={finished ? 'is-done' : now ? 'is-now' : 'is-locked'} aria-expanded={open === key} aria-label={`${level[uiLanguage()]}${finished ? ', ' + t`terminada` : now ? '' : ', ' + t`bloqueada`}`} onClick={() => setOpen(open === key ? '' : key)}><IonIcon icon={finished ? checkmark : now ? ICONS[node] : lockClosed} /></button>
+          {open === key && <div className="lg-pop" style={{ marginLeft: -bend }}>
+            <strong translate="no">{level[uiLanguage()]}</strong>
+            {finished || now ? progress.hearts > 0 ? <Link className="lg-main" to={`/vitalingo/leccion/${unit.id}/${node}`}>{finished ? t`Repetir: +${LINGO_RULES.xp.again} XP` : t`Empezar: +${LINGO_RULES.xp.lesson} XP`}</Link> : <><p>Te quedaste sin vidas. Practica para recuperar una o espera un rato.</p><Link className="lg-main" to="/vitalingo/practica">Practicar</Link></>
+              : <><p>Termina el nivel anterior para abrir este.</p>{node === 0 && <Link className="lg-quiet" to={`/vitalingo/saltar/${unit.id}`}>¿Ya te la sabes? Salta la unidad</Link>}</>}
+          </div>}
+        </li>;
+      })}</ol>
+    </section>)}
+    <div className="lg-hello"><Pico size={80} mood={next ? 'idle' : 'cheer'} /><p>{next ? 'Vienen más unidades. Mientras, repasa para que no se te olvide.' : '¡Terminaste todo el recorrido!'}</p></div>
+  </Shell>;
+}

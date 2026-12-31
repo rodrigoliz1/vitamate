@@ -9,6 +9,7 @@ import type { LessonState } from '../data/localRepository';
 import { findLesson, LESSONS, lessonOfDay, ROUTES, say, SUBJECTS, VIDEOS, type Lesson, type Subject } from './catalog';
 import { GamesDoor } from '../games/Door';
 import { LearnDoor } from '../vitalearn/Door';
+import { LingoDoor } from '../vitalingo/Door';
 import './learn.css';
 
 export const openLink = (url: string): void => { if (Capacitor.isNativePlatform()) void Browser.open({ url }).catch(() => undefined); else window.open(url, '_blank', 'noopener,noreferrer'); };
@@ -30,6 +31,7 @@ export function Learn({ lessons }: { lessons: LessonState[] }) {
   const list = filter === 'all' ? LESSONS : filter === 'saved' ? saved.map(({ id }) => findLesson(id)!) : LESSONS.filter(({ subject }) => subject === filter);
   const videos = VIDEOS.filter(({ subject }) => filter === 'all' || subject === filter);
   return <div className="learn">
+    <LingoDoor />
     <LearnDoor />
     <Link to={`/aprende/${today.id}`} className="learn-today" style={tone(today.subject)}><small>Lectura de hoy · {SUBJECTS[today.subject].label}</small><strong translate="no">{say(today.title)}</strong><p translate="no">{say(today.hook)}</p><span>{byId.get(today.id)?.done ? <><IonIcon icon={checkmarkCircle} />Ya la leíste</> : <><IonIcon icon={bookOutline} />{t`${today.minutes} min`}<IonIcon icon={headsetOutline} />También en audio</>}</span></Link>
     <GamesDoor />

@@ -41,8 +41,8 @@ function speakWeb(index: number): void {
 }
 
 export const narrator = {
-  async play(list: string[], from: number, title: string, rate: number): Promise<void> {
-    parts = list; speed = rate; language = uiLanguage() === 'en' ? 'en-US' : 'es-MX';
+  async play(list: string[], from: number, title: string, rate: number, voice?: string): Promise<void> {
+    parts = list; speed = rate; language = voice ?? (uiLanguage() === 'en' ? 'en-US' : 'es-MX');
     if (!native) { speakWeb(from); return; }
     if (!listening) { listening = true; await Native.addListener('narrator', set); }
     await Native.play({ parts, from, speed, language, title });

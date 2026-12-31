@@ -27,6 +27,7 @@ import { discoverRoutes } from './routes/discover.js';
 import { togetherRoutes } from './routes/together.js';
 import { cycleRoutes } from './routes/cycle.js';
 import { linkRoutes } from "./routes/links.js";
+import { lingoRoutes } from './routes/lingo.js';
 import { learnRoutes } from './routes/learn.js';
 
 export async function buildApp(options: { logger?: boolean } = {}) {
@@ -130,5 +131,6 @@ export async function buildApp(options: { logger?: boolean } = {}) {
   await app.register(cycleRoutes);
   await app.register(linkRoutes);
   await app.register(learnRoutes);
+  await app.register(lingoRoutes);
   return app;
 }

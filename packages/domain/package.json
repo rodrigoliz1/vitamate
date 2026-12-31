@@ -7,7 +7,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./learn-content": "./src/learn/content/index.ts"
+    "./learn-content": "./src/learn/content/index.ts",
+    "./lingo": "./src/lingo/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

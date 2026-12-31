@@ -12,7 +12,7 @@ const HOLD_MS = 350;
 const CANCEL_PX = 90;
 
 /** WAV de 16 kHz en un canal: lo abre cualquier teléfono, venga del navegador que venga. */
-async function toWav(blob: Blob): Promise<Blob> {
+export async function toWav(blob: Blob): Promise<Blob> {
   const context = new OfflineAudioContext(1, 1, 16_000);
   const sound = await context.decodeAudioData(await blob.arrayBuffer());
   const render = new OfflineAudioContext(1, Math.max(1, Math.ceil(sound.duration * 16_000)), 16_000);
