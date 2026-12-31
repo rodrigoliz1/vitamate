@@ -118,7 +118,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const waiting = useMemo(() => overview ? overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0, [overview]);
   const openPerson = (id: string) => router.push(`/social/persona/${id}`);
   const search = () => router.push('/social/buscar');
-  const edge = useEdgeCamera(visible && Boolean(me) && !creating, () => setCreating('story'));
+  const edge = useEdgeCamera(visible && !creating, Boolean(me), () => setCreating('story'));
   /** Primero se va la cámara: dos pantallas no la pueden usar a la vez. */
   const after = (next: () => void) => { setCreating(null); window.setTimeout(next, 340); };
   // Desde otra pantalla se puede pedir la cámara en un modo.

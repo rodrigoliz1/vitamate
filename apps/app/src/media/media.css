@@ -520,3 +520,6 @@
 .drafts-row:active { transform: scale(.985); }
 .drafts-row span { flex: 1; }
 .drafts-row ion-icon { color: var(--vita-muted); font-size: 1.25rem; }
+
+/* En pantallas altas el encuadre es más angosto: los botones se quedan dentro. */
+.studio.is-create > .studio-top { right: calc(var(--side, 0px) + 12px); left: calc(var(--side, 0px) + 12px); } .studio.is-create > .create-tools { left: calc(var(--side, 0px) + 12px); }

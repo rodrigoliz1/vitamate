@@ -6,12 +6,14 @@ import { workoutHaptics } from '../services/workoutActivity';
 const EDGE = 34;
 
 /** Deslizar desde la orilla izquierda trae la cámara con el dedo. Sólo cuenta si el gesto nace en la orilla y va hacia la derecha. */
-export function useEdgeCamera(active: boolean, onOpen: () => void) {
+export function useEdgeCamera(active: boolean, ready: boolean, onOpen: () => void) {
   const peek = useRef<HTMLDivElement>(null);
   /** La cámara ya llegó con el dedo: el modal no se anima otra vez. */
   const arrived = useRef(false);
   const open = useRef(onOpen);
   open.current = onOpen;
+  const can = useRef(ready);
+  can.current = ready;
   const [settling, setSettling] = useState(false);
   useEffect(() => {
     if (!active) return undefined;
@@ -21,8 +23,11 @@ export function useEdgeCamera(active: boolean, onOpen: () => void) {
     const show = (x: number) => { if (peek.current) peek.current.style.transform = `translateX(${Math.min(0, x - width())}px)`; };
     const start = (event: TouchEvent) => {
       const [touch] = event.touches;
+      const edge = event.touches.length === 1 && touch.clientX <= EDGE;
       const covered = document.querySelector('ion-modal.show-modal, ion-action-sheet:not(.overlay-hidden), ion-alert:not(.overlay-hidden), .live, .celebration');
-      from = event.touches.length === 1 && touch.clientX <= EDGE && !covered ? { x: touch.clientX, y: touch.clientY, at: performance.now() } : null;
+      // En esta pantalla la orilla es de la cámara: que no regrese a la sección anterior, ni siquiera mientras termina de cargar.
+      if (edge && !covered) event.stopPropagation();
+      from = edge && !covered && can.current ? { x: touch.clientX, y: touch.clientY, at: performance.now() } : null;
       going = false;
     };
     const move = (event: TouchEvent) => {

@@ -193,7 +193,7 @@ function Camera({ owner, mode, collage, error, onError, onMode, onStory, onCompo
   const steps = [lens.min, 1, 2, 5].filter((value, index, all) => value >= lens.min && value <= lens.max && all.indexOf(value) === index);
   const { chosen } = collage;
 
-  return <div className={`studio is-camera is-create is-${mode}${recording ? ' is-recording' : ''}`}>
+  return <div className={`studio is-camera is-create is-${mode}${recording ? ' is-recording' : ''}`} style={{ '--side': `max(0px, (100% - ${size.width}px) / 2)` } as CSSProperties}>
     <div className="studio-stage" ref={holder}><div className="create-stage" style={{ width: size.width, height: size.height }}>
       <StageFrame frameRef={frame} size={size} className="is-dark is-zoomable">{null}</StageFrame>
       {collaging && size.width > 0 && <CollageStage collage={collage} area={area} live={state === 'live' ? collage.next : -1} onPick={pick} />}
