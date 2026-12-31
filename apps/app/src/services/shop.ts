@@ -1,5 +1,5 @@
 import { Browser } from '@capacitor/browser';
-import type { SavedAddress, SavedCard, SellerRecord, ShopAccount, ShopFront, ProductReel, Ad, AdCampaign, AdPlace, ShopAddress, ShopCard, ShopDelivery, ShopDraft, ShopFilter, ShopOrder, ShopOrderDetail, ShopPanel, ShopPay, ShopPayments, ShopProduct, ShopStore } from '@vitamate/domain';
+import type { SavedAddress, SavedCard, SellerRecord, ShopAccount, ShopFront, ShopHints, ProductReel, Ad, AdCampaign, AdPlace, ShopAddress, ShopCard, ShopDelivery, ShopDraft, ShopFilter, ShopOrder, ShopOrderDetail, ShopPanel, ShopPay, ShopPayments, ShopProduct, ShopStore } from '@vitamate/domain';
 import { request } from './api';
 import { isNativeIos } from './nativePlatform';
 
@@ -20,6 +20,7 @@ export const shopApi = {
   ask: (product: string, id: string, body: string) => send('POST', `/shop/products/${product}/questions`, { id, body }),
   answer: (id: string, body: string) => send('POST', `/shop/questions/${id}/answer`, { body }),
   report: (type: 'product' | 'question' | 'ad', id: string, reason: ShopReportReason) => send('POST', '/shop/reports', { type, id, reason }),
+  suggest: (text: string) => get<ShopHints>(`/shop/suggest?${new URLSearchParams({ q: text })}`),
   home: () => get<ShopFront>('/shop/home'),
   cards: async (ids: string[]) => ids.length ? (await send<{ products: ShopCard[] }>('POST', '/shop/cards', { ids })).products : [],
   account: () => get<ShopAccount>('/shop/account'),

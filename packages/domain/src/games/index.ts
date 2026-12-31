@@ -2,6 +2,7 @@ import { cards, type CardsMove, type CardsState } from './cards.js';
 import { checkers, type CheckersMove, type CheckersState } from './checkers.js';
 import { chess, type ChessMove, type ChessState } from './chess.js';
 import { BOARD_GAMES, SEATS, seedOf, type BoardGame, type Engine, type GameEnd, type GameId, type Skill, type Puzzle } from './core.js';
+import { line, type LineMove, type LineState } from './line.js';
 import { makeCrossword } from './crossword.js';
 import { domino, type DominoMove, type DominoState } from './domino.js';
 import { stars, type StarsMove, type StarsState } from './stars.js';
@@ -13,17 +14,18 @@ export * from './core.js';
 export * from './chess.js';
 export * from './checkers.js';
 export * from './stars.js';
+export * from './line.js';
 export * from './domino.js';
 export * from './cards.js';
 export * from './sudoku.js';
 export * from './crossword.js';
 export * from './rewards.js';
 
-export interface GameStates { chess: ChessState; checkers: CheckersState; stars: StarsState; domino: DominoState; cards: CardsState }
-export interface GameMoves { chess: ChessMove; checkers: CheckersMove; stars: StarsMove; domino: DominoMove; cards: CardsMove }
+export interface GameStates { chess: ChessState; checkers: CheckersState; stars: StarsState; line: LineState; domino: DominoState; cards: CardsState }
+export interface GameMoves { chess: ChessMove; checkers: CheckersMove; stars: StarsMove; line: LineMove; domino: DominoMove; cards: CardsMove }
 export type AnyState = GameStates[BoardGame];
 export type AnyMove = GameMoves[BoardGame];
-const ENGINES: { [K in BoardGame]: Engine<GameStates[K], GameMoves[K]> } = { chess, checkers, stars, domino, cards };
+const ENGINES: { [K in BoardGame]: Engine<GameStates[K], GameMoves[K]> } = { chess, checkers, stars, line, domino, cards };
 /** El motor de un juego. Quien lo pide ya sabe con qué estado trabaja. */
 export const engineOf = (game: BoardGame): Engine<AnyState, AnyMove> => ENGINES[game] as unknown as Engine<AnyState, AnyMove>;
 export const isBoardGame = (game: GameId): game is BoardGame => (BOARD_GAMES as readonly string[]).includes(game);

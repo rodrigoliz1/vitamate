@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation, useParams } from 'react-router-dom';
 import { ellipsisHorizontal, flagOutline, helpCircleOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
-import { CLAIM_HOURS, GAME_IDS, GAME_NAMES, ASSIST_SECONDS, SKILL_NAMES, captured, engineOf, isBoardGame, localDateKey, t, type AnyMove, type AnyState, type BoardGame, type CardsState, type ChessState, type CheckersState, type DominoState, type GameEnd, type GameId, type GameMatch, type GameSolo, type GameStats, type StarsState } from '@vitamate/domain';
+import { CLAIM_HOURS, GAME_IDS, GAME_NAMES, ASSIST_SECONDS, SKILL_NAMES, captured, engineOf, isBoardGame, localDateKey, t, type AnyMove, type AnyState, type BoardGame, type CardsState, type ChessState, type CheckersState, type DominoState, type LineState, type GameEnd, type GameId, type GameMatch, type GameSolo, type GameStats, type StarsState } from '@vitamate/domain';
 import { gamesApi } from '../services/games';
 import { isLive, listenLive } from '../services/live';
 import type { SocialState } from '../state/useSocial';
@@ -11,14 +11,14 @@ import { LoadError, NavBar, Skeleton, useToast } from '../social/page';
 import { useRemote } from '../social/data';
 import { useHiddenTabs } from '../social/useHiddenTabs';
 import { ChessPiece, GameCover } from './art';
-import { ChessBoard, CheckersBoard, StarsBoard } from './play-boards';
+import { ChessBoard, CheckersBoard, LineBoard, StarsBoard } from './play-boards';
 import { BOT_NAMES } from './BotFace';
 import { think } from './bots';
 import { CrosswordBoard, SudokuBoard } from './puzzles';
 import { ResultSheet } from './Result';
 import { RULES } from './rules';
 import { closeSound, setSound, sound, soundOn } from './sound';
-import { clock, dropSolo, readSolo, writeSolo, type SoloSave } from './store';
+import { canRetry, clock, dropSolo, readSolo, sendResult, writeSolo, type SoloSave } from './store';
 import { CardsTable, DominoTable, Face, RoundEnd, type Player } from './tables';
 import './games.css';
 
@@ -41,6 +41,7 @@ function heard(game: BoardGame, before: AnyState, after: AnyState): void {
   if (game === 'chess') sound((after as ChessState).board.replace(/\./g, '').length < (before as ChessState).board.replace(/\./g, '').length ? 'take' : 'place');
   else if (game === 'checkers') sound((after as CheckersState).last?.took.length ? 'take' : 'place');
   else if (game === 'stars') sound('slide');
+  else if (game === 'line') sound('place');
   else if (game === 'domino') sound((after as DominoState).last?.type === 'tile' ? 'place' : 'card');
   else sound((after as CardsState).last?.hit !== undefined ? 'take' : 'card');
 }
@@ -52,7 +53,7 @@ function Table({ game, state, seat, active, players, onMove }: { game: BoardGame
   const out = game === 'chess' ? captured(state as ChessState) : null;
   const strip = (who: number) => { const player = players.find((item) => item.seat === who)!; return <div className={`duel-seat${turn === who ? ' is-turn' : ''}`}><Face player={player} size={40} /><span><strong translate="no">{who === seat ? 'Tú' : player.name}</strong><small>{turn === who ? who === seat ? 'Tu turno' : player.bot ? 'Pensando' : 'Su turno' : ' '}</small></span>
     {out && <i className="duel-taken" aria-hidden="true">{(who === 0 ? out.black : out.white).map((piece, index) => <ChessPiece key={index} piece={piece} />)}</i>}{!player.bot && who !== seat && <em className={player.here ? 'is-here' : ''}>{player.here ? 'En la mesa' : ''}</em>}</div>; };
-  return <div className="duel">{strip(1 - seat)}{game === 'chess' ? <ChessBoard state={state as ChessState} seat={seat} active={active} onMove={onMove} /> : game === 'checkers' ? <CheckersBoard state={state as CheckersState} seat={seat} active={active} onMove={onMove} /> : <StarsBoard state={state as StarsState} seat={seat} active={active} onMove={onMove} />}{strip(seat)}</div>;
+  return <div className="duel">{strip(1 - seat)}{game === 'chess' ? <ChessBoard state={state as ChessState} seat={seat} active={active} onMove={onMove} /> : game === 'checkers' ? <CheckersBoard state={state as CheckersState} seat={seat} active={active} onMove={onMove} /> : game === 'line' ? <LineBoard state={state as LineState} seat={seat} active={active} onMove={onMove} /> : <StarsBoard state={state as StarsState} seat={seat} active={active} onMove={onMove} />}{strip(seat)}</div>;
 }
 /** Entre mano y mano se enseña el cierre un momento. */
 function useClosing(game: BoardGame, state: AnyState | null): { winner: number; points: number } | null {
@@ -63,6 +64,7 @@ function useClosing(game: BoardGame, state: AnyState | null): { winner: number; 
   return closed && seen !== round && state && !engineOf(game).end(state) ? closed : null;
 }
 
+const LATER = 'Sin conexión. Tus puntos se suman cuando vuelva la señal.';
 const outcomeOf = (end: GameEnd, seat: number) => !end.winners.length ? 'draw' as const : end.winners.includes(seat) ? 'win' as const : 'loss' as const;
 interface Finished { solo: GameSolo | null; outcome: 'win' | 'draw' | 'loss'; reason: string; text: string; points: number | null }
 
@@ -117,7 +119,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     const shown: Finished = { solo: null, outcome, reason: end?.reason ?? 'resigned', text: end && outcome === 'loss' && solo.seats > 2 ? players.find((player) => player.seat === end.winners[0])?.name ?? '' : '', points: save.local ? 0 : null };
     setFinished(shown);
     if (save.local) return;
-    try { const done = await gamesApi.finishBoard(solo.id, seat, moves.current, !end); setFinished({ ...shown, solo: done, points: done.points }); onCounted(); } catch (error) { setFinished({ ...shown, points: 0 }); say(error instanceof Error ? error.message : 'No se pudo guardar el resultado.'); }
+    try { const done = await sendResult(user, { id: solo.id, seat, moves: moves.current, resigned: !end }); setFinished({ ...shown, solo: done, points: done.points }); onCounted(); } catch (error) { setFinished({ ...shown, points: 0 }); say(canRetry(error) ? LATER : error instanceof Error ? error.message : 'No se pudo guardar el resultado.'); }
     // los jugadores no cambian durante la partida
   }, [seat, user, game, save.local, solo.id, solo.seats, onCounted, say]);
   const play = useCallback((who: number, move: AnyMove) => {
@@ -129,7 +131,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     writeSolo(user, { ...save, moves: moves.current });
     setState(next);
     const end = engine.end(next);
-    if (end) window.setTimeout(() => void finish(end), 700);
+    if (end) window.setTimeout(() => void finish(end), game === 'line' ? 1_900 : 700);
   }, [engine, game, save, user, finish]);
   const turn = engine.turn(state);
   useEffect(() => {
@@ -146,7 +148,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     {closing && <RoundEnd closed={closing} scores={(state as DominoState).scores} goal={solo.goal} players={players} seat={seat} />}
   </main></IonContent>
     <IonAlert isOpen={quitting} header="¿Rendirte?" message="La partida cuenta como perdida." buttons={[{ text: 'Seguir jugando', role: 'cancel' }, { text: 'Rendirme', role: 'destructive', handler: () => { void finish(null); } }]} onDidDismiss={() => setQuitting(false)} />
-    {finished && <ResultSheet game={game} {...finished} level={solo.level} before={before} onClose={onBack} onAgain={async () => onAgain(await openSolo(user, { game, level: solo.level, seats: solo.seats, goal: solo.goal, daily: null, language: solo.language }, game === 'chess' || game === 'checkers' || game === 'stars' ? 1 - seat : seat))} />}
+    {finished && <ResultSheet game={game} {...finished} level={solo.level} before={before} onClose={onBack} onAgain={async () => onAgain(await openSolo(user, { game, level: solo.level, seats: solo.seats, goal: solo.goal, daily: null, language: solo.language }, DUELS.includes(game) ? 1 - seat : seat))} />}
     {toast}</IonPage>;
 }
 /** Aviso breve con la firma que usan las demás pantallas, al revés. */
@@ -167,7 +169,7 @@ function PuzzleGame({ user, save, before, onAgain, onBack, onCounted }: SessionP
     const local: Finished = { solo: { ...solo, seconds, hints }, outcome, reason: '', text: '', points: save.local ? 0 : null };
     setFinished(local);
     if (save.local) { dropSolo(user, solo.game); return; }
-    try { const done = await gamesApi.finishPuzzle(solo.id, answer, hints); setFinished({ ...local, solo: done, points: done.points }); if (solo.daily) writeSolo(user, { ...save, solo: done, puzzle: puzzle.current }); else dropSolo(user, solo.game); onCounted(); } catch (error) { setFinished({ ...local, points: 0 }); say(error instanceof Error ? error.message : 'No se pudo guardar el resultado.'); }
+    try { const done = await sendResult(user, { id: solo.id, answer, hints }); setFinished({ ...local, solo: done, points: done.points }); if (solo.daily) writeSolo(user, { ...save, solo: done, puzzle: puzzle.current }); else dropSolo(user, solo.game); onCounted(); } catch (error) { setFinished({ ...local, points: 0 }); if (!canRetry(error)) dropSolo(user, solo.game, Boolean(solo.daily)); say(canRetry(error) ? LATER : error instanceof Error ? error.message : 'No se pudo guardar el resultado.'); }
   };
   const Board = solo.game === 'sudoku' ? SudokuBoard : CrosswordBoard;
   return <IonPage className={`app-page game-screen is-${solo.game}`}><IonContent fullscreen><main className="page-shell game-page is-playing">
@@ -179,7 +181,7 @@ function PuzzleGame({ user, save, before, onAgain, onBack, onCounted }: SessionP
     {toast}</IonPage>;
 }
 
-const DUELS: readonly BoardGame[] = ['chess', 'checkers', 'stars'];
+const DUELS: readonly BoardGame[] = ['chess', 'checkers', 'stars', 'line'];
 /** Una partida con amistades. El servidor lleva el juego; aquí se dibuja y se manda cada jugada. */
 export function MatchPage({ social }: { social: SocialState }) {
   useHiddenTabs();
@@ -228,7 +230,7 @@ export function MatchPage({ social }: { social: SocialState }) {
   useIonViewWillLeave(closeSound);
   const { refresh } = home;
   const ended = useRef(false);
-  useEffect(() => { if (status !== 'done' || ended.current || !match) return undefined; ended.current = true; const outcome = match.result && match.mine !== null ? outcomeOf(match.result, match.mine) : 'loss'; const timer = window.setTimeout(() => { sound(outcome === 'loss' ? 'lose' : 'win'); setResult(true); void refresh(); }, 900); return () => window.clearTimeout(timer); }, [status, match, refresh]);
+  useEffect(() => { if (status !== 'done' || ended.current || !match) return undefined; ended.current = true; const outcome = match.result && match.mine !== null ? outcomeOf(match.result, match.mine) : 'loss'; const timer = window.setTimeout(() => { sound(outcome === 'loss' ? 'lose' : 'win'); setResult(true); void refresh(); }, match.game === 'line' ? 1_900 : 900); return () => window.clearTimeout(timer); }, [status, match, refresh]);
   const closing = useClosing(match?.game ?? 'chess', match?.state ?? null);
   const send = async (action: () => Promise<GameMatch>) => { if (sending) return; setSending(true); try { accept(await action()); } catch (reason) { holding.current = false; say(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); shown.current = null; await load(); } finally { setSending(false); } };
   const move = (chosen: AnyMove) => {

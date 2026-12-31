@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CLUES } from '../src/games/words.js';
-import { BOARD_GAMES, HOLES, captured, cellsOf, chess, checkers, cards, countSolutions, dailyLevel, dailySeed, domino, engineOf, gameLevel, gamePoints, inCheck, makeCrossword, makeSudoku, pips, pointsForLevel, replay, seeded, stars, gameTrophies, type AnyMove, type AnyState, type CardsState, type ChessState, type DominoState, type VitaCard } from '../src/index.js';
+import { line, BOARD_GAMES, HOLES, captured, cellsOf, chess, checkers, cards, countSolutions, dailyLevel, dailySeed, domino, engineOf, gameLevel, gamePoints, inCheck, makeCrossword, makeSudoku, pips, pointsForLevel, replay, seeded, stars, gameTrophies, type AnyMove, type AnyState, type CardsState, type ChessState, type DominoState, type VitaCard } from '../src/index.js';
 
 const square = (name: string) => (8 - Number(name[1])) * 8 + name.charCodeAt(0) - 97;
 const playAll = (line: string) => line.split(' ').reduce<ChessState>((state, move) => { const next = chess.play(state, chess.turn(state), { from: square(move.slice(0, 2)), to: square(move.slice(2, 4)), promote: move[4] as 'q' | undefined }); assert.ok(next, move); return next; }, chess.start(2, 0));
@@ -95,10 +95,10 @@ describe('partidas completas entre bots', () => {
     // Un reloj propio da el mismo tiempo para pensar en cualquier computadora.
     Date.now = () => { clock += .05; return clock; };
     try {
-      for (const game of ['checkers', 'stars', 'domino', 'cards'] as const) {
+      for (const game of ['checkers', 'stars', 'line', 'domino', 'cards'] as const) {
         const engine = engineOf(game);
         const random = seeded(11);
-        const many = game === 'checkers' ? 2 : game === 'stars' ? 4 : 300;
+        const many = game === 'checkers' ? 2 : ['stars', 'line'].includes(game) ? 4 : 300;
         let won = 0;
         for (let round = 0; round < many; round += 1) { const strong = round % 2; let state = engine.start(2, round); while (!engine.end(state)) state = engine.play(state, engine.turn(state), engine.bot(state, engine.turn(state) === strong ? 3 : 1, random))!; if (engine.end(state)!.winners.includes(strong)) won += 1; }
         assert.ok(won / many > (many > 10 ? .54 : .7), `${game}: ${won} de ${many}`);
@@ -190,5 +190,20 @@ describe('premios', () => {
     assert.equal(gameLevel(0).level, 1); assert.equal(gameLevel(pointsForLevel(5)).level, 5);
     const list = gameTrophies({ tallies: [{ game: 'chess', played: 9, wins: 6, draws: 0, points: 100, streak: 2, best: null, hard: 0, friends: 0 }], points: 100, week: 0, daily: 0, dailyBest: 0 });
     assert.equal(list.find(({ id }) => id === 'chess')!.have, 5); assert.equal(new Set(list.map(({ id }) => id)).size, list.length);
+  });
+});
+
+describe('Cuatro en línea', () => {
+  const run = (cols: number[]) => cols.reduce((state, col, turn) => { const next = line.play(state, turn % 2, { col }); assert.ok(next); return next; }, line.start(2, 0));
+  it('gana a lo alto, a lo largo y en diagonal', () => {
+    for (const cols of [[0, 1, 0, 1, 0, 1, 0], [0, 0, 1, 1, 2, 2, 3], [0, 1, 1, 2, 2, 3, 2, 3, 3, 6, 3]]) { const state = run(cols); assert.deepEqual(line.end(state), { winners: [0], reason: 'line' }); assert.equal(state.line?.length, 4); assert.equal(line.play(state, 1, { col: 5 }), null); }
+  });
+  it('no cuenta una línea que da la vuelta, ni acepta columnas llenas o fuera', () => {
+    assert.equal(line.end(run([5, 0, 6, 0, 0, 1, 1])), null);
+    const full = run([0, 0, 0, 0, 0, 0]);
+    assert.equal(line.play(full, 0, { col: 0 }), null); assert.equal(line.play(full, 0, { col: 7 }), null); assert.equal(line.play(full, 1, { col: 1 }), null); assert.equal(line.moves(full).length, 6);
+  });
+  it('todo nivel remata cuando puede y tapa cuando debe', () => {
+    for (const level of [1, 2, 3] as const) { assert.equal(line.bot(run([0, 6, 1, 6, 2, 5]), level, seeded(3)).col, 3); assert.equal(line.bot(run([0, 6, 0, 5, 0]), level, seeded(3)).col, 0); }
   });
 });

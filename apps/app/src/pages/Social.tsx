@@ -36,6 +36,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const [tab, setTab] = useState<'home' | 'challenges' | 'learn'>('home');
   const [visible, setVisible] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [draft, setDraft] = useState('');
   const [storying, setStorying] = useState(false);
   const [watching, setWatching] = useState<number | null>(null);
   const [music, setMusic] = useState<PostMusic | null>(null);
@@ -90,6 +91,13 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
       if (story) setStorying(true); else setComposing(true);
     }, (reason: Error) => say(reason.message));
   }, [visible, location.pathname, location.search, router, say]);
+  // Desde un hashtag se abre el redactor con él ya puesto.
+  useEffect(() => {
+    const tag = location.pathname === '/social' ? new URLSearchParams(location.search).get('etiqueta') : null;
+    if (!visible || !tag) return;
+    router.push('/social', 'none', 'replace');
+    if (/^[\p{L}\p{N}_]{1,40}$/u.test(tag)) { setDraft(`#${tag} `); setComposing(true); }
+  }, [visible, location.pathname, location.search, router]);
   // «Agregar a tu historia» abre el editor con la publicación puesta.
   useEffect(() => {
     const id = location.pathname === '/social' ? new URLSearchParams(location.search).get('contar') : null;
@@ -112,7 +120,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     <IonRefresher slot="fixed" onIonRefresh={(event) => void Promise.all([refresh(), reloadFeed(), reloadStories(), reloadMoments(), reloadLive()]).finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
     <main className="page-shell social-page">
       <header className="social-top"><h1>Social</h1>{me && <>
-        <button type="button" aria-label="Buscar personas" onClick={search}><IonIcon icon={searchOutline} /></button>
+        <button type="button" aria-label="Buscar" onClick={search}><IonIcon icon={searchOutline} /></button>
         <button type="button" aria-label="VITASHOP, la tienda" onClick={() => router.push('/social/tienda')}><IonIcon icon={storefrontOutline} /></button>
         <button type="button" aria-label={counts.notices ? t`Avisos: ${counts.notices}` : 'Avisos'} onClick={() => router.push('/social/avisos')}><IonIcon icon={notificationsOutline} />{counts.notices > 0 && <b key={counts.notices}>{counts.notices > 9 ? '9+' : counts.notices}</b>}</button>
         <button type="button" aria-label={counts.chats ? t`Mensajes: ${counts.chats}` : 'Mensajes'} onClick={() => router.push('/social/mensajes')}><IonIcon icon={chatbubbleEllipsesOutline} />{counts.chats > 0 && <b key={counts.chats}>{counts.chats > 9 ? '9+' : counts.chats}</b>}</button>
@@ -135,7 +143,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   </IonContent>
 
   {me && <>
-    <Sheet open={composing} onClose={() => { setComposing(false); setMusic(null); }}><PostComposer initialMusic={music} me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
+    <Sheet open={composing} onClose={() => { setComposing(false); setMusic(null); setDraft(''); }}><PostComposer initialBody={draft} initialMusic={music} me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say('Publicado.'); }} /></Sheet>
     <IonModal className="full-modal" isOpen={storying} onDidDismiss={() => { setStorying(false); setMusic(null); setTelling(null); }}>{storying && <StoryStudio music={music} post={telling} friends={overview?.friends ?? []} choices={choices} onClose={() => setStorying(false)} onDone={() => { setStorying(false); void reloadStories(); say('Tu historia ya se ve.'); }} />}</IonModal>
     <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); setTarget(undefined); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} storyId={target} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
     <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {

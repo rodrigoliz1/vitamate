@@ -50,7 +50,8 @@ import { NoticeBanner, NoticesPage } from './social/Notices';
 import { HabitsPage } from './care/Habits';
 import './care/care.css';
 import { LeaveSheet } from './social/Links';
-import { PeoplePage } from './social/People';
+import { SearchPage } from './social/Search';
+import { HashtagPage } from './social/Hashtags';
 import { ProfilePage } from './social/Profile';
 import { ThreadPage } from './social/Thread';
 import { MomentsPage } from './social/Moments';
@@ -371,7 +372,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/reels" render={() => <ReelsPage social={social} />} />
             <Route exact path="/social/reels/:id" render={() => <ReelsPage social={social} />} />
             <Route exact path="/social/conocer" render={() => <MeetPage social={social} />} />
-            <Route exact path="/social/buscar" render={() => <PeoplePage social={social} />} />
+            <Route exact path="/social/buscar" render={() => <SearchPage social={social} />} />
+            <Route exact path="/social/etiqueta/:tag" render={() => <HashtagPage social={social} />} />
             <Route exact path="/social/en-vivo/:id" render={() => <LiveLink user={social.userId} />} />
             <Route exact path="/social/tienda" render={() => <ShopPage social={social} />} />
             <Route exact path="/social/tienda/p/:id" render={() => <ProductPage social={social} />} />

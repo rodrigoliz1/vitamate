@@ -17,13 +17,14 @@ const cells = z.array(z.number().int().min(0).max(120)).max(121);
 export const moveSchema = z.union([
   z.object({ from: z.number().int().min(0).max(63), to: z.number().int().min(0).max(63), promote: z.enum(['q', 'r', 'b', 'n']).optional() }).strict(),
   z.object({ path: cells.min(2), took: cells.optional() }).strict(),
+  z.object({ col: z.number().int().min(0).max(6) }).strict(),
   z.object({ type: z.literal('tile'), tile: z.tuple([z.number().int().min(0).max(6), z.number().int().min(0).max(6)]), side: z.enum(['left', 'right']) }).strict(),
   z.object({ type: z.literal('card'), id: z.number().int().min(0).max(107), color: z.enum(['lime', 'coral', 'sky', 'sun']).optional(), vita: z.boolean().optional() }).strict(),
   z.object({ type: z.enum(['draw', 'pass', 'keep', 'vita', 'catch']) }).strict(),
 ]);
 /** Cada juego sólo entiende sus propias jugadas. */
 const SHAPES: Record<BoardGame, (move: object) => boolean> = {
-  chess: (move) => 'from' in move, checkers: (move) => 'path' in move, stars: (move) => 'path' in move,
+  chess: (move) => 'from' in move, checkers: (move) => 'path' in move, stars: (move) => 'path' in move, line: (move) => 'col' in move,
   domino: (move) => 'type' in move && ['tile', 'draw', 'pass'].includes(String(move.type)), cards: (move) => 'type' in move && ['card', 'draw', 'keep', 'vita', 'catch'].includes(String(move.type)),
 };
 const fitsGame = (game: BoardGame, move: unknown): AnyMove => { if (!SHAPES[game](move as object)) throw gone('GAME_MOVE', 'Esa jugada no se puede hacer.', 400); return move as AnyMove; };

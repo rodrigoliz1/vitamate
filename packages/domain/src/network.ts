@@ -197,7 +197,7 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   return copy[kind as keyof typeof copy][english ? 1 : 0];
 }
 
-const GAMES: Record<string, [string, string]> = { chess: ['Ajedrez', 'Chess'], checkers: ['Damas', 'Checkers'], stars: ['Damas chinas', 'Chinese checkers'], domino: ['Dominó', 'Dominoes'], cards: ['VitaCards', 'VitaCards'] };
+const GAMES: Record<string, [string, string]> = { chess: ['Ajedrez', 'Chess'], checkers: ['Damas', 'Checkers'], stars: ['Damas chinas', 'Chinese checkers'], line: ['Cuatro en línea', 'Four in a row'], domino: ['Dominó', 'Dominoes'], cards: ['VitaCards', 'VitaCards'] };
 function gameText(kind: 'game_invite' | 'game_turn' | 'game_over', extra: string, english: boolean): string {
   const [game, outcome] = extra.split(':');
   const name = (GAMES[game] ?? ['un juego', 'a game'])[english ? 1 : 0];
@@ -248,15 +248,19 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): 
   return [...merged.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
 }
 
-/** Parte un texto en trozos normales y menciones, para volverlas enlaces. */
-export function splitMentions(text: string): Array<{ text: string; username?: string }> {
-  const parts: Array<{ text: string; username?: string }> = [];
+export interface HashtagInfo { /** Sin acentos ni mayúsculas: así se compara. */ tag: string; /** Como lo escribe la mayoría. */ shown: string; posts: number }
+
+/** Parte un texto en trozos normales, menciones y hashtags, para volverlos enlaces. Igual que `social_tags_in` en la base. */
+export function splitMentions(text: string): Array<{ text: string; username?: string; tag?: string }> {
+  const parts: Array<{ text: string; username?: string; tag?: string }> = [];
   let from = 0;
-  for (const match of text.matchAll(/(^|[^A-Za-z0-9_@])@([A-Za-z][A-Za-z0-9_]{2,19})(?![A-Za-z0-9_])/g)) {
-    const start = match.index + match[1].length;
+  for (const match of text.matchAll(/(^|[^A-Za-z0-9_@])@([A-Za-z][A-Za-z0-9_]{2,19})(?![A-Za-z0-9_])|(^|[^\p{L}\p{N}_&/#])#([\p{L}\p{N}_]{1,40})(?![\p{L}\p{N}_])/gu)) {
+    const [, before = '', username, lead = '', tag] = match;
+    if (tag && !/[^0-9_]/.test(tag)) continue;
+    const start = match.index + before.length + lead.length;
     if (start > from) parts.push({ text: text.slice(from, start) });
-    parts.push({ text: `@${match[2]}`, username: match[2].toLowerCase() });
-    from = start + match[2].length + 1;
+    parts.push(username ? { text: `@${username}`, username: username.toLowerCase() } : { text: `#${tag}`, tag: tag.toLowerCase() });
+    from = start + (username ?? tag).length + 1;
   }
   if (from < text.length) parts.push({ text: text.slice(from) });
   return parts;

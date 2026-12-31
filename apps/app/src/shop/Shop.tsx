@@ -1,8 +1,8 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { bagHandleOutline, cartOutline, chevronForward, closeCircle, cubeOutline, ellipsisHorizontal, locationOutline, optionsOutline, personCircleOutline, receiptOutline, searchOutline, shareOutline, shieldCheckmarkOutline } from 'ionicons/icons';
+import { bagHandleOutline, cartOutline, chevronForward, closeCircle, cubeOutline, ellipsisHorizontal, locationOutline, personCircleOutline, receiptOutline, searchOutline, shareOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { parsePesos, SHOP_CATEGORIES, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, t, timeAgo, uiLocale, type ProductReel, type ShopAccount, type ShopCard, type ShopCategory, type ShopCondition, type ShopFilter, type ShopFront, type ShopOption, type ShopProduct, type ShopSort, type ShopStore } from '@vitamate/domain';
+import { parsePesos, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, t, timeAgo, uiLocale, type ProductReel, type ShopAccount, type ShopCard, type ShopCondition, type ShopFilter, type ShopFront, type ShopOption, type ShopProduct, type ShopSort, type ShopStore } from '@vitamate/domain';
 import { shareProduct } from '../services/share';
 import { shopApi } from '../services/shop';
 import { workoutHaptics } from '../services/workoutActivity';
@@ -14,8 +14,8 @@ import type { SocialState } from '../state/useSocial';
 import { AdSlot, useAds } from './AdSlot';
 import { LiveShelf, useLiveRooms } from '../live/Rail';
 import { AddressForm, AddressPicker } from './Address';
-import { CategoryArt, Scene } from './art';
-import { addToCart, noteSeen, seenProducts, useCart } from './cart';
+import { addToCart, noteAsked, noteSeen, seenProducts, useCart } from './cart';
+import { Assurances, BANNERS, Banners, Categories, Promoted, QuickFilters, SearchPanel, Shelf, TopOffer } from './Front';
 import { Price, ProductCard, SaveButton, shippingText, ShopReport, ShopSkeleton, Stars, Stepper, StoreFace, Switch } from './parts';
 import './shop.css';
 
@@ -50,78 +50,82 @@ export function CartButton({ user }: { user: string }) {
   return <button type="button" className="has-count" aria-label={count ? t`Carrito: ${count}` : 'Carrito'} onClick={() => router.push('/social/tienda/carrito')}><IonIcon icon={cartOutline} />{count > 0 && <b key={count}>{count > 99 ? '99+' : count}</b>}</button>;
 }
 
-interface Banner { id: string; title: string; text: string; tone: string; scene: ShopCategory[]; go: ShopFilter }
-const BANNERS: Banner[] = [
-  { id: 'train', title: 'Equípate para entrenar', text: 'Pesas, bandas y más', tone: 'lime', scene: ['equipment', 'shoes'], go: { category: 'equipment' } },
-  { id: 'offers', title: 'Ofertas de las tiendas', text: 'Precios que bajaron', tone: 'coral', scene: ['apparel', 'accessories'], go: { offer: true } },
-  { id: 'hand', title: 'Hecho a mano', text: 'Directo de quien lo crea', tone: 'sky', scene: ['other', 'wellness'], go: { condition: 'handmade' } },
-  { id: 'free', title: 'Envío gratis', text: 'El precio que ves es el que pagas', tone: 'violet', scene: ['supplements', 'food'], go: { free: true } },
-];
-function Banners({ list, onGo }: { list: Banner[]; onGo(filter: ShopFilter): void }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [slide, setSlide] = useState(0);
-  const touched = useRef(false);
-  // Avanza solo hasta que la persona lo toca; con movimiento reducido se queda quieto.
-  useEffect(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined; const timer = window.setInterval(() => { const element = track.current; if (!element || touched.current || document.hidden || !element.offsetParent) return; const next = (Math.round(element.scrollLeft / element.clientWidth) + 1) % list.length; element.scrollTo({ left: next * element.clientWidth, behavior: 'smooth' }); }, 6_000); return () => window.clearInterval(timer); }, [list.length]);
-  return <section className="shop-banners" aria-label="Destacado"><div ref={track} onPointerDown={() => { touched.current = true; }} onScroll={(event) => setSlide(Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth))}>{list.map((item) => <button type="button" key={item.id} className={`is-${item.tone}`} onClick={() => onGo(item.go)}><span><strong>{item.title}</strong><small>{item.text}</small><b>Ver</b></span><Scene items={item.scene} /></button>)}</div><span aria-hidden="true">{list.map(({ id }, index) => <i key={id} className={index === slide ? 'is-on' : ''} />)}</span></section>;
-}
-
 export function ShopPage({ social }: { social: SocialState }) {
   const router = useIonRouter();
   const user = social.userId ?? '';
   const [say, toast] = useToast();
   const [text, setText] = useState('');
-  const q = useDeferredValue(text.trim());
-  const [waited, setWaited] = useState('');
-  useEffect(() => { const timer = window.setTimeout(() => setWaited(q), 260); return () => window.clearTimeout(timer); }, [q]);
+  const [searching, setSearching] = useState(false);
   const [filter, setFilter] = useState<ShopFilter>({});
   const [sheet, setSheet] = useState<'filters' | 'address' | 'new-address' | null>(null);
-  const asked = useMemo<ShopFilter>(() => ({ ...filter, ...(waited ? { q: waited } : {}) }), [filter, waited]);
-  const plain = !Object.values(asked).some(Boolean);
-  const catalog = useCatalog(user, asked);
+  const field = useRef<HTMLInputElement>(null);
+  const plain = !Object.values(filter).some(Boolean);
+  const catalog = useCatalog(user, filter);
   const front = useRemote<ShopFront>(`shop-home:${user}`, () => user ? shopApi.home() : waiting());
   const account = useRemote<ShopAccount>(`shop-account:${user}`, () => user ? shopApi.account() : waiting());
   const [visible, setVisible] = useState(false);
   const live = useLiveRooms(user, true, visible);
   const recent = useRemote<ShopCard[]>(`shop-recent:${user}`, () => user ? shopApi.cards(seenProducts(user)) : waiting());
-  const { ads, drop } = useAds('shop', 3, Boolean(user));
+  // Más de la categoría de lo último que vio, sin repetirlo.
+  const liked = recent.data?.[0]?.category;
+  const alike = useRemote<ShopCard[]>(`shop-alike:${user}:${liked ?? ''}`, () => user && liked ? shopApi.find({ category: liked }) : waiting());
+  const { ads, drop } = useAds('shop', 5, Boolean(user));
   const refreshAll = () => Promise.all([catalog.refresh(), front.refresh(), account.refresh(), recent.refresh(), live.refresh()]);
   useIonViewDidEnter(() => { setVisible(true); void refreshAll(); });
   useIonViewDidLeave(() => setVisible(false));
   const open = (id: string) => router.push(`/social/tienda/p/${id}`);
   const content = useRef<HTMLIonContentElement>(null);
-  const go = (next: ShopFilter) => { workoutHaptics.tap(); setText(''); setFilter(next); void content.current?.scrollToTop(0); };
-  const { category, sort, ...rest } = filter;
+  const change = (next: ShopFilter) => { setFilter(next); void content.current?.scrollToTop(0); };
+  const go = (next: ShopFilter) => { workoutHaptics.tap(); setText(next.q ?? ''); setSearching(false); field.current?.blur(); change(next); };
+  const ask = (value: string) => { const q = value.replace(/\s+/g, ' ').trim(); if (q) noteAsked(user, q); go(q ? { ...filter, category: undefined, q } : { ...filter, q: undefined }); };
+  const { category, sort, q, ...rest } = filter;
   const extra = Object.values(rest).filter(Boolean).length + (sort ? 1 : 0);
   const address = account.data?.addresses[0];
-  const { offers = [], best = [], stores = [] } = front.data ?? {};
+  const { offers = [], best = [], fresh = [], shelves = [], stores = [] } = front.data ?? {};
   const banners = BANNERS.filter(({ id }) => id !== 'offers' || offers.length > 0);
+  const paid = ads.filter(({ product }) => product);
+  const similar = (alike.data ?? []).filter(({ id }) => !recent.data?.some((product) => product.id === id));
   const row = (title: string, items: ShopCard[], all?: ShopFilter, ranked = false) => items.length > 0 && <section className={`shop-row${ranked ? ' is-ranked' : ''}`}><header><h2>{title}</h2>{all && <button type="button" onClick={() => go(all)}>Ver todo</button>}</header><div>{items.map((product) => <ProductCard key={product.id} product={product} onOpen={() => open(product.id)} onMessage={say} />)}</div></section>;
-  const title = waited ? t`Resultados de «${waited}»` : category ? SHOP_CATEGORY_NAMES[category] : filter.offer ? 'En oferta' : filter.free ? 'Envío gratis' : filter.condition ? SHOP_CONDITION_NAMES[filter.condition] : sort ? SORTS[sort] : 'Para ti';
+  const shelf = (item: ShopFront['shelves'][number]) => <Shelf key={item.category} category={item.category} products={item.products} onOpen={open} onAll={() => go({ category: item.category })} />;
+  const title = q ? t`Resultados de «${q}»` : category ? SHOP_CATEGORY_NAMES[category] : filter.offer ? 'En oferta' : filter.free ? 'Envío gratis' : filter.condition ? SHOP_CONDITION_NAMES[filter.condition] : sort ? SORTS[sort] : 'Para ti';
+  const total = catalog.data?.length ?? 0;
   return <IonPage className="app-page"><IonContent ref={content} fullscreen>
-    <IonRefresher slot="fixed" onIonRefresh={(event) => void refreshAll().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
-    <main className="page-shell sub-page shop-page shop-front"><NavBar title="VITASHOP"><button type="button" aria-label="Mis compras" onClick={() => router.push('/social/tienda/pedidos')}><IonIcon icon={receiptOutline} /></button><button type="button" className={account.data?.todo ? 'has-dot' : ''} aria-label="Mi cuenta de compra" onClick={() => router.push('/social/tienda/cuenta')}><IonIcon icon={personCircleOutline} /></button><CartButton user={user} /></NavBar>
-      <div className="shop-top"><div className="shop-search"><label><IonIcon icon={searchOutline} aria-hidden="true" /><input type="search" enterKeyHint="search" autoCapitalize="none" placeholder="Buscar en VITASHOP" aria-label="Buscar productos" value={text} maxLength={60} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />{text && <button type="button" aria-label="Borrar búsqueda" onClick={() => setText('')}><IonIcon icon={closeCircle} /></button>}</label>
-        <button type="button" className="shop-filter" aria-label={extra ? t`Filtros: ${extra}` : 'Filtros'} onClick={() => setSheet('filters')}><IonIcon icon={optionsOutline} />{extra > 0 && <i />}</button></div>
-        {plain && account.data && <button type="button" className="shop-place" onClick={() => setSheet(account.data?.addresses.length ? 'address' : 'new-address')}><IonIcon icon={locationOutline} /><span>{address ? <>Enviar a <b translate="no">{`${address.line}, ${address.zip}`}</b></> : 'Agrega tu dirección de envío'}</span><IonIcon icon={chevronForward} /></button>}</div>
-      {plain && <Banners list={banners} onGo={go} />}
-      <nav className="shop-cats" aria-label="Categorías">{SHOP_CATEGORIES.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => { workoutHaptics.tap(); setFilter(({ category: known, ...others }) => known === item ? others : { ...others, category: item }); }}><CategoryArt category={item} />{SHOP_CATEGORY_NAMES[item]}</button>)}</nav>
-      {plain && <LiveShelf rooms={live.data ?? []} say={say} />}
-      {plain && <>{row('Ofertas', offers, { offer: true })}{row('Lo más vendido', best, undefined, true)}
-        {stores.length > 0 && <section className="shop-row store-row"><header><h2>Tiendas para conocer</h2></header><div>{stores.map((store) => <button type="button" className="store-card" key={store.id} onClick={() => router.push(`/social/tienda/t/${store.id}`)}><span className={`store-photos is-${Math.min(3, store.photos.length)}`}>{store.photos.map((photo) => <img key={photo} src={stableUrl(photo)} alt="" loading="lazy" draggable={false} />)}</span><span className="store-line"><StoreFace store={store} size={38} /><span><strong translate="no">{store.name}<Verified person={store.person} /></strong><small>{store.stars ? <Stars value={store.stars} count={store.reviews} /> : store.products === 1 ? '1 producto' : t`${store.products} productos`}</small></span></span></button>)}</div></section>}
-        {row('Vistos hace poco', recent.data ?? [])}</>}
-      <header className="shop-heading"><h2>{title}</h2>{!plain && <button type="button" onClick={() => go({})}>Quitar</button>}</header>
+    <IonRefresher slot="fixed" disabled={searching} onIonRefresh={(event) => void refreshAll().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
+    <main className={`page-shell sub-page shop-page shop-front${searching ? ' is-searching' : ''}`}><NavBar title="VITASHOP"><button type="button" aria-label="Mis compras" onClick={() => router.push('/social/tienda/pedidos')}><IonIcon icon={receiptOutline} /></button><button type="button" className={account.data?.todo ? 'has-dot' : ''} aria-label="Mi cuenta de compra" onClick={() => router.push('/social/tienda/cuenta')}><IonIcon icon={personCircleOutline} /></button><CartButton user={user} /></NavBar>
+      <div className="shop-top"><form className="shop-search" role="search" onSubmit={(event) => { event.preventDefault(); ask(text); }}><label><IonIcon icon={searchOutline} aria-hidden="true" /><input ref={field} type="search" enterKeyHint="search" autoCapitalize="none" autoComplete="off" placeholder="Buscar productos y tiendas" aria-label="Buscar productos" value={text} maxLength={60} onFocus={() => { setSearching(true); void content.current?.scrollToTop(0); }} onChange={(event) => setText(event.target.value)} />{text && <button type="button" aria-label="Borrar búsqueda" onClick={() => { setText(''); if (q) change({ ...filter, q: undefined }); field.current?.focus(); }}><IonIcon icon={closeCircle} /></button>}</label>
+        {searching && <button type="button" className="search-cancel" onClick={() => { setSearching(false); setText(q ?? ''); field.current?.blur(); }}>Cancelar</button>}</form></div>
+      {searching ? <SearchPanel user={user} text={text} onAsk={ask} onFill={(value) => { setText(value); field.current?.focus(); }} onCategory={(item) => go({ category: item })} /> : <>
+      {plain && account.data && <button type="button" className="shop-place" onClick={() => setSheet(account.data?.addresses.length ? 'address' : 'new-address')}><IonIcon icon={locationOutline} /><span>{address ? <>Enviar a <b translate="no">{`${address.line}, ${address.zip}`}</b></> : 'Agrega tu dirección de envío'}</span><IonIcon icon={chevronForward} /></button>}
+      <QuickFilters value={filter} extra={extra} onChange={change} onMore={() => setSheet('filters')} />
+      {plain && <Banners list={banners} ad={paid[0]} onDrop={drop} onGo={go} say={say} />}
+      {!q && <Categories value={category} onPick={(item) => change({ ...filter, category: category === item ? undefined : item })} />}
+      {plain && <>
+        <LiveShelf rooms={live.data ?? []} say={say} />
+        {offers[0] && <section className="shop-row"><header><h2>Oferta destacada</h2>{offers.length > 1 && <button type="button" onClick={() => go({ offer: true })}>Ver ofertas</button>}</header><TopOffer product={offers[0]} onOpen={() => open(offers[0].id)} /></section>}
+        <Promoted ads={paid.slice(1)} onDrop={drop} say={say} />
+        {row('Más ofertas', offers.slice(1), { offer: true })}
+        {shelves.slice(0, 1).map(shelf)}
+        {row('Lo más vendido', best, undefined, true)}
+        {row('Recién llegados', fresh, { sort: 'new' })}
+        {shelves.slice(1, 2).map(shelf)}
+        {stores.length > 0 && <section className="shop-row store-row"><header><h2>Tiendas para conocer</h2></header><div>{stores.map((store) => <button type="button" className="store-card" key={store.id} onClick={() => router.push(`/social/tienda/t/${store.id}`)}><span className={`store-photos is-${Math.min(3, store.photos.length)}`}>{store.photos.map((photo, index) => <img key={index} src={stableUrl(photo)} alt="" loading="lazy" draggable={false} />)}</span><span className="store-line"><StoreFace store={store} size={38} /><span><strong translate="no">{store.name}<Verified person={store.person} /></strong><small>{store.stars ? <Stars value={store.stars} count={store.reviews} /> : store.products === 1 ? '1 producto' : t`${store.products} productos`}</small></span></span></button>)}</div></section>}
+        {row('Vistos hace poco', recent.data ?? [])}
+        {similar.length > 1 && row('Parecido a lo que viste', similar.slice(0, 10), liked && { category: liked })}
+        {shelves.slice(2).map(shelf)}
+        <Assurances payments={account.data?.payments} /></>}
+      <header className="shop-heading"><h2>{title}{!plain && catalog.data && <small>{total === 1 ? '1 producto' : catalog.more ? t`Más de ${total} productos` : t`${total} productos`}</small>}</h2>{!plain && <button type="button" onClick={() => go({})}>Quitar</button>}</header>
       {!catalog.data ? catalog.error ? <LoadError text={catalog.error} onRetry={() => void catalog.refresh()} /> : <ShopSkeleton />
         : catalog.data.length ? <div className="shop-grid">{catalog.data.flatMap((product, index) => {
           const card = <ProductCard key={product.id} product={product} onOpen={() => open(product.id)} onMessage={say} />;
-          // Un anuncio cada ocho productos; el primero después de los dos de arriba.
-          const ad = index % 8 === 1 ? ads[(index - 1) / 8] : undefined;
-          return ad?.product ? [card, <AdSlot key={ad.serve} ad={ad} compact onDrop={() => drop(ad.id)} onMessage={say} />] : [card];
+          // En resultados, un anuncio cada ocho productos. En la portada ya tienen su sección.
+          const ad = !plain && index % 8 === 1 ? paid[(index - 1) / 8] : undefined;
+          return ad ? [card, <AdSlot key={ad.serve} ad={ad} compact onDrop={() => drop(ad.id)} onMessage={say} />] : [card];
         })}</div>
           : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={bagHandleOutline} /></span><h2>{plain ? 'Muy pronto habrá productos' : 'No encontramos nada así'}</h2><p>{plain ? 'Las primeras tiendas están preparando su catálogo.' : 'Prueba con otras palabras o quita filtros.'}</p>{!plain && <button type="button" className="pill-button is-primary" onClick={() => go({})}>Ver todo</button>}</section>}
-      <More on={catalog.more} onNext={() => void catalog.next()} />
+      {!plain && catalog.data && total < 4 && best.length > 0 && row('Lo más vendido', best)}
+      <More on={catalog.more} onNext={() => void catalog.next()} /></>}
     </main></IonContent>
-    <Sheet open={sheet === 'filters'} onClose={() => setSheet(null)}><Filters value={filter} onApply={(next) => { setFilter(next); setSheet(null); }} onClose={() => setSheet(null)} /></Sheet>
+    <Sheet open={sheet === 'filters'} onClose={() => setSheet(null)}><Filters value={filter} onApply={(next) => { change(next); setSheet(null); }} onClose={() => setSheet(null)} /></Sheet>
     <Sheet open={sheet === 'address' || sheet === 'new-address'} onClose={() => setSheet(null)}>{sheet === 'address' && account.data ? <SheetFrame title="¿A dónde lo mandamos?" onClose={() => setSheet(null)}><AddressPicker list={account.data.addresses} value={address?.id ?? null} onAdd={() => setSheet('new-address')} onPick={(item) => { setSheet(null); if (!item.main) void shopApi.saveAddress({ ...item, main: true }).then((addresses) => account.update((now) => ({ ...now, addresses })), (reason: unknown) => say(errorText(reason))); }} /></SheetFrame>
       : sheet === 'new-address' && <AddressForm current={null} first={!account.data?.addresses.length} onClose={() => setSheet(null)} onSaved={(addresses) => { setSheet(null); account.update((now) => ({ ...now, addresses })); }} />}</Sheet>{toast}</IonPage>;
 }
@@ -168,11 +172,13 @@ export function ProductPage({ social }: { social: SocialState }) {
     workoutHaptics.done();
     if (go) router.push('/social/tienda/carrito'); else { setAdded(true); window.setTimeout(() => setAdded(false), 1_600); }
   };
-  const others = (similar.data ?? []).filter((item) => item.id !== id).slice(0, 10);
+  const fromStore = useRemote<ShopCard[]>(`shop-more:${user}:${product?.seller.id ?? ''}`, () => user && product ? shopApi.find({ seller: product.seller.id }) : waiting());
+  const more = (fromStore.data ?? []).filter((item) => item.id !== id).slice(0, 10);
+  const others = (similar.data ?? []).filter((item) => item.id !== id && !more.some((known) => known.id === item.id)).slice(0, 10);
   return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell sub-page shop-page product-page"><NavBar title="Producto" back="/social/tienda">{product && <button type="button" aria-label="Compartir producto" onClick={() => void shareProduct(id).then((copied) => { if (copied) say('Enlace copiado.'); }, (reason: unknown) => say(errorText(reason)))}><IonIcon icon={shareOutline} /></button>}{product && !product.mine && <button type="button" aria-label="Opciones del producto" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>}<CartButton user={user} /></NavBar>
     {!product ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton tall rows={2} /> : <>
       <div className="product-gallery"><div onScroll={(event) => setSlide(Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth))}>{product.photos.map((photo, index) => <img key={index} src={stableUrl(photo)} alt={t`Foto ${index + 1} de ${product.title}`} draggable={false} loading={index ? 'lazy' : undefined} />)}</div>
-        {product.photos.length > 1 && <span aria-hidden="true">{product.photos.map((_, index) => <i key={index} className={index === slide ? 'is-on' : ''} />)}</span>}{!product.mine && <SaveButton product={product} onMessage={say} onChange={(saved) => update((current) => ({ ...current, saved }))} />}</div>
+        {product.photos.length > 1 && <em aria-hidden="true">{`${slide + 1}/${product.photos.length}`}</em>}{product.photos.length > 1 && <span aria-hidden="true">{product.photos.map((_, index) => <i key={index} className={index === slide ? 'is-on' : ''} />)}</span>}{!product.mine && <SaveButton product={product} onMessage={say} onChange={(saved) => update((current) => ({ ...current, saved }))} />}</div>
       <section className="product-head"><small>{SHOP_CONDITION_NAMES[product.condition]}{product.sold > 0 && <> · <span>{product.sold === 1 ? '1 vendido' : t`${product.sold} vendidos`}</span></>}</small><h1 translate="no">{product.title}</h1><Stars value={product.stars} count={product.reviews} /><Price price={product.price} before={product.before} large /></section>
       {!single && <div className="product-options" ref={need}><h2>Elige una opción</h2><div className="meet-chips">{product.options.map((item) => <button type="button" key={item.id} translate="no" aria-pressed={chosen === item.id} disabled={!item.stock} onClick={() => { workoutHaptics.tap(); setChosen(item.id); setCount(1); }}>{item.name}</button>)}</div></div>}
       {!product.mine && product.stock > 0 && <div className="product-count"><span>Piezas{option && option.stock <= 5 && <small>{option.stock === 1 ? 'Queda 1' : t`Quedan ${option.stock}`}</small>}</span><Stepper value={count} max={Math.min(50, option?.stock ?? 1)} onChange={setCount} /></div>}
@@ -184,6 +190,7 @@ export function ProductPage({ social }: { social: SocialState }) {
       {Boolean(reels?.length) && <section className="shop-row product-reels"><h2>Míralo en reels</h2><div>{reels!.map((reel) => <button type="button" key={reel.id} aria-label={t`Reel de ${reel.author.name}`} onClick={() => router.push(`/social/reels/${reel.id}`)}>{reel.photo && <img src={stableUrl(reel.photo)} alt="" loading="lazy" draggable={false} />}<span translate="no">{`@${reel.author.username}`}</span></button>)}</div></section>}
       <Questions product={product} onMessage={say} onChanged={() => void refresh()} onReport={(question) => setReporting({ type: 'question', id: question })} />
       {product.latest.length > 0 && <section className="product-body"><h2>Opiniones</h2>{product.latest.map((review) => <article className="shop-review" key={review.id + review.person?.id}><header>{review.person && <Avatar person={review.person} size={32} />}<strong translate="no">{review.person?.name}</strong><Stars value={review.stars} count={1} /></header>{review.body && <p translate="no">{review.body}</p>}</article>)}</section>}
+      {more.length > 0 && <section className="shop-row"><header><h2>Más de esta tienda</h2><button type="button" onClick={() => router.push(`/social/tienda/t/${product.seller.id}`)}>Ver todo</button></header><div>{more.map((item) => <ProductCard key={item.id} product={item} onOpen={() => router.push(`/social/tienda/p/${item.id}`)} onMessage={say} />)}</div></section>}
       {others.length > 0 && <section className="shop-row"><h2>También te puede interesar</h2><div>{others.map((item) => <ProductCard key={item.id} product={item} onOpen={() => router.push(`/social/tienda/p/${item.id}`)} onMessage={say} />)}</div></section>}
     </>}</main></IonContent>
     {product && <footer className="shop-bar">{product.mine ? <><button type="button" className="pill-button" onClick={() => router.push(`/social/tienda/vender?editar=${product.id}`)}>Editar</button><button type="button" className="pill-button is-primary" onClick={() => router.push(`/social/reels?producto=${product.id}`)}>Crear reel</button></>

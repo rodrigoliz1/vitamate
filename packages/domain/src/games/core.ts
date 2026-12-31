@@ -1,17 +1,17 @@
 /** Lo común a todos los juegos. Las reglas viven aquí para que el teléfono y el servidor jueguen exactamente igual. */
-export const BOARD_GAMES = ['chess', 'checkers', 'stars', 'domino', 'cards'] as const;
+export const BOARD_GAMES = ['chess', 'checkers', 'stars', 'line', 'domino', 'cards'] as const;
 export const PUZZLES = ['sudoku', 'crossword'] as const;
 export type BoardGame = typeof BOARD_GAMES[number];
 export type Puzzle = typeof PUZZLES[number];
 export type GameId = BoardGame | Puzzle;
 export const GAME_IDS: readonly GameId[] = [...BOARD_GAMES, ...PUZZLES];
-export const GAME_NAMES: Record<GameId, string> = { chess: 'Ajedrez', checkers: 'Damas', stars: 'Damas chinas', domino: 'Dominó', cards: 'VitaCards', sudoku: 'Sudoku', crossword: 'Crucigrama' };
+export const GAME_NAMES: Record<GameId, string> = { chess: 'Ajedrez', checkers: 'Damas', stars: 'Damas chinas', line: 'Cuatro en línea', domino: 'Dominó', cards: 'VitaCards', sudoku: 'Sudoku', crossword: 'Crucigrama' };
 export type Skill = 1 | 2 | 3;
 export const SKILL_NAMES: Record<Skill, string> = { 1: 'Fácil', 2: 'Medio', 3: 'Difícil' };
 /** Lugares en la mesa, contando a quien juega: uno contra uno, o hasta cuatro rivales. */
-export const SEATS: Record<BoardGame, { min: number; max: number }> = { chess: { min: 2, max: 2 }, checkers: { min: 2, max: 2 }, stars: { min: 2, max: 2 }, domino: { min: 2, max: 5 }, cards: { min: 2, max: 5 } };
+export const SEATS: Record<BoardGame, { min: number; max: number }> = { chess: { min: 2, max: 2 }, checkers: { min: 2, max: 2 }, stars: { min: 2, max: 2 }, line: { min: 2, max: 2 }, domino: { min: 2, max: 5 }, cards: { min: 2, max: 5 } };
 
-export type EndReason = 'mate' | 'stalemate' | 'repetition' | 'fifty' | 'material' | 'captured' | 'blocked' | 'home' | 'limit' | 'empty' | 'score' | 'resigned' | 'timeout';
+export type EndReason = 'mate' | 'stalemate' | 'repetition' | 'fifty' | 'material' | 'captured' | 'blocked' | 'home' | 'line' | 'full' | 'limit' | 'empty' | 'score' | 'resigned' | 'timeout';
 /** Sin nadie en `winners` fue empate. */
 export interface GameEnd { winners: number[]; reason: EndReason; scores?: number[] }
 

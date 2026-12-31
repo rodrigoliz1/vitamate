@@ -70,6 +70,7 @@ export function GameCover({ game }: { game: GameId }) {
     {game === 'chess' && <><i className="cover-board" /><ChessPiece piece="q" /><ChessPiece piece="n" /><ChessPiece piece="P" /></>}
     {game === 'checkers' && <><i className="cover-board" /><Disc first king /><Disc first={false} king={false} /><Disc first king={false} /></>}
     {game === 'stars' && <><StarPlate /><Marble seat={0} /><Marble seat={1} /><Marble seat={0} /></>}
+    {game === 'line' && <LineCover />}
     {game === 'domino' && <><DominoTile tile={[6, 6]} /><DominoTile tile={[6, 3]} /><DominoTile tile={[3, 1]} /></>}
     {game === 'cards' && <><CardFace card={card(1, 'coral', 'number', 7)} /><CardFace card={card(2, 'sun', 'turn')} /><CardFace card={card(3, 'lime', 'two')} /></>}
     {game === 'sudoku' && <b className="cover-sudoku">{['5', '', '9', '', '1', '', '7', '', '4'].map((digit, index) => <i key={index}>{digit}</i>)}</b>}
@@ -77,3 +78,6 @@ export function GameCover({ game }: { game: GameId }) {
   </span>;
 }
 export const StarPlate = () => <svg viewBox="0 0 200 220" className="star-plate" aria-hidden="true"><path d="M100 4l32 54h62l-31 52 31 52h-62l-32 54-32-54H6l31-52L6 58h62z" /></svg>;
+/** Un pedazo de tablero con las cuatro ya conectadas en diagonal. */
+const COVER_LINE = ['', '', '', 0, '', 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0] as const;
+const LineCover = () => <svg viewBox="0 0 108 108" className="line-cover">{COVER_LINE.map((owner, index) => <g key={index} transform={`translate(${index % 4 * 26 + 15} ${Math.floor(index / 4) * 26 + 15})`}><circle r="10.500" className="line-hole" />{owner !== '' && <circle r="10.500" className={`line-chip is-${owner}`} />}</g>)}</svg>;

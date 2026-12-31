@@ -69,7 +69,9 @@ export type SellerKind = 'person' | 'business';
 /** Datos privados del alta. Nunca se enseñan en la tienda. */
 export interface SellerRecord { kind: SellerKind; legalName: string; rfc: string; phone: string; email: string; address: ShopAddress; categories: ShopCategory[]; since?: string }
 export interface ShopAccount { adult: boolean; addresses: SavedAddress[]; orders: number; saved: number; registered: boolean; store: ShopStore | null; todo: number; payments: ShopPayments }
-export interface ShopFront { offers: ShopCard[]; best: ShopCard[]; stores: Array<ShopStore & { photos: string[] }>; categories: Partial<Record<ShopCategory, number>> }
+export interface ShopFront { offers: ShopCard[]; best: ShopCard[]; fresh: ShopCard[]; shelves: Array<{ category: ShopCategory; products: ShopCard[] }>; stores: Array<ShopStore & { photos: string[] }>; categories: Partial<Record<ShopCategory, number>> }
+
+export interface ShopHints { titles: string[]; stores: ShopStore[] }
 
 /** Forma y fecha de un RFC. No consulta al SAT: sólo evita errores al escribirlo. */
 export function rfcProblem(text: string, kind: SellerKind): 'length' | 'form' | 'generic' | null {

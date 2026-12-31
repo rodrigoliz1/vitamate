@@ -163,3 +163,13 @@
 .daily-row strong { text-align: left; }
 .cards-hand { margin-bottom: 16px; }
 .game-level .ring circle:not(.ring-value) { stroke: rgba(255, 255, 255, .18); } .game-level .ring .ring-value { stroke: var(--brand-lime, #afd83a); }
+
+/* ---------- Cuatro en línea ---------- */
+.line-board { position: relative; } .line-board svg { display: block; width: 100%; filter: drop-shadow(0 12px 18px rgba(20, 30, 60, .26)); }
+.line-plate { fill: #3f5fa8; } .line-lane { fill: rgba(255, 255, 255, .13); } .line-well { fill: #1f2f58; }
+.line-chip.is-0 { fill: #a9d235; } .line-chip.is-1 { fill: #f0764f; } .line-chip-ring { fill: none; stroke: rgba(20, 24, 10, .28); stroke-width: 2; stroke-linecap: round; }
+.line-ghost { fill: none; stroke-width: 3; stroke-dasharray: 5 5; } .line-ghost.is-0 { stroke: #c4ea55; } .line-ghost.is-1 { stroke: #ff9a78; }
+.line-last { fill: none; stroke: rgba(255, 255, 255, .8); stroke-width: 2; } .line-won { fill: none; stroke: #fff; stroke-width: 4; animation: line-won .7s ease-in-out 500ms infinite alternate; } @keyframes line-won { to { stroke-width: 7; } }
+.line-cols { position: absolute; inset: 0 2.4%; display: grid; grid-template-columns: repeat(7, 1fr); touch-action: manipulation; } .line-cols button { padding: 0; border: 0; border-radius: 14px; background: none; } .line-cols button:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+.game-cover.is-line { background: #cbd7f2; } .game-cover.is-line .line-cover { top: 8%; left: 50%; height: 104%; border-radius: 14px; background: #3f5fa8; transform: translateX(-50%) rotate(-7deg); } .line-hole { fill: #1f2f58; }
+@media (prefers-reduced-motion: reduce) { .line-won { animation: none; } }

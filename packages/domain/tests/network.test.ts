@@ -15,3 +15,11 @@ test('las respuestas quedan bajo su comentario', () => {
   assert.deepEqual(threadComments([comment('a'), comment('b'), { ...comment('c'), pinned: true }]).map(({ id }) => id), ['c', 'a', 'b']);
   assert.deepEqual(tree.map(({ id, replies }) => [id, replies.map((reply) => reply.id)]), [['a', ['c']], ['b', []]]);
 });
+
+test('hashtags: con acentos, sin números solos ni enlaces', () => {
+  const text = '¡Listo! #Cardio y #nutrición, no #2026 ni https://x.com/a#ancla; @ana_m #día_1.';
+  const parts = splitMentions(text);
+  assert.equal(parts.map((part) => part.text).join(''), text);
+  assert.deepEqual(parts.flatMap(({ tag }) => tag ?? []), ['cardio', 'nutrición', 'día_1']);
+  assert.deepEqual(parts.flatMap(({ username }) => username ?? []), ['ana_m']);
+});

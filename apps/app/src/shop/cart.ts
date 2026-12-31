@@ -37,6 +37,11 @@ export const seenProducts = (user: string): string[] => { const list = read<unkn
 export const noteSeen = (user: string, id: string): void => write(seenKey(user), [id, ...seenProducts(user).filter((other) => other !== id)].slice(0, 12));
 export const forgetSeen = (user: string): void => localStorage.removeItem(seenKey(user));
 
+const askedKey = (user: string) => `vitamate.shop-asked.${user}`;
+export const askedProducts = (user: string): string[] => { const list = read<unknown>(askedKey(user), []); return Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string').slice(0, 8) : []; };
+export const noteAsked = (user: string, text: string): void => write(askedKey(user), [text, ...askedProducts(user).filter((other) => other.toLowerCase() !== text.toLowerCase())].slice(0, 8));
+export const forgetAsked = (user: string): void => localStorage.removeItem(askedKey(user));
+
 const addressKey = (user: string) => `vitamate.address.${user}`;
 export const EMPTY_ADDRESS: ShopAddress = { name: '', phone: '', line: '', area: '', city: '', state: '', zip: '', hint: '' };
 export const savedAddress = (user: string): ShopAddress => ({ ...EMPTY_ADDRESS, ...read<Partial<ShopAddress>>(addressKey(user), {}) });

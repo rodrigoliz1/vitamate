@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press, type ReactNode } from 'react';
-import { CAMPS, HOLES, checkers, chess, inCheck, stars, t, type CheckersMove, type CheckersState, type ChessMove, type ChessState, type StarsMove, type StarsState } from '@vitamate/domain';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press, type ReactNode } from 'react';
+import { CAMPS, HOLES, LINE_COLS, LINE_ROWS, checkers, chess, inCheck, stars, t, type CheckersMove, type CheckersState, type LineMove, type LineState, type ChessMove, type ChessState, type StarsMove, type StarsState } from '@vitamate/domain';
 import { reducedMotion } from '../components/Celebration';
 import { ChessPiece, Disc } from './art';
 import { sound } from './sound';
@@ -71,6 +71,7 @@ function useBefore(board: string, count: number): string {
   return before.current;
 }
 
+const isUpper = (piece: string) => piece === piece.toUpperCase();
 export function ChessBoard({ state, seat, active, onMove }: BoardProps<ChessState, ChessMove>) {
   const [picked, setPicked] = useState<number | null>(null);
   const [promoting, setPromoting] = useState<ChessMove | null>(null);
@@ -78,7 +79,7 @@ export function ChessBoard({ state, seat, active, onMove }: BoardProps<ChessStat
   const before = useBefore(state.board, state.count);
   const white = seat !== 1;
   useEffect(() => { setPicked(null); setPromoting(null); }, [state.count]);
-  const units = [...state.board].flatMap((piece, square) => piece === '.' ? [] : [{ square, node: <ChessPiece piece={piece} />, label: `${PIECES[piece.toLowerCase()]} ${piece === piece.toUpperCase() ? 'blanco' : 'negro'}`, mine: (piece === piece.toUpperCase()) === white }]);
+  const units = [...state.board].flatMap((piece, square) => piece === '.' ? [] : [{ square, node: <ChessPiece piece={piece} />, label: `${PIECES[piece.toLowerCase()]} ${/[qrQR]/.test(piece) ? isUpper(piece) ? 'blanca' : 'negra' : isUpper(piece) ? 'blanco' : 'negro'}`, mine: isUpper(piece) === white }]);
   const { last } = state;
   const taken = last ? [last.to, ...(before[last.from]?.toLowerCase() === 'p' && last.from % 8 !== last.to % 8 && before[last.to] === '.' ? [(last.from >> 3) * 8 + last.to % 8] : [])].filter((square) => before[square] && before[square] !== '.' && before !== state.board) : [];
   const drop = (to: number) => { const move = moves.find((item) => item.from === picked && item.to === to); if (!move) return; if (move.promote) setPromoting(move); else { onMove(move); setPicked(null); } };
@@ -139,4 +140,38 @@ export function StarsBoard({ state, seat, active, onMove }: BoardProps<StarsStat
     {state.spots.map((owner, hole) => { if (owner < 0) return null; const { x, y } = spot(hole); return <g key={hole} transform={`translate(${x} ${y})`}><g data-hole={hole} className={`star-marble${picked === hole ? ' is-picked' : ''}`}><ellipse className="marble-shade" cx="1" cy="3" rx="7.6" ry="6.6" /><circle r="7.8" fill={`url(#marble-${owner})`} /><ellipse cx="-2.6" cy="-3.4" rx="2.4" ry="1.5" className="marble-shine" /></g></g>; })}
     {active && HOLES.map((_, hole) => { const own = state.spots[hole] === seat; if (!own && !targets.has(hole)) return null; const { x, y } = spot(hole); return <circle key={hole} className="star-touch" cx={x} cy={y} r="10.5" role="button" tabIndex={0} aria-label={own ? t`Canica, fila ${HOLES[hole].row + 1}` : t`Mover aquí, fila ${HOLES[hole].row + 1}`} onClick={() => touch(hole)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); touch(hole); } }} />; })}
   </svg><p className="board-hint">{t`Llevas ${CAMPS[1 - (flip ? 1 : 0)].filter((hole) => state.spots[hole] === (flip ? 1 : 0)).length} de 10 en la meta`}</p></div>;
+}
+
+const CHIP = 40;
+const chipAt = (cell: number) => ({ x: cell % LINE_COLS * CHIP + CHIP / 2, y: Math.floor(cell / LINE_COLS) * CHIP + CHIP / 2 });
+/** Cuatro en línea: las fichas caen por detrás del tablero y rebotan un poco al llegar. */
+export function LineBoard({ state, seat, active, onMove }: { state: LineState; seat: number; active: boolean; onMove(move: LineMove): void }) {
+  const [over, setOver] = useState<number | null>(null);
+  const plate = useRef<SVGSVGElement>(null);
+  const shown = useRef(state.count);
+  const id = useId();
+  useLayoutEffect(() => {
+    if (shown.current === state.count) return;
+    shown.current = state.count;
+    setOver(null);
+    if (state.last === null || reducedMotion()) return;
+    const drop = chipAt(state.last).y + CHIP / 2;
+    const rows = Math.floor(state.last / LINE_COLS) + 1;
+    plate.current?.querySelector(`[data-chip='${state.last}']`)?.animate([{ transform: `translateY(${-drop}px)`, easing: 'cubic-bezier(.45, 0, .9, .6)' }, { transform: 'translateY(0)', offset: .72, easing: 'ease-out' }, { transform: `translateY(${-3 - rows}px)`, offset: .86, easing: 'ease-in' }, { transform: 'translateY(0)' }], { duration: 230 + rows * 55 });
+    // sólo cuando cae una ficha nueva
+  }, [state.count]);
+  const free = (col: number) => state.board[col] === '.';
+  const landing = (col: number) => { for (let row = LINE_ROWS - 1; row >= 0; row -= 1) if (state.board[row * LINE_COLS + col] === '.') return row * LINE_COLS + col; return -1; };
+  const ghost = active && over !== null && free(over) ? chipAt(landing(over)) : null;
+  const width = LINE_COLS * CHIP;
+  const height = LINE_ROWS * CHIP;
+  return <div className="line-board" onPointerLeave={() => setOver(null)}><svg ref={plate} viewBox={`-7 -7 ${width + 14} ${height + 14}`} aria-hidden="true">
+    <defs><mask id={`${id}holes`}><rect x="-7" y="-7" width={width + 14} height={height + 14} rx="18" fill="#fff" />{Array.from({ length: LINE_COLS * LINE_ROWS }, (_, cell) => { const { x, y } = chipAt(cell); return <circle key={cell} cx={x} cy={y} r="16" fill="#000" />; })}</mask><clipPath id={`${id}well`}><rect x="0" y="0" width={width} height={height} /></clipPath></defs>
+    <rect className="line-well" x="-5" y="-5" width={width + 10} height={height + 10} rx="16" />
+    <g clipPath={`url(#${id}well)`}>{[...state.board].map((owner, cell) => { if (owner === '.') return null; const { x, y } = chipAt(cell); const side = owner === 'a' ? 0 : 1; return <g key={cell} transform={`translate(${x} ${y})`}><g data-chip={cell}><circle r="17.500" className={`line-chip is-${side}`} /><circle r="11" className="line-chip-ring" />{side ? <path className="line-chip-ring" d="M-4.500-4.500l9 9M4.500-4.500l-9 9" /> : <circle r="4.500" className="line-chip-ring" />}</g></g>; })}</g>
+    <g mask={`url(#${id}holes)`}><rect className="line-plate" x="-7" y="-7" width={width + 14} height={height + 14} rx="18" />{over !== null && active && free(over) && <rect className="line-lane" x={over * CHIP} y="0" width={CHIP} height={height} />}</g>
+    {ghost && <circle className={`line-ghost is-${seat}`} cx={ghost.x} cy={ghost.y} r="14.500" />}
+    {state.last !== null && !state.line && <circle className="line-last" cx={chipAt(state.last).x} cy={chipAt(state.last).y} r="16" />}
+    {state.line?.map((cell) => <circle key={cell} className="line-won" cx={chipAt(cell).x} cy={chipAt(cell).y} r="16" />)}
+  </svg><div className="line-cols">{Array.from({ length: LINE_COLS }, (_, col) => <button type="button" key={col} disabled={!active || !free(col)} aria-label={t`Soltar en la columna ${col + 1}`} onPointerEnter={() => setOver(col)} onPointerDown={() => setOver(col)} onFocus={() => setOver(col)} onClick={() => onMove({ col })} />)}</div></div>;
 }

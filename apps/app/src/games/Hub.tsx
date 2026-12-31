@@ -9,11 +9,11 @@ import type { SocialState } from '../state/useSocial';
 import { useRemote, waiting } from '../social/data';
 import { LoadError, NavBar, useToast } from '../social/page';
 import { Avatar, CountUp, Ring, Segments, SheetFrame } from '../social/ui';
-import { DailyTable, FriendsBoard } from './Ranking';
+import { DailyTable, FriendsBoard, record } from './Ranking';
 import { GameCover } from './art';
 import { openSolo } from './Play';
 import { HOOKS, RULES } from './rules';
-import { clock, readSolo, writeSolo } from './store';
+import { clock, flushResults, readSolo, writeSolo } from './store';
 import { GameMedal } from './Trophies';
 import './games.css';
 
@@ -62,7 +62,7 @@ export function GamesPage({ social }: { social: SocialState }) {
   const { data, error, refresh } = useHome(social);
   const [say, toast] = useToast();
   const daily = useDaily(social, say);
-  useIonViewWillEnter(() => { if (social.userId) void refresh(); });
+  useIonViewWillEnter(() => { const { userId } = social; if (userId) { void refresh(); void flushResults(userId).then((sent) => { if (sent) void refresh(); }); } });
   useEffect(() => listenLive(({ event }) => { if (event === 'game') void refresh(); }), [refresh]);
   const open = (data?.matches ?? []).filter(({ status }) => status === 'waiting' || status === 'playing');
   const recent = (data?.matches ?? []).filter(({ status }) => status === 'done').slice(0, 3);
@@ -132,7 +132,7 @@ export function GamePage({ social }: { social: SocialState }) {
   const levels = <Segments<string> label="Dificultad" value={String(level)} onChange={(value) => setLevel(Number(value) as Skill)} options={([1, 2, 3] as const).map((value) => ({ value: String(value), label: SKILL_NAMES[value] }))} />;
   return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell game-page">
     <NavBar title={GAME_NAMES[game]} back="/juegos"><button type="button" className="nav-icon" aria-label="Cómo se juega" onClick={() => setRules(true)}><IonIcon icon={helpCircleOutline} /></button></NavBar>
-    <section className={`game-hero is-${game}`}><GameCover game={game} /><div><h2>{HOOKS[game]}</h2>{tally && <p>{t`${tally.wins} victorias en ${tally.played} partidas`}</p>}</div></section>
+    <section className={`game-hero is-${game}`}><GameCover game={game} /><div><h2>{HOOKS[game]}</h2>{tally && <p>{record(tally)}</p>}</div></section>
     {open && <button type="button" className="resume-row" onClick={() => router.push(`/juegos/${game}/jugar`)}><IonIcon icon={playSharp} aria-hidden="true" /><span><strong>Sigue tu partida</strong><small>{SKILL_NAMES[open.solo.level]}</small></span><IonIcon icon={chevronForward} aria-hidden="true" /></button>}
     {matches.length > 0 && <div className="match-list">{matches.map((match) => <MatchRow key={match.id} match={match} />)}</div>}
     {puzzle && <section className="play-card"><h2>Reto del día</h2><p>{t`Nivel: ${SKILL_NAMES[dailyLevel(today)]}. Vale la mitad más de puntos.`}</p><button type="button" className="pill-button is-primary is-wide" disabled={daily.busy} onClick={() => void daily.open(puzzle)}>{daily.busy ? <IonSpinner /> : data?.stats.today?.some((item) => item.game === game) ? 'Ver mi resultado' : 'Jugar el de hoy'}</button>{board.data && board.data.length > 0 && <DailyTable rows={board.data} />}</section>}

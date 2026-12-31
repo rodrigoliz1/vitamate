@@ -1,4 +1,4 @@
-import { localDateKey, type ArchiveKind, type Highlight, type OpenHighlight, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
+import { localDateKey, type HashtagInfo, type ShopCard, type ArchiveKind, type Highlight, type OpenHighlight, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -10,6 +10,9 @@ const query = (values: Record<string, string | null | undefined>) => {
 
 export interface SealedMessage { id: string; sealed: Sealed | null; files: string[]; once: boolean; temporary: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
 
+export interface Discovered { people: SocialConnection[]; tags: HashtagInfo[]; posts: SocialPost[]; products: ShopCard[] }
+export type FindKind = 'all' | 'reels' | 'posts';
+
 export const networkApi = {
   uploadPhoto: async (photo: string) => (await send<{ path: string }>('POST', '/media', { photo })).path,
   profile: (id: string) => get<SocialProfile>(`/people/${id}?today=${localDateKey()}`),
@@ -18,6 +21,11 @@ export const networkApi = {
   follow: (id: string, on: boolean) => send(on ? 'PUT' : 'DELETE', `/follows/${id}`),
   removeFollower: (id: string) => send('DELETE', `/followers/${id}`),
   search: async (value: string) => (await get<{ people: SocialConnection[] }>(`/search${query({ q: value })}`)).people,
+  discover: (value: string) => get<Discovered>(`/discover${query({ q: value })}`),
+  find: async (what: { q?: string; tag?: string; kind?: FindKind; recent?: boolean }, offset = 0) => (await get<{ posts: SocialPost[] }>(`/find${query({ q: what.q, tag: what.tag, kind: what.kind, recent: what.recent ? '1' : '', offset: offset ? String(offset) : '' })}`)).posts,
+  tags: async (value = '') => (await get<{ tags: HashtagInfo[] }>(`/tags${query({ q: value })}`)).tags,
+  tag: (value: string) => get<HashtagInfo>(`/tags/${encodeURIComponent(value)}`),
+  explore: async (skip: string[] = []) => (await send<{ posts: SocialPost[] }>('POST', '/explore', { skip })).posts,
   people: async (ids: string[]) => (await send<{ people: SocialConnection[] }>('POST', '/people', { ids })).people,
   closeFriends: async () => (await get<{ ids: string[] }>('/close')).ids,
   setCloseFriends: (ids: string[]) => send('PUT', '/close', { ids }),

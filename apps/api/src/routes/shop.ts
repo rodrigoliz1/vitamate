@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { AD_MIN_BUDGET, AD_MIN_DAILY, AD_PLACES, SHOP_CATEGORIES, SHOP_CONDITIONS, SHOP_SORTS, shopRefusal, cleanRfc, rfcProblem, type SavedAddress, type SellerRecord, type ShopAccount, type ShopFront, type ProductReel, type Ad, type AdCampaign, type ShopCard, type ShopOrder, type ShopOrderDetail, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
+import { AD_MIN_BUDGET, AD_MIN_DAILY, AD_PLACES, SHOP_CATEGORIES, SHOP_CONDITIONS, SHOP_SORTS, shopRefusal, cleanRfc, rfcProblem, type SavedAddress, type SellerRecord, type ShopAccount, type ShopFront, type ShopHints, type ProductReel, type Ad, type AdCampaign, type ShopCard, type ShopOrder, type ShopOrderDetail, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { callSocial } from '../repositories/socialRepository.js';
@@ -113,6 +113,13 @@ export async function shopRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'shop-read', 120);
     const front = await callSocial<ShopFront>('shop_home', { p_user: user });
     return withPhotos({ ...front, stores: front.stores.map((store) => cardFor(user, store)) });
+  });
+  app.get('/v1/shop/suggest', async (request) => {
+    const user = await socialMember(request, 'shop-suggest', 120);
+    const q = line(0, 60).parse((request.query as { q?: string }).q ?? '');
+    if (q.length < 2) return { titles: [], stores: [] };
+    const hints = await callSocial<ShopHints>('shop_suggest', { p_user: user, p_query: q });
+    return withPhotos({ ...hints, stores: hints.stores.map((store) => cardFor(user, store)) });
   });
   app.post('/v1/shop/cards', async (request) => {
     const user = await socialMember(request, 'shop-read', 120);

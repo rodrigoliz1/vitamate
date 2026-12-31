@@ -27,11 +27,14 @@ export function ForwardSheet({ message, friends, onClose, onDone }: { message: C
   const send = async () => {
     if (busy || !picked.length) return;
     setBusy(true); setError('');
-    const done: string[] = [];
-    try { for (const id of picked) { await forwardSealed(id, message); done.push(id); } workoutHaptics.done(); onDone(done.length + sent.length === 1 ? 'Mensaje reenviado.' : t`Reenviado a ${done.length + sent.length} chats.`); } catch (reason) {
-      // Los que ya salieron no se repiten al reintentar.
-      setSent((now) => [...now, ...done]); setPicked((now) => now.filter((id) => !done.includes(id))); setError(errorText(reason)); setBusy(false);
-    }
+    const done: string[] = []; const missed: string[] = []; let why = '';
+    // Que falle un chat no detiene a los demás.
+    for (const id of picked) { try { await forwardSealed(id, message); done.push(id); } catch (reason) { missed.push(id); why = errorText(reason); } }
+    if (done.length) workoutHaptics.done();
+    if (!missed.length) { onDone(done.length + sent.length === 1 ? 'Mensaje reenviado.' : t`Reenviado a ${done.length + sent.length} chats.`); return; }
+    // Los que ya salieron no se repiten al reintentar.
+    setSent((now) => [...now, ...done]); setPicked(missed); setBusy(false);
+    setError(picked.length === 1 ? why : `${t`No se envió a ${missed.map((id) => all.find((person) => person.id === id)?.name ?? '').join(', ')}.`} ${why}`);
   };
   return <SheetFrame title="Reenviar a" onClose={onClose}><input className="forward-search" type="search" value={search} placeholder="Buscar" aria-label="Buscar chat" onChange={(event) => setSearch(event.target.value)} />
     <div className="forward-list">{shown.map((person) => <button type="button" key={person.id} aria-pressed={picked.includes(person.id)} disabled={busy} onClick={() => toggle(person.id)}><Avatar person={person} size={44} /><span translate="no">{person.name}<Verified person={person} /></span><IonIcon icon={picked.includes(person.id) ? checkmarkCircle : ellipseOutline} /></button>)}{!data && !shown.length && <div className="request-loading"><IonSpinner /></div>}{data && !shown.length && <p className="form-note">No encontramos ese chat.</p>}</div>

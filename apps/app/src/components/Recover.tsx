@@ -10,7 +10,7 @@ export class Recover extends Component<{ children: ReactNode; onFail(): void }, 
     return <main className="recover" role="alert">
       <h1>Algo falló en esta pantalla</h1>
       <p>Lo que registraste está guardado.</p>
-      <button type="button" className="primary-button" onClick={() => window.location.assign('/hoy')}>Volver a Hoy</button>
+      <button type="button" className="pill-button is-primary" onClick={() => window.location.assign('/hoy')}>Volver a Hoy</button>
       <button type="button" className="text-button" onClick={() => window.location.reload()}>Intentar de nuevo</button>
     </main>;
   }
