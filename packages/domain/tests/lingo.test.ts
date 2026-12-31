@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LINGO_COURSES, LINGO_NODES, gradeLingo, gradeSpeech, gradeText, jumpExercises, lessonExercises, lingoUnits, reviewExercises, type LingoExercise } from '../src/lingo/course.js';
+import { LINGO_COURSES, LINGO_NODES, gradeLingo, gradeSpeech, gradeText, jumpExercises, lessonExercises, lingoUnits, reviewExercises, legendExercises, placementExercises, type LingoExercise } from '../src/lingo/course.js';
 import { LINGO_RULES, lingoDayShift, lingoDue, lingoNext, lingoProgress, type LingoEvent } from '../src/lingo/progress.js';
 
 const solve = (exercise: LingoExercise): number | string | number[] => {
@@ -15,7 +15,7 @@ const solve = (exercise: LingoExercise): number | string | number[] => {
 test('el temario está completo en los seis idiomas y todo ejercicio se puede resolver', () => {
   for (const course of LINGO_COURSES) {
     const units = lingoUnits(course);
-    assert.equal(units.length, 8);
+    assert.equal(units.length, 40);
     for (const unit of units) {
       assert.equal(unit.words.length, 10, `${unit.id} palabras`);
       assert.equal(unit.phrases.length, 6, `${unit.id} frases`);
@@ -28,7 +28,7 @@ test('el temario está completo en los seis idiomas y todo ejercicio se puede re
           assert.equal(gradeLingo(exercise, solve(exercise)), 'right', `${course} ${unit.id} ${node} ${exercise.type}`);
           if ('options' in exercise) { assert.equal(new Set(exercise.options).size, exercise.options.length); assert.ok(exercise.answer >= 0); }
           if (exercise.type === 'match') assert.equal(exercise.left.length, 5);
-          if (exercise.type === 'bank' || exercise.type === 'listen') for (const word of exercise.accept[0].replace(/[.,!?¿¡]/g, ' ').split(/\s+/).filter(Boolean)) assert.ok(exercise.chips.includes(word), `${course} ${exercise.item} falta ${word}`);
+          if (exercise.type === 'bank' || exercise.type === 'listen') for (const word of exercise.accept[0].replace(/[.,!?¿¡;:«»"()]/g, " ").split(/\s+/).filter(Boolean)) assert.ok(exercise.chips.includes(word), `${course} ${exercise.item} falta ${word}`);
         }
       }
       assert.equal(jumpExercises(course, unit.id, 7).length, 12);
@@ -90,4 +90,42 @@ test('el repaso trae lo fallado y saltar una unidad la completa', () => {
   assert.deepEqual(lingoDue('es-en', state, day), ['saludos:w3']);
   const failed = lingoProgress([event(day, { kind: 'jump', mistakes: 3 })], day, at(day));
   assert.deepEqual(lingoNext('es-en', failed), { unit: 'saludos', node: 0 });
+});
+
+test('el temario completo tiene sus seis columnas y sube de A1 a C2', () => {
+  const units = lingoUnits('es-de');
+  assert.equal(units.length, 40);
+  assert.equal(new Set(units.map((unit) => unit.id)).size, 40);
+  assert.deepEqual([...new Set(units.map((unit) => unit.level))], ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+  for (const course of LINGO_COURSES) for (const unit of lingoUnits(course)) {
+    assert.match(unit.id, /^[a-z]{2,20}$/);
+    assert.equal(unit.words.length, 10, unit.id);
+    assert.equal(unit.phrases.length, 6, unit.id);
+    assert.ok(unit.tip, unit.id);
+    for (const item of [...unit.words, ...unit.phrases]) assert.ok(item.from[0] && item.to[0], `${course} ${item.id}`);
+    for (const word of unit.words) assert.ok(word.icon, word.id);
+    for (let node = 0; node < 5; node += 1) for (const exercise of lessonExercises(course, unit.id, node, 7, { speak: true })) {
+      if (exercise.type === 'picture' || exercise.type === 'meaning' || exercise.type === 'blank') assert.ok(exercise.answer >= 0 && exercise.options.length >= 2, `${course} ${unit.id} ${node}`);
+      if (exercise.type === 'blank') assert.ok(exercise.prompt.includes('_____'), exercise.prompt);
+      if (exercise.type === 'bank' || exercise.type === 'listen') assert.equal(gradeText(exercise.accept[0], exercise.accept), 'right');
+    }
+    assert.equal(legendExercises(course, unit.id, 3).length, 10);
+  }
+  for (let level = 0; level < 5; level += 1) assert.equal(placementExercises('es-fr', level, 1).length, 3);
+});
+
+test('cada error cuesta su vida al momento, sin cobrarla dos veces, y la seguidilla devuelve una', () => {
+  const at = (minute: number) => `2026-12-31T10:${String(minute).padStart(2, '0')}:00.000Z`;
+  const base = { day: '2026-12-31', course: 'es-en' as const, strong: [], weak: [], seconds: 10, correct: 12, mistakes: 0 };
+  const miss = (minute: number) => ({ ...base, id: `m${minute}`, at: at(minute), kind: 'miss' as const, done: false, correct: 0, mistakes: 1 });
+  const lesson = { ...base, id: 'l', at: at(9), kind: 'lesson' as const, unit: 'saludos', node: 0, done: true, mistakes: 2, charged: true };
+  const now = Date.parse(at(10));
+  assert.equal(lingoProgress([miss(1), miss(2)], '2026-12-31', now).hearts, 3);
+  assert.equal(lingoProgress([miss(1), miss(2), lesson], '2026-12-31', now).hearts, 3);
+  assert.equal(lingoProgress([miss(1), miss(2), { ...lesson, combo: 10 }], '2026-12-31', now).hearts, 4);
+  const placed = lingoProgress([{ ...base, id: 'p', at: at(1), kind: 'jump', unit: 'direcciones', through: true, done: true }], '2026-12-31', now);
+  assert.equal(placed.hearts, 5);
+  assert.ok(placed.courses.get('es-en')!.done.has('saludos:4') && placed.courses.get('es-en')!.done.has('direcciones:0'));
+  assert.equal(gradeText("I'm a student", ['I am a student.']), 'right');
+  assert.equal(gradeText('soy estudiante', ['Yo soy estudiante.']), 'right');
 });

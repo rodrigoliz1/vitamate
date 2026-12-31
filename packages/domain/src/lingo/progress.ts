@@ -3,19 +3,28 @@ import { LINGO_NODES, lingoUnits, type LingoCourseId } from './course.js';
 
 export interface LingoEvent {
   id: string; at: string; day: string; course: LingoCourseId;
-  kind: 'lesson' | 'practice' | 'jump' | 'buy';
+  /** miss: un error, descuenta su vida al momento. legend: el nivel dorado de una unidad. */
+  kind: 'lesson' | 'practice' | 'jump' | 'buy' | 'miss' | 'legend';
   unit?: string; node?: number;
+  /** Los errores de esta lección ya se descontaron con sucesos «miss». */
+  charged?: boolean;
+  /** Mejor seguidilla de aciertos de la lección. */
+  combo?: number;
+  /** Salto de nivel: abre esta unidad y todas las anteriores. */
+  through?: boolean;
   /** false: se quedó sin vidas o salió después de fallar. Cuesta vidas y no da XP. */
   done: boolean;
   correct: number; mistakes: number; strong: string[]; weak: string[]; seconds: number;
-  item?: 'hearts' | 'freeze';
+  item?: 'hearts' | 'freeze' | 'boost';
 }
 export interface LingoProfile { course: LingoCourseId; goal: 10 | 20 | 30 | 50; reason: string; reminder: string; ranked: boolean; sound: boolean; speak: boolean; onboarded: boolean; updatedAt: string }
 export const DEFAULT_LINGO_PROFILE: LingoProfile = { course: 'es-en', goal: 20, reason: '', reminder: '', ranked: false, sound: true, speak: false, onboarded: false, updatedAt: '' };
 
 export const LINGO_RULES = {
-  hearts: 5, heartHours: 4, gemsStart: 100, price: { hearts: 250, freeze: 150 }, maxFreezes: 2,
-  xp: { lesson: 10, perfect: 5, again: 5, practice: 10, jump: 30 }, gems: { lesson: 5, perfect: 2, quest: 10 }, jumpMistakes: 2,
+  hearts: 5, heartHours: 4, gemsStart: 100, price: { hearts: 250, freeze: 150, boost: 100, legend: 100 }, maxFreezes: 2, boostMinutes: 15,
+  xp: { lesson: 10, perfect: 5, again: 5, practice: 10, jump: 30, legend: 40, combo: 2, superCombo: 5 }, gems: { lesson: 5, perfect: 2, quest: 10, unit: 20, streak: 50 }, jumpMistakes: 2, legendMistakes: 2,
+  /** Aciertos seguidos para el premio chico y el grande; el grande además devuelve una vida. */
+  combo: [5, 10], streakGifts: [7, 30, 100, 365],
   leagues: [['Semilla', 'Seed'], ['Brote', 'Sprout'], ['Hoja', 'Leaf'], ['Rama', 'Branch'], ['Árbol', 'Tree'], ['Bosque', 'Forest'], ['Selva', 'Jungle'], ['Montaña', 'Mountain'], ['Cumbre', 'Summit'], ['Cielo', 'Sky']],
   promote: [40, 60, 90, 120, 150, 180, 220, 260, 300], demote: 20,
   /** Días hasta volver a repasar, según cuántas veces seguidas se ha acertado. */
@@ -26,9 +35,9 @@ export const lingoDayShift = (day: string, days: number) => new Date(Date.parse(
 export const lingoWeek = (day: string) => lingoDayShift(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
 
 export interface LingoWord { level: number; due: string; seen: number; misses: number }
-export interface LingoCourseState { xp: number; done: Set<string>; words: Map<string, LingoWord>; lessons: number }
+export interface LingoCourseState { xp: number; done: Set<string>; legend: Set<string>; words: Map<string, LingoWord>; lessons: number }
 export interface LingoProgress {
-  xp: number; gems: number; hearts: number; nextHeartAt: number | null;
+  xp: number; gems: number; hearts: number; nextHeartAt: number | null; boostUntil: number; legends: number;
   streak: number; best: number; freezes: number; days: Set<string>; frozen: Set<string>;
   today: { xp: number; lessons: number; perfect: number };
   league: { tier: number; xp: number; goal: number | null };
@@ -41,9 +50,9 @@ export const LINGO_QUESTS = [
   { id: 'perfect', es: 'Una lección sin errores', en: 'One lesson with no mistakes', goal: 1, value: (day: { perfect: number }) => day.perfect },
 ] as const;
 
-const blank = (): LingoCourseState => ({ xp: 0, done: new Set(), words: new Map(), lessons: 0 });
+const blank = (): LingoCourseState => ({ xp: 0, done: new Set(), legend: new Set(), words: new Map(), lessons: 0 });
 export function lingoProgress(events: LingoEvent[], today: string, now = Date.now()): LingoProgress {
-  const state: LingoProgress = { xp: 0, gems: LINGO_RULES.gemsStart, hearts: LINGO_RULES.hearts, nextHeartAt: null, streak: 0, best: 0, freezes: 0, days: new Set(), frozen: new Set(), today: { xp: 0, lessons: 0, perfect: 0 }, league: { tier: 0, xp: 0, goal: LINGO_RULES.promote[0] }, courses: new Map(), lessons: 0, perfect: 0, units: 0 };
+  const state: LingoProgress = { xp: 0, gems: LINGO_RULES.gemsStart, hearts: LINGO_RULES.hearts, nextHeartAt: null, boostUntil: 0, legends: 0, streak: 0, best: 0, freezes: 0, days: new Set(), frozen: new Set(), today: { xp: 0, lessons: 0, perfect: 0 }, league: { tier: 0, xp: 0, goal: LINGO_RULES.promote[0] }, courses: new Map(), lessons: 0, perfect: 0, units: 0 };
   const weeks = new Map<string, number>();
   const daily = new Map<string, { xp: number; lessons: number; perfect: number; paid: Set<string> }>();
   const step = LINGO_RULES.heartHours * 3_600_000;
@@ -64,6 +73,7 @@ export function lingoProgress(events: LingoEvent[], today: string, now = Date.no
       else if (gap.length) state.streak = 0;
     }
     state.days.add(day); state.streak += 1; state.best = Math.max(state.best, state.streak);
+    if ((LINGO_RULES.streakGifts as readonly number[]).includes(state.streak)) state.gems += LINGO_RULES.gems.streak;
     if (day > last) last = day;
   };
 
@@ -72,6 +82,7 @@ export function lingoProgress(events: LingoEvent[], today: string, now = Date.no
     refill(time);
     if (event.kind === 'buy') {
       if (event.item === 'hearts' && state.gems >= LINGO_RULES.price.hearts && state.hearts < LINGO_RULES.hearts) { state.gems -= LINGO_RULES.price.hearts; state.hearts = LINGO_RULES.hearts; }
+      if (event.item === 'boost' && state.gems >= LINGO_RULES.price.boost && state.boostUntil <= time) { state.gems -= LINGO_RULES.price.boost; state.boostUntil = time + LINGO_RULES.boostMinutes * 60_000; }
       if (event.item === 'freeze' && state.gems >= LINGO_RULES.price.freeze && state.freezes < LINGO_RULES.maxFreezes) { state.gems -= LINGO_RULES.price.freeze; state.freezes += 1; }
       continue;
     }
@@ -85,9 +96,14 @@ export function lingoProgress(events: LingoEvent[], today: string, now = Date.no
       else if (word.due <= event.day) { word.level = Math.min(LINGO_RULES.spacing.length - 1, word.level + 1); word.due = lingoDayShift(event.day, LINGO_RULES.spacing[word.level]); }
       course.words.set(id, word);
     }
-    if (event.kind !== 'practice' && event.mistakes > 0) {
-      if (state.hearts >= LINGO_RULES.hearts) since = time;
-      state.hearts = Math.max(0, state.hearts - event.mistakes);
+    const lose = (count: number) => { if (state.hearts >= LINGO_RULES.hearts) since = time; state.hearts = Math.max(0, state.hearts - count); };
+    if (event.kind === 'miss') { lose(1); continue; }
+    // Los exámenes y el repaso no cuestan vidas; las lecciones de antes traían sus errores juntos.
+    if (event.kind === 'lesson' && !event.charged && event.mistakes > 0) lose(event.mistakes);
+    if (event.kind === 'legend') {
+      if (state.gems < LINGO_RULES.price.legend || course.legend.has(event.unit ?? '')) continue;
+      state.gems -= LINGO_RULES.price.legend;
+      if (event.done && event.mistakes > LINGO_RULES.legendMistakes) continue;
     }
     if (!event.done) continue;
 
@@ -96,9 +112,13 @@ export function lingoProgress(events: LingoEvent[], today: string, now = Date.no
     let gained = 0;
     const perfect = event.mistakes === 0;
     if (event.kind === 'practice') { gained = LINGO_RULES.xp.practice; state.hearts = Math.min(LINGO_RULES.hearts, state.hearts + 1); }
+    else if (event.unit && event.kind === 'legend') { course.legend.add(event.unit); state.legends += 1; gained = LINGO_RULES.xp.legend; }
     else if (event.unit && event.kind === 'jump') {
-      if (event.mistakes > LINGO_RULES.jumpMistakes || LINGO_NODES.every((_, node) => course.done.has(`${event.unit}:${node}`))) continue;
-      LINGO_NODES.forEach((_, node) => course.done.add(`${event.unit}:${node}`));
+      const units = lingoUnits(event.course);
+      const at = units.findIndex(({ id }) => id === event.unit);
+      const opened = (event.through ? units.slice(0, at + 1) : units.slice(at, at + 1)).filter((unit) => LINGO_NODES.some((_, node) => !course.done.has(`${unit.id}:${node}`)));
+      if ((!event.through && event.mistakes > LINGO_RULES.jumpMistakes) || at < 0 || !opened.length) continue;
+      for (const unit of opened) LINGO_NODES.forEach((_, node) => course.done.add(`${unit.id}:${node}`));
       gained = LINGO_RULES.xp.jump; state.gems += LINGO_RULES.gems.lesson;
     } else if (event.unit && event.node !== undefined) {
       const key = `${event.unit}:${event.node}`;
@@ -106,8 +126,13 @@ export function lingoProgress(events: LingoEvent[], today: string, now = Date.no
       else {
         course.done.add(key); gained = LINGO_RULES.xp.lesson + (perfect ? LINGO_RULES.xp.perfect : 0);
         state.gems += LINGO_RULES.gems.lesson + (perfect ? LINGO_RULES.gems.perfect : 0);
+        if (LINGO_NODES.every((_, node) => course.done.has(`${event.unit}:${node}`))) state.gems += LINGO_RULES.gems.unit;
       }
+      const combo = event.combo ?? 0;
+      if (combo >= LINGO_RULES.combo[1]) { gained += LINGO_RULES.xp.superCombo; state.hearts = Math.min(LINGO_RULES.hearts, state.hearts + 1); }
+      else if (combo >= LINGO_RULES.combo[0]) gained += LINGO_RULES.xp.combo;
     }
+    if (time < state.boostUntil) gained *= 2;
     if (perfect) { day.perfect += 1; state.perfect += 1; }
     day.lessons += 1; day.xp += gained; course.lessons += 1; course.xp += gained; state.lessons += 1; state.xp += gained;
     weeks.set(lingoWeek(event.day), (weeks.get(lingoWeek(event.day)) ?? 0) + gained);
@@ -156,10 +181,16 @@ export function lingoAchievements(progress: LingoProgress) {
     { id: 'xp', es: 'Energía', en: 'Energy', icon: '⚡', value: progress.xp, steps: [100, 500, 2000, 5000], unit: ['XP', 'XP'] },
     { id: 'lessons', es: 'Estudiante', en: 'Student', icon: '📘', value: progress.lessons, steps: [5, 25, 100, 300], unit: ['lecciones', 'lessons'] },
     { id: 'perfect', es: 'Sin fallos', en: 'Flawless', icon: '🎯', value: progress.perfect, steps: [1, 10, 40], unit: ['lecciones perfectas', 'perfect lessons'] },
-    { id: 'units', es: 'Explorador', en: 'Explorer', icon: '🧭', value: progress.units, steps: [1, 4, 8, 16], unit: ['unidades', 'units'] },
+    { id: 'units', es: 'Explorador', en: 'Explorer', icon: '🧭', value: progress.units, steps: [1, 4, 8, 16, 40], unit: ['unidades', 'units'] },
+    { id: 'legends', es: 'Leyenda', en: 'Legend', icon: '👑', value: progress.legends, steps: [1, 5, 15, 40], unit: ['unidades doradas', 'golden units'] },
   ] as const;
   return groups.map((group) => {
     const level = group.steps.filter((goal) => group.value >= goal).length;
     return { ...group, level, goal: group.steps[Math.min(level, group.steps.length - 1)] };
   });
+}
+
+/** Palabras y frases que se han fallado y aún no se dominan. */
+export function lingoMistakes(course: LingoCourseId, progress: LingoProgress): string[] {
+  return [...progress.courses.get(course)?.words ?? []].filter(([, word]) => word.misses > 0 && word.level < 3).sort(([, a], [, b]) => b.misses - a.misses || a.level - b.level).map(([id]) => id);
 }

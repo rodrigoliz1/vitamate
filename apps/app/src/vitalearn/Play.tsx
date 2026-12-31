@@ -79,8 +79,11 @@ const KINDS: Kind[] = ['leccion', 'repaso', 'examen-unidad', 'examen-curso', 'di
 
 export function PlayPage(props: PlayProps) {
   const { kind, id } = useParams<{ kind: Kind; id: string }>();
-  const { key } = useLocation();
-  return KINDS.includes(kind) ? <Session key={`${kind}:${id}:${key}`} {...props} kind={kind} id={id} /> : <Redirect to="/vitalearn" />;
+  const location = useLocation();
+  // La llave sólo cambia estando en esta pantalla. Si cambiara al salir, Ionic montaría una hoja nueva en el sitio de la anterior y quedaría en blanco.
+  const [entry, setEntry] = useState(location.key);
+  if (location.pathname === `/vitalearn/estudiar/${kind}/${id}` && location.key !== entry) setEntry(location.key);
+  return KINDS.includes(kind) ? <Session key={`${kind}:${id}:${entry}`} {...props} kind={kind} id={id} /> : <Redirect to="/vitalearn" />;
 }
 
 /** Lo que ha de resolverse se decide al entrar y no cambia aunque el progreso cambie. */

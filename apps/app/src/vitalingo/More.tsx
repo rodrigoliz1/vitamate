@@ -51,12 +51,13 @@ export function LingoLeague({ userId }: LingoProps) {
 export function LingoShop({ userId }: LingoProps) {
   const state = useLingo(userId);
   const { progress, profile } = state;
-  const buy = (item: 'hearts' | 'freeze') => lingoActions.record({ course: profile.course, kind: 'buy', item, done: false, correct: 0, mistakes: 0, strong: [], weak: [], seconds: 0 });
+  const buy = (item: 'hearts' | 'freeze' | 'boost') => lingoActions.record({ course: profile.course, kind: 'buy', item, done: false, correct: 0, mistakes: 0, strong: [], weak: [], seconds: 0 });
   const wait = progress.nextHeartAt ? Math.max(1, Math.round((progress.nextHeartAt - Date.now()) / 60_000)) : 0;
   return <Shell title="Tienda">
     <Counters state={state} />
     <p className="lg-muted">Las gemas se ganan estudiando. No cuestan dinero.</p>
     <div className="lg-card"><span aria-hidden="true">❤️</span><p><strong>Llenar vidas</strong><small>{wait ? t`La siguiente vida llega en ${Math.floor(wait / 60)} h ${wait % 60} min.` : 'Tienes todas tus vidas.'}</small></p><button type="button" disabled={progress.hearts >= LINGO_RULES.hearts || progress.gems < LINGO_RULES.price.hearts} onClick={() => buy('hearts')}>💎 {LINGO_RULES.price.hearts}</button></div>
+    <div className="lg-card"><span aria-hidden="true">⚡</span><p><strong>Doble XP</strong><small>{progress.boostUntil > Date.now() ? t`Activo: quedan ${Math.ceil((progress.boostUntil - Date.now()) / 60_000)} min.` : t`Todo lo que ganes vale doble por ${LINGO_RULES.boostMinutes} minutos.`}</small></p><button type="button" disabled={progress.boostUntil > Date.now() || progress.gems < LINGO_RULES.price.boost} onClick={() => buy('boost')}>💎 {LINGO_RULES.price.boost}</button></div>
     <div className="lg-card"><span aria-hidden="true">🧊</span><p><strong>Protector de racha</strong><small>{t`Cubre un día sin estudiar. Tienes ${progress.freezes} de ${LINGO_RULES.maxFreezes}.`}</small></p><button type="button" disabled={progress.freezes >= LINGO_RULES.maxFreezes || progress.gems < LINGO_RULES.price.freeze} onClick={() => buy('freeze')}>💎 {LINGO_RULES.price.freeze}</button></div>
   </Shell>;
 }
@@ -82,5 +83,26 @@ export function LingoProfilePage({ userId }: LingoProps) {
       {problem && <p role="alert">{problem}</p>}
       <p className="lg-note">Versión beta: las lecciones todavía no las revisa una persona nativa de cada idioma. La voz es la de tu teléfono.</p>
     </section>
+  </Shell>;
+}
+
+/** Todo lo que se ha estudiado y qué tan firme está. */
+export function LingoWords({ userId }: LingoProps) {
+  const { progress, profile } = useLingo(userId);
+  const { to } = courseLangs(profile.course);
+  const [query, setQuery] = useState('');
+  const known = progress.courses.get(profile.course)?.words;
+  const all = lingoUnits(profile.course).flatMap((unit) => unit.words);
+  const mine = all.filter((item) => known?.has(item.id));
+  const found = mine.filter((item) => `${item.to[0]} ${item.from[0]}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => known!.get(a.id)!.level - known!.get(b.id)!.level);
+  return <Shell title="Mis palabras">
+    <div className="lg-stats"><span><b>{mine.length}</b><small>estudiadas</small></span><span><b>{mine.filter((item) => known!.get(item.id)!.level >= 3).length}</b><small>dominadas</small></span><span><b>{all.length}</b><small>en el curso</small></span></div>
+    <input className="lg-search" type="search" value={query} placeholder="Buscar palabra" aria-label="Buscar palabra" onChange={(event) => setQuery(event.target.value)} />
+    {!mine.length && <p className="lg-muted">Termina una lección y aquí aparecerán sus palabras.</p>}
+    <ul className="lg-words">{found.map((item) => <li key={item.id}>
+      <button type="button" aria-label={t`Escuchar ${item.to[0]}`} onClick={() => say(item.to[0], to)}><IonIcon icon={volumeHigh} /></button>
+      <span translate="no"><strong lang={to}>{item.icon} {item.to[0]}</strong><small>{item.from[0]}</small></span>
+      <i className="lg-strength" role="img" aria-label={t`Firmeza ${known!.get(item.id)!.level} de 5`}>{[1, 2, 3, 4, 5].map((mark) => <b key={mark} className={known!.get(item.id)!.level >= mark ? 'is-on' : ''} />)}</i>
+    </li>)}</ul>
   </Shell>;
 }

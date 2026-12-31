@@ -113,6 +113,9 @@ const LingoGuide = later(() => import('./vitalingo/More').then((x) => x.LingoGui
 const LingoLeague = later(() => import('./vitalingo/More').then((x) => x.LingoLeague));
 const LingoShop = later(() => import('./vitalingo/More').then((x) => x.LingoShop));
 const LingoProfilePage = later(() => import('./vitalingo/More').then((x) => x.LingoProfilePage));
+const LingoWords = later(() => import('./vitalingo/More').then((x) => x.LingoWords));
+const LingoTalk = later(() => import('./vitalingo/Talk').then((x) => x.LingoTalk));
+const LingoStories = later(() => import('./vitalingo/Talk').then((x) => x.LingoStories));
 const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
 const GamesPage = later(() => import('./games/Hub').then((m) => m.GamesPage));
@@ -434,6 +437,12 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/vitalingo/liga" render={() => <LingoLeague userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/tienda" render={() => <LingoShop userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/perfil" render={() => <LingoProfilePage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/palabras" render={() => <LingoWords userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/conversar" render={() => <LingoTalk userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/historias" render={() => <LingoStories userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/errores" render={() => <LingoPlay kind="errores" userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/dorado/:unit" render={() => <LingoPlay kind="legendario" userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/ubicacion" render={() => <LingoPlay kind="ubicacion" userId={actions.cloud.userId} />} />
             <Route exact path="/vitalearn" render={() => <LearnHome userId={actions.cloud.userId} />} />
             <Route exact path="/vitalearn/academia/:id" render={() => <AcademyPage userId={actions.cloud.userId} />} />
             <Route exact path="/vitalearn/curso/:id" render={() => <CoursePage userId={actions.cloud.userId} />} />

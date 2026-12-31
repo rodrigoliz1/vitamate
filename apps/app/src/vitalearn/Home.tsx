@@ -44,17 +44,18 @@ function Onboarding({ state }: { state: LearnState }) {
     <><h2>¿Cómo aprendes mejor?</h2>{([['exercises', 'Con ejercicios'], ['reading', 'Con lecturas breves'], ['visual', 'Con ejemplos visuales'], ['mixed', 'Una combinación']] as const).map(([value, label]) => chip(draft.format === value, label, () => change({ format: value })))}</>,
     <><h2>¿Quieres un recordatorio?</h2><p className="vl-muted">Un aviso tranquilo, solo los días que no hayas estudiado.</p>{chip(!draft.reminder, 'No, gracias', () => change({ reminder: '' }))}{['08:00', '13:00', '20:00'].map((value) => chip(draft.reminder === value, t`Sí, a las ${value}`, () => change({ reminder: value })))}</>,
   ];
-  return <Shell title="VITALEARN" back="/social?ver=aprende">
+  return <>
     <Bar value={(step + 1) / (steps.length + 1)} label="Avance" />
     <section className="vl-step">{steps[step] ?? <><h2>¿Hacemos una prueba rápida?</h2><p>Doce preguntas para no hacerte repetir lo que ya sabes. No es un diagnóstico de salud y puedes saltarla.</p><button type="button" className="vl-main" onClick={() => finish(true)}>Hacer la prueba</button><button type="button" className="vl-quiet" onClick={() => finish(false)}>Empezar desde el principio</button></>}</section>
     {step < steps.length && <div className="vl-row">{step > 0 && <button type="button" className="vl-quiet" onClick={() => setStep(step - 1)}>Atrás</button>}<button type="button" className="vl-main" disabled={step === 0 && !draft.interests.length} onClick={() => setStep(step + 1)}>Continuar</button></div>}
-  </Shell>;
+  </>;
 }
 
 export function LearnHome({ userId }: LearnProps) {
   const state = useLearn(userId);
   const { lib, progress, profile, today } = state;
-  if (!profile.onboarded) return <Onboarding state={state} />;
+  // La bienvenida y el inicio comparten la misma pantalla: si cada una trajera la suya, Ionic la dejaría en blanco al pasar de una a otra.
+  if (!profile.onboarded) return <Shell title="VITALEARN" back="/social?ver=aprende"><Onboarding state={state} /></Shell>;
   const streak = streakOf(progress.days.keys(), today);
   const goal = learnGoalProgress(profile, progress, today);
   const league = leagueOf(progress.weeks, today);

@@ -5,20 +5,28 @@ con nombre, mascota (Pico, un colibrí), dibujos y lecciones propios.
 
 ## Qué hay
 - Cursos: inglés, francés, italiano, portugués y alemán desde español; español desde inglés.
-- 8 unidades × 5 niveles (40 por curso). 10 palabras y 6 frases por unidad.
+- 40 unidades × 5 niveles (200 lecciones por curso) en seis etapas A1–C2. 400 palabras y 240 frases por curso.
 - Ejercicios: elegir con dibujo, significado, parejas, armar la frase, escuchar y armar, escribir,
-  dictado, completar y hablar (opcional).
-- Vidas (5; una cada 4 h o al practicar), gemas, racha con protector, meta diaria, 3 misiones,
-  logros, repaso espaciado, salto de unidad, 10 ligas y tabla entre amistades.
+  dictado, completar y hablar (opcional). Combos a las 5 y 10 seguidas.
+- Vidas: 5; cada error cuesta una al momento (salir no la devuelve); una cada 4 h, al practicar,
+  con 10 seguidas o comprando con gemas. Exámenes y repaso no cuestan vidas.
+- Gemas, doble XP 15 min, protector de racha, meta diaria, 3 misiones, logros, ligas y tabla entre amistades.
+- Examen de ubicación A1–C1, salto de unidad, nivel dorado (100 gemas, se paga al empezar),
+  cuaderno de errores, mis palabras y repaso espaciado.
+- Con IA (OpenAI, sin guardar el texto): conversar por escenas, historias a tu nivel y «¿por qué?»,
+  que además acepta respuestas válidas. Topes por persona y día: 80 mensajes, 8 historias, 40 explicaciones.
 
 ## Dónde vive
-- Reglas y temario: `packages/domain/src/lingo/`. Para agregar una unidad: un bloque en `content.ts`.
-- Pantallas: `apps/app/src/vitalingo/`. API: `apps/api/src/routes/lingo.ts`.
+- Reglas y temario: `packages/domain/src/lingo/`. Para agregar una unidad: un bloque en `content.ts` (A1 inicial) o `advanced.ts`.
+- Pantallas: `apps/app/src/vitalingo/`. API: `apps/api/src/routes/lingo.ts` y
+  `apps/api/src/providers/openaiLingo.ts`.
 - Base: `supabase/migrations/202612310044_vitalingo.sql`.
 
 ## Límites conocidos
 - Temario sin revisión de hablantes nativos (beta).
+- El temario da una base ordenada hasta C2, pero 640 elementos por curso no bastan por sí solos para
+  dominar un idioma: hace falta ampliar contenido, audio grabado y escritura libre evaluada.
 - El avance se calcula de sucesos; el servidor valida su forma pero no vuelve a calificar respuestas,
   así que alguien con conocimientos técnicos podría inflar su XP.
-- Sin historias, conversación con IA ni niveles avanzados todavía.
-- La voz es la del teléfono. Hablar usa transcripción de OpenAI (costo por uso, 60 al día por persona) y no guarda audio.
+- Conversar, historias y explicar necesitan sesión y conexión; cada uso tiene costo de IA.
+- La voz es la del teléfono. Hablar usa transcripción de OpenAI (60 al día por persona) y no guarda audio.

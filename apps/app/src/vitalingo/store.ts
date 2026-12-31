@@ -13,6 +13,7 @@ export const lingoApi = {
   board: (day: string) => request<{ rows: BoardRow[] }>(`/v1/lingo/board?day=${day}`),
   speak: (audio: string, course: LingoCourseId) => request<{ text: string }>('/v1/lingo/speak', { method: 'POST', body: JSON.stringify({ audio, course }) }),
   erase: () => request('/v1/lingo', { method: 'DELETE' }),
+  ai: <T>(body: object) => request<{ result: T }>('/v1/lingo/ai', { method: 'POST', body: JSON.stringify(body) }),
 };
 
 interface Saved { events: LingoEvent[]; pending: string[]; cursor: number; profile: LingoProfile; profilePending: boolean }
