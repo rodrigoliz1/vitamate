@@ -19,7 +19,7 @@ Seguimiento privado del ciclo, embarazo, posparto y menopausia dentro de Calenda
 | Servidor | `apps/api/src/routes/cycle.ts`, `apps/api/src/services/healthVault.ts` |
 | Base de datos | `supabase/migrations/202612310041_cycle_vault.sql` (sólo agrega tablas) |
 
-## Motor de estimación (`ciclo-1.0.1`)
+## Motor de estimación (`ciclo-1.2.0`)
 
 Es determinista: los mismos registros dan siempre el mismo resultado.
 
@@ -28,11 +28,16 @@ Es determinista: los mismos registros dan siempre el mismo resultado.
 - No cuentan en el promedio los ciclos que la persona excluye, los que tocan un embarazo ni los huecos largos.
 - No hay estimación en embarazo, posparto sin periodo, modo sin menstruación, métodos hormonales sin descanso o cuando faltan datos. La pantalla dice por qué.
 - Embarazo: fecha probable a 280 días de la última menstruación, corregible con la fecha médica o de ultrasonido.
-- La ventana fértil está programada pero **apagada** (`FERTILITY_REVIEWED = false`) hasta que la valide personal clínico. No se habla de días seguros.
+- **Punto de partida según el perfil:** sin ciclos propios usa la duración que la persona dijo; si no la dijo, lo típico a su edad (30 días antes de los 30, 29 de 30 a 39, 28 de 40 a 49, 30 desde los 50), con margen de ±7. La edad se toma del perfil en el teléfono y no se guarda con estos registros.
+- **Se vuelve suya con el uso:** con uno o dos ciclos combina ese punto de partida con los suyos; desde el tercero sólo cuentan los suyos. Los recientes pesan más y uno muy distinto casi no mueve la fecha.
+- **Ovulación observada:** una prueba positiva o una subida sostenida de temperatura corrige la ovulación y el periodo que sigue. Con dos ciclos observados usa su propia distancia entre ovulación y periodo.
+- Con un supuesto nunca avisa de retraso: si ya pasó la fecha, entiende que faltó anotar un periodo, lo dice y sigue la cuenta. Proyecta seis ciclos, o doce si son muy parecidos.
+- Días fértiles: los seis que terminan en la ovulación estimada, 13 días antes de cada periodo estimado. Se muestran a mayores de 18 como estimación, desde el 31 de diciembre de 2026, por decisión de producto y **sin revisión clínica todavía**. No aparecen con hormonas, perimenopausia, embarazo o retraso. No se habla de días seguros.
 
 ### Fuentes
 
 - Parámetros del ciclo: [FIGO 2018](https://pubmed.ncbi.nlm.nih.gov/30198563/) y [Manual Merck](https://www.merckmanuals.com/professional/multimedia/table/normal-menstrual-parameters).
+- Duración por edad: [Apple Women's Health Study, Li 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10226714/). Los valores por década están redondeados al día; los pesos de la combinación son propios.
 - Variación real de los ciclos: [Bull 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6710244) y [Wilcox 2000](https://pmc.ncbi.nlm.nih.gov/articles/PMC27529).
 - Fecha probable de parto: [ACOG 700](https://pubmed.ncbi.nlm.nih.gov/28426621/).
 - Desarrollo por semana: [MedlinePlus](https://medlineplus.gov/ency/article/002398.htm). Movimientos: [NHS](https://www.nhs.uk/pregnancy/keeping-well/your-babys-movements/).

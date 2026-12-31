@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adviseBlackjack, bestFive, betRange, blackjack, blackjackMoves, blackjackTotal, idleMove, engineOf, leftEnd, poker, pokerOptions, pokerRank, pokerScore, replay, seeded, type AnyMove, type AnyState, type BlackjackMove, type BlackjackState, type PokerState } from '../src/index.ts';
+import { blackjackBare, blackjackFriends, blackjackHold, blackjackShort, blackjackShow, adviseBlackjack, bestFive, betRange, blackjack, blackjackMoves, blackjackTotal, idleMove, engineOf, leftEnd, poker, pokerOptions, pokerRank, pokerScore, replay, seeded, type AnyMove, type AnyState, type BlackjackMove, type BlackjackState, type PokerState } from '../src/index.ts';
 
 /** «Kh» a número. */
 const c = (text: string): number => 'shcd'.indexOf(text.slice(-1)) * 13 + ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'].indexOf(text.slice(0, -1));
@@ -74,6 +74,88 @@ test('mesas de blackjack al azar: las fichas siempre cuadran y todo termina', ()
     }
     if (state.buyin === 1000) assert.deepEqual(replay({ game: 'blackjack', seats, seed: turn * 31, goal: 10, moves, seat: 0 })?.scores, state.stacks);
   }
+});
+
+const all = (state: BlackjackState) => state.stacks.reduce((sum, chips) => sum + chips, 0) + state.total.reduce((sum, chips) => sum + chips, 0);
+const at = (state: BlackjackState, seat: number, move: BlackjackMove) => { const next = blackjack.play(state, seat, move); assert.ok(next, `no se pudo ${JSON.stringify(move)}`); return next; };
+test('blackjack: sin fichas se le puede pedir a una amistad, y el préstamo se cobra solo al ganar', () => {
+  const start = { ...table('Ts 9d Kh 7c 9s 8d', 2), stacks: [0, 1000], bets: [0, null], turn: 1 } as BlackjackState;
+  assert.equal(blackjackBare(start, 0), true);
+  assert.equal(blackjack.play(start, 1, { type: 'ask', to: 0, want: 'chips' }), null, 'quien tiene fichas no pide');
+  const asked = at(start, 0, { type: 'ask', to: 1, want: 'chips' });
+  assert.equal(blackjack.turn(asked), 1, 'pedir fichas no detiene la mesa');
+  assert.equal(blackjack.play(asked, 0, { type: 'ask', to: 1, want: 'chips' }), null);
+  assert.equal(blackjack.play(asked, 1, { type: 'lend', to: 0, amount: 1002, gift: false }), null);
+  const no = at(asked, 1, { type: 'deny', to: 0 });
+  assert.equal(blackjack.play(no, 0, { type: 'ask', to: 1, want: 'chips' }), null, 'ya dijo que no en esta mano');
+  const lent = at(asked, 1, { type: 'lend', to: 0, amount: 100, gift: false });
+  assert.deepEqual([lent.stacks, lent.bets, lent.loans], [[100, 900], [null, null], [{ from: 1, to: 0, amount: 100 }]]);
+  // Gana la mano (19 contra 17): recibe 200 y devuelve los 100.
+  const both = at(at({ ...lent, shoe: [...cs('Ts 9d Kh 9s 8d 7c'), ...lent.shoe] }, 1, bet(0)), 0, bet(100));
+  let done = both;
+  while (done.phase === 'play') done = at(done, 0, { type: 'stand' });
+  assert.ok(done.closed!.net[0] > 0);
+  assert.deepEqual([done.stacks, done.loans], [[100, 1000], []]);
+  assert.ok(done.trail!.some((event) => event.type === 'repay' && event.amount === 100));
+  // Regalado, no se cobra.
+  assert.deepEqual(at(asked, 1, { type: 'lend', to: 0, amount: 100, gift: true }).loans, []);
+});
+test('blackjack: para doblar o dividir la amistad regala lo que falta o lo juega con esa persona', () => {
+  // Ocho y ocho contra un seis; sólo le quedan 40 de los 100 que necesita.
+  const start = { ...table('8s 6d 8h Tc 3s 2s Kd', 2), stacks: [140, 1000] } as BlackjackState;
+  const mine = at(at(start, 1, bet(0)), 0, bet(100));
+  assert.deepEqual([mine.stacks[0], blackjackShort(mine, 0), blackjackMoves(mine)], [40, ['double', 'split'], ['hit', 'stand']]);
+  const asked = at(mine, 0, { type: 'ask', to: 1, want: 'double' });
+  assert.equal(blackjack.turn(asked), 1, 'la mesa espera la respuesta');
+  assert.deepEqual(idleMove('blackjack', asked), { type: 'deny', to: 0 });
+  assert.equal(at(asked, 0, { type: 'stand' }).asks!.length, 0, 'puede dejar de esperar');
+  const joined = at(asked, 1, { type: 'lend', to: 0, amount: 0, gift: false });
+  const hand = joined.closed!.hands[0][0];
+  assert.deepEqual([hand.bet, hand.backers], [200, [{ seat: 1, amount: 60 }]]);
+  assert.equal(joined.stacks[0] + joined.stacks[1], 1140 + (hand.result === 'win' ? 200 : hand.result === 'push' ? 0 : -200));
+  if (hand.result === 'win') assert.deepEqual(joined.stacks, [280, 1060]);
+  const gift = at(asked, 1, { type: 'lend', to: 0, amount: 0, gift: true });
+  assert.equal(gift.closed!.hands[0][0].backers, undefined);
+  assert.equal(gift.stacks[1], 940);
+  const split = at(at(mine, 0, { type: 'ask', to: 1, want: 'split' }), 1, { type: 'lend', to: 0, amount: 0, gift: false });
+  assert.deepEqual([split.hands[0].map(({ bet: put, backers }) => [put, backers?.[0]?.amount ?? 0]), split.total], [[[100, 0], [100, 60]], [140, 60]]);
+  // Si se levanta, a su amistad se le regresa lo que puso.
+  assert.equal(at(split, 0, { type: 'leave' }).stacks[1], 1000);
+});
+test('blackjack con préstamos al azar: ninguna ficha aparece ni se pierde, y la pantalla cuenta lo mismo', () => {
+  const random = seeded(8);
+  const seen = new Set<string>();
+  for (let turn = 0; turn < 300; turn += 1) {
+    const seats = 2 + turn % 4;
+    let state = blackjack.start(seats, turn * 17 + 3, 12, 100);
+    let scene = blackjackShow.empty(state);
+    let told = 0;
+    for (let step = 0; state.over === undefined; step += 1) {
+      assert.ok(step < 1500, 'no termina');
+      for (const event of state.trail!.filter(({ n }) => n > told)) for (const next of blackjackShow.steps(scene, event, 0)) ({ scene } = next);
+      told = state.told!;
+      assert.deepEqual(scene.stacks, state.stacks);
+      let seat = blackjack.turn(state);
+      const range = betRange(state, seat);
+      let move: BlackjackMove = state.phase === 'bet' ? bet(random() < .6 ? range.max : range.min) : random() < .02 ? { type: 'leave' } : (() => { const options = blackjack.moves(state); return options[Math.floor(random() * options.length)]; })();
+      const ask = state.asks?.[0];
+      const bare = state.stacks.findIndex((_, who) => blackjackBare(state, who) && blackjackFriends(state, who, 'chips').length > 0 && !(state.asks ?? []).some(({ from }) => from === who));
+      const short = blackjackShort(state, state.turn);
+      if (ask && (blackjackHold(state) || random() < .5)) { seat = ask.to; move = random() < .15 ? { type: 'deny', to: ask.from } : { type: 'lend', to: ask.from, amount: ask.want === 'chips' ? Math.max(2, Math.floor(state.stacks[seat] * random())) : 0, gift: random() < .5 }; if (state.stacks[seat] < Math.max(2, ask.amount)) move = { type: 'deny', to: ask.from }; }
+      else if (bare >= 0) { seat = bare; const friends = blackjackFriends(state, bare, 'chips'); move = { type: 'ask', to: friends[Math.floor(random() * friends.length)], want: 'chips' }; }
+      else if (short.length && !blackjackHold(state) && random() < .8) { const want = short[short.length - 1]; const friends = blackjackFriends(state, state.turn, want); if (friends.length) { seat = state.turn; move = { type: 'ask', to: friends[0], want }; } }
+      const next = blackjack.play(state, seat, move);
+      assert.ok(next, `${JSON.stringify(move)} ${state.phase}`);
+      seen.add(`${move.type}${move.type === 'lend' ? `${ask!.want}${move.gift}` : ''}`);
+      assert.ok(next.stacks.every((chips) => chips >= 0 && Number.isInteger(chips)), JSON.stringify(next.stacks));
+      // Dentro de una mano, pasar fichas o apostar no cambia el total; al cerrarla, cambia lo que pagó o cobró la casa.
+      const house = next.round !== state.round || next.closed !== state.closed || move.type === 'leave' ? null : all(next);
+      if (house !== null) assert.equal(house, all(state), JSON.stringify(move));
+      if (next.closed && next.closed !== state.closed) assert.equal(next.stacks.reduce((sum, chips) => sum + chips, 0) - all(state), next.closed.net.reduce((sum, chips) => sum + chips, 0) + (move.type === 'leave' ? -state.total[seat] : 0));
+      state = next;
+    }
+  }
+  for (const kind of ['ask', 'deny', 'lendchipstrue', 'lendchipsfalse', 'lenddoubletrue', 'lenddoublefalse', 'lendsplitfalse']) assert.ok(seen.has(kind), kind);
 });
 
 test('póker ordena bien las manos', () => {

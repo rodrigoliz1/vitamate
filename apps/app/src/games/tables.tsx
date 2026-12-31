@@ -3,14 +3,15 @@ import { domino, t, type DominoMove, type DominoState, type Tile } from '@vitama
 import { copyOf, fly } from './motion';
 import { DominoTile } from './art';
 import { Face, type Player } from './Face';
+import { Seconds, TurnRing, type Clock } from './stage';
 
 export { Face, type Player };
-export interface TableProps<S, M> { state: S; seat: number; active: boolean; players: Player[]; onMove(move: M): void }
+export interface TableProps<S, M> { state: S; seat: number; active: boolean; players: Player[]; /** Lo que le queda a quien le toca, si se juega en vivo. */ clock?: Clock | null; onMove(move: M): void }
 
 
 /** Un rival sentado a la mesa: quién es, cuánto le queda y si le toca. */
-function Seat({ player, turn, count, score, goal, note }: { player: Player; turn: boolean; count: number; score: number; goal: number; note?: string }) {
-  return <div className={`table-seat${turn ? ' is-turn' : ''}`} data-seat={player.seat}><span className="seat-face"><Face player={player} /><b key={count} aria-label={t`Le quedan ${count}`}>{count}</b></span><strong translate="no">{player.name}</strong>{goal > 0 && <small>{t`${score} pts`}</small>}{note && <em key={note}>{note}</em>}</div>;
+function Seat({ player, turn, count, score, goal, note, clock }: { player: Player; clock?: Clock | null; turn: boolean; count: number; score: number; goal: number; note?: string }) {
+  return <div className={`table-seat${turn ? ' is-turn' : ''}`} data-seat={player.seat}><span className="seat-face"><Face player={player} />{turn && clock && <TurnRing key={clock.until} clock={clock} />}<b key={count} aria-label={t`Le quedan ${count}`}>{count}</b></span><strong translate="no">{player.name}</strong>{goal > 0 && <small>{t`${score} pts`}</small>}{note && <em key={note}>{note}</em>}</div>;
 }
 /** Los demás, en el orden en que juegan después de ti. */
 const around = (players: Player[], seat: number) => players.filter((player) => player.seat !== seat).sort((a, b) => (a.seat - seat + players.length) % players.length - (b.seat - seat + players.length) % players.length);
@@ -49,7 +50,7 @@ export function layLine(line: Tile[], root: number): Spot[] {
   return spots;
 }
 
-export function DominoTable({ state, seat, active, players, onMove }: TableProps<DominoState, DominoMove>) {
+export function DominoTable({ state, seat, active, players, clock, onMove }: TableProps<DominoState, DominoMove>) {
   const [picked, setPicked] = useState<Tile | null>(null);
   const table = useRef<HTMLDivElement>(null);
   const felt = useRef<HTMLDivElement>(null);
@@ -71,7 +72,7 @@ export function DominoTable({ state, seat, active, players, onMove }: TableProps
   const [first, end] = [spots.length ? spots[state.root === 0 ? 0 : spots.length - 1] : null, spots.length ? spots[state.line.length - 1 - state.root] : null];
   const at = ({ x, y }: { x: number; y: number }) => ({ left: `${room.width / 2 + (x - (left + right) / 2) * unit}px`, top: `${room.height / 2 + (y - (top + bottom) / 2) * unit}px` });
   return <div ref={table} className="game-table is-domino">
-    <div className="table-rivals">{around(players, seat).map((player) => <Seat key={player.seat} player={player} turn={state.turn === player.seat && !state.over} count={state.sizes[player.seat]} score={state.scores[player.seat]} goal={state.goal} note={last?.seat === player.seat ? last.type === 'pass' ? 'Pasa' : last.type === 'draw' ? 'Robó' : undefined : undefined} />)}</div>
+    <div className="table-rivals">{around(players, seat).map((player) => <Seat key={player.seat} player={player} clock={clock} turn={state.turn === player.seat && !state.over} count={state.sizes[player.seat]} score={state.scores[player.seat]} goal={state.goal} note={last?.seat === player.seat ? last.type === 'pass' ? 'Pasa' : last.type === 'draw' ? 'Robó' : undefined : undefined} />)}</div>
     <div ref={felt} className="domino-felt" role="img" aria-label={state.line.length ? t`Mesa con ${state.line.length} fichas. Las puntas son ${state.line[0][0]} y ${state.line[state.line.length - 1][1]}.` : 'Mesa vacía'}>
       {spots.map(({ x, y, angle, tile, key }) => <span key={`${state.round}${key}`} className={`domino-spot${last?.type === 'tile' && [0, 1].every((index) => last.tile.includes(tile[index])) && (last.tile[0] + last.tile[1] === tile[0] + tile[1]) ? ' is-last' : ''}`} style={{ ...at({ x, y }), width: unit * 2 * .97, '--angle': `${angle}deg` } as CSSProperties}><DominoTile tile={tile} /></span>)}
       {!spots.length && <p className="felt-note">{active ? 'Tú abres. Pon la ficha que quieras.' : 'Esperando la primera ficha'}</p>}
@@ -80,7 +81,7 @@ export function DominoTable({ state, seat, active, players, onMove }: TableProps
     <div className="table-mine" data-seat={seat}>
       <div className="table-bar"><button type="button" className={`domino-pile${idle === 'draw' ? ' is-ready' : ''}`} disabled={idle !== 'draw'} onClick={() => onMove({ type: 'draw' })}><DominoTile tile={[0, 0]} back /><span>{state.stock ? idle === 'draw' ? 'Roba una' : t`Quedan ${state.stock}` : 'Sin fichas'}</span></button>
         <p aria-live="polite">{options.length > 1 ? 'Toca la punta donde va' : active ? idle === 'draw' ? 'No tienes: roba del montón' : idle === 'pass' ? 'No puedes poner' : 'Tu turno' : ' '}</p>
-        {idle === 'pass' && <button type="button" className="table-button" onClick={() => onMove({ type: 'pass' })}>Pasar</button>}</div>
+        {active && clock && <Seconds clock={clock} />}{idle === 'pass' && <button type="button" className="table-button" onClick={() => onMove({ type: 'pass' })}>Pasar</button>}</div>
       <div className="domino-hand">{hand.map((tile) => { const can = ways(tile).length > 0; return <button type="button" key={`${tile[0]}${tile[1]}`} className={`${can ? 'is-ready' : ''}${picked && picked[0] === tile[0] && picked[1] === tile[1] ? ' is-picked' : ''}`} disabled={!can} aria-label={t`Ficha ${tile[0]} y ${tile[1]}`} onClick={() => touch(tile)}><DominoTile tile={tile} /></button>; })}</div>
     </div>
   </div>;

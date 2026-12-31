@@ -4,7 +4,7 @@ import { GAME_IDS, type GameId, type GameOutcome, type Skill } from './core.js';
 export interface GameTally { game: GameId; played: number; wins: number; draws: number; points: number; streak: number; best: number | null; hard: number; friends: number }
 export interface GameStats { tallies: GameTally[]; points: number; week: number; /** Días seguidos con el reto diario resuelto. */ daily: number; dailyBest: number; /** Retos de hoy ya terminados. */ today?: Array<{ game: GameId; outcome: GameOutcome; seconds: number }> }
 
-const BASE: Record<GameId, number> = { chess: 40, checkers: 25, stars: 30, line: 20, domino: 25, cards: 20, blackjack: 10, poker: 30, sudoku: 30, crossword: 30 };
+const BASE: Record<GameId, number> = { chess: 40, checkers: 25, stars: 30, line: 20, domino: 25, cards: 20, blackjack: 10, poker: 30, city: 60, sudoku: 30, crossword: 30 };
 /** Puntos de una partida. Ganarle a una amistad vale como el nivel difícil, y con más gente en la mesa vale más. */
 export function gamePoints(game: GameId, outcome: GameOutcome, { level = null, rivals = 1, daily = false, hints = 0 }: { level?: Skill | null; rivals?: number; daily?: boolean; hints?: number }): number {
   const base = BASE[game] * (level ? ({ 1: 1, 2: 1.6, 3: 2.5 })[level] : 2.5);

@@ -1,11 +1,11 @@
-import { dayHasLog, daysBetween, periodOn, shiftDay, t, type CycleRecords, type CycleView } from '@vitamate/domain';
+import { dayHasLog, daysBetween, periodOn, fertileOn, shiftDay, t, type CycleRecords, type CycleView, type FertileWindow } from '@vitamate/domain';
 import { daysText, rangeText, shortDay } from './format';
 
 /**
  * El ciclo como una línea de días. Lo lleno está anotado; lo rayado es estimado. El margen se ve
  * tan ancho como es: nunca se dibuja un solo día como si fuera seguro.
  */
-export function Ribbon({ view, records, onDay }: { view: CycleView; records: CycleRecords; onDay(day: string): void }) {
+export function Ribbon({ view, records, fertile, onDay }: { view: CycleView; records: CycleRecords; fertile: FertileWindow[]; onDay(day: string): void }) {
   const cycle = view.cycles.at(-1);
   if (!cycle) return null;
   const next = view.forecasts[0];
@@ -19,7 +19,7 @@ export function Ribbon({ view, records, onDay }: { view: CycleView; records: Cyc
     const day = days[Math.min(days.length - 1, Math.max(0, Math.floor((event.clientX - box.left) / box.width * days.length)))];
     if (day <= view.today) onDay(day);
   }}>
-    <div aria-hidden="true">{days.map((day) => { const guess = periodOn(view, records, day); return <i key={day} className={`${guess ? `is-${guess}` : ''}${day === view.today ? ' is-today' : ''}${day > view.today ? ' is-ahead' : ''}${dayHasLog(records.days.get(day)) ? ' has-log' : ''}`} />; })}</div>
+    <div aria-hidden="true">{days.map((day) => { const guess = periodOn(view, records, day) ?? fertileOn(fertile, day); return <i key={day} className={`${guess ? `is-${guess}` : ''}${day === view.today ? ' is-today' : ''}${day > view.today ? ' is-ahead' : ''}${dayHasLog(records.days.get(day)) ? ' has-log' : ''}`} />; })}</div>
     <p aria-hidden="true"><span>{shortDay(from)}</span>{next && <span>{shortDay(last)}</span>}</p>
   </div>;
 }

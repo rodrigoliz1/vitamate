@@ -1,17 +1,16 @@
 import { IonIcon } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { addOutline, alertCircleOutline, calendarClearOutline, chevronForward, footstepsOutline, medkitOutline, notificationsOutline, sparklesOutline, waterOutline } from 'ionicons/icons';
-import { activePregnancy, CYCLE_MODES, daysBetween, dayHasLog, developmentOf, EVENT_KINDS, gestation, lastBirth, localDateKey, periodOn, phaseOn, shiftDay, t, translate, TRIMESTER_NOTES, URGENT_SIGNS, type CycleEvent, type NoForecast } from '@vitamate/domain';
+import { activePregnancy, CYCLE_MODES, daysBetween, dayHasLog, developmentOf, EVENT_KINDS, fertileWindows, gestation, lastBirth, localDateKey, periodOn, phaseOn, shiftDay, t, translate, TRIMESTER_NOTES, URGENT_SIGNS, type CycleEvent, type NoForecast } from '@vitamate/domain';
 import { workoutHaptics } from '../services/workoutActivity';
 import type { CycleAccess } from '../state/useCycle';
-import { CONFIDENCE, daysText, daySummary, eventTitle, longDay, rangeText, shortDay } from './format';
+import { basisText, CONFIDENCE, daysText, daySummary, eventTitle, longDay, rangeText, shortDay } from './format';
 import { Ribbon } from './Ribbon';
 
 export interface TodayActions { onLog(day: string): void; onPeriod(start?: string): void; onEvent(event?: CycleEvent): void; onKicks(): void; onMode(): void; onPregnancy(): void; onEnd(): void; onSettings(): void; onPlan?(): void }
-const WHY: Record<NoForecast, [string, string]> = {
+export const WHY: Record<NoForecast, [string, string]> = {
   off: ['Estimaciones apagadas', 'Las puedes encender en los ajustes de VITACYCLE.'],
   no_data: ['Anota tu primer periodo', 'Con eso empezamos a contar los días de tu ciclo.'],
-  no_length: ['Todavía no hay estimación', 'Hace falta otro periodo, o que nos digas cada cuánto te baja.'],
   pregnancy: ['Estimaciones en pausa', 'Durante el embarazo no se estiman periodos.'],
   postpartum: ['Tu periodo puede tardar', 'Depende del cuerpo y de la lactancia. Volveremos a estimar cuando anotes el primero. Puedes ovular antes de que llegue.'],
   no_period: ['Sin estimaciones de periodo', 'En esta modalidad sigues tus síntomas y tu bienestar.'],
@@ -75,6 +74,7 @@ function CycleHero({ cycle, onDay, onPeriod }: { cycle: CycleAccess; onDay(day: 
   const { view, records, today, settings } = cycle;
   const next = view.forecasts[0];
   const last = view.periods.at(-1);
+  const fertile = cycle.adult ? fertileWindows(view, records) : [];
   if (!last) return <section className="cyc-hero"><small>Tu ciclo</small><h2>{WHY.no_data[0]}</h2><p>{WHY.no_data[1]}</p><button type="button" className="pill-button" onClick={onPeriod}><IonIcon icon={addOutline} />Agregar un periodo</button></section>;
   const phase = phaseOn(view, today);
   const left = next ? daysBetween(today, next.expected) : 0;
@@ -84,7 +84,9 @@ function CycleHero({ cycle, onDay, onPeriod }: { cycle: CycleAccess; onDay(day: 
     : next ? view.scheduled ? t`Tu sangrado por descanso se estima ${rangeText(next)}. Manda el calendario de tu método.` : t`Tu periodo se estima ${rangeText(next)}. Es un cálculo, no una fecha segura.`
     : view.why ? translate(WHY[view.why][1]) : '';
   return <section className="cyc-hero"><small>{view.day && !bleeding && title !== t`Día ${view.day} de tu ciclo` ? t`Día ${view.day} de tu ciclo` : 'Tu ciclo'}</small><h2>{title}</h2><p>{detail}</p>
-    <Ribbon view={view} records={records} onDay={onDay} />
+    <Ribbon view={view} records={records} fertile={fertile} onDay={onDay} />
+    {fertile[0] && today <= fertile[0].to && <p>{t`Días fértiles estimados: ${rangeText(fertile[0])}.`}</p>}
+    {next && <p className="cyc-hero-note">{basisText(view)}</p>}
     {next && <span className={`cyc-trust is-${next.confidence}`}><i aria-hidden="true"><b /><b /><b /></i>{CONFIDENCE[next.confidence]}</span>}
     {settings!.mode === 'conceive' && <p className="cyc-hero-note">Una prueba de ovulación o la temperatura orientan más que contar días. Anótalas y llévalas a tu consulta. Si llevas 12 meses intentándolo, o 6 si tienes 35 años o más, vale la pena consultar.</p>}
     {settings!.mode === 'perimenopause' && <p className="cyc-hero-note">{view.quiet !== null && view.quiet >= 365 ? 'Llevas más de un año sin sangrado registrado. Si vuelve a aparecer, coméntalo con tu médico.' : 'En esta etapa los ciclos cambian: toma la estimación con más margen.'}</p>}

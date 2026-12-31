@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activePregnancy, beforePeriod, buildCycle, categoriesFor, cleanRecord, collectRecords, cycleCoachLines, daysBetween, defaultSettings, dueError, dueFromLastPeriod, editedByHand, fertileWindow, FERTILITY_REVIEWED, gestation, healthWrites, isDayKey, mergeHealth, periodDays, periodOn, phaseOn, planCycleNotices, shiftDay, toggleMark, topMarks, visitSummary, type CycleDay, type CycleRecords, type CycleSettings } from '../src/index.ts';
+import { activePregnancy, beforePeriod, buildCycle, categoriesFor, cleanRecord, collectRecords, cycleCoachLines, daysBetween, defaultSettings, dueError, dueFromLastPeriod, editedByHand, fertileOn, fertileWindows, gestation, healthWrites, isDayKey, mergeHealth, periodDays, periodOn, phaseOn, planCycleNotices, shiftDay, toggleMark, topMarks, visitSummary, type CycleDay, type CycleRecords, type CycleSettings } from '../src/index.ts';
 
 const TODAY = '2026-12-30';
 const make = (settings: Partial<CycleSettings> = {}, patch: Partial<CycleRecords> = {}): CycleRecords => ({ settings: { ...defaultSettings('2026-01-01'), ...settings }, days: new Map(), stages: [], pregnancies: [], events: [], kicks: [], fixes: [], ...patch });
@@ -21,19 +21,26 @@ test('sin datos no inventa nada', () => {
   assert.deepEqual([view.day, view.forecasts, view.stats.average, view.periods], [null, [], null, []]);
   assert.equal(buildCycle(make({}, { settings: null }), TODAY).why, 'off');
 });
-test('un solo periodo sin duración conocida cuenta el día, pero no predice', () => {
+test('un solo periodo sin duración conocida parte de 28 días y lo dice', () => {
   const view = buildCycle(history([]), TODAY);
   assert.equal(view.day, 11);
-  assert.equal(view.why, 'no_length');
+  assert.equal(view.assumed, true);
+  assert.deepEqual([view.forecasts[0].expected, view.forecasts[0].confidence], [shiftDay(TODAY, 18), 'low']);
+  assert.ok(daysBetween(view.forecasts[0].from, view.forecasts[0].to) >= 14);
+  assert.equal(buildCycle(history([], 10, { cycleDays: 30 }), TODAY).assumed, false);
+  // Con un supuesto no se le puede decir que va tarde.
+  const old = buildCycle(history([], 40), TODAY);
+  assert.deepEqual([old.why, old.late, old.skipped, old.forecasts[0].expected], [null, 0, true, shiftDay(TODAY, 16)]);
+  assert.ok(!cycleCoachLines({ ...history([]), settings: { ...history([]).settings!, coach: { status: 'x' as never } } }, TODAY).join().includes('estimado entre'));
 });
 test('con lo que ella dice de su ciclo predice con margen amplio y confianza baja', () => {
   const view = buildCycle(history([], 10, { cycleDays: 30, periodDays: 4 }), TODAY);
-  const [next, more] = view.forecasts;
+  const [next, second, third] = view.forecasts;
   assert.equal(next.expected, shiftDay(TODAY, 20));
   assert.equal(next.confidence, 'low');
   assert.equal(next.days, 4);
   assert.ok(daysBetween(next.from, next.to) >= 8);
-  assert.equal(more, undefined);
+  assert.deepEqual([second.expected, third.expected, view.forecasts.length], [shiftDay(TODAY, 50), shiftDay(TODAY, 80), 6]);
 });
 test('ciclos regulares: más confianza, rango corto y más ciclos por delante', () => {
   const view = buildCycle(history([28, 29, 28, 28, 27, 28, 29]), TODAY);
@@ -42,9 +49,36 @@ test('ciclos regulares: más confianza, rango corto y más ciclos por delante', 
   assert.equal(view.stats.variation, 2);
   assert.equal(view.forecasts[0].confidence, 'good');
   assert.equal(daysBetween(view.forecasts[0].from, view.forecasts[0].to), 4);
-  assert.equal(view.forecasts.length, 6);
+  assert.equal(view.forecasts.length, 12);
   const widths = view.forecasts.map(({ from, to }) => daysBetween(from, to));
   assert.deepEqual(widths, [...widths].sort((a, b) => a - b), 'el margen crece con la distancia');
+});
+test('la proyección parte del perfil y se va volviendo suya', () => {
+  const next = (records: CycleRecords, age: number | null = null) => { const view = buildCycle({ ...records, age }, TODAY); return daysBetween(view.periods.at(-1)!.start, view.forecasts[0].expected); };
+  assert.deepEqual([22, 34, 44, null].map((age) => next(history([]), age)), [30, 29, 28, 28], 'sin historial manda la edad');
+  assert.equal(next(history([], 10, { cycleDays: 33 }), 22), 33, 'lo que ella dice pesa más que su edad');
+  assert.equal(next(history([26]), 22), 27, 'un ciclo propio ya acerca el cálculo');
+  assert.equal(next(history([26, 26, 26]), 22), 26, 'con tres, sólo cuentan los suyos');
+  assert.ok(next(history([26, 26, 26, 31, 31, 31])) >= 29, 'los recientes pesan más');
+  assert.equal(next(history([28, 28, 28, 41, 28, 28])), 28, 'uno raro no mueve la fecha');
+});
+test('una ovulación observada corrige el periodo que sigue', () => {
+  const records = history([28, 28, 28], 20);
+  const start = buildCycle(records, TODAY).periods.at(-1)!.start;
+  put(records, shiftDay(start, 17), { marks: { lh_negative: 1 } });
+  assert.equal(buildCycle(records, TODAY).observed, null);
+  put(records, shiftDay(start, 18), { marks: { lh_positive: 1 } }); put(records, shiftDay(start, 19), { marks: { lh_positive: 1 } });
+  const view = buildCycle(records, TODAY);
+  assert.deepEqual([view.observed, view.forecasts[0].expected, fertileWindows(view, records)[0].ovulation], [shiftDay(start, 19), shiftDay(start, 32), shiftDay(start, 19)]);
+  assert.equal(view.forecasts[1].expected, shiftDay(start, 60));
+  // Con temperatura: seis bajas y tres altas.
+  const warm = history([28, 28, 28], 20);
+  for (let index = 8; index <= 18; index += 1) put(warm, shiftDay(start, index), { bbt: index < 16 ? 36.4 + index % 2 * .05 : 36.75 });
+  assert.equal(buildCycle(warm, TODAY).observed, shiftDay(start, 15));
+  // Si sus propios ciclos muestran otra distancia entre ovulación y periodo, se usa la suya.
+  const own = history([28, 28, 28], 5);
+  for (const { start: from, length } of buildCycle(own, TODAY).cycles) if (length) put(own, shiftDay(from, 16), { marks: { lh_positive: 1 } });
+  assert.equal(buildCycle(own, TODAY).luteal, 11);
 });
 test('ciclos irregulares: margen grande o suspender la predicción', () => {
   const some = buildCycle(history([25, 34, 29, 37]), TODAY);
@@ -168,16 +202,23 @@ test('el calendario distingue lo anotado de lo estimado', () => {
   assert.equal(phaseOn(view, view.periods.at(-1)!.start), 'period');
   assert.equal(phaseOn(view, TODAY), 'after');
 });
-test('la fertilidad está apagada hasta la revisión médica, y nunca con hormonas o poca certeza', () => {
-  assert.equal(FERTILITY_REVIEWED, false);
+test('los días fértiles son seis y terminan en la ovulación, 13 días antes de cada periodo estimado', () => {
   const records = history([28, 28, 28, 28, 28, 28]);
   const view = buildCycle(records, TODAY);
-  assert.equal(fertileWindow(view, records), null);
-  const window = fertileWindow(view, records, true)!;
-  assert.ok(daysBetween(window.from, window.to) >= 10, 'el rango es ancho a propósito');
-  records.settings!.methods = [{ method: 'pill', from: '2026-01-01' }];
-  assert.equal(fertileWindow(buildCycle(records, TODAY), records, true), null);
-  assert.equal(fertileWindow(buildCycle(history([], 10, { cycleDays: 28 }), TODAY), history([], 10), true), null);
+  const windows = fertileWindows(view, records);
+  assert.equal(windows.length, view.forecasts.length);
+  assert.equal(daysBetween(windows[0].ovulation, view.forecasts[0].expected), 13);
+  assert.equal(daysBetween(windows[0].from, windows[0].to), 5);
+  assert.deepEqual([fertileOn(windows, windows[0].from), fertileOn(windows, windows[0].ovulation), fertileOn(windows, shiftDay(windows[0].to, 1))], ['fertile', 'ovulation', null]);
+  assert.equal(fertileWindows(buildCycle(history([]), TODAY), history([])).length, 6, 'también con un solo periodo');
+});
+test('no hay días fértiles con hormonas, embarazo, perimenopausia ni al pasarse de la fecha', () => {
+  const count = (records: CycleRecords) => fertileWindows(buildCycle(records, TODAY), records).length;
+  assert.equal(count(history([28, 28], 10, { methods: [{ method: 'pill', from: '2026-01-01' }] })), 0);
+  assert.equal(count(history([28, 28], 10, { mode: 'perimenopause' })), 0);
+  assert.equal(count(history([28, 28], 10, { mode: 'pregnancy' })), 0);
+  assert.equal(count(history([28, 28, 28, 28], 45)), 0);
+  assert.equal(count(history([28, 28], 10, { predictions: false })), 0);
 });
 test('las opciones contrarias se excluyen y las de adultos no aparecen a menores', () => {
   let day: CycleDay = { day: TODAY, marks: {}, scales: {} };

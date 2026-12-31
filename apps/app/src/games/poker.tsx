@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { addOutline, checkmarkOutline, removeOutline } from 'ionicons/icons';
 import { POKER_NAMES, pokerOptions, pokerRank, pokerScore, pokerShow, t, translate, uiLanguage, winnersOf, type PokerClosed, type PokerMove, type PokerRank, type PokerScene, type PokerState } from '@vitamate/domain';
-import { At, Flights, Piece, Pile, Sitter, Stage, StageTop, amountText, around, dragTo, useLate, useRoom, useSettled, useShow, type Frame, type Point } from './stage';
+import { At, Flights, Piece, Pile, Sitter, Stage, StageTop, amountText, around, dragTo, useLate, useRoom, useSettled, useShow, type Clock, type Frame, type Point } from './stage';
 import { PlayingCard, playingCardName } from './PlayingCard';
 import type { Player } from './Face';
 import { sound } from './sound';
 
-export interface StageProps<S, M> { state: S; seat: number; /** Hay una jugada en camino, o ya terminó. */ locked: boolean; players: Player[]; coins: boolean; frame: Frame; /** Segundos que le quedan a quien le toca. */ clock?: { left: number; of: number } | null; onMove(move: M): void; /** Ya se vio todo lo que pasó, hasta esta jugada. */ onCalm(count: number): void }
+export interface StageProps<S, M> { state: S; seat: number; /** Hay una jugada en camino, o ya terminó. */ locked: boolean; players: Player[]; coins: boolean; frame: Frame; /** Segundos que le quedan a quien le toca. */ clock?: Clock | null; onMove(move: M): void; /** Ya se vio todo lo que pasó, hasta esta jugada. */ onCalm(count: number): void }
 
 /** Lugares alrededor de la mesa, en el orden en que juegan después de ti. */
 interface Seat { face: Point; stack: Point; bet: Point; cards: Point; flip?: boolean }

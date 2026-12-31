@@ -1,6 +1,6 @@
 /* Colores de VITACYCLE: validados para daltonismo sobre la tarjeta clara y la oscura. */
-:root { --cyc-flow: #d1435b; --cyc-flow-soft: rgba(209, 67, 91, .16); --cyc-mood: #7a5fd0; --cyc-event: #008f82; --cyc-flow-text: #b22f47; }
-:root[data-theme='dark'] { --cyc-flow: #e8687c; --cyc-flow-soft: rgba(232, 104, 124, .22); --cyc-mood: #9a85ea; --cyc-event: #2fa89c; --cyc-flow-text: #ff9aa9; }
+:root { --cyc-flow: #d1435b; --cyc-flow-soft: rgba(209, 67, 91, .16); --cyc-mood: #7a5fd0; --cyc-event: #008f82; --cyc-fertile: #14746b; --cyc-fertile-soft: rgba(0, 143, 130, .17); --cyc-flow-text: #b22f47; }
+:root[data-theme='dark'] { --cyc-flow: #e8687c; --cyc-flow-soft: rgba(232, 104, 124, .22); --cyc-mood: #9a85ea; --cyc-event: #2fa89c; --cyc-fertile: #4fc4b7; --cyc-fertile-soft: rgba(47, 168, 156, .26); --cyc-flow-text: #ff9aa9; }
 .mark.is-period { width: 14px; height: 4px; border-radius: 2px; background: var(--cyc-flow); }
 .mark.is-period.is-guess { background: repeating-linear-gradient(115deg, var(--cyc-flow) 0 2px, transparent 2px 4px); }
 .month-grid .mark.is-period:not(.is-flame) { bottom: -1px; left: 50%; margin-left: -7px; }

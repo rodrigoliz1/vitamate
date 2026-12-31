@@ -77,6 +77,7 @@ export function GameCover({ game }: { game: GameId }) {
     {game === 'cards' && <><CardFace card={card(1, 'coral', 'number', 7)} /><CardFace card={card(2, 'sun', 'turn')} /><CardFace card={card(3, 'lime', 'two')} /></>}
     {game === 'blackjack' && <><PlayingCard card={-1} /><PlayingCard card={12} /><PlayingCard card={23} /><Chip tone={3} /></>}
     {game === 'poker' && <><PlayingCard card={24} /><PlayingCard card={50} /><PlayingCard card={12} /><Chip tone={0} /><Chip tone={2} /></>}
+    {game === 'city' && <><img src="/media/vitacity/board.webp" alt="" loading="lazy" /><b>VITA<i>CITY</i></b><img className="cover-token" src="/media/vitacity/token-bolt.webp" alt="" loading="lazy" /></>}
     {game === 'sudoku' && <b className="cover-sudoku">{['5', '', '9', '', '1', '', '7', '', '4'].map((digit, index) => <i key={index}>{digit}</i>)}</b>}
     {game === 'crossword' && <b className="cover-cross">{['', 'S', '', 'V', 'I', 'T', 'A', '', '', 'L', '', '', '', 'U', '', ''].map((letter, index) => <i key={index} className={letter ? 'is-on' : ''}>{letter}</i>)}</b>}
   </span>;

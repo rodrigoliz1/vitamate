@@ -19,6 +19,8 @@
 .cyc-ribbon i.is-ahead { background: var(--fill); }
 .cyc-ribbon i.is-sure { height: 78%; background: var(--cyc-flow); }
 .cyc-ribbon i.is-likely { height: 78%; box-shadow: inset 0 0 0 1px var(--cyc-flow); background: repeating-linear-gradient(135deg, var(--cyc-flow) 0 2px, var(--cyc-flow-soft) 2px 5px); }
+.cyc-ribbon i.is-fertile { background: var(--cyc-event); opacity: .55; }
+.cyc-ribbon i.is-ovulation { height: 56%; background: var(--cyc-event); }
 .cyc-ribbon i.is-maybe { height: 56%; background: repeating-linear-gradient(135deg, var(--cyc-flow) 0 1px, var(--cyc-flow-soft) 1px 6px); }
 .cyc-ribbon i.is-today { height: 100%; background: var(--brand-lime); box-shadow: 0 0 0 1.5px var(--vita-ink); }
 .cyc-ribbon i.is-today.is-sure { background: linear-gradient(var(--brand-lime) 0 34%, var(--cyc-flow) 34%); }
@@ -61,6 +63,8 @@
 .cyc-row > i.is-sure { background: var(--cyc-flow); }
 .cyc-row > i.is-sure b { color: #fff; }
 .cyc-row > i.is-likely { box-shadow: inset 0 0 0 1.5px var(--cyc-flow); background: var(--cyc-flow-soft); }
+.cyc-row > i.is-fertile { background: var(--cyc-fertile-soft); }
+.cyc-row > i.is-ovulation { box-shadow: inset 0 0 0 2px var(--cyc-fertile); border-radius: 50%; background: var(--cyc-fertile-soft); }
 .cyc-row > i.is-maybe { background: repeating-linear-gradient(135deg, var(--cyc-flow-soft) 0 3px, transparent 3px 6px); }
 .cyc-row > span { display: grid; flex: 1; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 .cyc-row strong { font-weight: 600; }
@@ -85,6 +89,8 @@
 .cyc-grid .is-sure time { color: #fff; background: #d1435b; font-weight: 650; }
 .cyc-grid .is-likely time { box-shadow: inset 0 0 0 1.5px var(--cyc-flow); background: repeating-linear-gradient(135deg, var(--cyc-flow-soft) 0 3px, transparent 3px 6px); }
 .cyc-grid .is-maybe time { background: repeating-linear-gradient(135deg, var(--cyc-flow-soft) 0 3px, transparent 3px 6px); }
+.cyc-grid .is-fertile time { background: var(--cyc-fertile-soft); }
+.cyc-grid .is-ovulation time { box-shadow: inset 0 0 0 2px var(--cyc-fertile); border-radius: 50%; background: var(--cyc-fertile-soft); font-weight: 650; }
 .cyc-grid .is-today time { font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .cyc-grid .is-chosen time { outline: 2px solid var(--vita-ink); outline-offset: 1.5px; }
 .cyc-grid button > span { display: flex; gap: 3px; height: 6px; }
@@ -96,6 +102,8 @@
 .cyc-legend i.is-sure { background: var(--cyc-flow); }
 .cyc-legend i.is-likely { box-shadow: inset 0 0 0 1.5px var(--cyc-flow); background: repeating-linear-gradient(135deg, var(--cyc-flow-soft) 0 2px, transparent 2px 4px); }
 .cyc-legend i.is-maybe { background: repeating-linear-gradient(135deg, var(--cyc-flow) 0 1.5px, var(--cyc-flow-soft) 1.5px 4px); }
+.cyc-legend i.is-fertile { background: var(--cyc-fertile-soft); }
+.cyc-legend i.is-ovulation { box-shadow: inset 0 0 0 2px var(--cyc-fertile); border-radius: 50%; background: var(--cyc-fertile-soft); }
 .cyc-legend i.is-rest { background: var(--fill-strong); }
 .cyc-legend i.is-band { background: var(--cyc-flow-soft); }
 .cyc-calendar > .text-button { display: block; min-height: 44px; margin: 4px auto -8px; }
@@ -209,3 +217,5 @@
 .cyc-page .settings-note { margin: 8px 4px 0; }
 .cyc-page.settings-page > section > .settings-group + .settings-group, .cyc-page.settings-page > section > .cyc-chips + .settings-group { margin-top: 12px; }
 .cyc-now > header .text-button { flex: none; width: auto; margin: -8px 0; }
+.cyc-plan { padding: 4px 18px; border-radius: 18px; background: var(--fill); } .cyc-plan summary { display: flex; align-items: center; min-height: 48px; font-weight: 600; } .cyc-plan ol { display: grid; gap: 2px; margin: 0 0 10px; padding: 0; list-style: none; }
+.cyc-plan li button { display: grid; gap: 2px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; border-top: 1px solid var(--line, rgba(128, 128, 128, .22)); color: inherit; background: none; text-align: left; } .cyc-plan small, .cyc-plan em { color: var(--vita-muted); font-size: .875rem; font-style: normal; }

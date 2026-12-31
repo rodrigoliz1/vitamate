@@ -7,7 +7,8 @@ import { CountUp } from '../social/ui';
 import { DailyTable } from './Ranking';
 import { Coin } from '../components/CoinChip';
 import { GameMedal } from './Trophies';
-import { REASONS } from './rules';
+import { cash } from './city/board';
+import { CITY_REASONS, REASONS } from './rules';
 import { clock } from './store';
 import { Face, type Player } from './tables';
 
@@ -29,8 +30,8 @@ export function ResultSheet({ game, outcome, reason, text, points, seconds, dail
   const fresh = after && start ? gameTrophies(after).filter(({ id, have, need }) => have >= need && !known.has(id)) : [];
   const title = outcome === 'win' ? puzzle ? '¡Resuelto!' : '¡Ganaste!' : outcome === 'draw' ? 'Empate' : puzzle ? 'Para la próxima' : text ? t`Ganó ${text}` : 'Esta vez no';
   return <div className={`game-result is-${outcome}`} role="dialog" aria-modal="true" aria-label={title}>{outcome === 'win' && <Confetti burst={game} />}<div className="result-card">
-    <small>{GAME_NAMES[game]}</small><h2>{title}</h2><p>{puzzle ? seconds !== undefined ? t`Tiempo: ${clock(seconds)}` : '' : REASONS[reason] ?? ''}</p>
-    {scores && <ul className="result-scores">{[...scores.players].sort((a, b) => scores.list[b.seat] - scores.list[a.seat]).map((player) => <li key={player.seat}><Face player={player} size={30} /><span translate="no">{player.name}</span><b>{scores.list[player.seat]}</b></li>)}</ul>}
+    {game === 'city' && outcome === 'win' && <img className="result-trophy-art" src="/media/vitacity/trophy.webp" alt="" />}<small>{GAME_NAMES[game]}</small><h2>{title}</h2><p>{puzzle ? seconds !== undefined ? t`Tiempo: ${clock(seconds)}` : '' : (game === 'city' ? CITY_REASONS : REASONS)[reason] ?? ''}</p>
+    {scores && <ul className="result-scores">{[...scores.players].sort((a, b) => scores.list[b.seat] - scores.list[a.seat]).map((player) => <li key={player.seat}><Face player={player} size={30} /><span translate="no">{player.name}</span><b>{game === 'city' ? cash(scores.list[player.seat]) : scores.list[player.seat]}</b></li>)}</ul>}
     {coins && <p className="result-coins"><Coin />{coins.left ? t`Te llevas ${coins.left} VITACOINS (${coins.left >= coins.stake ? '+' : '−'}${Math.abs(coins.left - coins.stake)})` : isTableGame(game) ? 'Te quedaste sin fichas en esta mesa' : t`Perdiste las ${coins.stake} VITACOINS que apostaste`}</p>}
     <div className="result-points">{points === null ? <IonSpinner /> : <strong>+<CountUp value={points} /></strong>}<span>puntos</span></div>
     {now && <div className="result-level"><span>{t`Nivel ${now.level}`} · {rankOf(now.level)}</span><i><b style={{ transform: `scaleX(${(after!.points - now.from) / (now.to - now.from)})` }} /></i><small>{t`Faltan ${now.to - after!.points} para el nivel ${now.level + 1}`}</small></div>}

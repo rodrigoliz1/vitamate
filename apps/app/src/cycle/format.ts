@@ -1,4 +1,4 @@
-import { CATEGORIES, dayHasLog, EVENT_KINDS, FLOWS, markName, SCALES, t, translate, uiLocale, type CategoryId, type CycleDay, type CycleEvent, type CycleSettings, type Forecast, type Scale } from '@vitamate/domain';
+import { CATEGORIES, dayHasLog, EVENT_KINDS, FLOWS, markName, SCALES, t, translate, uiLocale, type CategoryId, type CycleDay, type CycleEvent, type CycleSettings, type CycleView, type Forecast, type Scale } from '@vitamate/domain';
 
 const dateOf = (key: string) => new Date(`${key}T12:00:00`);
 export const shortDay = (key: string) => dateOf(key).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'short' });
@@ -10,6 +10,16 @@ export const weekdayOf = (key: string, style: 'short' | 'narrow' = 'short') => d
 export const rangeText = ({ from, to }: Pick<Forecast, 'from' | 'to'>) => t`del ${from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8))) : shortDay(from)} al ${shortDay(to)}`;
 export const daysText = (count: number) => count === 1 ? translate('1 día') : t`${count} días`;
 export const CONFIDENCE = { good: 'Tus ciclos son parecidos', fair: 'Estimación con pocos ciclos', low: 'Poca certeza todavía' } as const;
+
+/** De dónde sale la proyección, en una frase: cambia conforme hay más datos suyos. */
+export function basisText({ length, own, assumed, observed, skipped }: CycleView): string {
+  if (length === null) return '';
+  const base = observed ? t`Usamos la ovulación que registraste, alrededor del ${shortDay(observed)}, y tus ciclos.`
+    : own >= 3 ? t`Sale de tus últimos ${Math.min(6, own)} ciclos: el tuyo dura unos ${length} días. Los más recientes pesan más.`
+    : own ? t`Combina tus primeros ciclos con lo que nos dijiste o lo típico a tu edad: unos ${length} días.`
+    : assumed ? t`Partimos de ${length} días, lo típico a tu edad, porque todavía no sabemos cuánto dura tu ciclo.` : t`Partimos de los ${length} días que nos dijiste.`;
+  return skipped ? `${base} ${translate('Parece que faltó anotar un periodo, así que seguimos la cuenta desde el último.')}` : base;
+}
 
 /** Lo anotado ese día, en palabras. */
 export function daySummary(day: CycleDay | undefined, settings: CycleSettings | null): string[] {

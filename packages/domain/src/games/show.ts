@@ -8,7 +8,8 @@ import type { PokerAct, PokerClosed, PokerEvent, PokerState } from './poker.js';
  * Cómo se cuenta en la mesa lo que pasó: cada evento del juego se vuelve uno o varios pasos, con lo que se ve y cuánto dura.
  * No decide nada del juego; al terminar todos los pasos, la mesa queda igual que el estado.
  */
-export type Cue = 'card' | 'flip' | 'chip' | 'collect' | 'knock' | 'fold' | 'win' | 'bad' | 'hit' | 'vita';
+export type Cue = 'card' | 'flip' | 'chip' | 'collect' | 'knock' | 'fold' | 'win' | 'bad' | 'hit' | 'vita'
+  | 'cityTurn' | 'cityDice' | 'cityStep' | 'cityBuy' | 'cityCoins' | 'cityRent' | 'cityBank' | 'cityPot' | 'cityCard' | 'cityDeal' | 'cityBuild' | 'cityJail' | 'cityFree' | 'cityGavel' | 'cityBid' | 'cityBroke';
 /** Fichas que cruzan la mesa: de un lugar (`seat:2`, `bet:2`, `pot`, `house`) a otro. */
 export interface Flight { id: string; from: string; to: string; amount: number }
 export interface Step<S> { scene: S; /** Milisegundos antes del paso que sigue. */ hold: number; cue?: Cue; /** Se puede saltar tocando la mesa. */ pause?: boolean }
@@ -17,7 +18,7 @@ export interface Show<S extends Common, G, E> { scene(state: G): S; /** La mesa 
 
 const set = <T>(list: T[], index: number, value: T): T[] => list.map((item, at) => at === index ? value : item);
 /** Va juntando los pasos de un evento; cada uno parte de cómo quedó el anterior. */
-function script<S extends Common>(first: S) {
+export function script<S extends Common>(first: S) {
   let now = first;
   const steps: Array<Step<S>> = [];
   return { get now() { return now; }, steps, go(change: Partial<S>, hold: number, more: Pick<Step<S>, 'cue' | 'pause'> = {}) { now = { ...now, flights: [], ...change }; steps.push({ scene: now, hold, ...more }); } };
@@ -101,12 +102,12 @@ export const winnersOf = ({ pots, net }: PokerClosed): number[] => { const all =
 
 export interface BlackjackScene extends Common {
   round: number; stacks: number[]; /** Puesto antes de repartir. */ bets: Array<number | null>; hands: BlackjackHand[][]; insured: number[]; dealer: number[]; left: boolean[];
-  /** Cómo le fue a cada quien; aparece cuando la casa termina. */ net: number[] | null; shuffling: boolean;
+  /** Cómo le fue a cada quien; aparece cuando la casa termina. */ net: number[] | null; shuffling: boolean; /** Lo que se dijo de fichas prestadas. */ aid: { from: number; to: number; amount: number; how: 'loan' | 'gift' | 'join' | 'repay' } | null;
 }
 const bust = ({ cards }: BlackjackHand) => blackjackTotal(cards).total > 21;
 export const blackjackShow: Show<BlackjackScene, BlackjackState, BlackjackEvent> = {
-  empty: (state) => ({ round: 0, stacks: state.stacks, bets: state.bets.map(() => null), hands: state.stacks.map(() => []), insured: state.stacks.map(() => 0), dealer: [], left: state.stacks.map(() => false), net: null, shuffling: false, sweep: false, flights: [] }),
-  scene: (state) => ({ round: state.round, stacks: state.stacks, bets: state.bets, hands: state.hands, insured: state.insured.map((amount) => amount ?? 0), dealer: state.dealer.map((card, index) => index === 1 ? HIDDEN : card), left: state.left, net: null, shuffling: false, sweep: false, flights: [] }),
+  empty: (state) => ({ round: 0, stacks: state.stacks, bets: state.bets.map(() => null), hands: state.stacks.map(() => []), insured: state.stacks.map(() => 0), dealer: [], left: state.stacks.map(() => false), net: null, shuffling: false, aid: null, sweep: false, flights: [] }),
+  scene: (state) => ({ round: state.round, stacks: state.stacks, bets: state.bets, hands: state.hands, insured: state.insured.map((amount) => amount ?? 0), dealer: state.dealer.map((card, index) => index === 1 ? HIDDEN : card), left: state.left, net: null, shuffling: false, aid: null, sweep: false, flights: [] }),
   steps(scene, event, seat) {
     const play = script(scene);
     const { go } = play;
@@ -131,13 +132,15 @@ export const blackjackShow: Show<BlackjackScene, BlackjackState, BlackjackEvent>
     } else if (event.type === 'act') {
       const { seat: who, at, act, cards } = event;
       const own = scene.hands[who][at];
-      const pay = () => ({ stacks: set(play.now.stacks, who, play.now.stacks[who] - own.bet), flights: [{ id: `${event.n}`, from: `seat:${who}`, to: `bet:${who}`, amount: own.bet }] });
+      const { backer } = event;
+      const mine = own.bet - (backer?.amount ?? 0);
+      const pay = () => ({ stacks: play.now.stacks.map((chips, index) => index === who ? chips - mine : index === backer?.seat ? chips - backer.amount : chips), flights: [...(mine ? [{ id: `${event.n}`, from: `seat:${who}`, to: `bet:${who}`, amount: mine }] : []), ...(backer ? [{ id: `${event.n}-b`, from: `seat:${backer.seat}`, to: `bet:${who}`, amount: backer.amount }] : [])] });
       if (act === 'stand') go({ hands: hand(who, at, (now) => [{ ...now, done: true }]) }, who === seat ? 300 : 600, { cue: 'knock' });
       else if (act === 'split') {
-        go({ ...pay(), hands: hand(who, at, (now) => now.cards.map((card) => ({ cards: [card], bet: now.bet, split: true }))) }, 620, { cue: 'chip' });
+        go({ ...pay(), hands: hand(who, at, (now) => now.cards.map((card, half) => { const backers = half ? backer ? [backer] : undefined : now.backers; return { cards: [card], bet: now.bet, split: true, ...(backers ? { backers } : {}) }; })) }, 620, { cue: 'chip' });
         cards.forEach((card, index) => go({ hands: hand(who, at + index, (now) => [{ ...now, cards: [...now.cards, card] }]) }, 560, { cue: 'card' }));
       } else {
-        if (act === 'double') go({ ...pay(), hands: hand(who, at, (now) => [{ ...now, bet: now.bet * 2, doubled: true }]) }, 560, { cue: 'chip' });
+        if (act === 'double') go({ ...pay(), hands: hand(who, at, (now) => [{ ...now, bet: now.bet * 2, doubled: true, ...(backer ? { backers: [...now.backers ?? [], backer] } : {}) }]) }, 560, { cue: 'chip' });
         go({ hands: hand(who, at, (now) => [{ ...now, cards: [...now.cards, ...cards] }]) }, 720, { cue: 'card' });
         if (bust(play.now.hands[who][at])) go({ hands: hand(who, at, (now) => [{ ...now, done: true, result: 'bust' }]) }, 850, who === seat ? { cue: 'bad' } : {});
       }
@@ -145,13 +148,21 @@ export const blackjackShow: Show<BlackjackScene, BlackjackState, BlackjackEvent>
       const { seat: who } = event;
       const back = scene.hands[who].length ? 0 : scene.bets[who] ?? 0;
       go({ left: set(scene.left, who, true), bets: set(scene.bets, who, 0), stacks: set(scene.stacks, who, scene.stacks[who] + back), hands: set(scene.hands, who, []), insured: set(scene.insured, who, 0) }, 400);
+    } else if (event.type === 'ask' || event.type === 'deny') go({ aid: null }, 60);
+    else if (event.type === 'lend' || event.type === 'repay') {
+      const { from, to, amount } = event;
+      const how = event.type === 'repay' ? 'repay' as const : event.how;
+      // Cuando juega con su amistad, las fichas van directo a la apuesta en el paso que sigue.
+      const moves = how !== 'join';
+      go({ aid: { from, to, amount, how }, ...(moves ? { stacks: scene.stacks.map((chips, index) => index === from ? chips - amount : index === to ? chips + amount : chips), flights: [{ id: `${event.n}`, from: `seat:${from}`, to: `seat:${to}`, amount }] } : {}) }, 1_500, { cue: 'chip' });
+      go({ aid: null }, 60);
     } else if (event.type === 'turn') {
       go({}, 380);
       go({ dealer: set(scene.dealer, 1, event.card) }, 950, { cue: 'flip' });
     } else if (event.type === 'draw') go({ dealer: [...scene.dealer, event.card] }, 980, { cue: 'card' });
     else {
       const { closed: { hands, insured, net }, stacks } = event;
-      const back = (who: number) => hands[who].reduce((sum, item) => sum + (item.paid ?? 0), 0) + (blackjackTotal(scene.dealer).total === 21 && scene.dealer.length === 2 ? insured[who] * 3 : 0);
+      const back = (who: number) => hands.flatMap((list, owner) => list.map((item) => { const paid = item.paid ?? 0; const shares = (item.backers ?? []).map((friend) => ({ seat: friend.seat, share: paid * friend.amount / item.bet })); return (owner === who ? paid - shares.reduce((sum, { share }) => sum + share, 0) : 0) + shares.filter((item) => item.seat === who).reduce((sum, { share }) => sum + share, 0); })).reduce((sum, chips) => sum + chips, 0) + (blackjackTotal(scene.dealer).total === 21 && scene.dealer.length === 2 ? insured[who] * 3 : 0);
       go({ hands }, 850, net[seat] > 0 ? { cue: 'win' } : net[seat] < 0 ? { cue: 'bad' } : {});
       const [lost, won] = [net.flatMap((chips, who) => chips < 0 && !back(who) ? [who] : []), net.flatMap((_, who) => back(who) ? [who] : [])];
       go({ flights: [...lost.map((who) => ({ id: `${event.n}-l${who}`, from: `bet:${who}`, to: 'house', amount: -net[who] })), ...won.flatMap((who) => net[who] > 0 ? [{ id: `${event.n}-w${who}`, from: 'house', to: `bet:${who}`, amount: net[who] }] : [])] }, 650, { cue: 'collect' });

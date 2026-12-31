@@ -46,7 +46,7 @@ export function StageScreen({ game, children }: { game: GameId; children: ReactN
     const w = Math.min(width - side * 2, h * WIDE / HIGH * 1.16);
     return { width, height, w, h, u: h / HIGH, sx: w / WIDE, sideways };
   }, [size, patient]);
-  return <div ref={outer} className={`stage-screen is-${game}`}>{room && <RoomContext.Provider value={room}><div className={`stage-turn${room.sideways ? ' is-sideways' : ''}`} style={{ width: room.width, height: room.height, ...(room.sideways ? { transform: `translateX(${room.height}px) rotate(90deg)` } : {}), '--u': `${room.u}px`, '--sx': `${room.sx}px` } as CSSProperties}><i className="stage-room" aria-hidden="true" />{children}</div></RoomContext.Provider>}</div>;
+  return <div ref={outer} className={`stage-screen is-${game}`}>{room && <RoomContext.Provider value={room}><div className={`stage-turn${room.sideways ? ' is-sideways' : ''}${room.sx / room.u < 1.12 ? ' is-tight' : ''}`} style={{ width: room.width, height: room.height, ...(room.sideways ? { transform: `translateX(${room.height}px) rotate(90deg)` } : {}), '--u': `${room.u}px`, '--sx': `${room.sx}px` } as CSSProperties}><i className="stage-room" aria-hidden="true" />{children}</div></RoomContext.Provider>}</div>;
 }
 const SetContext = createContext({ ready: true });
 /** La mesa misma, centrada. `data-stage` es la referencia para arrastrar. */
@@ -146,7 +146,7 @@ export function Flights({ flights, place }: { flights: Flight[]; place(name: str
 
 // ---------- Contar lo que pasó ----------
 
-const CUES: Record<Cue, () => void> = { card: () => sound('card'), flip: () => sound('flip'), chip: () => sound('chip'), collect: () => sound('stack'), knock: () => sound('knock'), fold: () => sound('slide'), win: () => sound('gain'), bad: () => sound('bad'), hit: () => sound('take'), vita: () => sound('turn') };
+const CUES: Record<Cue, () => void> = { card: () => sound('card'), flip: () => sound('flip'), chip: () => sound('chip'), collect: () => sound('stack'), knock: () => sound('knock'), fold: () => sound('slide'), win: () => sound('gain'), bad: () => sound('bad'), hit: () => sound('take'), vita: () => sound('turn'), ...Object.fromEntries((['cityTurn', 'cityDice', 'cityStep', 'cityBuy', 'cityCoins', 'cityRent', 'cityBank', 'cityPot', 'cityCard', 'cityDeal', 'cityBuild', 'cityJail', 'cityFree', 'cityGavel', 'cityBid', 'cityBroke'] as const).map((cue) => [cue, () => sound(cue)])) as Record<Extract<Cue, `city${string}`>, () => void> };
 interface Tellable { trail?: Array<{ n: number }>; told?: number; count: number }
 interface View<S> { scene: S; /** Hasta qué evento se ha contado; -1 mientras se cuenta. */ calm: number; pause: boolean }
 /**
@@ -198,13 +198,28 @@ export function useShow<S extends { flights: Flight[]; sweep: boolean }, G exten
 
 // ---------- Personas ----------
 
+/** Hasta qué hora tiene quien juega, y cuántos segundos son en total. */
+export interface Clock { until: number; of: number }
+/** El aro que se va vaciando. Se dibuja con lo que de verdad queda cuando aparece. */
+export function TurnRing({ clock }: { clock: Clock }) {
+  const [left] = useState(() => Math.max(1, Math.min(clock.of, (clock.until - Date.now()) / 1_000)));
+  return <svg className="sitter-clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100" style={{ '--from': 100 - left / clock.of * 100, animationDuration: `${left}s` } as CSSProperties} /></svg>;
+}
+
+/** Cuenta atrás en segundos, para lo que se decide contra reloj. */
+export function Seconds({ clock }: { clock: Clock }) {
+  const left = () => Math.max(0, Math.min(Math.ceil(clock.of), Math.ceil((clock.until - Date.now()) / 1_000)));
+  const [seen, setSeen] = useState(left);
+  useEffect(() => { setSeen(left()); const timer = window.setInterval(() => setSeen(left()), 500); return () => window.clearInterval(timer); /* sólo cambia con el turno */ }, [clock.until]);
+  return <span className={`turn-seconds${seen <= 5 ? ' is-short' : ''}`} role="timer">{seen} s</span>;
+}
 /** Quién está sentado: su cara, su nombre, lo que trae y si le toca. */
-export function Sitter({ player, me, x, y, value, icon, turn, out, won, dealer, note, tone = '', flip, clock, size = 112 }: Point & { player: Player; me: boolean; value?: ReactNode; icon?: ReactNode; turn: boolean; out?: boolean; won?: boolean; dealer?: boolean; note?: string; tone?: string; /** El nombre va a la izquierda. */ flip?: boolean; /** Segundos que quedan para jugar y cuántos son en total. */ clock?: { left: number; of: number } | null; size?: number }) {
+export function Sitter({ player, me, x, y, value, icon, turn, out, won, dealer, note, tone = '', flip, clock, size = 112 }: Point & { player: Player; me: boolean; value?: ReactNode; icon?: ReactNode; turn: boolean; out?: boolean; won?: boolean; dealer?: boolean; note?: string; tone?: string; /** El nombre va a la izquierda. */ flip?: boolean; /** Segundos que quedan para jugar y cuántos son en total. */ clock?: Clock | null; size?: number }) {
   const { u } = useRoom();
   const face = Math.round(size * u);
   return <At x={x} y={y} className={`sitter${me ? ' is-me' : ''}${turn ? ' is-turn' : ''}${out ? ' is-out' : ''}${won ? ' is-won' : ''}${flip ? ' is-flip' : ''}`} style={{ '--face': `${face}px` } as CSSProperties} data-seat={player.seat}>
     <span className="sitter-tag"><strong translate="no">{me ? 'Tú' : player.name}</strong>{value !== undefined && <span>{icon}{value}</span>}</span>
-    <span className="sitter-face"><Face player={player} size={face} />{turn && clock && <svg className="sitter-clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100" style={{ '--from': 100 - clock.left / clock.of * 100, animationDuration: `${clock.left}s` } as CSSProperties} /></svg>}{dealer && <b className="sitter-dealer" aria-label="Reparte">D</b>}</span>
+    <span className="sitter-face"><Face player={player} size={face} />{turn && clock && <TurnRing key={clock.until} clock={clock} />}{dealer && <b className="sitter-dealer" aria-label="Reparte">D</b>}</span>
     {note && <em key={note} className={`sitter-note ${tone}`}>{note}</em>}</At>;
 }
 /** Los demás, en el orden en que juegan después de ti: la mesa corre como el reloj. */

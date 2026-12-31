@@ -6,6 +6,7 @@ import { At, Coin, Flights, Piece, Pile, Sitter, Stage, StageTop, amountText, ar
 import { PlayingCard, playingCardName } from './PlayingCard';
 import type { StageProps } from './poker';
 import { sound } from './sound';
+import { AskWho, LendCard, aidText, useAid, type Want } from './aid';
 
 const RESULTS: Record<BlackjackResult, [mine: string, theirs: string]> = { blackjack: ['¡Blackjack!', 'Blackjack'], win: ['Ganas', 'Gana'], push: ['Empate', 'Empate'], lose: ['Pierdes', 'Pierde'], bust: ['Te pasaste', 'Se pasó'] };
 const ACTS: Record<string, string> = { hit: 'Pedir', stand: 'Plantarse', double: 'Doblar', split: 'Dividir', insure: 'Tomar el seguro', decline: 'Sin seguro' };
@@ -49,6 +50,12 @@ export function BlackjackTable({ state, seat, locked, players, coins, frame, clo
   useEffect(() => { if (mine && !alone) sound('turn'); /* sólo al empezar tu turno */ }, [mine]);
   const allowed = mine ? blackjackMoves(state) : [];
   const tip = mine || insuring ? adviseBlackjack(insuring ? { ...state, turn: seat } : state) : null;
+  const aid = useAid(state, seat, players, quiet);
+  const [wanting, setWanting] = useState<Want | null>(null);
+  useEffect(() => { setWanting(null); }, [state.count]);
+  const request = (want: Want) => { const list = aid.friends(want); if (list.length === 1) onMove({ type: 'ask', to: list[0], want }); else setWanting(want); };
+  const nameOf = (who: number) => players.find((player) => player.seat === who)?.name ?? '';
+  const debt = aid.owed.map(({ from, amount }) => t`Le debes ${amountText(amount)} a ${nameOf(from)}`).join(' · ');
   const add = (chips: number) => { sound('chip'); setWager((now) => Math.min(max, now + chips)); };
   const bet = (chips: number) => { last.current = chips; onMove({ type: 'bet', amount: chips }); };
   const again = Math.min(max, last.current || state.closed?.hands[seat]?.[0]?.bet || 0);
@@ -73,7 +80,8 @@ export function BlackjackTable({ state, seat, locked, players, coins, frame, clo
       const y = spot.cards - (turn ? 12 : 0);
       return <div key={at} className="seat-group">{hand.cards.map((card, index, { length }) => <Piece key={`${scene.round}-${who}-${cardKey(all, at, index)}`} x={scene.sweep ? MUCK.x : x + (index - (length - 1) / 2) * gap} y={scene.sweep ? MUCK.y : y + index * 3} turn={scene.sweep ? -20 : (index - (length - 1) / 2) * 1.6} scale={scene.sweep ? .5 : size} width={big} up from={SHOE} front={<PlayingCard card={card} />} back={<PlayingCard card={-1} />} z={6 + at * 8 + index} gone={scene.sweep} dim={hand.result === 'bust' || hand.result === 'lose'} glow={hand.result === 'blackjack' || turn} />)}
         {!scene.sweep && <Total hand={hand} x={x} y={spot.total} own={own} alone={alone} live={turn} label={own && alone && all.length === 1} />}
-        {all.length > 1 && !scene.sweep && <At x={x} y={spot.chips} className="bet-pile"><Pile chips={hand.bet} base={state.base} wide={70} max={3} /><b>{amountText(hand.bet)}</b></At>}</div>;
+        {all.length > 1 && !scene.sweep && <At x={x} y={spot.chips} className="bet-pile"><Pile chips={hand.bet} base={state.base} wide={70} max={3} /><b>{amountText(hand.bet)}</b></At>}
+        {!scene.sweep && (hand.backers?.length ?? 0) > 0 && <At x={x} y={spot.cards - 104} className="table-pill is-small is-soft">{t`Con ${hand.backers!.map(({ seat: friend }) => friend === seat ? 'tus fichas' : nameOf(friend)).join(' y ')}`}</At>}</div>;
     });
   };
   const chips = (who: number) => who === seat && betting ? wager : scene.hands[who]?.length ? scene.hands[who].reduce((sum, hand) => sum + hand.bet, 0) : scene.bets[who] ?? 0;
@@ -94,16 +102,21 @@ export function BlackjackTable({ state, seat, locked, players, coins, frame, clo
         {hands(who)}</div>; })}
     <Flights flights={scene.flights} place={place} />
     {scene.shuffling && <At x={836} y={420} className="table-say">Se revuelve la baraja</At>}
-    <footer className="stage-acts is-four">{pause && !state.over ? <button type="button" className="is-wide" onClick={skip}>Siguiente mano</button>
+    {scene.aid && <At x={836} y={420} className="table-say" role="status">{aidText(scene.aid, players, seat)}</At>}
+    <footer className="stage-acts is-four">{aid.bare && aid.mineAsk ? <p>{t`Esperando a que ${nameOf(aid.mineAsk.to)} conteste`}</p> : aid.bare && aid.friends('chips').length ? <><p>Te quedaste sin fichas.</p><button type="button" className="is-lime" disabled={locked} onClick={() => request('chips')}>Pedir fichas</button></>
+      : pause && !state.over ? <button type="button" className="is-wide" onClick={skip}>Siguiente mano</button>
       : betting ? <><div className="chip-rack">{TIMES.map((times, index) => <button key={times} type="button" disabled={locked || wager + state.base * times > max} aria-label={t`Agregar ${state.base * times}`} {...dragTo('[data-ring]', sideways, () => add(state.base * times))} onClick={() => add(state.base * times)}><Coin tone={RACK[index]} /><b>{state.base * times}</b></button>)}</div>
         {wager > 0 ? <><button type="button" onClick={() => setWager(0)}>Quitar</button><button type="button" className="is-lime" disabled={locked || wager < min} onClick={() => bet(wager)}>{t`Apostar ${amountText(wager)}`}</button></>
           : <>{alone ? null : <button type="button" disabled={locked} onClick={() => bet(0)}>Esta no</button>}{<button type="button" className="is-lime" disabled={locked} onClick={() => bet(again >= min && again > 0 ? again : min)}>{again >= min && again > 0 ? t`Repetir ${amountText(again)}` : t`Apostar ${amountText(min)}`}</button>}</>}</>
       : insuring ? <><p>{t`La banca enseña un as. El seguro cuesta ${amountText(state.hands[seat][0].bet / 2)}.`}</p><button type="button" className={hint && tip === 'decline' ? 'is-tip' : ''} disabled={locked} onClick={() => onMove({ type: 'decline' })}>Sin seguro</button><button type="button" className="is-lime" disabled={locked} onClick={() => onMove({ type: 'insure' })}>Seguro</button></>
-      : mine ? (['hit', 'stand', 'double', 'split'] as const).map((act) => <button key={act} type="button" className={`${act === 'hit' ? 'is-lime' : act === 'stand' ? 'is-line' : ''}${hint && tip === act ? ' is-tip' : ''}`} disabled={locked || !allowed.includes(act)} onClick={() => onMove({ type: act })}>{ACTS[act]}</button>)
+      : mine ? (['hit', 'stand', 'double', 'split'] as const).map((act) => (act === 'double' || act === 'split') && aid.short.includes(act) ? <button key={act} type="button" className="is-aid" disabled={locked} onClick={() => request(act)}>{act === 'double' ? 'Pedir para doblar' : 'Pedir para dividir'}</button> : <button key={act} type="button" className={`${act === 'hit' ? 'is-lime' : act === 'stand' ? 'is-line' : ''}${hint && tip === act ? ' is-tip' : ''}`} disabled={locked || !allowed.includes(act)} onClick={() => onMove({ type: act })}>{ACTS[act]}</button>)
       : <p>{waits}</p>}</footer>
+    {mine && aid.mineAsk && <At x={836} y={420} className="table-say">{t`Le pediste a ${nameOf(aid.mineAsk.to)}. Si pides carta o te plantas, se retira.`}</At>}
     {(mine || insuring) && <At x={1598} y={872} className="hint-spot"><button type="button" aria-label="¿Qué conviene?" aria-pressed={hint} onClick={() => setHint(!hint)}><IonIcon icon={bulbOutline} /></button>{hint && tip && <em role="status">{t`Conviene: ${ACTS[tip]}`}</em>}</At>}
   </Stage>
-  <StageTop game="blackjack" name="Blackjack" frame={{ ...frame, about: `${frame.about} · ${state.goal ? t`Mano ${Math.min(state.goal, number)} de ${state.goal}` : t`Mano ${number}`}` }} pill={<><span>{coins ? 'VITACOINS' : 'Fichas'}</span> <b>{amountText(purse)}</b></>} /></>;
+  {wanting && !aid.mineAsk && <AskWho want={wanting} friends={aid.friends(wanting)} players={players} onClose={() => setWanting(null)} onAsk={(to) => { setWanting(null); onMove({ type: 'ask', to, want: wanting }); }} />}
+  {aid.incoming && <LendCard key={`${aid.incoming.from}${aid.incoming.want}`} ask={aid.incoming} state={state} seat={seat} players={players} locked={locked} onMove={onMove} />}
+  <StageTop game="blackjack" name="Blackjack" frame={{ ...frame, about: `${debt || frame.about} · ${state.goal ? t`Mano ${Math.min(state.goal, number)} de ${state.goal}` : t`Mano ${number}`}` }} pill={<><span>{coins ? 'VITACOINS' : 'Fichas'}</span> <b>{amountText(purse)}</b></>} /></>;
 }
 /** Una carta conserva su identidad al dividir: la segunda pasa a ser la primera de la otra mano. */
 const cardKey = (hands: BlackjackHand[], at: number, index: number): string => hands.length > 1 && index === 0 ? `s${at}` : `${at}-${index}`;

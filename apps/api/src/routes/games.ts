@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ABSENT_SECONDS, ASSIST_SECONDS, BOARD_GAMES, CLAIM_HOURS, GAME_IDS, PUZZLES, SEATS, STAKES, TRIAL_CHIPS, botAct, chess, dailyLevel, dailySeed, endFor, engineOf, gamePoints, idleMove, isBoardGame, isTableGame, outcomeOf, potShares, puzzleAnswer, replay, type ChessMove, type TableState, type AnyMove, type AnyState, type BoardGame, type BoardRow, type DailyRow, type GameEnd, type GameId, type GameMatch, type GameOutcome, type GameSolo, type GameStats, type Skill } from '@vitamate/domain';
+import { ABSENT_SECONDS, ASSIST_SECONDS, BOARD_GAMES, CITY_TOKENS, CLAIM_HOURS, IDLE_LIMIT, cityBeat, cityKeep, idleTimes, isTimed, noteTurn, turnSeconds, type CityState, type CityStats, GAME_IDS, PUZZLES, SEATS, STAKES, TRIAL_CHIPS, botAct, chess, dailyLevel, dailySeed, endFor, engineOf, gamePoints, idleMove, isBoardGame, isTableGame, outcomeOf, potShares, puzzleAnswer, replay, type ChessMove, type TableState, type AnyMove, type AnyState, type BoardGame, type BoardRow, type DailyRow, type GameEnd, type GameId, type GameMatch, type GameOutcome, type GameSolo, type GameStats, type Skill } from '@vitamate/domain';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { callSocial } from '../repositories/socialRepository.js';
@@ -11,7 +11,12 @@ type StoredMatch = GameMatch & { state: AnyState | null; seed: number };
 const gone = (code: string, message: string, statusCode = 409) => Object.assign(new Error(message), { statusCode, code });
 
 const skill = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-const goal = z.union([z.literal(0), z.literal(100), z.literal(200), z.literal(500), z.literal(5), z.literal(10), z.literal(20)]).default(0);
+const goal = z.union([z.literal(0), z.literal(100), z.literal(200), z.literal(500), z.literal(5), z.literal(10), z.literal(20), z.literal(12), z.literal(24)]).default(0);
+/** VITACITY se juega a 12 o 24 rondas; ningún otro juego usa esas metas. */
+const goalFits = ({ game, goal: rounds }: { game: GameId; goal: number }) => (game === 'city') === (rounds === 12 || rounds === 24);
+const seatNumber = z.number().int().min(0).max(6);
+const tile = z.number().int().min(0).max(27);
+const side = z.object({ tiles: z.array(tile).max(28), cash: z.number().int().min(0).max(1_000_000) }).strict();
 const cells = z.array(z.number().int().min(0).max(120)).max(121);
 /** Forma de cada jugada; si vale o no, lo decide el motor. */
 export const moveSchema = z.union([
@@ -22,23 +27,45 @@ export const moveSchema = z.union([
   z.object({ type: z.literal('card'), id: z.number().int().min(0).max(107), color: z.enum(['lime', 'coral', 'sky', 'sun']).optional(), vita: z.boolean().optional() }).strict(),
   z.object({ type: z.enum(['draw', 'pass', 'keep', 'vita', 'catch']) }).strict(),
   z.object({ type: z.enum(['hit', 'stand', 'double', 'split', 'insure', 'decline', 'fold', 'check', 'call', 'leave']) }).strict(),
-  z.object({ type: z.enum(['bet', 'raise']), amount: z.number().int().min(0).max(1_000_000) }).strict(),
+  z.object({ type: z.enum(['bet', 'raise', 'bid']), amount: z.number().int().min(0).max(1_000_000) }).strict(),
+  // Pedir y prestar fichas en blackjack.
+  z.object({ type: z.literal('ask'), to: seatNumber, want: z.enum(['chips', 'double', 'split']) }).strict(),
+  z.object({ type: z.literal('lend'), to: seatNumber, amount: z.number().int().min(0).max(1_000_000), gift: z.boolean() }).strict(),
+  z.object({ type: z.literal('deny'), to: seatNumber }).strict(),
+  // VITACITY.
+  z.object({ type: z.enum(['roll', 'buy', 'drop', 'agree', 'refuse', 'cancel', 'end']) }).strict(),
+  z.object({ type: z.literal('bail'), how: z.enum(['pay', 'card']) }).strict(),
+  z.object({ type: z.literal('go'), steps: z.number().int().min(0).max(3) }).strict(),
+  z.object({ type: z.enum(['build', 'sell', 'loan', 'repay']), tile }).strict(),
+  z.object({ type: z.literal('offer'), to: seatNumber, give: side, take: side }).strict(),
+  z.object({ type: z.literal('quit'), why: z.enum(['quit', 'idle']).optional() }).strict(),
 ]);
 /** Cada juego sólo entiende sus propias jugadas. */
 const SHAPES: Record<BoardGame, (move: object) => boolean> = {
   chess: (move) => 'from' in move, checkers: (move) => 'path' in move, stars: (move) => 'path' in move, line: (move) => 'col' in move,
   domino: (move) => 'type' in move && ['tile', 'draw', 'pass'].includes(String(move.type)), cards: (move) => 'type' in move && ['card', 'draw', 'keep', 'vita', 'catch'].includes(String(move.type)),
-  blackjack: (move) => 'type' in move && ['bet', 'hit', 'stand', 'double', 'split', 'insure', 'decline', 'leave'].includes(String(move.type)) && (move.type !== 'bet' || 'amount' in move),
+  blackjack: (move) => 'type' in move && ['bet', 'hit', 'stand', 'double', 'split', 'insure', 'decline', 'leave', 'ask', 'lend', 'deny'].includes(String(move.type)) && (move.type !== 'bet' || 'amount' in move),
   poker: (move) => 'type' in move && ['fold', 'check', 'call', 'raise', 'leave'].includes(String(move.type)) && (move.type !== 'raise' || 'amount' in move),
+  city: (move) => 'type' in move && ['roll', 'buy', 'pass', 'drop', 'agree', 'refuse', 'cancel', 'end', 'bail', 'bid', 'go', 'build', 'sell', 'loan', 'repay', 'offer', 'quit'].includes(String(move.type)),
 };
 const fitsGame = (game: BoardGame, move: unknown): AnyMove => { if (!SHAPES[game](move as object)) throw gone('GAME_MOVE', 'Esa jugada no se puede hacer.', 400); return move as AnyMove; };
 
 export const soloSchema = z.object({ game: z.enum(GAME_IDS as [GameId, ...GameId[]]), level: skill, seats: z.number().int().min(1).max(7).default(1), goal, daily: today.nullable().default(null), language: z.enum(['es', 'en']).default('es') })
-  .refine(({ game, seats, daily }) => isBoardGame(game) ? seats >= SEATS[game].min && seats <= SEATS[game].max && !daily : seats === 1);
+  .refine(({ game, seats, daily }) => isBoardGame(game) ? seats >= SEATS[game].min && seats <= SEATS[game].max && !daily : seats === 1).refine(goalFits);
 export const matchSchema = z.object({ id, game: z.enum(BOARD_GAMES), people: z.array(id).max(6), bots: z.number().int().min(0).max(6).default(0), level: skill.default(2), goal, stake: z.union([z.literal(0), z.literal(STAKES[0]), z.literal(STAKES[1]), z.literal(STAKES[2]), z.literal(STAKES[3])]).default(0) })
   // Con fichas se puede jugar sin amistades: blackjack contra la casa y póker contra los bots.
   // En los demás juegos se apuesta sólo entre personas: ningún bot ocupa un lugar cuando hay bote.
-  .refine(({ game, people, bots, stake }) => { const seats = 1 + people.length + bots; return seats <= SEATS[game].max && seats >= SEATS[game].min && (isTableGame(game) ? game === 'poker' || !bots : people.length > 0 && !(stake && bots)); });
+  .refine(({ game, people, bots, stake }) => { const seats = 1 + people.length + bots; return seats <= SEATS[game].max && seats >= SEATS[game].min && (isTableGame(game) ? game === 'poker' || !bots : people.length > 0 && !(stake && bots)); })
+  // VITACITY abre sus propias salas.
+  .refine(({ game }) => game !== 'city').refine(goalFits);
+const token = z.enum(CITY_TOKENS);
+const rounds = z.union([z.literal(12), z.literal(24)]);
+export const roomSchema = z.object({ id, goal: rounds, people: z.array(id).max(3).default([]).transform((people) => [...new Set(people)]), bots: z.array(skill).max(3).default([]), look: token }).strict().refine(({ people, bots }) => 1 + people.length + bots.length <= SEATS.city.max);
+export const roomChange = z.object({ look: token, ready: z.boolean(), goal: rounds, bots: z.array(skill).max(3), invite: id, remove: z.number().int().min(0).max(200) }).partial().strict().refine((change) => Object.keys(change).length === 1);
+export const roomCode = z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/);
+/** Sin letras ni números que se confundan al dictarlos. */
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => Array.from({ length: 6 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
 
 /** Lo que sale al teléfono: sin semilla y sólo con la mano propia. */
 function shown({ seed: _seed, state, ...match }: StoredMatch): GameMatch {
@@ -49,9 +76,14 @@ const read = (user: string, match: string) => callSocial<StoredMatch>('game_matc
 const humans = ({ seats }: GameMatch) => seats.flatMap(({ person }) => person ? [person.id] : []);
 
 /** Puntos de un lugar y cuántas fichas se lleva: las suyas en las mesas, o su parte del bote en los demás juegos. */
-const scoreOf = (match: StoredMatch, state: AnyState, outcome: GameOutcome, seat: number, end?: GameEnd) => ({ seat, outcome, points: gamePoints(match.game, outcome, { rivals: Math.max(1, match.seats.length - 1) }), ...(isTableGame(match.game) ? { chips: Math.floor((state as TableState).stacks[seat]) } : match.stake && end ? { chips: potShares(match.stake, match.seats, end)[seat] ?? 0 } : {}) });
+const scoreOf = (match: StoredMatch, state: AnyState, outcome: GameOutcome, seat: number, end?: GameEnd) => ({ seat, outcome, points: gamePoints(match.game, outcome, { rivals: Math.max(1, match.seats.length - 1) }), ...(isTableGame(match.game) ? { chips: Math.floor((state as TableState).stacks[seat]) } : match.stake && end ? { chips: potShares(match.stake, match.seats, end)[seat] ?? 0 } : {}), ...(match.game === 'city' ? { city: cityKeep(state as CityState, seat) } : {}) });
 /** Si a las personas se les acabaron las fichas, los bots no siguen jugando solos. */
 function allBroke(match: StoredMatch, state: AnyState): GameEnd | null {
+  if (match.game === 'city') {
+    const { out } = state as CityState;
+    const here = match.seats.filter(({ person, status }) => person && status === 'joined');
+    return here.length && here.every(({ seat }) => out[seat]) ? { winners: [], reason: 'broke', results: out.map((why) => why ? 'loss' : 'draw') } : null;
+  }
   if (match.game !== 'poker') return null;
   const people = match.seats.filter(({ person, status }) => person && status === 'joined');
   return people.length && people.every(({ seat }) => { const end = endFor(match.game, state, seat); return end?.reason === 'broke'; }) ? endFor(match.game, state, people[0].seat) : null;
@@ -75,28 +107,31 @@ async function letBotsPlay(user: string, match: StoredMatch): Promise<StoredMatc
   const seat = match.seats.find((item) => item.seat === match.turn);
   if (!seat?.bot) return match;
   const closed = 'closed' in match.state && match.state.closed;
-  if (Date.now() - Date.parse(match.turnAt) < (closed ? match.game === 'poker' ? SHOWDOWN_MS : CLOSE_MS : PAUSE_MS)) return match;
+  if (Date.now() - Date.parse(match.turnAt) < (match.game === 'city' ? cityBeat(match.state as CityState) + PAUSE_MS : closed ? match.game === 'poker' ? SHOWDOWN_MS : CLOSE_MS : PAUSE_MS)) return match;
   const [who, move] = botAct(match.game, match.state, seat.bot, Math.random);
   const next = engineOf(match.game).play(match.state, who, move);
   if (!next) return match;
-  await save(match, next);
+  await save(match, noteTurn(match.game, match.state, next, who, false));
   return read(user, match.id);
 }
 async function deal(user: string, match: StoredMatch): Promise<void> {
   const seats = match.seats.filter(({ status }) => status === 'joined').length;
   if (seats < SEATS[match.game].min) throw gone('GAME_PEOPLE', 'Falta que alguien acepte la invitación.');
+  if (match.game === 'city' && match.seats.some(({ person, status, ready, seat }) => person && status === 'joined' && !ready && seat !== match.mine)) throw gone('GAME_READY', 'Falta que alguien toque «Estoy listo».');
   const engine = engineOf(match.game);
   const state = engine.start(seats, match.seed, match.goal, match.stake || TRIAL_CHIPS);
   if (await callSocial<boolean>('game_match_deal', { p_id: match.id, p_seats: seats, p_state: state, p_turn: engine.turn(state) })) await pushPending(humans(match).filter((person) => person !== user));
 }
 
-/** Se levanta con sus fichas. Lo que ya había apostado en esa mano se queda en la mesa. */
-async function leaveTable(user: string, first: StoredMatch, seat: number): Promise<void> {
+/** Deja su lugar para siempre. En las mesas se lleva sus fichas y lo ya apostado se queda; en VITACITY sus ciudades quedan libres. */
+async function leaveTable(user: string, first: StoredMatch, seat: number, why: 'quit' | 'idle' = 'quit'): Promise<void> {
   let match = first;
   for (let turn = 0; turn < 3; turn += 1) {
     if (match.status !== 'playing' || !match.state || match.seats.find((item) => item.seat === seat)?.status !== 'joined') return;
     const engine = engineOf(match.game);
-    const state = engine.play(match.state, seat, { type: 'leave' });
+    // Quien ya quebró sólo deja de mirar.
+    const watching = match.game === 'city' && (match.state as CityState).out[seat] !== null;
+    const state = watching ? match.state : engine.play(match.state, seat, match.game === 'city' ? { type: 'quit', why } : { type: 'leave' });
     if (!state) throw gone('GAME_OVER', 'Esta partida ya terminó.');
     const rest = { ...match, seats: match.seats.map((item) => item.seat === seat ? { ...item, status: 'left' as const } : item) };
     const end = engine.end(state) ?? allBroke(rest, state);
@@ -106,6 +141,25 @@ async function leaveTable(user: string, first: StoredMatch, seat: number): Promi
     match = await read(user, match.id);
   }
   throw gone('GAME_BUSY', 'La partida cambió. Inténtalo de nuevo.');
+}
+/** Deja una partida en curso: por decisión propia o por no jugar. */
+async function leaveMatch(user: string, match: StoredMatch, seat: number, why: 'quit' | 'idle' = 'quit'): Promise<void> {
+  if (isTableGame(match.game) || match.game === 'city') { await leaveTable(user, match, seat, why); return; }
+  if (match.seats.length === 2) { if (!await save(match, match.state!, { winners: [1 - seat], reason: why === 'idle' ? 'timeout' : 'resigned' })) throw gone('GAME_BUSY', 'La partida cambió. Inténtalo de nuevo.'); return; }
+  await callSocial('game_match_drop', { p_id: match.id, p_seat: seat });
+  // Con bote no se sigue contra bots: si queda una sola persona, ganó.
+  for (let turn = 0; match.stake && turn < 3; turn += 1) {
+    const rest = await read(user, match.id);
+    const here = rest.seats.filter(({ person, status }) => person && status === 'joined');
+    if (rest.status !== 'playing' || !rest.state || here.length !== 1 || await save(rest, rest.state, { winners: [here[0].seat], reason: 'resigned' })) break;
+  }
+}
+/** Cómo iba una partida de VITACITY contra bots, para sus estadísticas. */
+function cityEnd(solo: GameSolo, moves: Array<[number, AnyMove]>): CityState {
+  const engine = engineOf('city');
+  let state = engine.start(solo.seats, solo.seed, solo.goal);
+  for (const [seat, move] of moves) { const next = engine.play(state, seat, move); if (!next) break; state = next; }
+  return state as CityState;
 }
 /** Las jugadas de una partida de ajedrez, hasta donde sean válidas. */
 function chessLog(moves: Array<[number, unknown]>): string[] {
@@ -172,10 +226,31 @@ export async function gameRoutes(app: FastifyInstance) {
       hints = body.hints;
       if (body.answer !== null) { if (body.answer !== puzzleAnswer(solo.game, solo.seed, solo.level, solo.language)) throw gone('GAME_WRONG', 'Todavía hay algo por corregir.'); outcome = 'win'; }
     }
+    if (solo.game === 'city' && 'moves' in body && body.seat < solo.seats) await callSocial('game_city_keep', { p_user: user, p_source: solo.id, p_outcome: outcome, p_city: { ...cityKeep(cityEnd(solo, body.moves.map(([seat, move]) => [seat, fitsGame('city', move)])), body.seat), surrendered: reason === 'resigned' || reason === 'left' } });
     if (keep && 'seat' in body) await callSocial('chess_keep', { p_user: user, p_id: solo.id, p_seat: body.seat, p_rival: null, p_level: solo.level, p_outcome: outcome, p_reason: reason, p_moves: keep });
     return callSocial<GameSolo>('game_solo_finish', { p_user: user, p_id: solo.id, p_outcome: outcome, p_points: gamePoints(solo.game, outcome, { level: 'helped' in body && body.helped ? 1 : solo.level, rivals: Math.max(1, solo.seats - 1), daily: Boolean(solo.daily), hints }), p_hints: hints });
   });
 
+  app.get('/v1/games/city/stats', async (request) => callSocial<CityStats>('game_city_stats', { p_user: await socialMember(request, 'game', 90) }));
+  app.post('/v1/games/rooms', async (request) => {
+    const user = await socialMember(request, 'game', 30);
+    const room = roomSchema.parse(request.body);
+    const made = await callSocial<GameMatch>('game_room_create', { p_user: user, p_id: room.id, p_code: newCode(), p_goal: room.goal, p_people: room.people.filter((person) => person !== user), p_bots: room.bots, p_look: room.look, p_seed: randomInt(1, 2 ** 31) });
+    if (room.people.length) await pushPending(room.people);
+    return withPhotos(made);
+  });
+  app.post('/v1/games/rooms/join', async (request) => {
+    const user = await socialMember(request, 'game-code', 20);
+    const { code } = z.object({ code: roomCode }).parse(request.body);
+    return withPhotos(await callSocial<GameMatch>('game_room_join', { p_user: user, p_code: code }));
+  });
+  app.post('/v1/games/matches/:id/room', async (request) => {
+    const user = await socialMember(request, 'game', 60);
+    const change = roomChange.parse(request.body);
+    const room = await callSocial<GameMatch>('game_room_change', { p_user: user, p_id: param(request), p_change: change });
+    if (change.invite) await pushPending([change.invite]);
+    return withPhotos(room);
+  });
   app.post('/v1/games/matches', async (request) => {
     const user = await socialMember(request, 'game', 30);
     const match = matchSchema.parse(request.body);
@@ -194,7 +269,7 @@ export async function gameRoutes(app: FastifyInstance) {
     const { accept } = z.object({ accept: z.boolean() }).parse(request.body);
     const answered = await callSocial<GameMatch>('game_match_answer', { p_user: user, p_id: param(request), p_accept: accept });
     // Empieza sola en cuanto todas las personas invitadas contestan.
-    if (answered.status === 'waiting' && !answered.seats.some(({ status }) => status === 'invited')) await deal(user, await read(user, answered.id));
+    if (answered.game !== 'city' && answered.status === 'waiting' && !answered.seats.some(({ status }) => status === 'invited')) await deal(user, await read(user, answered.id));
     return accept ? withPhotos(shown(await read(user, answered.id))) : withPhotos(answered);
   });
   app.post('/v1/games/matches/:id/start', async (request) => {
@@ -207,7 +282,7 @@ export async function gameRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'game-check', 240);
     const raw = z.object({ move: moveSchema }).parse(request.body).move;
     // Levantarse paga las fichas: tiene su propia puerta.
-    if ('type' in raw && raw.type === 'leave') throw gone('GAME_MOVE', 'Esa jugada no se puede hacer.', 400);
+    if ('type' in raw && (raw.type === 'leave' || raw.type === 'quit')) throw gone('GAME_MOVE', 'Esa jugada no se puede hacer.', 400);
     // Si alguien más se adelantó, se intenta una vez sobre la posición nueva.
     for (let turn = 0; turn < 3; turn += 1) {
       const match = await read(user, param(request));
@@ -215,7 +290,7 @@ export async function gameRoutes(app: FastifyInstance) {
       if (match.status !== 'playing' || !match.state || mine?.status !== 'joined') throw gone('GAME_OVER', 'Esta partida ya terminó.');
       const next = engineOf(match.game).play(match.state, mine.seat, fitsGame(match.game, raw));
       if (!next) throw gone('GAME_MOVE', 'Esa jugada no se puede hacer.');
-      if (await save(match, next)) return withPhotos(shown(await read(user, match.id)));
+      if (await save(match, noteTurn(match.game, match.state, next, mine.seat, false))) return withPhotos(shown(await read(user, match.id)));
     }
     throw gone('GAME_BUSY', 'Alguien jugó al mismo tiempo. Inténtalo de nuevo.');
   });
@@ -224,38 +299,32 @@ export async function gameRoutes(app: FastifyInstance) {
     const match = await read(user, param(request));
     const { mine } = match;
     if (match.status === 'waiting') await callSocial('game_match_answer', { p_user: user, p_id: match.id, p_accept: false });
-    else if (match.status === 'playing' && match.state && mine !== null && isTableGame(match.game)) await leaveTable(user, match, mine);
-    else if (match.status === 'playing' && match.state && mine !== null) {
-      if (match.seats.length === 2) { if (!await save(match, match.state, { winners: [1 - mine], reason: 'resigned' })) throw gone('GAME_BUSY', 'La partida cambió. Inténtalo de nuevo.'); }
-      else {
-        await callSocial('game_match_drop', { p_id: match.id, p_seat: mine });
-        // Con bote no se sigue contra bots: si queda una sola persona, ganó.
-        for (let turn = 0; match.stake && turn < 3; turn += 1) {
-          const rest = await read(user, match.id);
-          const here = rest.seats.filter(({ person, status }) => person && status === 'joined');
-          if (rest.status !== 'playing' || !rest.state || here.length !== 1 || await save(rest, rest.state, { winners: [here[0].seat], reason: 'resigned' })) break;
-        }
-      }
-    }
+    else if (match.status === 'playing' && match.state && mine !== null) await leaveMatch(user, match, mine);
     return { left: true };
   });
-  /** Cuando a alguien se le olvida: en una mesa un bot juega ese turno; en los tableros de dos, después de dos días se gana. */
+  /** Se acabó el tiempo de alguien: en los juegos en vivo se juega en automático; en los de turnos, después de dos días se gana. */
   app.post('/v1/games/matches/:id/nudge', async (request) => {
     const user = await socialMember(request, 'game', 60);
     const match = await read(user, param(request));
     const seat = match.seats.find((item) => item.seat === match.turn);
     const waited = Date.now() - Date.parse(match.turnAt);
-    if (match.status !== 'playing' || !match.state || !seat || seat.bot || match.turn === match.mine || match.mine === null) throw gone('GAME_MOVE', 'No hace falta: la partida sigue.');
-    const quick = isTableGame(match.game) || match.game === 'cards';
-    if (match.seats.length === 2 && !quick) {
+    if (match.status !== 'playing' || !match.state || !seat || seat.bot || match.mine === null || (match.turn === match.mine && !isTimed(match.game))) throw gone('GAME_MOVE', 'No hace falta: la partida sigue.');
+    if (!isTimed(match.game)) {
       if (waited < CLAIM_HOURS * 3_600_000) throw gone('GAME_SOON', 'Dale más tiempo para jugar.');
       await save(match, match.state, { winners: [match.mine], reason: 'timeout' });
     } else {
-      // En las mesas de cartas hay un minuto por turno, y menos si la persona ya no está. En dominó sólo se cubre a quien se fue.
-      const absent = seat.idle >= ASSIST_SECONDS;
-      if (quick ? waited < (absent ? ABSENT_SECONDS : ASSIST_SECONDS) * 1_000 : waited < ASSIST_SECONDS * 1_000 || !absent) throw gone('GAME_SOON', 'Dale más tiempo para jugar.');
+      // Con una sola persona en la mesa nadie espera: no hay reloj.
+      if (match.seats.filter(({ person, status }) => person && status === 'joined').length < 2) throw gone('GAME_MOVE', 'No hace falta: la partida sigue.');
+      // A quien ya no está se le espera menos.
+      const allowed = Math.min(turnSeconds(match.game, match.state), seat.idle >= ASSIST_SECONDS ? ABSENT_SECONDS + (match.game === 'city' ? cityBeat(match.state as CityState) / 1_000 : 0) : Infinity);
+      if (waited < allowed * 1_000) throw gone('GAME_SOON', 'Dale más tiempo para jugar.');
       const next = engineOf(match.game).play(match.state, match.turn, idleMove(match.game, match.state) ?? engineOf(match.game).bot(match.state, 2, Math.random));
-      if (next) await save(match, next);
+      if (next) {
+        const noted = noteTurn(match.game, match.state, next, match.turn, true);
+        // A la tercera seguida sale de la partida. Si la jugada ya terminó el juego, vale ese resultado.
+        if (idleTimes(noted, match.turn) >= IDLE_LIMIT && !engineOf(match.game).end(next)) await leaveMatch(user, match, match.turn, 'idle');
+        else await save(match, noted);
+      }
     }
     return withPhotos(shown(await read(user, match.id)));
   });

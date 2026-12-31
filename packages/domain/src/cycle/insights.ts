@@ -48,7 +48,7 @@ export function cycleCoachLines(records: CycleRecords, today: string): string[] 
   if (coach.status && !pregnancy) {
     const view = buildCycle(records, today);
     const next = view.forecasts[0];
-    lines.push(`Salud femenina (autorizado): modalidad «${CYCLE_MODES[settings.mode === 'pregnancy' ? 'cycle' : settings.mode].name}».${view.day ? ` Día ${view.day} del ciclo.` : ''}${phaseOn(view, today) === 'period' ? ' Hoy está en su periodo.' : ''}${next && !view.late ? ` Próximo periodo estimado entre ${next.from} y ${next.to}; es una estimación, no un dato.` : ''}`);
+    lines.push(`Salud femenina (autorizado): modalidad «${CYCLE_MODES[settings.mode === 'pregnancy' ? 'cycle' : settings.mode].name}».${view.day ? ` Día ${view.day} del ciclo.` : ''}${phaseOn(view, today) === 'period' ? ' Hoy está en su periodo.' : ''}${next && !view.late && !view.assumed ? ` Próximo periodo estimado entre ${next.from} y ${next.to}; es una estimación, no un dato.` : ''}`);
   }
   if (coach.symptoms) {
     const top = topMarks(records, shiftDay(today, -13), today, (mark) => !mark.startsWith('own:') && isSymptom(mark) && !['dryness', 'urinary'].includes(mark) && !['pregnancy', 'recovery'].includes(categoryOf(mark)!)).slice(0, 5);

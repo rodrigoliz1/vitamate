@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { buildCycle, cycleCoachLines, defaultSettings, editedByHand, healthWrites, isAdult, mergeHealth, planCycleNotices, shiftDay, type CycleDay, type CycleMode, type CycleRecords, type CycleSettings, type CycleView, type RecordKind } from '@vitamate/domain';
+import { ageOnDate, buildCycle, cycleCoachLines, defaultSettings, editedByHand, healthWrites, isAdult, mergeHealth, planCycleNotices, shiftDay, type CycleDay, type CycleMode, type CycleRecords, type CycleSettings, type CycleView, type RecordKind } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { cycleDisk } from '../cycle/disk';
 import { CycleHealth, healthSupported } from '../cycle/health';
@@ -51,7 +51,11 @@ export function useCycle(snapshot: VitamateSnapshot, userId: string | null, read
   }, [userId, ready]);
   useEffect(() => { if (!userId) { void last.current?.forget(); last.current = null; } }, [userId]);
   const state = useSyncExternalStore(store?.subscribe ?? nothing, store?.getState ?? (() => EMPTY));
-  const { records, loaded } = state;
+  const { loaded } = state;
+  const born = snapshot.profile?.dateOfBirth;
+  // La edad sólo se usa aquí, en el teléfono, para el punto de partida: no se guarda con los registros.
+  const age = useMemo(() => born ? ageOnDate(born, new Date(`${today}T12:00:00`)) || null : null, [born, today]);
+  const records = useMemo<CycleRecords>(() => ({ ...state.records, age }), [state.records, age]);
   const { settings } = records;
   const view = useMemo(() => buildCycle(records, today), [records, today]);
   const latest = useRef({ records, today, adult }); latest.current = { records, today, adult };

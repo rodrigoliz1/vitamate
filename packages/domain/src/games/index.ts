@@ -1,5 +1,6 @@
-import { blackjack, chipsEnd, type BlackjackMove, type BlackjackState } from './blackjack.js';
+import { blackjack, blackjackHold, chipsEnd, type BlackjackMove, type BlackjackState } from './blackjack.js';
 import { poker, pokerOptions, type PokerMove, type PokerState } from './poker.js';
+import { city, cityIdle, worthOf, type CityMove, type CityState } from './city/engine.js';
 import { cards, type CardsMove, type CardsState } from './cards.js';
 import { checkers, type CheckersMove, type CheckersState } from './checkers.js';
 import { chess, type ChessMove, type ChessState } from './chess.js';
@@ -24,16 +25,21 @@ export * from './cards.js';
 export * from './deck.js';
 export * from './blackjack.js';
 export * from './poker.js';
+export { CITY_RULES, CITY_VERSION, CITY_MODES, CITY_TOKENS, TOKEN_NAMES, START, FREE_STOP, JAIL, TRAVEL, seatTokens, type CityCard, type CityRounds, type CityRules, type CityTile, type CityToken, type Deck as CityDeck, type District, type Tile as BoardTile } from './city/rules.js';
+export * from './city/engine.js';
+export { cityRanking } from './city/bot.js';
 export * from './sudoku.js';
 export * from './crossword.js';
 export * from './rewards.js';
 export * from './show.js';
+export * from './city/show.js';
+export * from './clock.js';
 
-export interface GameStates { chess: ChessState; checkers: CheckersState; stars: StarsState; line: LineState; domino: DominoState; cards: CardsState; blackjack: BlackjackState; poker: PokerState }
-export interface GameMoves { chess: ChessMove; checkers: CheckersMove; stars: StarsMove; line: LineMove; domino: DominoMove; cards: CardsMove; blackjack: BlackjackMove; poker: PokerMove }
+export interface GameStates { chess: ChessState; checkers: CheckersState; stars: StarsState; line: LineState; domino: DominoState; cards: CardsState; blackjack: BlackjackState; poker: PokerState; city: CityState }
+export interface GameMoves { chess: ChessMove; checkers: CheckersMove; stars: StarsMove; line: LineMove; domino: DominoMove; cards: CardsMove; blackjack: BlackjackMove; poker: PokerMove; city: CityMove }
 export type AnyState = GameStates[BoardGame];
 export type AnyMove = GameMoves[BoardGame];
-const ENGINES: { [K in BoardGame]: Engine<GameStates[K], GameMoves[K]> } = { chess, checkers, stars, line, domino, cards, blackjack, poker };
+const ENGINES: { [K in BoardGame]: Engine<GameStates[K], GameMoves[K]> } = { chess, checkers, stars, line, domino, cards, blackjack, poker, city };
 /** El motor de un juego. Quien lo pide ya sabe con qué estado trabaja. */
 export const engineOf = (game: BoardGame): Engine<AnyState, AnyMove> => ENGINES[game] as unknown as Engine<AnyState, AnyMove>;
 export const isBoardGame = (game: GameId): game is BoardGame => (BOARD_GAMES as readonly string[]).includes(game);
@@ -43,6 +49,8 @@ export type TableState = BlackjackState | PokerState;
 const FAIR_HANDS = 3;
 /** Cómo le fue a quien se levanta de una mesa con fichas antes de que termine. Nulo si sigue sentado. */
 export function leftEnd(game: BoardGame, state: AnyState, seat: number): GameEnd | null {
+  // En VITACITY quien se sale pierde; quien quiebra también, aunque los demás sigan.
+  if (game === 'city') { const now = state as CityState; return now.out[seat] ? { winners: [], reason: now.out[seat] === 'broke' ? 'broke' : 'left', scores: now.cash.map((_, index) => now.out[index] ? 0 : worthOf(now, index)), results: now.cash.map((_, index) => index === seat ? 'loss' : 'draw') } : null; }
   if (!isTableGame(game)) return null;
   const { stacks, buyin, left, round } = state as TableState;
   if (!left[seat]) return null;
@@ -68,7 +76,8 @@ export function replay({ game, seats, seed, goal, moves, seat = 0 }: Replay): Ga
 
 /** Lo que se hace por alguien que no contesta en una mesa con fichas: nunca apuesta por esa persona. */
 export function idleMove(game: BoardGame, state: AnyState): AnyMove | null {
-  if (game === 'blackjack') { const { phase } = state as BlackjackState; return phase === 'bet' ? { type: 'bet', amount: 0 } : phase === 'insurance' ? { type: 'decline' } : { type: 'stand' }; }
+  if (game === 'blackjack') { const hold = blackjackHold(state as BlackjackState); if (hold) return { type: 'deny', to: hold.from }; const { phase } = state as BlackjackState; return phase === 'bet' ? { type: 'bet', amount: 0 } : phase === 'insurance' ? { type: 'decline' } : { type: 'stand' }; }
+  if (game === 'city') return cityIdle(state as CityState);
   return game === 'poker' ? { type: pokerOptions(state as PokerState).canCheck ? 'check' : 'fold' } : null;
 }
 
@@ -83,8 +92,12 @@ export function botAct(game: BoardGame, state: AnyState, level: Skill, random: (
 
 /** Una partida contra bots o un pasatiempo, como los guarda el servidor. */
 export interface GameSolo { id: string; game: GameId; level: Skill; seats: number; goal: number; seed: number; language: 'es' | 'en'; daily: string | null; startedAt: string; /** Segundos desde que se abrió, según el servidor. */ elapsed: number; outcome: GameOutcome | null; seconds: number | null; points: number; hints: number }
-export interface MatchSeat { seat: number; person: SocialPerson | null; bot: Skill | null; status: 'invited' | 'joined' | 'left'; points: number | null; here: boolean; /** Segundos sin asomarse. */ idle: number }
-export interface GameMatch { id: string; game: BoardGame; goal: number; status: 'waiting' | 'playing' | 'done' | 'cancelled'; version: number; turn: number; turnAt: string; createdAt: string; endedAt: string | null; result: GameEnd | null; /** VITACOINS que puso cada quien; cero es de prueba. */ stake?: number; hosting: boolean; mine: number | null; seats: MatchSeat[]; state?: AnyState | null }
+export interface MatchSeat { seat: number; person: SocialPerson | null; bot: Skill | null; status: 'invited' | 'joined' | 'left'; points: number | null; /** Ficha elegida y si ya está listo, en las salas de VITACITY. */ look?: string | null; ready?: boolean; here: boolean; /** Segundos sin asomarse. */ idle: number }
+export interface GameMatch { id: string; game: BoardGame; goal: number; status: 'waiting' | 'playing' | 'done' | 'cancelled'; version: number; turn: number; turnAt: string; createdAt: string; endedAt: string | null; result: GameEnd | null; /** VITACOINS que puso cada quien; cero es de prueba. */ stake?: number; /** Para entrar a la sala mientras no empieza. */ code?: string | null; hosting: boolean; mine: number | null; seats: MatchSeat[]; state?: AnyState | null }
+/** Cómo le ha ido a alguien en VITACITY. */
+export interface CityStats { played: number; won: number; surrendered: number; completed: number; express: number; classic: number; bought: number; worth: number; trades: number; pots: number; recent: Array<{ at: string; rounds: number; seats: number; outcome: GameOutcome; surrendered: boolean; worth: number }> }
+export interface CityKeep { rounds: number; seats: number; surrendered: boolean; bought: number; worth: number; trades: number; pots: number }
+export const cityKeep = (state: CityState, seat: number): CityKeep => ({ rounds: state.goal, seats: state.cash.length, surrendered: state.out[seat] === 'quit' || state.out[seat] === 'idle', ...state.tally[seat] });
 export interface BoardRow { person: SocialPerson; points: number; wins: number; played: number; me: boolean }
 export interface DailyRow { person: SocialPerson; seconds: number; hints: number; points: number; me: boolean }
 export interface GameHome { stats: GameStats; matches: GameMatch[] }

@@ -153,7 +153,7 @@ export interface KickCount { id: string; at: string; minutes: number; count: num
 /** Un ciclo que la persona decidió sacar de sus promedios (o volver a incluir). */
 export interface CycleFix { start: string; excluded: boolean }
 
-export interface CycleRecords { settings: CycleSettings | null; days: Map<string, CycleDay>; stages: CycleStage[]; pregnancies: Pregnancy[]; events: CycleEvent[]; kicks: KickCount[]; fixes: CycleFix[] }
+export interface CycleRecords { settings: CycleSettings | null; days: Map<string, CycleDay>; stages: CycleStage[]; pregnancies: Pregnancy[]; events: CycleEvent[]; kicks: KickCount[]; fixes: CycleFix[]; /** Edad según su perfil. Sólo afina el punto de partida mientras hay pocos ciclos. */ age?: number | null }
 export type RecordKind = 'settings' | 'day' | 'stage' | 'pregnancy' | 'event' | 'kick' | 'fix';
 export const RECORD_KINDS: RecordKind[] = ['settings', 'day', 'stage', 'pregnancy', 'event', 'kick', 'fix'];
 export interface CycleRecord { kind: RecordKind; key: string; at: string; /** Nulo: se borró. */ value: unknown }
