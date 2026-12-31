@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation, useParams } from 'react-router-dom';
-import { arrowUndoOutline, bulbOutline, ellipsisHorizontal, flagOutline, helpCircleOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
+import { arrowUndoOutline, bulbOutline, closeOutline, phoneLandscapeOutline, ellipsisHorizontal, flagOutline, helpCircleOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
 import { CLAIM_HOURS, GAME_IDS, GAME_NAMES, ASSIST_SECONDS, chess, isGood, type ChessMove, type GradedMove, SKILL_NAMES, captured, endFor, engineOf, isBoardGame, isTableGame, outcomeOf, localDateKey, t, type AnyMove, type AnyState, type BoardGame, type CardsState, type ChessState, type CheckersState, type DominoState, type LineState, type BlackjackState, type PokerClosed, type PokerState, type TableState, type GameEnd, type GameId, type GameMatch, type GameSolo, type GameStats, type StarsState } from '@vitamate/domain';
 import { useBack } from '../services/useBack';
 import { gamesApi } from '../services/games';
@@ -11,6 +11,8 @@ import { Avatar, SheetFrame } from '../social/ui';
 import { LoadError, NavBar, Skeleton, useToast } from '../social/page';
 import { useRemote } from '../social/data';
 import { useHiddenTabs } from '../social/useHiddenTabs';
+import { canTurn, turnGame } from '../services/gameScreen';
+import { useGameLock } from './useGameLock';
 import { ChessPiece, GameCover } from './art';
 import { ChessBoard, CheckersBoard, LineBoard, StarsBoard } from './play-boards';
 import { BOT_NAMES } from './BotFace';
@@ -27,16 +29,26 @@ import { Coin } from '../components/CoinChip';
 import { syncCoins } from '../services/coins';
 import { CardsTable, DominoTable, Face, RoundEnd, type Player } from './tables';
 import './games.css';
+import './mesa.css';
 
 function Rules({ game, open, onClose }: { game: GameId; open: boolean; onClose(): void }) {
   return <IonModal isOpen={open} onDidDismiss={onClose}>{open && <SheetFrame title={t`Cómo se juega ${GAME_NAMES[game]}`} onClose={onClose}><ol className="game-rules">{RULES[game].map((rule) => <li key={rule}>{rule}</li>)}</ol></SheetFrame>}</IonModal>;
 }
 /** Botones de arriba: sonido, reglas y rendirse. */
+/** Mesas que se juegan igual de bien de pie o acostado. */
+const TURNS: readonly GameId[] = ['cards', 'blackjack', 'poker'];
+/** Durante la partida la barra no tiene «Volver»: se sale sólo con este botón. */
+function GameBar({ title, onExit, children }: { title: React.ReactNode; onExit(): void; children: React.ReactNode }) {
+  return <header className="nav-bar game-bar"><button type="button" className="game-exit" onClick={onExit}><IonIcon icon={closeOutline} aria-hidden="true" />Salir</button><div className="nav-title">{title}</div><div className="nav-actions">{children}</div></header>;
+}
+function ExitAlert({ open, message, onStay, onExit }: { open: boolean; message: string; onStay(): void; onExit(): void }) {
+  return <IonAlert isOpen={open} header="¿Salir del juego?" message={message} buttons={[{ text: 'Seguir jugando', role: 'cancel' }, { text: 'Salir', handler: onExit }]} onDidDismiss={onStay} />;
+}
 function Tools({ game, onQuit, quit }: { game: GameId; onQuit?: () => void; quit: string }) {
   const [rules, setRules] = useState(false);
   const [on, setOn] = useState(soundOn);
   const [open, setOpen] = useState(false);
-  return <><button type="button" className="nav-icon" aria-label="Opciones del juego" aria-expanded={open} onClick={() => setOpen(!open)}><IonIcon icon={ellipsisHorizontal} /></button>
+  return <>{canTurn && TURNS.includes(game) && <button type="button" className="nav-icon" aria-label="Girar la pantalla" onClick={turnGame}><IonIcon icon={phoneLandscapeOutline} /></button>}<button type="button" className="nav-icon" aria-label="Opciones del juego" aria-expanded={open} onClick={() => setOpen(!open)}><IonIcon icon={ellipsisHorizontal} /></button>
     {open && <div className="game-menu" role="menu" onClick={() => setOpen(false)}><button type="button" role="menuitem" onClick={() => setRules(true)}><IonIcon icon={helpCircleOutline} />Cómo se juega</button><button type="button" role="menuitem" onClick={() => { setSound(!on); setOn(!on); }}><IonIcon icon={on ? volumeHighOutline : volumeMuteOutline} />{on ? 'Quitar sonido' : 'Poner sonido'}</button>{onQuit && <button type="button" role="menuitem" className="is-danger" onClick={onQuit}><IonIcon icon={flagOutline} />{quit}</button>}</div>}
     <Rules game={game} open={rules} onClose={() => setRules(false)} /></>;
 }
@@ -157,6 +169,8 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
   const [quitting, setQuitting] = useState(false);
   const [toast, say] = useSay();
   const [closing, skip] = useClosing(game, state);
+  const lock = useGameLock(!finished, TURNS.includes(game), FITTED.includes(game));
+  const leave = () => { lock.free(); onBack(); };
   // En las mesas con fichas no se dibuja nada que no se vería sentado ahí: ni la carta tapada de la casa ni las de los bots.
   const seen = useMemo(() => isTableGame(game) ? engine.view(state, seat) : state, [engine, game, state, seat]);
   const players: Player[] = Array.from({ length: solo.seats }, (_, index) => ({ seat: index, name: index === seat ? 'Tú' : BOT_NAMES[(index - seat + solo.seats) % solo.seats - 1] ?? BOT_NAMES[0], person: index === seat && me ? { ...me, username: '' } : null, bot: index !== seat, here: true }));
@@ -203,11 +217,12 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     return () => { gone = true; };
   }, [state, turn, seat, closing, finished, game, solo.level, play]);
   return <IonPage className={`app-page game-screen is-${game}`}><IonContent fullscreen scrollY={!FITTED.includes(game)}><main className="page-shell game-page is-playing">
-    <NavBar back={`/juegos/${game}`} title={<h1>{GAME_NAMES[game]}<small>{game === 'blackjack' ? 'Mesa de prueba' : SKILL_NAMES[solo.level]}{save.coach ? ' · Con maestro' : ''}{save.local ? ' · Sin conexión, no cuenta' : ''}</small></h1>}><Tools game={game} quit={isTableGame(game) ? 'Levantarme de la mesa' : 'Rendirme'} onQuit={finished ? undefined : () => setQuitting(true)} /></NavBar>
+    <GameBar onExit={finished ? leave : lock.ask} title={<h1>{GAME_NAMES[game]}<small>{game === 'blackjack' ? 'Mesa de prueba' : SKILL_NAMES[solo.level]}{save.coach ? ' · Con maestro' : ''}{save.local ? ' · Sin conexión, no cuenta' : ''}</small></h1>}><Tools game={game} quit={isTableGame(game) ? 'Levantarme de la mesa' : 'Rendirme'} onQuit={finished ? undefined : () => setQuitting(true)} /></GameBar>
     <Table game={game} state={seen} seat={seat} active={turn === seat && !finished && !closing} players={players} closing={closing} onSkip={skip} onMove={(move) => play(seat, move)} />
     {save.coach && game === 'chess' && <Tutor state={state as ChessState} seat={seat} moves={moves.current} over={Boolean(finished) || turn < 0} onBack={undo} />}
     {closing && game !== 'poker' && <RoundEnd closed={closing as RoundClose} scores={(state as DominoState).scores} goal={solo.goal} players={players} seat={seat} />}
   </main></IonContent>
+    <ExitAlert open={lock.asking} message="Tu partida se guarda como va y la puedes continuar cuando quieras." onStay={lock.stay} onExit={leave} />
     <IonAlert isOpen={quitting} header={isTableGame(game) ? '¿Levantarte de la mesa?' : '¿Rendirte?'} message={isTableGame(game) ? 'Se cuenta cómo vas ahora. Lo que ya apostaste en esta mano se pierde.' : 'La partida cuenta como perdida.'} buttons={[{ text: 'Seguir jugando', role: 'cancel' }, { text: isTableGame(game) ? 'Levantarme' : 'Rendirme', role: 'destructive', handler: () => { if (isTableGame(game)) play(seat, { type: 'leave' }); else void finish(null); } }]} onDidDismiss={() => setQuitting(false)} />
     {finished && <ResultSheet game={game} {...finished} level={solo.level} before={before} onClose={onBack} onAgain={async () => onAgain(await openSolo(user, { game, level: solo.level, seats: solo.seats, goal: solo.goal, daily: null, language: solo.language }, DUELS.includes(game) ? 1 - seat : seat, save.coach))} onReview={game === 'chess' && !save.local && finished.points !== null && moves.current.length >= 6 ? () => { onBack(); router.push(`/ajedrez/partida/${solo.id}`); } : undefined} />}
     {toast}</IonPage>;
@@ -223,6 +238,8 @@ function PuzzleGame({ user, save, before, onAgain, onBack, onCounted }: SessionP
   const [toast, say] = useSay();
   const puzzle = useRef(save.puzzle);
   useEffect(() => { if (finished) return undefined; const timer = window.setInterval(() => setNow(Date.now()), 1_000); return () => window.clearInterval(timer); }, [finished]);
+  const lock = useGameLock(!finished, false);
+  const leave = () => { lock.free(); onBack(); };
   const seconds = finished?.solo?.seconds ?? Math.max(0, Math.floor((now - save.since) / 1_000));
   const finish = async (answer: string | null, hints: number) => {
     const outcome = answer ? 'win' : 'loss';
@@ -234,9 +251,10 @@ function PuzzleGame({ user, save, before, onAgain, onBack, onCounted }: SessionP
   };
   const Board = solo.game === 'sudoku' ? SudokuBoard : CrosswordBoard;
   return <IonPage className={`app-page game-screen is-${solo.game}`}><IonContent fullscreen><main className="page-shell game-page is-playing">
-    <NavBar back={`/juegos/${solo.game}`} title={<h1>{GAME_NAMES[solo.game]}<small>{solo.daily ? 'Reto del día' : SKILL_NAMES[solo.level]}{save.local ? ' · Sin conexión, no cuenta' : ''}</small></h1>}><span className="game-clock" role="timer">{clock(seconds)}</span><Tools game={solo.game} quit="Dejarlo así" onQuit={finished ? undefined : () => setQuitting(true)} /></NavBar>
+    <GameBar onExit={finished ? leave : lock.ask} title={<h1>{GAME_NAMES[solo.game]}<small>{solo.daily ? 'Reto del día' : SKILL_NAMES[solo.level]}{save.local ? ' · Sin conexión, no cuenta' : ''}</small></h1>}><span className="game-clock" role="timer">{clock(seconds)}</span><Tools game={solo.game} quit="Dejarlo así" onQuit={finished ? undefined : () => setQuitting(true)} /></GameBar>
     <Board solo={solo} saved={save.puzzle} locked={Boolean(finished)} onSave={(next) => { puzzle.current = next; writeSolo(user, { ...save, puzzle: next }); }} onSolved={(answer, hints) => { window.setTimeout(() => void finish(answer, hints), 500); }} />
   </main></IonContent>
+    <ExitAlert open={lock.asking} message="Lo que llevas se guarda, pero el reloj sigue corriendo." onStay={lock.stay} onExit={leave} />
     <IonAlert isOpen={quitting} header="¿Dejarlo así?" message={solo.daily ? 'El reto de hoy ya no se podrá terminar.' : 'Este juego se cierra sin sumar puntos.'} buttons={[{ text: 'Seguir', role: 'cancel' }, { text: 'Dejarlo', role: 'destructive', handler: () => { void finish(null, puzzle.current?.hints ?? 0); } }]} onDidDismiss={() => setQuitting(false)} />
     {finished && <ResultSheet game={solo.game} {...finished} level={solo.level} seconds={finished.solo?.seconds ?? undefined} daily={solo.daily ?? undefined} before={before} onClose={onBack} onAgain={solo.daily ? undefined : async () => onAgain(await openSolo(user, { game: solo.game, level: solo.level, seats: 1, goal: 0, daily: null, language: solo.language }, 0))} />}
     {toast}</IonPage>;
@@ -294,6 +312,8 @@ export function MatchPage({ social }: { social: SocialState }) {
   const ended = useRef(false);
   useEffect(() => { if (status !== 'done' || ended.current || !match) return undefined; ended.current = true; const outcome = match.result && match.mine !== null ? outcomeOf(match.result, match.mine) : 'loss'; const timer = window.setTimeout(() => { sound(outcome === 'loss' ? 'lose' : 'win'); setResult(true); void refresh(); if (match.stake) void syncCoins(true); }, endWait(match.game, match.state)); return () => window.clearTimeout(timer); }, [status, match, refresh]);
   const [closing, skip] = useClosing(match?.game ?? 'chess', match?.state ?? null);
+  const playing = status === 'playing' && Boolean(match?.state);
+  const lock = useGameLock(playing, Boolean(match?.state) && TURNS.includes(match!.game), Boolean(match) && FITTED.includes(match!.game));
   const send = async (action: () => Promise<GameMatch>) => { if (sending) return; setSending(true); try { accept(await action()); } catch (reason) { holding.current = false; say(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); shown.current = null; await load(); } finally { setSending(false); } };
   const move = (chosen: AnyMove) => {
     if (!match?.state || match.mine === null) return;
@@ -309,8 +329,10 @@ export function MatchPage({ social }: { social: SocialState }) {
   const waited = (Date.now() - Date.parse(match.turnAt)) / 1_000;
   const late = status === 'playing' && turnSeat && !turnSeat.bot && turnSeat.seat !== match.mine && (match.seats.length === 2 && !isTableGame(game) ? waited > CLAIM_HOURS * 3_600 : waited > ASSIST_SECONDS && turnSeat.idle > ASSIST_SECONDS);
   const host = match.seats[0]?.person;
+  const title = <h1>{GAME_NAMES[game]}<small>{match.stake ? t`Entrada: ${match.stake} VITACOINS` : isTableGame(game) ? 'Mesa de prueba' : 'Con amistades'}{match.goal && !isTableGame(game) ? t` · a ${match.goal} puntos` : ''}</small></h1>;
+  const tools = <Tools game={game} quit={status === 'waiting' ? 'Cancelar la invitación' : isTableGame(game) ? 'Levantarme de la mesa' : 'Dejar la partida'} onQuit={live && me?.status !== 'invited' ? () => setQuitting(true) : undefined} />;
   return <IonPage className={`app-page game-screen is-${game}`}><IonContent fullscreen scrollY={!match.state || !FITTED.includes(game)}><main className="page-shell game-page is-playing">
-    <NavBar back="/juegos" title={<h1>{GAME_NAMES[game]}<small>{match.stake ? t`Entrada: ${match.stake} VITACOINS` : isTableGame(game) ? 'Mesa de prueba' : 'Con amistades'}{match.goal && !isTableGame(game) ? t` · a ${match.goal} puntos` : ''}</small></h1>}><Tools game={game} quit={status === 'waiting' ? 'Cancelar la invitación' : isTableGame(game) ? 'Levantarme de la mesa' : 'Dejar la partida'} onQuit={live && me?.status !== 'invited' ? () => setQuitting(true) : undefined} /></NavBar>
+    {playing ? <GameBar onExit={lock.ask} title={title}>{tools}</GameBar> : <NavBar back="/juegos" title={title}>{tools}</NavBar>}
     {status === 'waiting' ? <section className="match-lobby"><GameCover game={game} />{match.stake ? <p className="result-coins"><Coin />{t`Entrada: ${match.stake} VITACOINS`}</p> : null}<h2>{me?.status === 'invited' ? t`${host?.name ?? ''} te invitó a jugar` : 'Esperando a que entren'}</h2>
       <ul>{match.seats.map((seat) => <li key={seat.seat}><Face player={players[match.seats.indexOf(seat)]} size={44} /><span><strong translate="no">{seat.seat === match.mine ? 'Tú' : players[match.seats.indexOf(seat)].name}</strong><small>{seat.bot ? 'Juega VITAMATE' : seat.status === 'joined' ? 'En la mesa' : seat.status === 'left' ? 'No puede' : 'Invitación enviada'}</small></span><i className={`is-${seat.status}`} /></li>)}</ul>
       {me?.status === 'invited' ? <div className="lobby-actions"><button type="button" className="pill-button" disabled={sending} onClick={() => { void gamesApi.answer(id, false).then(() => { void refresh(); goBack('/juegos'); }, (reason: Error) => say(reason.message)); }}>Ahora no</button><button type="button" className="pill-button is-primary" disabled={sending} onClick={() => void send(() => gamesApi.answer(id, true)).then(() => { if (match.stake) void syncCoins(true); })}>Jugar</button></div>
@@ -320,7 +342,8 @@ export function MatchPage({ social }: { social: SocialState }) {
         {late && <button type="button" className="match-late" disabled={sending} onClick={() => void send(() => gamesApi.nudge(id))}>{match.seats.length === 2 && !isTableGame(game) ? t`${turnSeat.person?.name ?? ''} dejó de jugar. Dar la partida por ganada` : isTableGame(game) ? t`${turnSeat.person?.name ?? ''} no responde. Seguir sin esperar` : t`${turnSeat.person?.name ?? ''} no responde. Que VITAMATE juegue su turno`}</button>}
         {closing && game !== 'poker' && <RoundEnd closed={closing as RoundClose} scores={(match.state as DominoState).scores} goal={match.goal} players={players} seat={match.mine ?? 0} />}</>}
   </main></IonContent>
-    <IonAlert isOpen={quitting} header={status === 'waiting' ? '¿Cancelar la invitación?' : isTableGame(game) ? '¿Levantarte de la mesa?' : '¿Dejar la partida?'} message={status === 'waiting' ? '' : isTableGame(game) ? 'Te llevas tus fichas. Lo que ya apostaste en esta mano se queda en la mesa.' : match.seats.length > 2 ? 'Cuenta como derrota y VITAMATE toma tu lugar.' : 'Cuenta como derrota.'} buttons={[{ text: 'Seguir', role: 'cancel' }, { text: 'Dejarla', role: 'destructive', handler: () => { void gamesApi.leave(id).then(() => { void refresh(); if (match.stake) void syncCoins(true); goBack('/juegos'); }, (reason: Error) => say(reason.message)); } }]} onDidDismiss={() => setQuitting(false)} />
+    <ExitAlert open={lock.asking} message={isTableGame(game) ? 'La mesa sigue abierta y tu lugar se guarda, pero si tardas en contestar puede seguir sin ti.' : 'La partida sigue abierta. Te avisamos cuando te toque.'} onStay={lock.stay} onExit={() => { lock.free(); goBack('/juegos'); }} />
+    <IonAlert isOpen={quitting} header={status === 'waiting' ? '¿Cancelar la invitación?' : isTableGame(game) ? '¿Levantarte de la mesa?' : '¿Dejar la partida?'} message={status === 'waiting' ? '' : isTableGame(game) ? 'Te llevas tus fichas. Lo que ya apostaste en esta mano se queda en la mesa.' : match.seats.length > 2 ? 'Cuenta como derrota y VITAMATE toma tu lugar.' : 'Cuenta como derrota.'} buttons={[{ text: 'Seguir', role: 'cancel' }, { text: 'Dejarla', role: 'destructive', handler: () => { void gamesApi.leave(id).then(() => { lock.free(); void refresh(); if (match.stake) void syncCoins(true); goBack('/juegos'); }, (reason: Error) => say(reason.message)); } }]} onDidDismiss={() => setQuitting(false)} />
     {result && match.result && match.mine !== null && <ResultSheet game={game} outcome={outcomeOf(match.result, match.mine)} reason={match.result.reason} coins={match.stake ? { left: Math.floor((match.state as TableState | null)?.stacks[match.mine] ?? 0), stake: match.stake } : undefined} text={match.result.winners.includes(match.mine) || isTableGame(game) ? '' : players.find((player) => player.seat === match.result!.winners[0])?.name ?? ''} points={me?.points ?? 0} before={home.data?.stats ?? null} scores={match.result.scores?.some(Boolean) ? { list: match.result.scores, players } : undefined} onClose={() => goBack('/juegos')} onReview={match.game === 'chess' && ((match.state as ChessState | null)?.log?.length ?? 0) >= 6 ? () => router.push(`/ajedrez/partida/${match.id}`) : undefined} onAgain={async () => {
       const people = match.seats.flatMap((seat) => seat.person && seat.seat !== match.mine ? [seat.person.id] : []);
       const next = await gamesApi.invite({ id: crypto.randomUUID(), game, people, bots: match.seats.filter((seat) => !seat.person).length, level: match.seats.find((seat) => seat.bot && !seat.person)?.bot ?? 2, goal: match.goal, stake: match.stake });

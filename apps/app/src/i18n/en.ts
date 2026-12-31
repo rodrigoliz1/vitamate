@@ -5235,4 +5235,16 @@ export const english: Dictionary = {
   "No te alcanzan las VITACOINS para esta mesa.": "You don’t have enough VITACOINS for this table.",
   "Ya abriste diez mesas con VITACOINS hoy. Mañana hay más, o juega de prueba.": "You’ve opened ten VITACOINS tables today. More tomorrow, or play for practice.",
 
+  "¿Salir del juego?": "Leave the game?",
+  "La casa se planta en 17": "Dealer stands on 17",
+  "El seguro paga 2 a 1": "Insurance pays 2 to 1",
+  "Apuesta": "Bet",
+  "Arrastra tus fichas al círculo, o tócalas": "Drag your chips to the circle, or tap them",
+  "Poner {0} en la mesa": "Put {0} on the table",
+  "Arrastra al centro": "Drag to the center",
+  "Tu partida se guarda como va y la puedes continuar cuando quieras.": "Your game is saved as it stands and you can continue it whenever you like.",
+  "Lo que llevas se guarda, pero el reloj sigue corriendo.": "Your progress is saved, but the clock keeps running.",
+  "La mesa sigue abierta y tu lugar se guarda, pero si tardas en contestar puede seguir sin ti.": "The table stays open and your seat is kept, but if you take too long it may go on without you.",
+  "La partida sigue abierta. Te avisamos cuando te toque.": "The game stays open. We’ll let you know when it’s your turn.",
+  "Girar la pantalla": "Rotate the screen",
 };

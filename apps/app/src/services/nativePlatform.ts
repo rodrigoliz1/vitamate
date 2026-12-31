@@ -28,11 +28,14 @@ export function dismissNativeKeyboard(): void {
 let currentTheme: 'light' | 'dark' = 'light';
 let splashShown = true;
 
+/** Una pantalla oscura en modo claro necesita la hora en blanco mientras se ve. */
+let darkScreens = 0;
+export function setDarkScreen(on: boolean): void { darkScreens += on ? 1 : -1; paintSystemBars(); }
 function paintSystemBars(): void {
   const dark = splashShown || currentTheme === 'dark';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101214' : '#F6F7F3');
   // En Capacitor, Style.Light significa texto oscuro sobre fondo claro.
-  if (Capacitor.isNativePlatform()) void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => undefined);
+  if (Capacitor.isNativePlatform()) void StatusBar.setStyle({ style: dark || darkScreens > 0 ? Style.Dark : Style.Light }).catch(() => undefined);
 }
 
 export function setNativeTheme(theme: 'light' | 'dark'): void {

@@ -8,6 +8,37 @@ final class MainViewController: CAPBridgeViewController {
         return chosen == .default ? .lightContent : chosen
     }
 
+    /// Lo que la app permite fuera de los juegos: en iPhone, sólo vertical.
+    private(set) static var orientations: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
+    private var playing = false
+    /// Una llamada también puede tener la pantalla despierta: al salir se deja como estaba.
+    private var wasAwake = false
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { Self.orientations }
+    /// En plena partida, el primer gesto desde la orilla no saca de la app: hace falta repetirlo.
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { playing ? .all : [] }
+
+    func setGame(playing: Bool, turns: Bool) {
+        if playing && !self.playing { wasAwake = UIApplication.shared.isIdleTimerDisabled }
+        if playing || self.playing { UIApplication.shared.isIdleTimerDisabled = playing || wasAwake }
+        self.playing = playing
+        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        Self.orientations = turns ? .allButUpsideDown : .portrait
+        if #available(iOS 16.0, *) { setNeedsUpdateOfSupportedInterfaceOrientations() } else { UIViewController.attemptRotationToDeviceOrientation() }
+        if !turns { rotate(to: .portrait) }
+    }
+
+    func turnGame() {
+        guard let scene = view.window?.windowScene else { return }
+        rotate(to: scene.interfaceOrientation.isLandscape ? .portrait : .landscapeRight)
+    }
+
+    private func rotate(to mask: UIInterfaceOrientationMask) {
+        guard #available(iOS 16.0, *) else { return }
+        view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkoutActivityPlugin())
         bridge?.registerPluginInstance(ShareSheetPlugin())
@@ -16,6 +47,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(DeviceLockPlugin())
         bridge?.registerPluginInstance(NarratorPlugin())
         bridge?.registerPluginInstance(CallAidPlugin())
+        bridge?.registerPluginInstance(GameScreenPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())
 
         // La app dibuja su propia barra superior; el difuminado de iOS 26 usaría
