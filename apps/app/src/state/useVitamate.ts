@@ -15,6 +15,7 @@ import { useToday } from './today';
 import { buildMenu, menuWithDishes, needsMenu, withMenu } from './menu';
 import { notificationPermission, syncReminderNotifications } from '../services/reminders';
 import { clearInbox, closeInbox } from '../services/inbox';
+import { cycleDisk } from '../cycle/disk';
 import { setCoachNotices, syncEngagementNotices } from '../services/engagementNotices';
 import { disableRemoteNotifications, enableRemoteNotifications } from '../services/pushNotifications';
 
@@ -287,7 +288,7 @@ export function useVitamate() {
       unsubscribe();
       window.removeEventListener('vitamate:native-resume', sync);
     };
-  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders, snapshot.habits, snapshot.habitLogs, snapshot.quits, snapshot.quitEvents, snapshot.preferences.momentNotices, snapshot.preferences.momentDay]);
+  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders, snapshot.habits, snapshot.habitLogs, snapshot.quits, snapshot.quitEvents, snapshot.preferences.momentNotices, snapshot.preferences.momentDay, snapshot.preferences.mealDays]);
 
   const update = useCallback((recipe: (current: VitamateSnapshot) => VitamateSnapshot) => {
     // Persistimos antes de que una navegación externa (Checkout, enlace mágico,
@@ -1361,6 +1362,7 @@ export function useVitamate() {
     try {
       await deleteRemoteAccount();
       await forgetVault(cloudUserId);
+      await cycleDisk(cloudUserId).clear().catch(() => undefined);
       await clearInbox();
       await supabase.auth.signOut({ scope: 'local' });
       const empty = browserLocalRepository.empty();

@@ -66,7 +66,7 @@ test('las metas de peso avanzan en ambos sentidos y tienen piso saludable', () =
 test('los avisos omiten lo ya registrado y se apagan si nadie entra', () => {
   const notices = planNotices(history({ meals: [meal(0), meal(-1)], workoutSessions: [session(0)] }), routine, NOW);
   const today = notices.filter(({ at }) => at.getDate() === 30);
-  assert.deepEqual(today.map(({ kind }) => kind), ['meal', 'meal']);
+  assert.deepEqual(today.map(({ kind }) => kind), ['meal', 'meal', 'food']);
   assert.ok(notices.every(({ at }) => at > NOW));
   assert.equal(notices.filter(({ kind, at }) => kind === 'meal' && at.getTime() > addDays(NOW, 3).getTime()).length, 0);
   assert.equal(notices.filter(({ kind }) => kind === 'comeback').length, 7);

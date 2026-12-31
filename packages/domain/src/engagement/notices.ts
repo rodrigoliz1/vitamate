@@ -4,11 +4,12 @@ import { getLocalWeekKey, localDateKey, sessionsThisWeek, type EngagementHistory
 import { quitName, quitStats } from '../quitting.js';
 import { assessFollowUp, pendingMeals, trainingPending } from './followUp.js';
 import { momentAt } from '../moments.js';
+import { foodDay, mealQuestion } from '../mealCheck.js';
 import { phraseOfDay, pick } from './phrases.js';
 import { activeDayKeys, computeStreak } from './progress.js';
 import { addDays, atTime, MEAL_LABELS, startOfDay, type RoutineSchedule } from './routine.js';
 
-export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback' | 'habit' | 'quit' | 'moment';
+export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback' | 'habit' | 'quit' | 'moment' | 'food';
 export interface PlannedNotice { key: string; kind: NoticeKind; at: Date; title: string; body: string; path: string }
 
 /** iOS conserva 64 avisos locales; 8 son de la sesión de entrenamiento. */
@@ -16,7 +17,7 @@ export const NOTICE_LIMIT = 56;
 const FULL_DAYS = 3;
 const LIGHT_DAYS = 7;
 const COMEBACK_DAYS = [3, 5, 7, 10, 14, 21, 30];
-const PRIORITY: Record<NoticeKind, number> = { training: 0, quit: 0, habit: 1, meal: 1, evening: 2, comeback: 2, moment: 2, motivation: 3 };
+const PRIORITY: Record<NoticeKind, number> = { training: 0, quit: 0, habit: 1, meal: 1, food: 1, evening: 2, comeback: 2, moment: 2, motivation: 3 };
 
 const MEAL_BODIES = [
   'Come con calma y haz el registro al terminar. Toma menos de un minuto.',
@@ -121,6 +122,19 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
   }
 
   planCare(history, now, today, add);
+
+  if (enabled.meals) {
+    // Un día sin comidas se da por cumplido, y a la mañana siguiente se pregunta. Si quedó a medias, también.
+    const ask = (day: Date, partial: boolean) => add('food', 'day', atTime(addDays(day, 1), '10:00'), partial ? '¿Te faltó anotar algo de ayer?' : '¿Qué comiste ayer?', partial ? 'Tu registro quedó incompleto. Complétalo mientras lo recuerdas.' : 'No registraste comidas, así que dimos el día por cumplido. Anótalas para que tu balance sea real.', `/nutricion?dia=${localDateKey(day)}`);
+    const yesterday = addDays(today, -1);
+    const pending = mealQuestion(history, history.preferences?.mealDays, now);
+    if (pending?.day === localDateKey(yesterday)) ask(yesterday, pending.kind === 'partial');
+    const state = foodDay(history, localDateKey(today), now);
+    if (state !== 'complete') ask(today, state === 'partial');
+    ask(addDays(today, 1), false);
+    // Hoy ya anotó algo, pero no todo: un solo recordatorio antes de dormir.
+    if (state === 'partial') add('food', 'tonight', atTime(today, '20:45'), '¿Ya está completo tu día?', 'Todavía falta comida por registrar. Si ya comiste, anótala; toma un minuto.', '/nutricion');
+  }
 
   if (enabled.followUp) {
     const followUp = assessFollowUp(history, routine, now);

@@ -322,6 +322,7 @@ export interface CoachChatContext {
     fatG: number;
   };
   weeklyNutrition?: {
+    assumedDays?: number;
     consumed: {
       calories: number;
       proteinG: number;

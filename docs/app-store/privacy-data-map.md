@@ -7,6 +7,7 @@ Este documento es la fuente de trabajo para completar el cuestionario de privaci
 | Nombre | Nombre completo y preferido | Sí | No | Cuenta y personalización |
 | Email | Inicio de sesión y soporte | Sí | No | Autenticación/comunicación |
 | Salud | Peso, altura, objetivos, consumo, documentos voluntarios | Sí | No | Funcionalidad de la app |
+| Salud e información sensible (VITACYCLE) | Ciclo, síntomas, vida sexual, embarazo, anticonceptivos y notas; voluntario | Sí | No | Funcionalidad de la app |
 | Fitness | Actividad, entrenamientos, pasos y energía autorizados | Sí | No | Funcionalidad de la app |
 | Fotos o videos | Fotos de alimentos y archivos elegidos | Sí | No | Análisis solicitado |
 | Otro contenido | Mensajes, memoria de VITACOACH y notas | Sí | No | Coach y personalización |

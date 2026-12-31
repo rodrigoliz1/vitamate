@@ -39,6 +39,10 @@ export interface AppPreferences {
   momentNotices?: boolean;
   /** Último día en que ya se compartió el momento: ese día no se avisa. */
   momentDay?: string;
+  /** Días sin registro completo por los que ya se preguntó y se contestó. */
+  mealDays?: string[];
+  /** Ocultó la invitación a VITACYCLE del calendario. Se activa desde Ajustes. */
+  hideCycle?: boolean;
 }
 
 /** Lo que la persona lleva de una lección. */

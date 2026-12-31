@@ -13,7 +13,7 @@ export interface EngagementHistory {
   sleepEntries: SleepEntry[];
   habits?: Habit[]; habitLogs?: HabitLog[]; quits?: Quit[]; quitEvents?: QuitEvent[];
   /** Avisar del momento del día, y el último día en que ya se compartió. */
-  preferences?: { momentNotices?: boolean; momentDay?: string };
+  preferences?: { momentNotices?: boolean; momentDay?: string; mealDays?: string[] };
 }
 
 export type DayState = 'active' | 'protected' | 'missed' | 'pending' | 'future';

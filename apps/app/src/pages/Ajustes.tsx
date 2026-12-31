@@ -9,12 +9,14 @@ import { RoutineEditor, Switch } from '../components/RoutineEditor';
 import type { ThemePreference } from '../config/appFeatures';
 import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
 import type { LanguagePreference } from '../state/language';
+import type { CycleAccess } from '../state/useCycle';
 import type { PrivateLog } from '../state/usePrivate';
 import { canLock, unlock } from '../services/deviceLock';
 import { notificationPermission } from '../services/reminders';
 
 interface Props {
   log: PrivateLog;
+  cycle: CycleAccess;
   snapshot: VitamateSnapshot;
   theme: ThemePreference;
   onSetTheme(theme: ThemePreference): void;
@@ -33,7 +35,7 @@ const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime'
   ['followUp', 'Seguimiento', 'Cierre del día, racha en juego y si dejas de entrar'],
 ];
 
-const Ajustes = ({ snapshot, log, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
+const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
   const profile = snapshot.profile!;
   const routine = routineFor(profile);
   const units = profile.measurement ?? METRIC_UNITS;
@@ -81,6 +83,8 @@ const Ajustes = ({ snapshot, log, theme, onSetTheme, language, onSetLanguage, on
     </section>
 
     {log.adult && <PrivateSettings log={log} />}
+
+    <section><h2>VITACYCLE</h2><div className="settings-group"><Link className="settings-row settings-row--link" to="/calendario/ciclo"><span className="settings-label">{cycle.settings?.on ? 'Abrir VITACYCLE' : 'Ciclo, embarazo y menopausia'}<small>{cycle.settings?.on ? 'Está activo' : 'Privado y opcional, para quien lo necesite'}</small></span><IonIcon icon={chevronForward} /></Link></div></section>
 
     <section><h2>Unidades</h2>
       <div className="settings-group">

@@ -53,7 +53,9 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>VITAMATE usa Face ID para abrir tu registro privado.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento.</string>
+	<string>VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento. Si usas VITACYCLE y lo permites, también lee tu ciclo, temperatura basal, flujo y pruebas.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Si lo activas en VITACYCLE, VITAMATE guarda en Salud el sangrado que tú registres. Nunca guarda estimaciones.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás.</string>
 	<key>NSMicrophoneUsageDescription</key>

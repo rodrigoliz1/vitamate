@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, IonSpinner, useIonViewDidEnter } from '@ionic/react';
-import { useHistory, useLocation } from 'react-router-dom';
+import { Link, useHistory, useLocation } from 'react-router-dom';
 import { addOutline, bedOutline, cameraOutline, chevronBack, chevronForward, eyeOffOutline, eyeOutline, flame, lockClosed, restaurantOutline, scaleOutline, trashOutline } from 'ionicons/icons';
-import { calendarDays, calendarTotals, dayDetail, EFFORT_LEVELS, formatWeight, isPastDay, localDateKey, monthGrid, photoPairs, POSES, t, translate, uiLocale, type CalendarDay, type IntimacyEntry, type ProgressPhoto, type ProgressPose, type SocialPerson } from '@vitamate/domain';
+import { calendarDays, calendarTotals, dayDetail, EFFORT_LEVELS, foodDay, formatWeight, isPastDay, localDateKey, monthGrid, photoPairs, POSES, t, translate, uiLocale, type CalendarDay, type IntimacyEntry, type PeriodGuess, type ProgressPhoto, type ProgressPose, type SocialPerson } from '@vitamate/domain';
+import { CycleCard, cycleMark } from '../cycle/Card';
+import { useCycleLock, useShield } from '../cycle/Lock';
 import { intimacySummary, IntimacyForm } from '../care/IntimacyForm';
 import type { VitamateSnapshot } from '../data/localRepository';
+import { Pager } from '../components/Pager';
 import { PhotoFlow } from '../media/PhotoFlow';
 import { PhotoViewer } from '../media/Zoom';
 import { isUnlocked, unlock } from '../services/deviceLock';
@@ -17,6 +20,7 @@ import { PrivateIntro } from '../social/PrivateSpace';
 import { Sheet } from '../social/Sheets';
 import { sharedLine, sportArt } from '../social/sports';
 import { SheetFrame } from '../social/ui';
+import type { CycleAccess } from '../state/useCycle';
 import type { PrivateLog } from '../state/usePrivate';
 import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
@@ -30,7 +34,7 @@ const MARKS = { none: 'Sin registros completos', workout: 'Ejercicio', food: 'Pl
 /** 2 de enero de 2023 fue lunes. */
 const weekLetters = () => Array.from({ length: 7 }, (_, index) => new Date(2023, 0, 2 + index).toLocaleDateString(uiLocale(), { weekday: 'narrow' }));
 
-export function CalendarioPage({ snapshot, log, friends, userId, onAddActivity }: { snapshot: VitamateSnapshot; log: PrivateLog; friends: SocialPerson[]; userId: string; onAddActivity(activity: NewActivity): void }) {
+export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddActivity, onHideCycle }: { snapshot: VitamateSnapshot; log: PrivateLog; cycle: CycleAccess; onHideCycle(): void; friends: SocialPerson[]; userId: string; onAddActivity(activity: NewActivity): void }) {
   const { history } = useEngagement(snapshot);
   const today = useToday();
   const [say, toast] = useToast();
@@ -70,6 +74,10 @@ export function CalendarioPage({ snapshot, log, friends, userId, onAddActivity }
   const totals = calendarTotals(days, pages[index]);
   const title = view === 'month' ? dateOf(`${month}-01`).toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' }) : pages[index];
   const locked = log.settings.lock && !open;
+  const cycleLocked = useCycleLock(cycle.settings).locked;
+  const period = useMemo(() => cycleMark(cycle, cycleLocked), [cycle, cycleLocked]);
+  const showsCycle = Boolean(cycle.settings?.on && cycle.settings.inCalendar && !cycleLocked && cycle.view.periods.length);
+  useShield(showsCycle && cycle.settings!.shield);
   const show = async () => { if (await unlock('Ver tu registro privado')) setOpen(true); };
   const startIntimate = (key?: string) => setAdding({ kind: log.settings.on ? 'intimate' : 'intro', day: key });
   const change = (next: 'month' | 'year') => { workoutHaptics.tap(); setView(next); };
@@ -79,9 +87,10 @@ export function CalendarioPage({ snapshot, log, friends, userId, onAddActivity }
     <div className="segmented" role="group" aria-label="Vista del calendario">{(['month', 'year'] as const).map((item) => <button type="button" key={item} className={view === item ? 'is-active' : ''} aria-pressed={view === item} onClick={() => change(item)}>{item === 'month' ? 'Mes' : 'Año'}</button>)}</div>
     <section className="calendar-card">
       <header><button type="button" aria-label={view === 'month' ? 'Mes anterior' : 'Año anterior'} disabled={index >= pages.length - 1} onClick={() => setMonth(view === 'month' ? months[index + 1] : lastOf(months, years[index + 1]))}><IonIcon icon={chevronBack} /></button><h2 aria-live="polite">{title}</h2><button type="button" aria-label={view === 'month' ? 'Mes siguiente' : 'Año siguiente'} disabled={index === 0} onClick={() => setMonth(view === 'month' ? months[index - 1] : lastOf(months, years[index - 1]))}><IonIcon icon={chevronForward} /></button></header>
-      <Pager key={view} index={index} count={pages.length} onIndex={(next) => setMonth(view === 'month' ? months[next] : lastOf(months, years[next]))}>{(page) => view === 'month' ? <Month month={months[page]} days={days} today={today} onDay={(key) => { workoutHaptics.tap(); setDay(key); }} /> : <Year year={years[page]} days={days} today={today} onMonth={(key) => { if (months.includes(key)) { setMonth(key); change('month'); } }} />}</Pager>
-      <ul className="calendar-legend"><li><i className="mark is-workout" />Ejercicio</li><li><i className="mark is-food" />Plan cumplido</li><li><i className="mark is-both" />Los dos</li>{flames && <li><i className="mark is-flame" />Íntimo</li>}</ul>
+      <Pager key={view} index={index} count={pages.length} onIndex={(next) => setMonth(view === 'month' ? months[next] : lastOf(months, years[next]))}>{(page) => view === 'month' ? <Month month={months[page]} days={days} period={period} assumed={(key) => foodDay(history, key) === 'assumed'} today={today} onDay={(key) => { workoutHaptics.tap(); setDay(key); }} /> : <Year year={years[page]} days={days} today={today} onMonth={(key) => { if (months.includes(key)) { setMonth(key); change('month'); } }} />}</Pager>
+      <ul className="calendar-legend"><li><i className="mark is-workout" />Ejercicio</li><li><i className="mark is-food" />Plan cumplido</li><li><i className="mark is-both" />Los dos</li><li><i className="mark is-assumed" />Dado por cumplido</li>{flames && <li><i className="mark is-flame" />Íntimo</li>}{showsCycle && <li><i className="mark is-period" />Periodo</li>}{showsCycle && view === 'month' && cycle.view.forecasts[0]?.from.startsWith(month) && <li><i className="mark is-period is-guess" />Periodo estimado</li>}</ul>
     </section>
+    <CycleCard cycle={cycle} locked={cycleLocked} hidden={Boolean(snapshot.preferences.hideCycle)} onHide={() => { onHideCycle(); say('Listo. Puedes activarlo después desde Ajustes.'); }} />
     <dl className="calendar-totals"><div><dt>Días completos</dt><dd>{totals.both}</dd></div><div><dt>Con ejercicio</dt><dd>{totals.workout}</dd></div><div><dt>Plan cumplido</dt><dd>{totals.food}</dd></div>{flames && <div><dt>Íntimos</dt><dd>{totals.intimacy}</dd></div>}</dl>
     <p className="social-note">Un día cuenta en tu plan cuando registras tus comidas y quedas cerca de tus calorías y proteína.</p>
     {log.adult && <Photos photos={photos.data} error={photos.error} onRetry={() => void photos.refresh()} onAdd={() => setAdding({ kind: 'photo' })} onDay={setDay} />}
@@ -99,47 +108,17 @@ const later = (run: () => void) => window.setTimeout(run, 320);
 /** El mes más reciente de ese año. */
 const lastOf = (months: string[], year: string) => months.find((key) => key.startsWith(year)) ?? months[0];
 
-/** Páginas que se deslizan con el dedo. La primera es la más reciente y las demás quedan a su izquierda. */
-function Pager({ index, count, onIndex, children }: { index: number; count: number; onIndex(index: number): void; children(index: number): ReactNode }) {
-  const track = useRef<HTMLDivElement>(null);
-  const shown = useRef(index);
-  const timer = useRef(0);
-  useEffect(() => {
-    const element = track.current;
-    if (!element || shown.current === index) return;
-    const smooth = Math.abs(shown.current - index) === 1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    shown.current = index;
-    element.scrollTo({ left: -index * element.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
-  }, [index]);
-  // Al entrar o girar el teléfono, la página actual queda en su lugar.
-  useEffect(() => {
-    const element = track.current;
-    if (!element) return undefined;
-    const observer = new ResizeObserver(() => { element.scrollTo({ left: -shown.current * element.clientWidth, behavior: 'auto' }); });
-    observer.observe(element);
-    return () => { observer.disconnect(); window.clearTimeout(timer.current); };
-  }, []);
-  const settle = () => {
-    const element = track.current;
-    if (!element?.clientWidth) return;
-    const next = Math.max(0, Math.min(count - 1, Math.round(-element.scrollLeft / element.clientWidth)));
-    if (next === shown.current) return;
-    shown.current = next;
-    onIndex(next);
-  };
-  return <div className="calendar-pager" ref={track} onScroll={() => { window.clearTimeout(timer.current); timer.current = window.setTimeout(settle, 90); }}>
-    {Array.from({ length: count }, (_, page) => <div key={page} aria-hidden={page !== index} {...(page === index ? {} : { inert: '' })}>{Math.abs(page - index) <= 2 && children(page)}</div>)}</div>;
-}
-
-function Month({ month, days, today, onDay }: { month: string; days: Days; today: string; onDay(key: string): void }) {
+function Month({ month, days, period, assumed, today, onDay }: { month: string; days: Days; period(key: string): PeriodGuess; assumed(key: string): boolean; today: string; onDay(key: string): void }) {
   const [year, number] = month.split('-').map(Number);
   return <div className="month-grid">{weekLetters().map((letter, index) => <b key={index} aria-hidden="true">{letter}</b>)}
     {monthGrid(year, number - 1).map((key, index) => {
       if (!key) return <span key={`empty-${index}`} />;
       const item = days.get(key);
       const mark = item?.mark ?? 'none';
-      return <button type="button" key={key} className={`is-${mark}${key === today ? ' is-today' : ''}`} disabled={!isPastDay(key)} aria-current={key === today ? 'date' : undefined} aria-label={[longDay(key), item ? translate(MARKS[mark]) : '', item?.intimacy ? translate('Registro íntimo') : ''].filter(Boolean).join('. ')} onClick={() => onDay(key)}>
-        <time translate="no">{Number(key.slice(8))}</time>{(mark === 'workout' || mark === 'food') && <i className={`mark is-${mark}`} />}{Boolean(item?.intimacy) && <i className="mark is-flame" />}</button>;
+      const guess = !item?.food && assumed(key);
+      const flow = period(key);
+      return <button type="button" key={key} className={`is-${mark}${key === today ? ' is-today' : ''}`} disabled={!isPastDay(key)} aria-current={key === today ? 'date' : undefined} aria-label={[longDay(key), item ? translate(MARKS[mark]) : '', guess ? translate('Comidas sin registrar, día dado por cumplido') : '', item?.intimacy ? translate('Registro íntimo') : '', flow ? translate(flow === 'sure' ? 'Periodo' : 'Periodo estimado') : ''].filter(Boolean).join('. ')} onClick={() => onDay(key)}>
+        <time translate="no">{Number(key.slice(8))}</time>{(mark === 'workout' || mark === 'food') && <i className={`mark is-${mark}`} />}{guess && mark === 'none' && <i className="mark is-assumed" />}{Boolean(item?.intimacy) && <i className="mark is-flame" />}{flow && <i className={`mark is-period${flow === 'sure' ? '' : ' is-guess'}`} />}</button>;
     })}</div>;
 }
 
@@ -162,10 +141,12 @@ function DayDetail({ day, snapshot, mark, log, locked, photos, onUnlock, onZoom,
   const target = snapshot.nutritionTarget?.status === 'calculated' ? snapshot.nutritionTarget.calories : null;
   const intimate = log.adult && log.settings.on ? log.entries.filter(({ at }) => localDateKey(new Date(at)) === day) : [];
   const number = (value: number) => value.toLocaleString(uiLocale());
+  const food = foodDay(history, day);
   const empty = !detail.sessions.length && !detail.meals && !detail.sleepMinutes && !detail.weightKg && !photos.length && !intimate.length;
   return <SheetFrame title={titleDay(day)} onClose={onClose}><div className="day-detail">
     {mark !== 'none' && <p className={`day-mark is-${mark}`}><i className={`mark is-${mark}`} />{MARKS[mark]}</p>}
     {empty && <p>No hay nada registrado este día. Si hiciste algo, todavía puedes agregarlo.</p>}
+    {food === 'assumed' && <p className="social-note">No anotaste comidas, así que tu plan se da por cumplido. No suma a tu racha ni a tus totales.</p>}
     {detail.sessions.map((session) => <article key={session.id}><i><IonIcon icon={sportArt(session.sport ?? 'gym')} /></i><span><strong>{session.workoutTitle}</strong><small>{t`${session.durationMinutes} min`}{session.caloriesBurned ? t` · ${number(session.caloriesBurned)} kcal` : ''}</small>{session.shared && <small translate="no">{sharedLine(session)}</small>}</span></article>)}
     {detail.meals > 0 && <article><i className="is-food"><IonIcon icon={restaurantOutline} /></i><span><strong>{target ? t`${number(Math.round(detail.nutrition.calories))} de ${number(target)} kcal` : t`${number(Math.round(detail.nutrition.calories))} kcal`}</strong><small>{detail.meals === 1 ? t`1 comida · ${Math.round(detail.nutrition.proteinG)} g de proteína` : t`${detail.meals} comidas · ${Math.round(detail.nutrition.proteinG)} g de proteína`}</small></span></article>}
     {detail.sleepMinutes !== null && <article><i><IonIcon icon={bedOutline} /></i><span><strong>{t`${Math.floor(detail.sleepMinutes / 60)} h ${detail.sleepMinutes % 60} min`}</strong><small>Sueño</small></span></article>}
@@ -173,6 +154,7 @@ function DayDetail({ day, snapshot, mark, log, locked, photos, onUnlock, onZoom,
     {intimate.length > 0 && (locked ? <button type="button" className="day-locked" onClick={onUnlock}><IonIcon icon={lockClosed} />Ver registro privado</button> : intimate.map((entry) => <article key={entry.id} className="is-intimate"><i><IonIcon icon={flame} /></i><button type="button" className="social-open" onClick={() => onIntimate(entry)}><span><strong>{t`Íntimo · ${entry.minutes} min · ${EFFORT_LEVELS[entry.intensity].name}`}</strong><small>{t`${entry.kcal} kcal`}{entry.shared && t` · con ${entry.shared.name}`}</small>{intimacySummary(entry) && <small>{intimacySummary(entry)}</small>}{entry.note && <small translate="no">{entry.note}</small>}</span></button><button type="button" className="icon-button" aria-label="Eliminar registro" onClick={() => setRemoving({ entry })}><IonIcon icon={trashOutline} /></button></article>))}
     {photos.length > 0 && <div className="day-photos">{photos.map((photo) => <figure key={photo.id}><button type="button" onClick={() => onZoom(stableUrl(photo.url))}><img src={stableUrl(photo.url)} alt={translate(POSES[photo.pose])} /></button><figcaption>{POSES[photo.pose]}<button type="button" aria-label="Eliminar foto" onClick={() => setRemoving({ photo })}><IonIcon icon={trashOutline} /></button></figcaption></figure>)}</div>}
     {error && <p className="form-error" role="alert">{error}</p>}
+    {(food === 'assumed' || food === 'partial') && <Link className="pill-button is-wide" to={`/nutricion?dia=${day}`} onClick={onClose}><IonIcon icon={restaurantOutline} />{food === 'assumed' ? 'Registrar comidas' : 'Completar comidas'}</Link>}
     <div className="day-actions"><button type="button" className="pill-button is-primary" onClick={onActivity}><IonIcon icon={addOutline} />Actividad</button>{log.adult && <><button type="button" className="pill-button" onClick={onPhoto}><IonIcon icon={cameraOutline} />Foto</button><button type="button" className="pill-button" onClick={() => onIntimate()}><IonIcon icon={flame} />Íntimo</button></>}</div>
     <IonAlert isOpen={removing !== null} onDidDismiss={() => setRemoving(null)} header={removing?.photo ? '¿Eliminar esta foto?' : '¿Eliminar este registro?'} message="No se puede recuperar." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Eliminar', role: 'destructive', handler: () => { if (removing?.entry) log.remove(removing.entry.id); else if (removing?.photo) void onDeletePhoto(removing.photo.id).catch((reason) => setError(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.')); } }]} />
   </div></SheetFrame>;

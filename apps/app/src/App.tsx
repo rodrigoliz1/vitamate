@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
@@ -62,6 +62,7 @@ import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
 import { allowTables, forgetCoins, syncCoins } from './services/coins';
 import { syncWorkoutActivity } from './services/workoutActivity';
 import { useVitamate } from './state/useVitamate';
+import { useCycle } from './state/useCycle';
 import { usePrivate } from './state/usePrivate';
 import { useCoachWeek } from './state/useCoachWeek';
 import { Recover } from './components/Recover';
@@ -75,6 +76,7 @@ import './media/media.css';
 import './social/together.css';
 import './social/archive.css';
 import './pages/calendario.css';
+import './cycle/entry.css';
 import './wide.css';
 
 // Lo que no se abre en cada visita se descarga aparte.
@@ -103,6 +105,8 @@ const SchoolPage = later(() => import('./games/School').then((m) => m.SchoolPage
 const ReviewPage = later(() => import('./games/School').then((m) => m.ReviewPage));
 const ChessLessonPage = later(() => import('./games/School').then((m) => m.ChessLessonPage));
 const MatchPage = later(() => import('./games/Play').then((m) => m.MatchPage));
+const CyclePage = later(() => import('./cycle/Page').then((m) => m.CyclePage));
+const CycleSettingsPage = later(() => import('./cycle/Settings').then((m) => m.CycleSettingsPage));
 const CalendarioPage = later(() => import('./pages/Calendario').then((m) => m.CalendarioPage));
 
 // El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
@@ -301,6 +305,10 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   useWidgets(snapshot, actions.cloud.sessionReady, Boolean(actions.cloud.email && snapshot.profile), actions.health.summary?.activeCaloriesToday);
   const achievements = useAchievements(snapshot, ready, units, actions.recordAchievements);
   const log = usePrivate(snapshot, actions, Boolean(actions.cloud.userId && actions.cloud.snapshotReady && snapshot.profile));
+  const cycle = useCycle(snapshot, actions.cloud.userId, Boolean(actions.cloud.userId && actions.cloud.snapshotReady && snapshot.profile));
+  const { updateProfile } = actions;
+  /** Sólo cuando la persona lo pide: VITACYCLE nunca cambia el plan por su cuenta. */
+  const setPregnancyPlan = useCallback((on: boolean) => { const profile = snapshot.profile; if (!profile || profile.safetyFlags.includes('pregnancy_or_breastfeeding') === on) return; updateProfile({ ...profile, safetyFlags: on ? [...profile.safetyFlags, 'pregnancy_or_breastfeeding'] : profile.safetyFlags.filter((flag) => flag !== 'pregnancy_or_breastfeeding') }); }, [snapshot.profile, updateProfile]);
   const { addManualWorkout } = actions;
   const training = useMemo(() => ({ weightKg: snapshot.profile?.weightKg ?? 70, sessions: snapshot.workoutSessions, add: (activity: NewActivity) => { addManualWorkout(activity); } }), [snapshot.profile?.weightKg, snapshot.workoutSessions, addManualWorkout]);
   useCoachWeek(snapshot, ready && actions.billing.isPremium, actions);
@@ -364,7 +372,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
       <UnitsProvider units={units}><IonReactRouter>
         <IonTabs>
           <IonRouterOutlet>
-            <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} care={actions} />} />
+            <Route exact path="/hoy" render={() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} care={actions} onSavePreferences={actions.savePreferences} />} />
             <Route exact path="/habitos" render={() => <HabitsPage snapshot={snapshot} actions={actions} />} />
             <Route exact path="/habitos/dejar/:id" render={() => <QuitPage snapshot={snapshot} actions={actions} />} />
             <Route exact path="/nutricion" render={() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />} />
@@ -373,7 +381,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route
               exact
               path="/coach"
-              render={() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onClear={actions.clearCoach} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddWeight={actions.addWeight} onDeleteWeight={actions.deleteWeight} onSaveReminder={actions.saveReminder} onDeleteReminder={actions.deleteReminder} onEnableNotifications={actions.enableNotifications} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} onApplyProfileChanges={actions.applyProfileChanges} onRestoreEntry={actions.restoreEntry} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />)}
+              render={() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} cycleLines={cycle.coachLines} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onClear={actions.clearCoach} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddWeight={actions.addWeight} onDeleteWeight={actions.deleteWeight} onSaveReminder={actions.saveReminder} onDeleteReminder={actions.deleteReminder} onEnableNotifications={actions.enableNotifications} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} onApplyProfileChanges={actions.applyProfileChanges} onRestoreEntry={actions.restoreEntry} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />)}
             />
             <Route exact path="/progreso" render={() => gated('Progreso, metas y personalización', <Progreso snapshot={snapshot} onAddWeight={actions.addWeight} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onUpdateProfile={actions.updateProfile} health={actions.health} cloud={actions.cloud} onRequestMagicLink={actions.requestMagicLink} onSyncCloud={actions.syncCloud} onSignOutCloud={actions.signOutCloud} />)} />
             <Route exact path="/cuenta" render={() => <Cuenta snapshot={snapshot} username={social.overview?.me?.username} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />} />
@@ -413,9 +421,11 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/momentos" render={() => <MomentsPage social={social} prefs={{ on: Boolean(snapshot.preferences.momentNotices), set: actions.savePreferences, askPermission: actions.enableNotifications }} />} />
             <Route exact path="/social/guardadas" render={() => <SavedPage social={social} />} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />
-            <Route exact path="/calendario" render={() => <CalendarioPage snapshot={snapshot} log={log} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />} />
+            <Route exact path="/calendario/ciclo" render={() => <CyclePage cycle={cycle} snapshot={snapshot} onFlag={setPregnancyPlan} />} />
+            <Route exact path="/calendario/ciclo/ajustes" render={() => <CycleSettingsPage cycle={cycle} snapshot={snapshot} onFlag={setPregnancyPlan} />} />
+            <Route exact path="/calendario" render={() => <CalendarioPage snapshot={snapshot} log={log} cycle={cycle} onHideCycle={() => actions.savePreferences({ hideCycle: true })} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />} />
             <Route exact path="/logros" render={() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />} />
-            <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} log={log} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
+            <Route exact path="/ajustes" render={() => <Ajustes snapshot={snapshot} log={log} cycle={cycle} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/recordatorios" render={() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} />} />
             <Route exact path="/">
               <Redirect to="/hoy" />

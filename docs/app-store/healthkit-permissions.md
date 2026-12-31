@@ -35,3 +35,14 @@ El target incluye HealthKit en `App.entitlements` y `NSHealthShareUsageDescripti
 3. Autorizar sólo algunos datos y confirmar degradación parcial sin errores.
 4. Denegar todos y confirmar que la app sigue operativa.
 5. Revocar permisos en Ajustes → Salud → Acceso a datos y volver a abrir VITAMATE.
+
+## VITACYCLE (30 de diciembre de 2026)
+
+Vive en `CycleHealthPlugin.swift` y pide permisos aparte, desde los ajustes de VITACYCLE.
+
+| Dato | Lectura | Escritura |
+|---|---|---|
+| Flujo menstrual | Sí | Sí, sólo días anotados a mano |
+| Manchado, flujo cervical, pruebas de ovulación y embarazo, temperatura basal | Sí | No |
+
+Lo estimado nunca se escribe. Lo importado no se vuelve a escribir y nuestras propias muestras se ignoran al leer, para no duplicar.

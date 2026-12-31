@@ -4,7 +4,7 @@ import { medalSvg, flameSvg } from '../components/medalArt';
 import { lockupSvg } from '../brand/lockupSvg';
 import { GRAPHITE, GREEN } from '../brand/paths';
 
-interface ShareSheetPlugin { shareLink(options: { url: string; text: string }): Promise<{ completed: boolean }>; shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }> }
+interface ShareSheetPlugin { shareLink(options: { url: string; text: string }): Promise<{ completed: boolean }>; shareImage(options: { base64: string; text: string }): Promise<{ completed: boolean }>; shareFile(options: { name: string; text: string }): Promise<{ completed: boolean }> }
 const ShareSheet = registerPlugin<ShareSheetPlugin>('ShareSheet');
 
 export interface ShareCard {
@@ -137,6 +137,16 @@ export async function shareCard(source: ShareCard): Promise<void> {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = file.name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** Entrega un archivo de texto: en iPhone con el menú de compartir; en la web, como descarga. */
+export async function shareFile(name: string, text: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) { await ShareSheet.shareFile({ name, text }); return; }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], { type: name.endsWith('.json') ? 'application/json' : 'text/plain;charset=utf-8' }));
+  link.download = name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }

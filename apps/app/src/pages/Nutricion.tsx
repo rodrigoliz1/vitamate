@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, uiLocale, translate } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
@@ -92,6 +92,14 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     shownToday.current = today;
     if (before !== today) setAnchorDate((date) => localDateKey(date) === before ? new Date() : date);
   }, [today]);
+  // Desde el aviso o el calendario se abre el día por el que se preguntó.
+  const location = useLocation();
+  useEffect(() => {
+    const day = new URLSearchParams(location.search).get('dia');
+    if (location.pathname !== '/nutricion' || !day || !/^\d{4}-\d\d-\d\d$/.test(day) || day > localDateKey()) return;
+    setPeriodMode('day');
+    setAnchorDate(new Date(`${day}T12:00:00`));
+  }, [location.pathname, location.search]);
   /** Se registra en el día que se está viendo, a esta misma hora. */
   const momentShown = () => {
     const now = new Date();

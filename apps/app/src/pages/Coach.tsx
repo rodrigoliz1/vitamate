@@ -3,7 +3,7 @@ import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, Io
 import { useLocation } from 'react-router-dom';
 import { add, arrowUp, callOutline, cameraOutline, checkmarkCircleOutline, closeOutline, documentAttachOutline, ellipsisHorizontal, hourglassOutline, imagesOutline, micOutline, micOffOutline, refreshOutline } from 'ionicons/icons';
 import { WeekReview } from '../components/WeekReview';
-import { COACH_PHOTOS, COACH_VOICE_SECONDS, talksAboutWeight, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
+import { assumedDays, COACH_PHOTOS, COACH_VOICE_SECONDS, talksAboutWeight, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
 import { CoachOptions } from '../components/CoachOptions';
 import { RecordBar, VoicePlayer } from '../media/VoiceNote';
 import { uploadVoice, useVoiceNote, type Recording } from '../media/voice';
@@ -25,6 +25,8 @@ import { CoachPhotos } from '../components/CoachPhotos';
 import { fitPhotos, isPhotoText, photoText } from '../services/coachPhotos';
 
 interface CoachProps {
+  /** Lo de VITACYCLE que la persona autorizó; vacío si nada. */
+  cycleLines(): string[];
   snapshot: VitamateSnapshot;
   healthSummary?: CoachChatContext['healthSummary'];
   voiceBalance: VoiceCreditBalance | null;
@@ -94,7 +96,7 @@ const MEAL_LABELS: Record<MealType, string> = {
   snack: 'Colación',
 };
 
-const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onClear, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddWeight, onDeleteWeight, onSaveReminder, onDeleteReminder, onEnableNotifications, onAddGoal, onDeleteGoal, onApplyProfileChanges, onRestoreEntry, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
+const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onClear, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddWeight, onDeleteWeight, onSaveReminder, onDeleteReminder, onEnableNotifications, onAddGoal, onDeleteGoal, onApplyProfileChanges, onRestoreEntry, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
   const profile = snapshot.profile!;
   const units = profile.measurement ?? METRIC_UNITS;
   const location = useLocation();
@@ -161,7 +163,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
 
   const context = (message = ''): CoachChatContext => {
     const todayNutrition = summarizeNutritionDay(snapshot.meals);
-    const weeklyNutrition = buildWeeklyNutritionBalance(snapshot.meals, snapshot.nutritionTarget);
+    const weeklyNutrition = buildWeeklyNutritionBalance(snapshot.meals, snapshot.nutritionTarget, new Date(), assumedDays({ ...snapshot, profile }).length);
     const weeklyWorkout = buildWeeklyWorkoutBalance(profile, snapshot.workoutSessions);
     const latestWeight = snapshot.weightEntries[0];
     const recentSleep = snapshot.sleepEntries.slice(0, 7);
@@ -240,6 +242,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
       todayNutrition,
       weeklyNutrition: weeklyNutrition
         ? {
+            assumedDays: weeklyNutrition.assumedDays,
             consumed: weeklyNutrition.consumed,
             target: weeklyNutrition.target,
             balance: weeklyNutrition.balance,
@@ -279,7 +282,7 @@ const Coach = ({ snapshot, healthSummary, voiceBalance, voiceOffers, billingBusy
           source,
         })),
       },
-      care: careContext(snapshot),
+      care: careContext(snapshot, cycleLines()),
       ...coachAssistantContext(snapshot, engagement, streak),
       pendingDrafts: pendingQueue.slice(0, 10).map((record) => ({ id: record.id, kind: record.kind, name: record.kind === 'meal' ? record.meal.name : record.kind === 'workout' ? record.workout.title : describeChanges(record.changes).map(({ label, value }) => `${label}: ${value}`).join('; ').slice(0, 200) })),
       planChangeTarget,

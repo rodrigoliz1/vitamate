@@ -59,8 +59,8 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
 }
 
 function navigateFromNotification(path = '/recordatorios') {
-  const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy', '/logros', '/ajustes', '/habitos', '/calendario', '/progreso']);
-  const destination = allowed.has(path) || isSocialPath(path) || /^\/(?:habitos\/dejar|aprende)\/[\w-]+$/.test(path) ? path : '/recordatorios';
+  const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy', '/logros', '/ajustes', '/habitos', '/calendario', '/calendario/ciclo', '/progreso']);
+  const destination = allowed.has(path) || /^\/nutricion\?dia=\d{4}-\d\d-\d\d$/.test(path) || isSocialPath(path) || /^\/(?:habitos\/dejar|aprende)\/[\w-]+$/.test(path) ? path : '/recordatorios';
   openPath(destination);
 }
 

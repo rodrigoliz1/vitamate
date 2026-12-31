@@ -4,6 +4,7 @@ import type { MeasurementUnits } from './units.js';
 import { isTrainingSession } from './activity.js';
 
 import type { WeekStats } from './calendar.js';
+import { withAssumed } from './mealCheck.js';
 export * from './i18n.js';
 export * from './units.js';
 export * from './activity.js';
@@ -478,6 +479,8 @@ export interface GroceryEstimateRequest {
 }
 
 export interface WeeklyNutritionBalance {
+  /** Días sin registros que se dan por cumplidos; ya están sumados en `consumed`. */
+  assumedDays: number;
   consumed: DailyNutritionSummary;
   target: DailyNutritionSummary;
   balance: DailyNutritionSummary;
@@ -756,9 +759,9 @@ export function summarizeNutritionWeek(entries: MealEntry[], now = new Date()): 
   }), { calories: 0, proteinG: 0, carbohydratesG: 0, fatG: 0 });
 }
 
-export function buildWeeklyNutritionBalance(entries: MealEntry[], target: NutritionTarget | null, now = new Date()): WeeklyNutritionBalance | null {
+export function buildWeeklyNutritionBalance(entries: MealEntry[], target: NutritionTarget | null, now = new Date(), assumed = 0): WeeklyNutritionBalance | null {
   if (!target || target.status !== 'calculated' || target.calories === null || target.proteinG === null || target.carbohydratesG === null || target.fatG === null) return null;
-  const consumed = summarizeNutritionWeek(entries, now);
+  const consumed = withAssumed(summarizeNutritionWeek(entries, now), target, assumed);
   const weeklyTarget = { calories: target.calories * 7, proteinG: target.proteinG * 7, carbohydratesG: target.carbohydratesG * 7, fatG: target.fatG * 7 };
   const balance = {
     calories: weeklyTarget.calories - consumed.calories,
@@ -769,6 +772,7 @@ export function buildWeeklyNutritionBalance(entries: MealEntry[], target: Nutrit
   const daysElapsed = Math.min(7, Math.max(1, ((now.getDay() + 6) % 7) + 1));
   const daysRemaining = Math.max(1, 8 - daysElapsed);
   return {
+    assumedDays: assumed,
     consumed,
     target: weeklyTarget,
     balance,
@@ -972,4 +976,6 @@ export * from './meet.js';
 export * from './together.js';
 export * from './intimacy.js';
 export * from './calendar.js';
+export * from './mealCheck.js';
+export * from './cycle/index.js';
 export * from './games/index.js';

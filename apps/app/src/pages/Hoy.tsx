@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { alarmOutline, barbellOutline, calendarOutline, settingsOutline, chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline } from 'ionicons/icons';
-import { localDateKey, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, recentSessions, sessionsThisWeek, summarizeNutritionDay, trainingWeek, type TrainingWeek, t, uiLocale } from '@vitamate/domain';
+import { assumedDays, localDateKey, mealQuestion, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, recentSessions, sessionsThisWeek, summarizeNutritionDay, trainingWeek, type TrainingWeek, t, uiLocale } from '@vitamate/domain';
 import type { CareActions } from '../care/actions';
 import { TodayCare } from '../care/Habits';
 import { CoinChip } from '../components/CoinChip';
@@ -10,14 +10,15 @@ import { BrandMark } from '../components/BrandMark';
 import { Flame } from '../components/Medal';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { TodayLesson } from '../learn/Learn';
-import type { VitamateSnapshot } from '../data/localRepository';
+import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
+import { MealCheck } from '../components/MealCheck';
 import { useEngagement } from '../state/useAchievements';
 import type { NativeHealthSummary } from '../services/nativeHealth';
 import { WeekDots } from './Logros';
 
 interface HealthAccess { summary: NativeHealthSummary | null; busy: boolean; connect(): Promise<unknown> }
 
-const Hoy = ({ snapshot, isPremium, health, care }: { snapshot: VitamateSnapshot; isPremium: boolean; health: HealthAccess; care: CareActions }) => {
+const Hoy = ({ snapshot, isPremium, health, care, onSavePreferences }: { snapshot: VitamateSnapshot; isPremium: boolean; health: HealthAccess; care: CareActions; onSavePreferences(changes: Partial<AppPreferences>): void }) => {
   const [training, setTraining] = useState(() => activeWorkoutRepository.isOpen());
   useEffect(() => activeWorkoutRepository.subscribe(() => setTraining(activeWorkoutRepository.isOpen())), []);
   const [nutritionOpen, setNutritionOpen] = useState(false);
@@ -38,7 +39,8 @@ const Hoy = ({ snapshot, isPremium, health, care }: { snapshot: VitamateSnapshot
   const progress = percentage(totals.calories, dayCalories);
   const rawProgress = dayCalories === null ? 0 : Math.max(0, Math.round((totals.calories / dayCalories) * 100));
   const exceeded = rawProgress > 100;
-  const weeklyNutrition = buildWeeklyNutritionBalance(meals, target);
+  const weeklyNutrition = buildWeeklyNutritionBalance(meals, target, new Date(), assumedDays(history).length);
+  const question = mealQuestion(history, snapshot.preferences.mealDays);
   const weeklyWorkout = buildWeeklyWorkoutBalance(profile, snapshot.workoutSessions);
   const date = new Intl.DateTimeFormat(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
@@ -51,6 +53,7 @@ const Hoy = ({ snapshot, isPremium, health, care }: { snapshot: VitamateSnapshot
       <section className="welcome-block"><p className="page-date">{date}</p><h1>Hola, {profile.preferredName}</h1><p className="welcome-phrase">{phraseOfDay(profile.coachStyle)}</p></section>
       <Link to="/logros" className="streak-card" aria-label={t`Racha de ${streak.current} días. Ver metas y trofeos`}><Flame lit={streak.current > 0} size={46} /><span className="streak-count"><strong>{streak.current}</strong><small>{streak.current === 1 ? 'día' : 'días'}</small></span><WeekDots days={weekDays(active, streak)} /></Link>
       {nextStep && <Link to={nextStep.path} className={`next-step next-step--${nextStep.tone}`}><span><strong>{nextStep.title}</strong><small>{nextStep.body}</small></span><b>{nextStep.action}</b></Link>}
+      {question && <MealCheck question={question} onAnswer={() => onSavePreferences({ mealDays: [...(snapshot.preferences.mealDays ?? []), question.day].slice(-14) })} />}
       {!hasTarget && <section className="safety-notice"><strong>Objetivo nutricional pendiente</strong><p>{target?.status === 'needs_professional_review' ? 'Tu cuestionario requiere revisión profesional antes de personalizar objetivos.' : 'Falta un dato necesario para calcular tu estimación.'}</p></section>}
       <div className="dashboard-grid">
         <section className={`energy-card${isPremium ? ' energy-card--interactive' : ''}${exceeded ? ' energy-card--exceeded' : ''}`} role={isPremium ? 'button' : undefined} tabIndex={isPremium ? 0 : undefined} onClick={() => isPremium && setNutritionOpen(true)} onKeyDown={(event) => { if (isPremium && (event.key === 'Enter' || event.key === ' ')) setNutritionOpen(true); }}>
@@ -71,7 +74,7 @@ const Hoy = ({ snapshot, isPremium, health, care }: { snapshot: VitamateSnapshot
       <section className="quick-section"><h2>Acciones rápidas</h2><div className="quick-grid"><Quick href="/nutricion" icon={restaurantOutline} label="Registrar comida" /><Quick href="/recordatorios" icon={alarmOutline} label="Agua y avisos" /><Quick href="/entrenar" icon={barbellOutline} label="Entrenar" />{isPremium && <Quick href="/coach" icon={chatbubbleEllipsesOutline} label="VITACOACH" accent />}</div></section>
       {recent.length > 0 && <section className="today-history"><header><h2>Entrenamientos recientes</h2><Link to="/entrenar">Ver todos</Link></header>{recent.map((session) => <article key={session.id}><IonIcon icon={barbellOutline} /><span><strong>{session.workoutTitle}</strong><small>{new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small></span><b>{session.durationMinutes} min{session.caloriesBurned ? t` · ${session.caloriesBurned} kcal` : ''}</b></article>)}</section>}
     </main>
-  </IonContent><IonModal isOpen={nutritionOpen} onDidDismiss={() => setNutritionOpen(false)} className="balance-modal"><div className="modal-card"><header><div><p className="eyebrow">Balance semanal</p><h2>Tu margen se ajusta a tu vida</h2></div><button className="icon-button" onClick={() => setNutritionOpen(false)}><IonIcon icon={closeOutline} /></button></header>{weeklyNutrition ? <div className="weekly-balance-content"><p>No necesitas acertar cada día: la meta se evalúa de lunes a domingo. Un déficit o exceso de hoy se distribuye entre los días restantes.</p><BalanceRow label="Calorías" consumed={weeklyNutrition.consumed.calories} target={weeklyNutrition.target.calories} balance={weeklyNutrition.balance.calories} unit="kcal" /><BalanceRow label="Proteína" consumed={Math.round(weeklyNutrition.consumed.proteinG)} target={weeklyNutrition.target.proteinG} balance={Math.round(weeklyNutrition.balance.proteinG)} unit="g" /><BalanceRow label="Carbohidratos" consumed={Math.round(weeklyNutrition.consumed.carbohydratesG)} target={weeklyNutrition.target.carbohydratesG} balance={Math.round(weeklyNutrition.balance.carbohydratesG)} unit="g" /><BalanceRow label="Grasa" consumed={Math.round(weeklyNutrition.consumed.fatG)} target={weeklyNutrition.target.fatG} balance={Math.round(weeklyNutrition.balance.fatG)} unit="g" /><div className="weekly-adjustment"><strong>Referencia para cada uno de los {weeklyNutrition.daysRemaining} días restantes</strong><span>{weeklyNutrition.suggestedDailyRemainder.calories} kcal · {weeklyNutrition.suggestedDailyRemainder.proteinG}g P · {weeklyNutrition.suggestedDailyRemainder.carbohydratesG}g C · {weeklyNutrition.suggestedDailyRemainder.fatG}g G</span><small>Es una referencia flexible, no una obligación de compensar con restricciones.</small></div></div> : <p>Completa tu perfil para calcular el balance semanal.</p>}</div></IonModal></IonPage>;
+  </IonContent><IonModal isOpen={nutritionOpen} onDidDismiss={() => setNutritionOpen(false)} className="balance-modal"><div className="modal-card"><header><div><p className="eyebrow">Balance semanal</p><h2>Tu margen se ajusta a tu vida</h2></div><button className="icon-button" onClick={() => setNutritionOpen(false)}><IonIcon icon={closeOutline} /></button></header>{weeklyNutrition ? <div className="weekly-balance-content"><p>No necesitas acertar cada día: la meta se evalúa de lunes a domingo. Un déficit o exceso de hoy se distribuye entre los días restantes.</p>{weeklyNutrition.assumedDays > 0 && <p className="social-note">{weeklyNutrition.assumedDays === 1 ? 'Incluye 1 día sin registros que dimos por cumplido.' : t`Incluye ${weeklyNutrition.assumedDays} días sin registros que dimos por cumplidos.`}</p>}<BalanceRow label="Calorías" consumed={weeklyNutrition.consumed.calories} target={weeklyNutrition.target.calories} balance={weeklyNutrition.balance.calories} unit="kcal" /><BalanceRow label="Proteína" consumed={Math.round(weeklyNutrition.consumed.proteinG)} target={weeklyNutrition.target.proteinG} balance={Math.round(weeklyNutrition.balance.proteinG)} unit="g" /><BalanceRow label="Carbohidratos" consumed={Math.round(weeklyNutrition.consumed.carbohydratesG)} target={weeklyNutrition.target.carbohydratesG} balance={Math.round(weeklyNutrition.balance.carbohydratesG)} unit="g" /><BalanceRow label="Grasa" consumed={Math.round(weeklyNutrition.consumed.fatG)} target={weeklyNutrition.target.fatG} balance={Math.round(weeklyNutrition.balance.fatG)} unit="g" /><div className="weekly-adjustment"><strong>Referencia para cada uno de los {weeklyNutrition.daysRemaining} días restantes</strong><span>{weeklyNutrition.suggestedDailyRemainder.calories} kcal · {weeklyNutrition.suggestedDailyRemainder.proteinG}g P · {weeklyNutrition.suggestedDailyRemainder.carbohydratesG}g C · {weeklyNutrition.suggestedDailyRemainder.fatG}g G</span><small>Es una referencia flexible, no una obligación de compensar con restricciones.</small></div></div> : <p>Completa tu perfil para calcular el balance semanal.</p>}</div></IonModal></IonPage>;
 };
 
 function MovementCard({ summary, sessions, allowance, busy, onEnableWorkouts }: { summary: NativeHealthSummary; sessions: VitamateSnapshot['workoutSessions']; allowance: number; busy: boolean; onEnableWorkouts(): Promise<unknown> }) {

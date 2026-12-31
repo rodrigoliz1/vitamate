@@ -25,6 +25,7 @@ import { coinRoutes } from './routes/coins.js';
 import { gameRoutes } from './routes/games.js';
 import { discoverRoutes } from './routes/discover.js';
 import { togetherRoutes } from './routes/together.js';
+import { cycleRoutes } from './routes/cycle.js';
 import { linkRoutes } from "./routes/links.js";
 
 export async function buildApp(options: { logger?: boolean } = {}) {
@@ -125,6 +126,7 @@ export async function buildApp(options: { logger?: boolean } = {}) {
   await app.register(gameRoutes);
   await app.register(coinRoutes);
   await app.register(discoverRoutes);
+  await app.register(cycleRoutes);
   await app.register(linkRoutes);
   return app;
 }

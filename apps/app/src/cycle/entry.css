@@ -1,0 +1,21 @@
+/* Colores de VITACYCLE: validados para daltonismo sobre la tarjeta clara y la oscura. */
+:root { --cyc-flow: #d1435b; --cyc-flow-soft: rgba(209, 67, 91, .16); --cyc-mood: #7a5fd0; --cyc-event: #008f82; --cyc-flow-text: #b22f47; }
+:root[data-theme='dark'] { --cyc-flow: #e8687c; --cyc-flow-soft: rgba(232, 104, 124, .22); --cyc-mood: #9a85ea; --cyc-event: #2fa89c; --cyc-flow-text: #ff9aa9; }
+.mark.is-period { width: 14px; height: 4px; border-radius: 2px; background: var(--cyc-flow); }
+.mark.is-period.is-guess { background: repeating-linear-gradient(115deg, var(--cyc-flow) 0 2px, transparent 2px 4px); }
+.month-grid .mark.is-period:not(.is-flame) { bottom: -1px; left: 50%; margin-left: -7px; }
+.cyc-entry { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 16px; border: .5px solid var(--card-line); border-radius: 20px; color: var(--vita-ink); background: var(--card); text-decoration: none; transition: transform var(--press); }
+a.cyc-entry:active { transform: scale(.985); }
+.cyc-entry > i { display: flex; flex: none; align-items: flex-end; gap: 3px; height: 32px; }
+.cyc-entry > i b { width: 5px; height: 45%; border-radius: 3px; background: var(--fill-strong); }
+.cyc-entry > i b:nth-child(-n+2) { height: 100%; background: var(--cyc-flow); }
+.cyc-entry > i b:nth-child(4) { height: 62%; background: var(--brand-lime); }
+.cyc-entry > span { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.cyc-entry strong { font-size: 1rem; font-weight: 650; }
+.cyc-entry small { color: var(--vita-muted); font-size: .9375rem; line-height: 1.38; }
+.cyc-entry > ion-icon { flex: none; color: var(--vita-muted); font-size: 1.125rem; }
+.cyc-entry.is-invite { align-items: flex-start; }
+.cyc-entry .cyc-links { margin-top: 8px; }
+.cyc-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.cyc-links .pill-button { display: inline-flex; align-items: center; text-decoration: none; }
+.cyc-links .text-button { width: auto; min-height: 44px; }
