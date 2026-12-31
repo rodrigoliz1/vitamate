@@ -1,5 +1,5 @@
 /* Juegos: portada, tableros, mesas y premios. */
-.game-page { --felt: #1f4a3a; --felt-deep: #12302a; --clay: #e2703a; }
+.game-page { padding-top: 0 !important; --felt: #1f4a3a; --felt-deep: #12302a; --clay: #e2703a; }
 .game-section { margin-top: 30px; }
 .game-section > h2, .play-card > h2, .match-lobby h2 { margin: 0 0 10px; font-size: 1.1875rem; font-weight: 650; letter-spacing: -.01em; }
 .game-note { margin: -6px 0 12px; color: var(--vita-muted); font-size: .9375rem; }
