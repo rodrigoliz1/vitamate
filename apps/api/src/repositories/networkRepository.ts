@@ -1,4 +1,4 @@
-import type { ArchiveKind, ChatKey, KeyBackup, MyKey, ReportEvidence, Sealed, MomentsToday, NewMoment, SocialMoment, MeetChanges, MeetFilters, MeetPerson, MeetProfile, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
+import type { Highlight, OpenHighlight, ArchiveKind, ChatKey, KeyBackup, MyKey, ReportEvidence, Sealed, MomentsToday, NewMoment, SocialMoment, MeetChanges, MeetFilters, MeetPerson, MeetProfile, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
 export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[]; keepStories?: boolean }
@@ -41,6 +41,10 @@ export const networkRepository = {
   archiveStory: (user: string, story: string, on: boolean) => call('social_archive_story', { p_user: user, p_story: story, p_on: on }),
   archive: (user: string, kind: ArchiveKind, before: string | null) => call<unknown[]>('social_archive', { p_user: user, p_kind: kind, p_before: before }),
   clearArchive: (user: string, kind: ArchiveKind, ids: string[] | null) => call<{ files: Paths; more: boolean }>('social_archive_clear', { p_user: user, p_kind: kind, p_ids: ids }),
+  highlights: (user: string, other: string) => call<Highlight[]>('social_highlight_list', { p_user: user, p_other: other }),
+  highlight: (user: string, highlight: string) => call<OpenHighlight>('social_highlight', { p_user: user, p_highlight: highlight }),
+  saveHighlight: (user: string, highlight: string | null, draft: { title: string; stories: string[]; cover: string | null }) => call<string>('social_highlight_save', { p_user: user, p_highlight: highlight, p_title: draft.title, p_ids: draft.stories, p_cover: draft.cover }),
+  deleteHighlight: (user: string, highlight: string) => call('social_highlight_delete', { p_user: user, p_highlight: highlight }),
   moments: (user: string, today: string) => call<MomentsToday>('social_moments_today', { p_user: user, p_today: today }),
   createMoment: (user: string, moment: NewMoment) => call<SocialMoment>('social_create_moment', { p_user: user, p_moment: moment }),
   deleteMoment: (user: string, moment: string) => call<Paths>('social_delete_moment', { p_user: user, p_moment: moment }),

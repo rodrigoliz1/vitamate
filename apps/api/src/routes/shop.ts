@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { AD_MIN_BUDGET, AD_MIN_DAILY, AD_PLACES, SHOP_CATEGORIES, SHOP_CONDITIONS, SHOP_SORTS, shopRefusal, type ProductReel, type Ad, type AdCampaign, type ShopCard, type ShopOrder, type ShopOrderDetail, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
+import { AD_MIN_BUDGET, AD_MIN_DAILY, AD_PLACES, SHOP_CATEGORIES, SHOP_CONDITIONS, SHOP_SORTS, shopRefusal, cleanRfc, rfcProblem, type SavedAddress, type SellerRecord, type ShopAccount, type ShopFront, type ProductReel, type Ad, type AdCampaign, type ShopCard, type ShopOrder, type ShopOrderDetail, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { callSocial } from '../repositories/socialRepository.js';
 import { escapeHtml } from '../services/html.js';
-import { adCheckout, closeCheckout, orderCheckout, orderMoney, paymentsAreLive, paymentsFor, refundAds, refundOrder, sellerDashboard, sellerLink, sellerStatus, settleMoney, syncAdPayment, syncOrder } from '../services/shopMoney.js';
+import { adCheckout, cardSetup, closeCheckout, removeCard, savedCards, orderCheckout, orderMoney, paymentsAreLive, paymentsFor, refundAds, refundOrder, sellerDashboard, sellerLink, sellerStatus, settleMoney, syncAdPayment, syncOrder } from '../services/shopMoney.js';
 import { removePhotos, withPhotos } from '../services/socialMedia.js';
 import { pushPending } from '../services/socialNotices.js';
 import { checkoutReturnUrl } from './billing.js';
@@ -21,9 +21,15 @@ export const productSchema = (user: string) => z.object({
 }).refine(({ shipping, pickup }) => shipping !== null || pickup).refine(({ before, price }) => before === null || before > price)
   .refine(({ options }) => new Set(options.map((option) => option.id)).size === options.length && (options.length === 1 || options.every(({ name }) => name)));
 
+export const addressSchema = z.object({ name: line(3, 80), phone: z.string().trim().regex(/^\+?[\d\s()-]{10,18}$/), line: line(4, 120), area: line(0, 80).default(''), city: line(2, 80), state: line(2, 60), zip: z.string().regex(/^\d{5}$/), hint: line(0, 160).default('') });
+export const sellerSchema = z.object({
+  kind: z.enum(['person', 'business']), legalName: line(3, 120), rfc: z.string().transform(cleanRfc), phone: z.string().trim().regex(/^\+?[\d\s()-]{10,18}$/), email: z.string().trim().max(120).email(),
+  address: addressSchema, categories: z.array(z.enum(SHOP_CATEGORIES)).min(1).max(9).refine((items) => new Set(items).size === items.length), terms: z.literal(true),
+}).refine(({ rfc, kind }) => !rfcProblem(rfc, kind), { path: ['rfc'] });
+
 export const orderSchema = z.object({
   id, seller: id, pay: z.enum(['card', 'direct']), delivery: z.enum(['shipping', 'pickup']), note: line(0, 300).default(''),
-  address: z.object({ name: line(3, 80), phone: z.string().trim().regex(/^\+?[\d\s()-]{10,18}$/), line: line(4, 120), area: line(0, 80).default(''), city: line(2, 80), state: line(2, 60), zip: z.string().regex(/^\d{5}$/), hint: line(0, 160).default('') }).nullable(),
+  address: addressSchema.nullable(),
   items: z.array(z.object({ product: id, option: z.string().regex(/^[a-z0-9-]{1,40}$/), count: z.number().int().min(1).max(50), price: cents(1_000, 10_000_000) })).min(1).max(20),
 }).refine(({ delivery, address }) => delivery === 'pickup' || address !== null);
 
@@ -102,6 +108,43 @@ export async function shopRoutes(app: FastifyInstance) {
     return { reported: true };
   });
 
+  // ---------- Portada y mi cuenta ----------
+  app.get('/v1/shop/home', async (request) => {
+    const user = await socialMember(request, 'shop-read', 120);
+    const front = await callSocial<ShopFront>('shop_home', { p_user: user });
+    return withPhotos({ ...front, stores: front.stores.map((store) => cardFor(user, store)) });
+  });
+  app.post('/v1/shop/cards', async (request) => {
+    const user = await socialMember(request, 'shop-read', 120);
+    const { ids } = z.object({ ids: z.array(id).max(20) }).parse(request.body);
+    return { products: await withPhotos(await callSocial<ShopCard[]>('shop_cards', { p_user: user, p_ids: ids })) };
+  });
+  app.get('/v1/shop/account', async (request) => {
+    const user = await socialMember(request, 'shop-read', 120);
+    const account = await callSocial<Omit<ShopAccount, 'payments'>>('shop_account', { p_user: user });
+    if (account.store) account.store = cardFor(user, account.store);
+    return withPhotos({ ...account, payments: paymentsFor(user) });
+  });
+  app.put('/v1/shop/addresses/:id', async (request) => {
+    const user = await socialMember(request, 'shop-address', 30);
+    const { label, main, ...address } = addressSchema.extend({ label: line(0, 24).default(''), main: z.boolean().default(false) }).parse(request.body);
+    return { addresses: await callSocial<SavedAddress[]>('shop_address_save', { p_user: user, p_id: param(request), p_label: label, p_address: address, p_main: main }) };
+  });
+  app.delete('/v1/shop/addresses/:id', async (request) => ({ addresses: await callSocial<SavedAddress[]>('shop_address_remove', { p_user: await socialMember(request, 'shop-address', 30), p_id: param(request) }) }));
+  app.get('/v1/shop/payment-methods', async (request) => ({ cards: await savedCards(await socialMember(request, 'shop-read', 120)) }));
+  app.post('/v1/shop/payment-methods', async (request) => ({ url: await cardSetup(await socialMember(request, 'shop-link', 6), back(request, '/social/tienda/cuenta')) }));
+  app.delete('/v1/shop/payment-methods/:id', async (request) => {
+    const user = await socialMember(request, 'shop-link', 6);
+    await removeCard(user, z.string().regex(/^pm_[A-Za-z0-9]{8,60}$/).parse((request.params as { id: string }).id));
+    return { removed: true };
+  });
+  app.get('/v1/shop/seller', async (request) => ({ seller: await callSocial<SellerRecord | null>('shop_seller_get', { p_user: await socialMember(request, 'shop-read', 120) }) }));
+  app.put('/v1/shop/seller', async (request) => {
+    const user = await socialMember(request, 'shop-edit', 20);
+    const { terms: _terms, ...seller } = sellerSchema.parse(request.body);
+    return { seller: await callSocial<SellerRecord>('shop_seller_save', { p_user: user, p_seller: seller }) };
+  });
+
   // ---------- Pedidos ----------
   app.post('/v1/shop/orders', async (request) => {
     const user = await socialMember(request, 'shop-order', 12);
@@ -163,10 +206,11 @@ export async function shopRoutes(app: FastifyInstance) {
   app.get('/v1/shop/panel', async (request) => {
     const user = await socialMember(request, 'shop-read', 120);
     await settle(request);
-    const panel = await callSocial<Omit<ShopPanel, 'payments' | 'fee'>>('shop_panel', { p_user: user });
+    const panel = await callSocial<Omit<ShopPanel, 'payments' | 'fee' | 'seller'>>('shop_panel', { p_user: user });
+    const seller = await callSocial<SellerRecord | null>('shop_seller_get', { p_user: user });
     if (panel.linked && panel.store && !panel.store.card && await sellerStatus(user).catch(() => false)) Object.assign(panel.store, { card: true, cardLive: paymentsAreLive });
     if (panel.store) panel.store = cardFor(user, panel.store);
-    return withPhotos({ ...panel, payments: paymentsFor(user), fee: config.SHOP_FEE_PERCENT });
+    return withPhotos({ ...panel, seller, payments: paymentsFor(user), fee: config.SHOP_FEE_PERCENT });
   });
   app.put('/v1/shop/store', async (request) => {
     const user = await socialMember(request, 'shop-edit', 20);

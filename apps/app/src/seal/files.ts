@@ -8,7 +8,7 @@ export interface SealedFile { path: string; k: string; i: string; t: string }
 const PREFIX = 'sealed:';
 const KEEP = 90;
 // La otra persona elige el tipo: sólo se abre como foto, video o audio.
-const TYPES = ['image/jpeg', 'video/mp4', 'audio/mp4', 'audio/wav'];
+const TYPES = ['image/jpeg', 'image/png', 'video/mp4', 'audio/mp4', 'audio/wav'];
 const known = new Map<string, SealedFile & { url: string }>();
 const opened = new Map<string, Promise<string>>();
 /** Lo ya abierto, para pintarlo sin parpadeo. */

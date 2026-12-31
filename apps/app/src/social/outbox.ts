@@ -6,7 +6,7 @@ import { sendSealed, type Draft } from '../seal/chats';
 import { uploadSealed } from '../seal/files';
 import { plainFetch, prepareVideo } from '../services/video';
 
-export interface Outgoing { message: ChatMessage; draft: Draft; /** Fotos por subir. */ previews: string[]; voice?: Recording; film?: ChatFilm; state: 'sending' | 'failed' | 'sent' }
+export interface Outgoing { message: ChatMessage; draft: Draft; /** Fotos por subir. */ previews: string[]; voice?: Recording; film?: ChatFilm; /** Sticker propio por subir. */ sticker?: Blob; state: 'sending' | 'failed' | 'sent' }
 
 /** Los mensajes por enviar viven fuera de la pantalla: salir del chat no los pierde. */
 const STORE_KEY = 'vitamate.outbox.v1';
@@ -32,7 +32,7 @@ function write(key: string, change: (items: Outgoing[]) => Outgoing[]): void {
   boxes.set(key, next.length ? next : NONE);
   // Las fotos y notas de voz pesan demasiado para guardarlas aquí: ésas duran mientras la app esté abierta.
   const saved = stored();
-  const texts = next.filter(({ state, previews, voice, film }) => state !== 'sent' && !previews?.length && !voice && !film);
+  const texts = next.filter(({ state, previews, voice, film, sticker }) => state !== 'sent' && !previews?.length && !voice && !film && !sticker);
   if (texts.length) saved[key] = texts; else delete saved[key];
   try { window.localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch { /* Sin espacio, siguen en memoria. */ }
   listeners.forEach((listener) => listener());
@@ -53,6 +53,7 @@ export function sendOutgoing(me: string, other: string, item: Outgoing): Promise
     if (session !== boxes) return null;
     try {
       let { draft } = item;
+      if (item.sticker && !draft.sticker) { draft = { ...draft, sticker: { file: await uploadSealed(new Blob([item.sticker], { type: 'image/png' })) } }; patch({ draft }); if (session !== boxes) return null; }
       if ((item.previews.length && !draft.photos) || (item.voice && !draft.voice)) {
         const photo = async (preview: string) => uploadSealed(new Blob([await (await plainFetch(preview)).arrayBuffer()], { type: 'image/jpeg' }));
         if (item.voice) { const { blob, kind, seconds, peaks } = item.voice; draft = { ...draft, voice: { file: await uploadSealed(new Blob([blob], { type: kind === 'wav' ? 'audio/wav' : 'audio/mp4' })), seconds, peaks } }; }

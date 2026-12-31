@@ -65,6 +65,9 @@ const schema = z.object({
   /** Relevo para llamadas cuando dos redes no se pueden conectar directo. Sin esto sólo se usa STUN. */
   CLOUDFLARE_TURN_KEY_ID: z.string().optional(),
   CLOUDFLARE_TURN_API_TOKEN: z.string().optional(),
+  /** Servidor de medios para transmisiones con mucho público (Cloudflare Realtime SFU). Sin esto van directo, con cupo. */
+  CLOUDFLARE_SFU_APP_ID: z.string().optional(),
+  CLOUDFLARE_SFU_APP_SECRET: z.string().optional(),
   /** Comisión de VITAMATE por venta con tarjeta, en porcentaje. */
   SHOP_FEE_PERCENT: z.coerce.number().min(0).max(40).default(10),
   /** Cuentas (id) que pueden probar pagos mientras Stripe está en modo de prueba. */

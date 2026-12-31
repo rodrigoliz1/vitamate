@@ -1,7 +1,9 @@
 import Stripe from 'stripe';
-import type { ShopPayments } from '@vitamate/domain';
+import type { SavedCard, ShopPayments } from '@vitamate/domain';
 import { config } from '../config.js';
+import { customerIdForUser } from '../repositories/billingRepository.js';
 import { callSocial } from '../repositories/socialRepository.js';
+import { stripeCustomerFor } from './stripeCustomer.js';
 import { pushPending } from './socialNotices.js';
 
 /** Dinero de la tienda y de los anuncios. La plataforma cobra, espera a que
@@ -26,6 +28,45 @@ interface Money { id: string; created_at: string; state: string; stripe_session:
 export const orderMoney = (user: string | null, id: string) => callSocial<Money>('shop_order_money', { p_user: user, p_id: id });
 const idOf = (value: string | { id: string } | null | undefined): string | null => !value ? null : typeof value === 'string' ? value : value.id;
 
+async function openSession(client: Stripe, params: Stripe.Checkout.SessionCreateParams, customer: string | null, key: string): Promise<Stripe.Checkout.Session> {
+  if (customer) {
+    try { return await client.checkout.sessions.create({ ...params, customer, saved_payment_method_options: { payment_method_save: 'enabled', allow_redisplay_filters: ['always', 'limited', 'unspecified'] } }, { idempotencyKey: `${key}-c` }); } catch (error) {
+      if ((error as { code?: string }).code !== 'resource_missing') throw error;
+    }
+  }
+  return client.checkout.sessions.create(params, { idempotencyKey: key });
+}
+
+/** Tarjetas guardadas. VITAMATE sólo ve la marca, los últimos cuatro números y la vigencia. */
+export async function savedCards(user: string): Promise<SavedCard[]> {
+  if (!stripe || paymentsFor(user) === 'off') return [];
+  const customer = await customerIdForUser(user);
+  if (!customer) return [];
+  try {
+    const { data } = await stripe.customers.listPaymentMethods(customer, { type: 'card', limit: 20 });
+    return data.flatMap(({ id, card }) => card ? [{ id, brand: card.brand, last4: card.last4, month: card.exp_month, year: card.exp_year }] : []);
+  } catch (error) { if ((error as { code?: string }).code === 'resource_missing') return []; throw error; }
+}
+/** El número se escribe en la página de Stripe, nunca en VITAMATE. */
+export async function cardSetup(user: string, back: (result: 'listo' | 'cancelado') => string): Promise<string> {
+  const client = requireShopStripe(user);
+  const session = await client.checkout.sessions.create({ mode: 'setup', currency: 'mxn', customer: await stripeCustomerFor(client, user), payment_method_types: ['card'], client_reference_id: user, metadata: { vitamate_kind: 'shop_card' }, success_url: back('listo'), cancel_url: back('cancelado') });
+  if (!session.url) throw new Error('Stripe no devolvió una dirección.');
+  return session.url;
+}
+export async function removeCard(user: string, id: string): Promise<void> {
+  const client = requireShopStripe(user);
+  const customer = await customerIdForUser(user);
+  const method = await client.paymentMethods.retrieve(id).catch(() => null);
+  if (!customer || !method || idOf(method.customer) !== customer) throw Object.assign(new Error('Esa tarjeta ya no está guardada.'), { statusCode: 404, code: 'CARD_NOT_FOUND' });
+  // Con ella se paga la suscripción: se cambia primero en la cuenta.
+  const plans = await client.subscriptions.list({ customer, status: 'all', limit: 20 });
+  const owner = await client.customers.retrieve(customer);
+  const main = 'deleted' in owner && owner.deleted ? null : idOf((owner as Stripe.Customer).invoice_settings?.default_payment_method);
+  if (plans.data.some((plan) => ['active', 'trialing', 'past_due'].includes(plan.status) && (idOf(plan.default_payment_method) ?? main) === id)) throw Object.assign(new Error('Con esta tarjeta se paga tu suscripción. Cámbiala primero en Cuenta.'), { statusCode: 409, code: 'CARD_IN_USE' });
+  await client.paymentMethods.detach(id);
+}
+
 /** Página de pago de Stripe: tarjeta y Apple Pay. El apartado dura lo mismo que la página. */
 export async function orderCheckout(user: string, id: string, back: (result: 'listo' | 'cancelado') => string): Promise<string> {
   const client = requireShopStripe(user);
@@ -36,7 +77,9 @@ export async function orderCheckout(user: string, id: string, back: (result: 'li
     if (known.status === 'open' && known.url) return known.url;
     throw Object.assign(new Error('El tiempo para pagar terminó. Haz el pedido de nuevo.'), { statusCode: 409, code: 'ORDER_EXPIRED' });
   }
-  const session = await client.checkout.sessions.create({
+  // Con su ficha de Stripe aparecen las tarjetas que guardó y puede guardar otra. Si la ficha falla, se paga sin ella.
+  const customer = await stripeCustomerFor(client, user).catch(() => null);
+  const session = await openSession(client, {
     mode: 'payment', client_reference_id: user, payment_method_types: ['card'],
     line_items: [
       ...order.items.map(({ title, optionName, price, count }) => ({ quantity: count, price_data: { currency: 'mxn', unit_amount: price, product_data: { name: optionName ? `${title} · ${optionName}` : title } } })),
@@ -46,7 +89,7 @@ export async function orderCheckout(user: string, id: string, back: (result: 'li
     expires_at: Math.floor(Date.parse(order.created_at) / 1_000) + 3_900,
     payment_intent_data: { transfer_group: `order_${id}`, description: `VITASHOP · ${order.store_name}`, metadata: { vitamate_kind: 'shop_order', order_id: id } },
     metadata: { vitamate_kind: 'shop_order', order_id: id }, success_url: back('listo'), cancel_url: back('cancelado'),
-  }, { idempotencyKey: `shop-order-${id}` });
+  }, customer, `shop-order-${id}`);
   // Si se canceló mientras se creaba la página, se cierra antes de que alguien la pague.
   if (!await callSocial<boolean>('shop_order_session', { p_id: id, p_session: session.id })) { await closeCheckout(session.id); throw Object.assign(new Error('Ese pedido ya no se puede pagar.'), { statusCode: 409, code: 'ORDER_STEP' }); }
   if (!session.url) throw new Error('Stripe no devolvió una dirección de pago.');

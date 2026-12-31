@@ -8,6 +8,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { captureInvite } from './social';
 import { supabase } from './supabase';
 import { initializeReminderNotifications } from './reminders';
+import { openPath } from './navigate';
 
 export const isNativeIos = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
 
@@ -63,7 +64,7 @@ export function setKeyboardAccessory(visible: boolean): void {
 function revealFocusedField(): void {
   const field = document.activeElement;
   if (!(field instanceof HTMLElement) || !field.matches('input, textarea, select')) return;
-  if (field.closest('.coach-composer, .chat-composer, .story-viewer')) return;
+  if (field.closest('.coach-composer, .chat-composer, .story-viewer, .live')) return;
   field.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
@@ -77,12 +78,11 @@ async function handleDeepLink(urlString: string): Promise<void> {
     ? (url.host === 'auth' ? '/hoy' : `/${url.host}${url.pathname}`)
     : url.pathname;
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario']);
+  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario', '/juegos']);
   if (path === '/social') captureInvite(url);
   const full = `${path}${path.startsWith('/social') && !url.searchParams.has('sesion') ? url.search : ''}`;
   const destination = isSocialPath(full) ? full : allowed.has(path) || isSocialPath(path) || /^\/(?:social\/u|aprende|habitos\/dejar|social\/tienda\/(?:p|t))\/[\w.-]+$/.test(path) ? path : '/hoy';
-  window.history.replaceState({}, '', `${destination}${destination.includes('?') ? '' : url.searchParams.has('checkout') || url.searchParams.has('sesion') ? url.search : ''}`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  openPath(`${destination}${destination.includes('?') ? '' : url.searchParams.has('checkout') || url.searchParams.has('sesion') ? url.search : ''}`);
 }
 
 export async function initializeNativePlatform(): Promise<void> {

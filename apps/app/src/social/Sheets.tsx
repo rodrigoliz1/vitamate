@@ -130,6 +130,8 @@ export function EditProfile({ profile, onSaved, onClose }: { profile: SocialProf
 const QUIET: Array<{ group: QuietGroup; label: string; hint: string }> = [
   { group: 'messages', label: 'Mensajes', hint: 'Lo que te escriben tus amigos.' },
   { group: 'people', label: 'Amistades', hint: 'Solicitudes, aceptaciones y seguidores.' },
+  { group: 'games', label: 'Juegos', hint: 'Invitaciones, tu turno y resultados.' },
+  { group: 'shop', label: 'VITASHOP', hint: 'Pedidos, preguntas y calificaciones.' },
   { group: 'challenges', label: 'Retos y ánimos', hint: 'Invitaciones, quien se une y ánimos.' },
   { group: 'posts', label: 'Publicaciones', hint: 'Me gusta y comentarios.' },
 ];

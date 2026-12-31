@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
 import { alertCircleOutline, cardOutline, cartOutline, chatbubblesOutline, checkmarkCircle, cubeOutline, locationOutline, receiptOutline, storefrontOutline, trashOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { orderNumber, t, timeAgo, uiLocale, type ShopAddress, type ShopDelivery, type ShopOrder, type ShopOrderDetail, type ShopPay, type ShopStore } from '@vitamate/domain';
+import { orderNumber, t, timeAgo, uiLocale, type ShopAccount, type ShopAddress, type ShopDelivery, type ShopOrder, type ShopOrderDetail, type ShopPay, type ShopStore } from '@vitamate/domain';
 import { openPayment, orderPaid, shopApi } from '../services/shop';
 import { workoutHaptics } from '../services/workoutActivity';
 import { useRemote, waiting } from '../social/data';
@@ -10,7 +10,8 @@ import { LoadError, NavBar, Skeleton, useToast } from '../social/page';
 import { errorText, Sheet } from '../social/Sheets';
 import { Avatar, Segments, SheetFrame, useSubmit } from '../social/ui';
 import type { SocialState } from '../state/useSocial';
-import { clearSeller, refreshLine, rememberAddress, savedAddress, setCount, useCart, type CartLine } from './cart';
+import { AddressFields, AddressPicker, addressProblem } from './Address';
+import { clearSeller, refreshLine, EMPTY_ADDRESS, savedAddress, setCount, useCart, type CartLine } from './cart';
 import { money, ProductPhoto, shippingText, STATE_NAMES, StarPicker, Stepper, Submit } from './parts';
 import './shop.css';
 
@@ -44,17 +45,20 @@ export function CartPage({ social }: { social: SocialState }) {
     <Sheet open={Boolean(group)} onClose={() => setBuying(null)}>{group && <Checkout user={user} seller={group.seller} name={group.name} lines={group.lines} onClose={() => setBuying(null)} onMade={(id) => { setBuying(null); router.push(`/social/tienda/pedidos/${id}`, 'forward', 'replace'); }} />}</Sheet>{toast}</IonPage>;
 }
 
-const FIELDS: Array<{ key: keyof ShopAddress; label: string; auto: string; mode?: 'tel' | 'numeric'; max: number; half?: boolean; optional?: boolean }> = [
-  { key: 'name', label: 'Nombre de quien recibe', auto: 'name', max: 80 }, { key: 'phone', label: 'Teléfono', auto: 'tel', mode: 'tel', max: 18 }, { key: 'line', label: 'Calle y número', auto: 'address-line1', max: 120 }, { key: 'area', label: 'Colonia', auto: 'address-level3', max: 80, half: true, optional: true },
-  { key: 'zip', label: 'Código postal', auto: 'postal-code', mode: 'numeric', max: 5, half: true }, { key: 'city', label: 'Ciudad', auto: 'address-level2', max: 80, half: true }, { key: 'state', label: 'Estado de la república', auto: 'address-level1', max: 60, half: true }, { key: 'hint', label: 'Referencias (opcional)', auto: 'off', max: 160, optional: true },
-];
 function Checkout({ user, seller, name, lines, onClose, onMade }: { user: string; seller: string; name: string; lines: CartLine[]; onClose(): void; onMade(id: string): void }) {
   const { data: store, error: storeError, refresh } = useRemote<ShopStore>(`store:${user}:${seller}`, () => shopApi.store(seller));
   const canShip = lines.every(({ shipping }) => shipping !== null);
   const canPickup = lines.every(({ pickup }) => pickup);
   const [delivery, setDelivery] = useState<ShopDelivery>(canShip ? 'shipping' : 'pickup');
   const [pay, setPay] = useState<ShopPay | null>(null);
-  const [address, setAddress] = useState(() => savedAddress(user));
+  const { data: account, error: accountError, refresh: again, update } = useRemote<ShopAccount>(`shop-account:${user}`, () => shopApi.account());
+  const [chosen, setChosen] = useState<string | null>(null);
+  // La que antes sólo vivía en este teléfono sirve para no volver a escribirla.
+  const [typed, setTyped] = useState(() => savedAddress(user));
+  const [adding, setAdding] = useState(false);
+  const saved = account?.addresses ?? [];
+  const pick = saved.find(({ id: key }) => key === chosen) ?? saved[0];
+  const typing = adding || !saved.length;
   const [note, setNote] = useState('');
   const { busy, error, submit } = useSubmit();
   // El mismo número en un reintento: dos toques no hacen dos pedidos.
@@ -63,10 +67,16 @@ function Checkout({ user, seller, name, lines, onClose, onMade }: { user: string
   const subtotal = lines.reduce((sum, line) => sum + line.price * line.count, 0);
   const shipping = shippingOf(lines, delivery);
   const send = () => submit(async () => {
-    if (delivery === 'shipping' && !/^\d{5}$/.test(address.zip)) throw new Error('El código postal lleva 5 números.');
-    if (delivery === 'shipping' && address.phone.replace(/\D/g, '').length < 10) throw new Error('Escribe un teléfono de 10 números.');
-    if (delivery === 'shipping') rememberAddress(user, address);
-    const { url } = await shopApi.order({ id: id.current, seller, pay: way, delivery, note: note.trim(), address: delivery === 'shipping' ? address : null, items: lines.map(({ product, option, count, price }) => ({ product, option, count, price })) });
+    let address: ShopAddress | null = null;
+    if (delivery === 'shipping' && typing) {
+      const problem = addressProblem(typed);
+      if (problem) throw new Error(problem);
+      address = typed;
+      // Guardarla para la próxima no debe frenar la compra.
+      const key = crypto.randomUUID();
+      if (saved.length < 10) await shopApi.saveAddress({ ...typed, id: key, label: saved.length ? '' : 'Casa', main: !saved.length }).then((addresses) => { update((now) => ({ ...now, addresses })); setChosen(key); setAdding(false); }, () => undefined);
+    } else if (delivery === 'shipping' && pick) { const { id: _id, label: _label, main: _main, ...rest } = pick; address = rest; }
+    const { url } = await shopApi.order({ id: id.current, seller, pay: way, delivery, note: note.trim(), address, items: lines.map(({ product, option, count, price }) => ({ product, option, count, price })) });
     workoutHaptics.done();
     // El pedido ya existe: el carrito se vacía antes de salir a pagar. Si no paga, sigue desde el pedido.
     clearSeller(seller);
@@ -76,7 +86,7 @@ function Checkout({ user, seller, name, lines, onClose, onMade }: { user: string
   return <SheetFrame title="Tu pedido" onClose={onClose}>{!store ? storeError ? <LoadError text={storeError} onRetry={() => void refresh()} /> : <Skeleton rows={3} /> : <form className="shop-form" onSubmit={(event) => { event.preventDefault(); void send(); }}>
     {!canShip && !canPickup && <p className="form-error" role="alert">Unos productos sólo se envían y otros sólo se recogen. Haz un pedido por cada tipo.</p>}
     {canShip && canPickup && <Segments<ShopDelivery> label="Entrega" value={delivery} onChange={setDelivery} options={[{ value: 'shipping', label: 'Envío' }, { value: 'pickup', label: 'Recoger' }]} />}
-    {delivery === 'shipping' ? <div className="address-grid">{FIELDS.map(({ key, label, auto, mode, max, half, optional }) => <label className={`field${half ? ' is-half' : ''}`} key={key}><span>{label}</span><input name={auto} autoComplete={auto} inputMode={mode} maxLength={max} required={!optional} value={address[key]} onChange={(event) => { const { value } = event.target; setAddress((current) => ({ ...current, [key]: key === 'zip' ? value.replace(/\D/g, '') : value })); }} /></label>)}</div>
+    {delivery === 'shipping' ? <><h3>¿A dónde lo mandamos?</h3>{!account && !accountError ? <Skeleton rows={1} /> : typing ? <><AddressFields value={typed} onChange={setTyped} />{saved.length > 0 && <button type="button" className="text-button" onClick={() => setAdding(false)}>Usar una guardada</button>}</> : <AddressPicker list={saved} value={pick?.id ?? null} onPick={(item) => setChosen(item.id)} onAdd={() => { setTyped(EMPTY_ADDRESS); setAdding(true); }} />}{accountError && <button type="button" className="text-button" onClick={() => void again()}>Ver mis direcciones guardadas</button>}</>
       : <p className="shop-tip"><IonIcon icon={locationOutline} /><span>Acuerda el lugar y la hora por el chat del pedido. Elige un lugar público.</span></p>}
     <h3>¿Cómo quieres pagar?</h3><div className="pay-ways" role="radiogroup" aria-label="Forma de pago">
       <button type="button" role="radio" aria-checked={way === 'card'} disabled={!store.card} onClick={() => setPay('card')}><IonIcon icon={cardOutline} /><span><strong>Tarjeta o Apple Pay</strong><small>{store.card ? 'Guardamos tu pago y la tienda lo recibe cuando confirmas que te llegó.' : 'Esta tienda todavía no recibe pagos con tarjeta.'}</small></span></button>

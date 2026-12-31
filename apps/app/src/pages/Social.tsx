@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, peopleCircleOutline, playCircleOutline, searchOutline, storefrontOutline } from 'ionicons/icons';
+import { chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, peopleCircleOutline, playCircleOutline, radioOutline, searchOutline, storefrontOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
 import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic, type SocialPost } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -22,6 +22,8 @@ import { clipOf } from '../media/MusicPicker';
 import { StoryRail, StoryViewer } from '../social/Stories';
 import { Avatar, Segments } from '../social/ui';
 import { Requests } from '../social/Notices';
+import { openStudio } from '../live/engine';
+import { LiveCircles, useLiveRooms } from '../live/Rail';
 import { Learn } from '../learn/Learn';
 import type { SocialState } from '../state/useSocial';
 
@@ -44,6 +46,8 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const key = me?.id ?? 'none';
   const feed = useRemote(`feed:${key}`, async () => me ? networkApi.posts() : [], joinPosts);
   const stories = useRemote(`stories:${key}`, async () => me ? networkApi.stories() : []);
+  const live = useLiveRooms(me?.id, false, visible);
+  const reloadLive = live.refresh;
   const own = useRemote(`profile:${key}`, async () => me ? networkApi.profile(me.id) : null);
   const moments = useMoments(me?.id);
   const reloadMoments = moments.refresh;
@@ -54,7 +58,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const reloadStories = stories.refresh;
   const reloadOwn = own.refresh;
 
-  useIonViewDidEnter(() => { setVisible(true); void refresh(); void reloadFeed(); void reloadStories(); void reloadOwn(); void reloadMoments(); });
+  useIonViewDidEnter(() => { setVisible(true); void refresh(); void reloadFeed(); void reloadStories(); void reloadOwn(); void reloadMoments(); void reloadLive(); });
   useIonViewDidLeave(() => setVisible(false));
   useEffect(() => {
     if (location.pathname !== '/social') return;
@@ -105,7 +109,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const search = () => router.push('/social/buscar');
 
   return <IonPage className="app-page"><IonContent fullscreen>
-    <IonRefresher slot="fixed" onIonRefresh={(event) => void Promise.all([refresh(), reloadFeed(), reloadStories(), reloadMoments()]).finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
+    <IonRefresher slot="fixed" onIonRefresh={(event) => void Promise.all([refresh(), reloadFeed(), reloadStories(), reloadMoments(), reloadLive()]).finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
     <main className="page-shell social-page">
       <header className="social-top"><h1>Social</h1>{me && <>
         <button type="button" aria-label="Buscar personas" onClick={search}><IonIcon icon={searchOutline} /></button>
@@ -117,9 +121,9 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
       <Segments<'home' | 'challenges' | 'learn'> label="Sección" value={tab} onChange={setTab} options={[{ value: 'home', label: 'Novedades', count: overview?.incoming.length }, { value: 'challenges', label: 'Retos', count: waiting }, { value: 'learn', label: 'Aprende' }]} />
         <div className="tab-panel" key={tab}>
           {tab === 'learn' ? <Learn lessons={snapshot.lessons} /> : !me ? social.error && !social.loading ? <LoadError text={social.error} onRetry={() => void refresh()} /> : <Skeleton tall /> : tab === 'home' ? <>
-            <StoryRail me={me} groups={groups} onOpen={setWatching} onCreate={() => setStorying(true)} />
+            <StoryRail live={<LiveCircles rooms={live.data ?? []} say={say} />} me={me} groups={groups} onOpen={setWatching} onCreate={() => setStorying(true)} />
             <MomentDoor data={moments.data} onOpen={() => router.push('/social/momentos')} />
-            <nav className="social-doors" aria-label="Descubrir"><button type="button" onClick={() => router.push('/social/reels')}><IonIcon icon={playCircleOutline} /><span><strong>Reels</strong><small>Videos cortos</small></span></button><button type="button" onClick={() => router.push('/social/conocer')}><IonIcon icon={peopleCircleOutline} /><span><strong>Conocer gente</strong><small>Con tus mismos gustos</small></span></button></nav>
+            <nav className="social-doors" aria-label="Descubrir"><button type="button" onClick={() => router.push('/social/reels')}><IonIcon icon={playCircleOutline} /><span><strong>Reels</strong><small>Videos cortos</small></span></button><button type="button" onClick={() => router.push('/social/conocer')}><IonIcon icon={peopleCircleOutline} /><span><strong>Conocer gente</strong><small>Con tus gustos</small></span></button><button type="button" onClick={() => void openStudio(say)}><IonIcon icon={radioOutline} /><span><strong>En vivo</strong><small>Transmite ahora</small></span></button></nav>
             <NoticePermission onEnable={onEnableNotifications} onMessage={say} />
             {overview && <Requests social={social} onMessage={say} />}
             <button type="button" className="compose-row" onClick={() => setComposing(true)}><Avatar person={me} /><span>¿Qué quieres compartir?</span><IonIcon icon={imagesOutline} /></button>

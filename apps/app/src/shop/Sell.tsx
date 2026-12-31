@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { addOutline, alertCircleOutline, cardOutline, chevronForward, closeCircle, imagesOutline, megaphoneOutline, receiptOutline, settingsOutline, storefrontOutline } from 'ionicons/icons';
+import { addOutline, alertCircleOutline, cardOutline, chevronForward, closeCircle, imagesOutline, megaphoneOutline, radioOutline, receiptOutline, settingsOutline, storefrontOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
-import { parsePesos, SHOP_CATEGORIES, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, SHOP_CONDITIONS, shopRefusal, t, type ShopCategory, type ShopCondition, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
+import { parsePesos, SHOP_CATEGORIES, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, SHOP_CONDITIONS, shopRefusal, t, type ShopCategory, type ShopCondition, type ShopAccount, type ShopPanel, type ShopProduct, type ShopStore } from '@vitamate/domain';
 import { PhotoFlow } from '../media/PhotoFlow';
 import { networkApi } from '../services/network';
 import { openPayment, shopApi } from '../services/shop';
@@ -11,12 +11,12 @@ import { LoadError, NavBar, Skeleton, useToast } from '../social/page';
 import { errorText, Sheet } from '../social/Sheets';
 import { SheetFrame, useSubmit } from '../social/ui';
 import type { SocialState } from '../state/useSocial';
+import { openStudio } from '../live/engine';
+import { SellerRegister, SellIntro } from './Register';
 import { money, ProductPhoto, StoreFace, Submit, Switch } from './parts';
 import './shop.css';
 
-const RULES = ['Vende sólo lo que tienes y puedes entregar.', 'No se permiten medicamentos, esteroides, armas, vapeadores ni productos falsos.', 'No prometas que un producto cura enfermedades.', 'Los suplementos y alimentos deben cumplir las normas sanitarias y llevar su etiqueta.', 'Tú respondes por tus productos, tus facturas y tus impuestos.'];
-
-export function SellPage({ social }: { social: SocialState }) {
+export function SellPage({ social, email }: { social: SocialState; email: string }) {
   const router = useIonRouter();
   const location = useLocation();
   const [say, toast] = useToast();
@@ -31,42 +31,49 @@ export function SellPage({ social }: { social: SocialState }) {
   useEffect(() => { if (social.userId && editing && opened.current !== location.key && location.pathname.endsWith('/vender')) { opened.current = location.key ?? editing; void edit(editing); } });
   const link = async () => { if (linking) return; setLinking(true); try { await openPayment(panel?.store?.card ? await shopApi.sellerDashboard() : await shopApi.sellerLink()); await refresh(); } catch (reason) { say(errorText(reason)); } finally { setLinking(false); } };
   const mine = panel?.store;
+  // Las tiendas de antes completan su registro la primera vez que entran.
+  const [register, setRegister] = useState(false);
+  const wanted = new URLSearchParams(location.search).get('registro') === '1';
+  const registering = Boolean(panel?.adult && (register || wanted || (mine && !panel.seller)));
+  const { data: account } = useRemote<ShopAccount>(`shop-account:${social.userId}`, () => social.userId && registering ? shopApi.account() : waiting());
+  const leave = (done = false) => { setRegister(false); if (wanted || (mine && !panel?.seller && !done)) router.push('/social/tienda/cuenta', 'back', 'pop'); };
   return <IonPage className="app-page"><IonContent fullscreen><IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
-    <main className="page-shell sub-page shop-page"><NavBar title="Mi tienda" back="/social/tienda">{mine && <button type="button" aria-label="Editar tienda" onClick={() => setStore(true)}><IonIcon icon={settingsOutline} /></button>}</NavBar>
+    <main className="page-shell sub-page shop-page"><NavBar title={mine ? 'Mi tienda' : 'Vender'} back="/social/tienda/cuenta">{mine && !registering && <button type="button" aria-label="Editar tienda" onClick={() => setStore(true)}><IonIcon icon={settingsOutline} /></button>}</NavBar>
       {!panel ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={4} />
         : !panel.adult ? <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={storefrontOutline} /></span><h2>Para vender necesitas tener 18 años</h2><p>Si ya los tienes, revisa tu fecha de nacimiento en tu perfil.</p><button type="button" className="pill-button is-primary" onClick={() => router.push('/cuenta')}>Ir a mi perfil</button></section>
-        : !mine ? <section className="meet-intro sell-intro"><IonIcon icon={storefrontOutline} /><h2>Vende lo que haces o lo que ya no usas</h2><p>Publicar es gratis. {t`Sólo cobramos ${panel.fee}% cuando vendes con tarjeta.`}</p><ul>{RULES.map((rule) => <li key={rule}><span>{rule}</span></li>)}</ul><button type="button" className="pill-button is-primary is-wide" onClick={() => setStore(true)}>Abrir mi tienda</button></section>
+        : registering && account ? <SellerRegister known={panel.seller} store={mine ?? null} addresses={account.addresses} email={email} onCancel={() => leave()} onDone={(created) => { leave(true); say(created ? 'Tu tienda está lista. Agrega tu primer producto.' : 'Guardamos tus datos.'); void refresh(); }} />
+        : registering ? <Skeleton rows={4} />
+        : !mine ? <SellIntro fee={panel.fee} onStart={() => setRegister(true)} />
         : <><button type="button" className="product-store" onClick={() => router.push(`/social/tienda/t/${mine.id}`)}><StoreFace store={mine} /><span><strong translate="no">{mine.name}</strong><small>{mine.paused ? 'En pausa: nadie ve tus productos' : 'Abierta'}</small></span><b>Ver tienda</b></button>
           <div className="sell-numbers"><div><small>Ventas, 30 días</small><strong>{money(panel.month.sales)}</strong></div><div><small>Pedidos</small><strong>{panel.month.orders}</strong></div><div><small>Por recibir</small><strong>{money(panel.held)}</strong></div><div><small>Recibido</small><strong>{money(panel.sent)}</strong></div></div>
           <div className="settings-group"><button type="button" className="settings-row sell-link" onClick={() => router.push('/social/tienda/pedidos?ventas=1')}><IonIcon icon={receiptOutline} /><span className="social-setting"><strong>Pedidos</strong>{panel.todo > 0 && <small>{panel.todo === 1 ? '1 espera tu respuesta' : t`${panel.todo} esperan tu respuesta`}</small>}</span>{panel.todo > 0 && <b>{panel.todo}</b>}<IonIcon icon={chevronForward} /></button>
             <button type="button" className="settings-row sell-link" disabled={linking || panel.payments === 'off'} onClick={() => void link()}><IonIcon icon={cardOutline} /><span className="social-setting"><strong>Cobros con tarjeta</strong><small>{panel.payments === 'off' ? 'Muy pronto. Por ahora acuerda el pago en el chat del pedido.' : mine.card ? 'Activos. Ver mis depósitos.' : panel.linked ? 'Faltan datos para activarlos.' : t`Conecta tu cuenta de banco. Comisión de ${panel.fee}% por venta.`}</small></span>{linking ? <IonSpinner /> : panel.payments !== 'off' && <IonIcon icon={chevronForward} />}</button>
+            <button type="button" className="settings-row sell-link" onClick={() => void openStudio(say)}><IonIcon icon={radioOutline} /><span className="social-setting"><strong>Vender en vivo</strong><small>Transmite y fija tus productos en pantalla.</small></span><IonIcon icon={chevronForward} /></button>
             <button type="button" className="settings-row sell-link" onClick={() => router.push('/social/tienda/anuncios')}><IonIcon icon={megaphoneOutline} /><span className="social-setting"><strong>Anuncios</strong><small>Lleva tus productos a más personas.</small></span><IonIcon icon={chevronForward} /></button></div>
           <header className="sell-heading"><h2>Productos</h2><button type="button" className="pill-button is-primary" onClick={() => setProduct('new')}><IonIcon icon={addOutline} /><span>Agregar</span></button></header>
           {panel.products.length ? <div className="order-list">{panel.products.map((item) => <button type="button" key={item.id} onClick={() => void edit(item.id)}><ProductPhoto url={item.photo} title="" /><span><strong translate="no">{item.title}</strong><small>{item.stock ? item.stock === 1 ? 'Queda 1' : t`Quedan ${item.stock}` : 'Agotado'}{item.sold > 0 && <> · <span>{item.sold === 1 ? '1 vendido' : t`${item.sold} vendidos`}</span></>}</small>{item.hidden ? <i className="order-state is-problem">En revisión</i> : item.paused ? <i className="order-state">En pausa</i> : Boolean(item.waiting) && <i className="order-state is-paid">{item.waiting === 1 ? '1 pregunta por responder' : t`${item.waiting ?? 0} preguntas por responder`}</i>}</span><b>{money(item.price)}</b></button>)}</div>
             : <p className="social-note">Agrega tu primer producto con fotos claras y buena luz.</p>}</>}
     </main></IonContent>
-    <Sheet open={store} onClose={() => setStore(false)}><StoreForm store={mine ?? null} onClose={() => setStore(false)} onSaved={() => { setStore(false); say(mine ? 'Guardamos los cambios.' : 'Tu tienda está lista. Agrega tu primer producto.'); void refresh(); }} /></Sheet>
+    <Sheet open={store} onClose={() => setStore(false)}>{mine && <StoreForm store={mine} onClose={() => setStore(false)} onSaved={() => { setStore(false); say('Guardamos los cambios.'); void refresh(); }} />}</Sheet>
     <Sheet open={Boolean(product)} onClose={() => setProduct(null)}>{product && <ProductForm product={product === 'new' ? null : product} onClose={() => setProduct(null)} onSaved={(text) => { setProduct(null); say(text); void refresh(); }} />}</Sheet>{toast}</IonPage>;
 }
 
-function StoreForm({ store, onClose, onSaved }: { store: ShopStore | null; onClose(): void; onSaved(): void }) {
-  const [name, setName] = useState(store?.name ?? '');
-  const [about, setAbout] = useState(store?.about ?? '');
-  const [place, setPlace] = useState(store?.place ?? '');
+function StoreForm({ store, onClose, onSaved }: { store: ShopStore; onClose(): void; onSaved(): void }) {
+  const [name, setName] = useState(store.name ?? '');
+  const [about, setAbout] = useState(store.about ?? '');
+  const [place, setPlace] = useState(store.place ?? '');
   const [photo, setPhoto] = useState<string | null>(null);
-  const [paused, setPaused] = useState(store?.paused ?? false);
-  const [agreed, setAgreed] = useState(Boolean(store));
+  const [paused, setPaused] = useState(store.paused ?? false);
   const [picking, setPicking] = useState(false);
   const { busy, error, setError, submit } = useSubmit();
   const save = () => submit(async () => { await shopApi.saveStore({ name: name.trim(), about: about.trim(), place: place.trim(), paused, photo: photo ? await networkApi.uploadPhoto(photo) : null, keepPhoto: !photo }); onSaved(); });
-  return <SheetFrame title={store ? 'Editar tienda' : 'Abrir mi tienda'} onClose={onClose}><form className="shop-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-    <button type="button" className="store-photo" onClick={() => setPicking(true)}><StoreFace store={{ name, photo: photo ?? store?.photo ?? null }} size={84} /><span>Cambiar foto</span></button>
+  return <SheetFrame title="Editar tienda" onClose={onClose}><form className="shop-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <button type="button" className="store-photo" onClick={() => setPicking(true)}><StoreFace store={{ name, photo: photo ?? store.photo }} size={84} /><span>Cambiar foto</span></button>
     <label className="field"><span>Nombre de la tienda</span><input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} /></label>
     <label className="field"><span>De qué se trata (opcional)</span><textarea rows={2} maxLength={300} value={about} onChange={(event) => setAbout(event.target.value)} /></label>
     <label className="field"><span>Ciudad (opcional)</span><input value={place} maxLength={60} onChange={(event) => setPlace(event.target.value)} /></label>
-    {store ? <div className="settings-group"><Switch label="Poner en pausa" hint="Tus productos dejan de verse. Los pedidos abiertos siguen." on={paused} onChange={setPaused} /></div>
-      : <div className="settings-group"><Switch label="Acepto las reglas de venta" hint="Soy mayor de edad y respondo por lo que vendo." on={agreed} onChange={setAgreed} /></div>}
-    {error && <p className="form-error" role="alert">{error}</p>}<Submit busy={busy} disabled={name.trim().length < 2 || !agreed}>{store ? 'Guardar' : 'Abrir tienda'}</Submit></form>
+    <div className="settings-group"><Switch label="Poner en pausa" hint="Tus productos dejan de verse. Los pedidos abiertos siguen." on={paused} onChange={setPaused} /></div>
+    {error && <p className="form-error" role="alert">{error}</p>}<Submit busy={busy} disabled={name.trim().length < 2 }>Guardar</Submit></form>
     <PhotoFlow open={picking} onClose={() => setPicking(false)} mode="avatar" onError={setError} onDone={({ photos }) => { setError(''); setPhoto(photos[0]); }} /></SheetFrame>;
 }
 

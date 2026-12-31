@@ -6,7 +6,7 @@
   :root.has-active-workout { --session-h: 0px; }
   ion-tabs ion-router-outlet { left: var(--side); }
 
-  .app-tab-bar { top: 0; right: auto; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; width: var(--side); height: 100%; max-height: none; padding: 104px 14px 24px; border-top: 0; border-right: .5px solid var(--vita-line); background: var(--vita-cream); -webkit-backdrop-filter: none; backdrop-filter: none; contain: none; }
+  .app-tab-bar { top: 0; right: auto; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; width: calc(var(--side) - 28.5px); height: 100%; max-height: none; padding: 104px 14px 24px; border-top: 0; border-right: .5px solid var(--vita-line); background: var(--vita-cream); -webkit-backdrop-filter: none; backdrop-filter: none; contain: none; }
   .app-tab-bar ion-tab-button, :root[data-theme='dark'] .app-tab-bar ion-tab-button { flex: 0 0 50px; width: 100%; max-width: none; height: 50px; border-radius: 14px; --color: var(--vita-ink); }
   .app-tab-bar ion-tab-button::part(native), .app-tab-bar ion-tab-button.tab-selected::part(native), .vitacoach-tab.tab-selected::part(native) { flex-direction: row; justify-content: flex-start; gap: 14px; padding: 0 16px; border-radius: 14px; }
   .app-tab-bar ion-tab-button.tab-selected::part(native), .vitacoach-tab.tab-selected::part(native) { background: var(--fill); }

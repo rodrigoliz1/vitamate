@@ -17,6 +17,11 @@ const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 const set = (next: CallView | null) => { view = next; listeners.forEach((listener) => listener()); };
 const patch = (changes: Partial<CallView>) => { if (view) set({ ...view, ...changes }); };
+/** Mientras se está al aire no entran llamadas: el micrófono ya está ocupado. */
+let held = false;
+export const holdCalls = (on: boolean): void => { held = on; };
+export const inCall = (): boolean => Boolean(view && view.phase !== 'over');
+export const keepAwake = (on: boolean): void => { if (isNativeIos) void Aid.awake({ on }).catch(() => undefined); };
 export const useCall = (): CallView | null => useSyncExternalStore(subscribe, () => view);
 
 let peer: RTCPeerConnection | null = null;
@@ -185,6 +190,7 @@ function watch(): void {
 
 export async function placeCall(person: SocialPerson, video: boolean, say: (text: string) => void): Promise<void> {
   if (view && view.phase !== 'over') { if (view.small) patch({ small: false }); else say('Ya estás en una llamada.'); return; }
+  if (held) { say('Estás en vivo. Termina la transmisión para llamar.'); return; }
   if (!supported()) { say('Este navegador no permite llamadas. Usa la app o un navegador actualizado.'); return; }
   const id = crypto.randomUUID();
   workoutHaptics.tap();
@@ -220,6 +226,7 @@ export async function lookForCall(): Promise<void> {
     if (still === null && mine === turn && view?.phase === 'incoming') { release(); turn += 1; set(null); }
     return;
   }
+  if (held) return;
   const call = await networkApi.ringingCall().catch(() => null);
   if (!call || (view && (view as CallView).phase !== 'over')) return;
   open(call, 'incoming');

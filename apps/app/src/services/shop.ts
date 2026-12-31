@@ -1,5 +1,5 @@
 import { Browser } from '@capacitor/browser';
-import type { ProductReel, Ad, AdCampaign, AdPlace, ShopAddress, ShopCard, ShopDelivery, ShopDraft, ShopFilter, ShopOrder, ShopOrderDetail, ShopPanel, ShopPay, ShopPayments, ShopProduct, ShopStore } from '@vitamate/domain';
+import type { SavedAddress, SavedCard, SellerRecord, ShopAccount, ShopFront, ProductReel, Ad, AdCampaign, AdPlace, ShopAddress, ShopCard, ShopDelivery, ShopDraft, ShopFilter, ShopOrder, ShopOrderDetail, ShopPanel, ShopPay, ShopPayments, ShopProduct, ShopStore } from '@vitamate/domain';
 import { request } from './api';
 import { isNativeIos } from './nativePlatform';
 
@@ -20,6 +20,16 @@ export const shopApi = {
   ask: (product: string, id: string, body: string) => send('POST', `/shop/products/${product}/questions`, { id, body }),
   answer: (id: string, body: string) => send('POST', `/shop/questions/${id}/answer`, { body }),
   report: (type: 'product' | 'question' | 'ad', id: string, reason: ShopReportReason) => send('POST', '/shop/reports', { type, id, reason }),
+  home: () => get<ShopFront>('/shop/home'),
+  cards: async (ids: string[]) => ids.length ? (await send<{ products: ShopCard[] }>('POST', '/shop/cards', { ids })).products : [],
+  account: () => get<ShopAccount>('/shop/account'),
+  saveAddress: async ({ id, ...address }: SavedAddress) => (await send<{ addresses: SavedAddress[] }>('PUT', `/shop/addresses/${id}`, address)).addresses,
+  removeAddress: async (id: string) => (await send<{ addresses: SavedAddress[] }>('DELETE', `/shop/addresses/${id}`)).addresses,
+  paymentMethods: async () => (await get<{ cards: SavedCard[] }>('/shop/payment-methods')).cards,
+  addCard: async () => (await send<{ url: string }>('POST', '/shop/payment-methods', {})).url,
+  removeCard: (id: string) => send('DELETE', `/shop/payment-methods/${id}`),
+  seller: async () => (await get<{ seller: SellerRecord | null }>('/shop/seller')).seller,
+  saveSeller: async (seller: SellerRecord) => (await send<{ seller: SellerRecord }>('PUT', '/shop/seller', { ...seller, terms: true })).seller,
   order: (order: NewOrder) => send<{ order: ShopOrder; url: string | null }>('POST', '/shop/orders', order),
   orders: async (selling: boolean) => (await get<{ orders: ShopOrder[] }>(`/shop/orders?selling=${selling ? 1 : 0}`)).orders,
   orderDetail: (id: string) => get<ShopOrderDetail>(`/shop/orders/${id}`),

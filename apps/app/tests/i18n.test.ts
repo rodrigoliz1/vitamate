@@ -11,11 +11,11 @@ const INTERNAL = /^(Analiza la imagen antes|Descripción modificada|Totales ajus
 const files = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? (entry.name === 'i18n' ? [] : files(`${folder}/${entry.name}`)) : /\.tsx?$/.test(entry.name) && !/\.d\.ts$| 2\./.test(entry.name) ? [`${folder}/${entry.name}`] : []);
 
-// Alimentos y recetas traen su inglés al lado y se revisan en las pruebas de dominio.
+// Alimentos, recetas y palabras de crucigrama traen su inglés al lado y se revisan en las pruebas de dominio.
 /** Una frase nueva sin traducir dejaría español en la app en inglés. */
 test('todo texto visible tiene traducción al inglés', () => {
   const missing: string[] = [];
-  for (const file of [...files(`${root}src`), ...files(`${root}../../packages/domain/src`).filter((name) => !/(i18n|meals\/(foods|recipes))\.ts$/.test(name))]) {
+  for (const file of [...files(`${root}src`), ...files(`${root}../../packages/domain/src`).filter((name) => !/(i18n|games\/words|meals\/(foods|recipes))\.ts$/.test(name))]) {
     const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const check = (raw: string) => {
       const text = raw.replace(/\s+/g, ' ').trim();

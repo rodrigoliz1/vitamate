@@ -374,7 +374,7 @@ export function TextEditor({ label = 'Texto de la historia', initial, unit, onDo
   </div>;
 }
 
-export function Trim({ duration, thumbs, value, onChange, onSeek }: { duration: number; thumbs: HTMLCanvasElement[]; value: { start: number; length: number }; onChange(value: { start: number; length: number }): void; onSeek(time: number): void }) {
+export function Trim({ duration, thumbs, value, max = STORY_SECONDS, onChange, onSeek }: { /** Lo más que puede durar el tramo. */ max?: number; duration: number; thumbs: HTMLCanvasElement[]; value: { start: number; length: number }; onChange(value: { start: number; length: number }): void; onSeek(time: number): void }) {
   const track = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLSpanElement>(null);
   const held = useRef<{ part: 'start' | 'end' | 'all'; offset: number } | null>(null);
@@ -393,16 +393,16 @@ export function Trim({ duration, thumbs, value, onChange, onSeek }: { duration: 
     const time = timeAt(event.clientX);
     const least = Math.min(1, duration);
     if (grip.part === 'all') { const start = Math.min(duration - value.length, Math.max(0, time - grip.offset)); onChange({ start, length: value.length }); return onSeek(start); }
-    if (grip.part === 'start') { const start = Math.min(time, end - least); const stop = Math.min(end, start + STORY_SECONDS); onChange({ start, length: stop - start }); return onSeek(start); }
+    if (grip.part === 'start') { const start = Math.min(time, end - least); const stop = Math.min(end, start + max); onChange({ start, length: stop - start }); return onSeek(start); }
     const stop = Math.max(time, value.start + least);
-    const start = Math.max(value.start, stop - STORY_SECONDS);
+    const start = Math.max(value.start, stop - max);
     onChange({ start, length: stop - start });
     return onSeek(Math.max(start, stop - .6));
   };
   const step = (part: 'start' | 'end') => (event: React.KeyboardEvent) => {
     const by = event.key === 'ArrowRight' ? .5 : event.key === 'ArrowLeft' ? -.5 : 0;
     if (!by) return;
-    if (part === 'start') { const start = Math.min(end - 1, Math.max(0, end - STORY_SECONDS, value.start + by)); onChange({ start, length: end - start }); } else { const stop = Math.min(duration, value.start + STORY_SECONDS, Math.max(value.start + 1, end + by)); onChange({ start: value.start, length: stop - value.start }); }
+    if (part === 'start') { const start = Math.min(end - 1, Math.max(0, end - max, value.start + by)); onChange({ start, length: end - start }); } else { const stop = Math.min(duration, value.start + max, Math.max(value.start + 1, end + by)); onChange({ start: value.start, length: stop - value.start }); }
   };
   return <div className="trim"><p>{t`${value.length.toFixed(1)} s de ${duration.toFixed(1)} s`}</p><div className="trim-track" ref={track} onPointerDown={down} onPointerMove={move} onPointerUp={() => { held.current = null; }} onPointerCancel={() => { held.current = null; }}><span ref={strip} /><i style={{ left: 0, width: `${value.start / duration * 100}%` }} /><i style={{ right: 0, width: `${(1 - end / duration) * 100}%` }} />
     <div style={{ left: `${value.start / duration * 100}%`, width: `${value.length / duration * 100}%` }}><button type="button" data-part="start" aria-label="Inicio" onKeyDown={step('start')} /><button type="button" data-part="end" aria-label="Final" onKeyDown={step('end')} /></div></div></div>;

@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { GROUP_LIMIT, MEET_GOALS, MEET_INTERESTS, MEET_LOOKING, POST_VIDEO_SECONDS, REEL_PRODUCTS, shopRefusal, songLink, STORY_SECONDS, VOICE_SECONDS, type MeetGoal, type MeetInterest, type MeetLooking } from '@vitamate/domain';
+import { GROUP_LIMIT, HIGHLIGHT_TITLE, MEET_GOALS, MEET_INTERESTS, MEET_LOOKING, REEL_PRODUCTS, REEL_SECONDS, shopRefusal, songLink, STORY_SECONDS, VOICE_SECONDS, type MeetGoal, type MeetInterest, type MeetLooking } from '@vitamate/domain';
 import { z } from 'zod';
 import { networkRepository as network } from '../repositories/networkRepository.js';
 import { socialError } from '../repositories/socialRepository.js';
@@ -34,7 +34,7 @@ export const stickerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('post'), postId: id, width: z.number().min(50).max(1_080), height: z.number().min(50).max(1_920), ...placement }),
 ]);
 export const musicSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('track'), id: z.string().regex(/^[a-z0-9-]{2,60}$/), start: z.number().min(0).max(900), seconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1) }),
+  z.object({ kind: z.literal('track'), id: z.string().regex(/^[a-z0-9-]{2,60}$/), start: z.number().min(0).max(900), seconds: z.number().min(.3).max(REEL_SECONDS + 1) }),
   z.object({ kind: z.literal('song'), title: text(120).refine(Boolean), artist: text(120).refine(Boolean), link: z.string().max(400).transform((value, context) => songLink(value) ?? (context.addIssue({ code: 'custom', message: 'link' }), z.NEVER)) }),
 ]);
 export const storyMediaSchema = (user: string) => {
@@ -111,7 +111,7 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.put('/v1/social/profile', async (request) => {
     const user = await socialMember(request, 'profile', 20);
-    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people'])).max(4), keepStories: z.boolean() }).partial().parse(request.body);
+    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people', 'shop', 'games'])).max(6), keepStories: z.boolean() }).partial().parse(request.body);
     await removePhotos([await network.updateProfile(user, changes)]);
     return { saved: true };
   });
@@ -178,7 +178,7 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.post('/v1/social/posts', async (request) => {
     const user = await socialMember(request, 'post', 10);
-    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience: postAudience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(POST_VIDEO_SECONDS + 1).optional(), music: musicSchema.nullable().default(null), products: z.array(id).max(REEL_PRODUCTS).default([]).transform((items) => [...new Set(items)]), paidPromo: z.boolean().default(false) })
+    const post = z.object({ body: text(1_000).default(''), photos: z.array(own(user)).max(4).default([]), card: cardSchema.nullable().default(null), audience: postAudience, ratio: z.number().min(.5).max(2).nullable().default(null), video: ownVideo(user).nullable().default(null), videoSeconds: z.number().min(.3).max(REEL_SECONDS + 1).optional(), music: musicSchema.nullable().default(null), products: z.array(id).max(REEL_PRODUCTS).default([]).transform((items) => [...new Set(items)]), paidPromo: z.boolean().default(false) })
       .refine(({ body, photos, card }) => body || photos.length || card)
       // El video siempre trae su portada y su duración, y nada más.
       .refine(({ video, photos, videoSeconds }) => !video || (photos.length === 1 && videoSeconds))
@@ -270,6 +270,20 @@ export async function networkRoutes(app: FastifyInstance) {
     return { results };
   });
   app.get('/v1/social/stories/:id/views', async (request) => ({ people: await withPhotos(await network.storyViewers(await socialMember(request, 'read'), param(request))) }));
+
+  // Historias destacadas
+  app.get('/v1/social/people/:id/highlights', async (request) => ({ items: await withPhotos(await network.highlights(await socialMember(request, 'read'), param(request))) }));
+  app.get('/v1/social/highlights/:id', async (request) => withPhotos(await network.highlight(await socialMember(request, 'read'), param(request))));
+  const highlightSchema = z.object({ title: text(HIGHLIGHT_TITLE).pipe(z.string().min(1)), stories: z.array(id).min(1).max(100).transform((items) => [...new Set(items)]), cover: id.nullable().default(null) });
+  app.post('/v1/social/highlights', async (request) => {
+    const user = await socialMember(request, 'post', 30);
+    return { id: await network.saveHighlight(user, null, highlightSchema.parse(request.body)) };
+  });
+  app.put('/v1/social/highlights/:id', async (request) => {
+    const user = await socialMember(request, 'post', 30);
+    return { id: await network.saveHighlight(user, param(request), highlightSchema.parse(request.body)) };
+  });
+  app.delete('/v1/social/highlights/:id', async (request) => { await network.deleteHighlight(await socialMember(request, 'post', 30), param(request)); return { deleted: true }; });
 
   // Archivo: sólo lo ve quien lo hizo
   const archiveKind = z.enum(['stories', 'posts', 'moments']);
@@ -540,7 +554,7 @@ export async function networkRoutes(app: FastifyInstance) {
 
   app.post('/v1/social/reports', async (request) => {
     const user = await socialMember(request, 'report', 20);
-    const { type, id: content, reason, evidence } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person', 'moment']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']),
+    const { type, id: content, reason, evidence } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person', 'moment', 'live']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']),
       evidence: z.object({ text: text(2_000).default(''), photos: z.array(own(user)).max(10).default([]) }).nullable().default(null) }).parse(request.body);
     await network.report(user, type, content, reason, type === 'message' ? evidence : null);
     return { reported: true };

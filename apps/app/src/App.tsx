@@ -43,6 +43,8 @@ import Progreso from './pages/Progreso';
 import Recordatorios from './pages/Recordatorios';
 import Social from './pages/Social';
 import { ChatPage, ChatsPage } from './social/Chats';
+import { Navigator } from './components/Navigator';
+import { LiveLayer } from './live/Layer';
 import { CallLayer } from './social/CallLayer';
 import { NoticeBanner, NoticesPage } from './social/Notices';
 import { HabitsPage } from './care/Habits';
@@ -80,6 +82,9 @@ const OrderPage = later(() => import('./shop/Orders').then((m) => m.OrderPage));
 const OrdersPage = later(() => import('./shop/Orders').then((m) => m.OrdersPage));
 const SellPage = later(() => import('./shop/Sell').then((m) => m.SellPage));
 const ProductPage = later(() => import('./shop/Shop').then((m) => m.ProductPage));
+const LiveLink = later(() => import('./live/Rail').then((m) => m.LiveLink));
+const ShopAccountPage = later(() => import('./shop/Account').then((m) => m.ShopAccountPage));
+const SavedProductsPage = later(() => import('./shop/Account').then((m) => m.SavedProductsPage));
 const ShopPage = later(() => import('./shop/Shop').then((m) => m.ShopPage));
 const StorePage = later(() => import('./shop/Shop').then((m) => m.StorePage));
 const MeetPage = later(() => import('./social/Meet').then((m) => m.MeetPage));
@@ -88,6 +93,10 @@ const QuitPage = later(() => import('./care/QuitPage').then((m) => m.QuitPage));
 const LessonPage = later(() => import('./learn/Reader').then((m) => m.LessonPage));
 const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
+const GamesPage = later(() => import('./games/Hub').then((m) => m.GamesPage));
+const GamePage = later(() => import('./games/Hub').then((m) => m.GamePage));
+const SoloPage = later(() => import('./games/Play').then((m) => m.SoloPage));
+const MatchPage = later(() => import('./games/Play').then((m) => m.MatchPage));
 const CalendarioPage = later(() => import('./pages/Calendario').then((m) => m.CalendarioPage));
 
 // El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
@@ -363,15 +372,22 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/reels/:id" render={() => <ReelsPage social={social} />} />
             <Route exact path="/social/conocer" render={() => <MeetPage social={social} />} />
             <Route exact path="/social/buscar" render={() => <PeoplePage social={social} />} />
+            <Route exact path="/social/en-vivo/:id" render={() => <LiveLink user={social.userId} />} />
             <Route exact path="/social/tienda" render={() => <ShopPage social={social} />} />
             <Route exact path="/social/tienda/p/:id" render={() => <ProductPage social={social} />} />
             <Route exact path="/social/tienda/t/:id" render={() => <StorePage social={social} />} />
             <Route exact path="/social/tienda/carrito" render={() => <CartPage social={social} />} />
             <Route exact path="/social/tienda/pedidos" render={() => <OrdersPage social={social} />} />
             <Route exact path="/social/tienda/pedidos/:id" render={() => <OrderPage social={social} />} />
-            <Route exact path="/social/tienda/vender" render={() => <SellPage social={social} />} />
+            <Route exact path="/social/tienda/vender" render={() => <SellPage social={social} email={actions.cloud.email ?? ''} />} />
+            <Route exact path="/social/tienda/cuenta" render={() => <ShopAccountPage social={social} />} />
+            <Route exact path="/social/tienda/guardados" render={() => <SavedProductsPage social={social} />} />
             <Route exact path="/social/tienda/anuncios" render={() => <AdsPage social={social} />} />
             <Route exact path="/aprende/:id" render={() => <LessonPage lessons={snapshot.lessons} onSave={actions.saveLesson} />} />
+            <Route exact path="/juegos" render={() => <GamesPage social={social} />} />
+            <Route exact path="/juegos/partida/:id" render={() => <MatchPage social={social} />} />
+            <Route exact path="/juegos/:game" render={() => <GamePage social={social} />} />
+            <Route exact path="/juegos/:game/jugar" render={() => <SoloPage social={social} />} />
             <Route exact path="/social/moderacion" render={() => <ModerationPage social={social} />} />
             <Route exact path="/social/archivo" render={() => <ArchivePage social={social} />} />
             <Route exact path="/social/momentos" render={() => <MomentsPage social={social} prefs={{ on: Boolean(snapshot.preferences.momentNotices), set: actions.savePreferences, askPermission: actions.enableNotifications }} />} />
@@ -450,6 +466,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
           />
         )}
         <NoticeBanner />
+        <Navigator />
+        <LiveLayer userId={social.userId} />
         <CallLayer userId={social.userId} />
         <LeaveSheet />
         <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />

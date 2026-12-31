@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { IonActionSheet, IonIcon, IonSpinner, useIonRouter } from '@ionic/react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
 import { addOutline, chevronBack, chevronForward, chevronUp, closeOutline, downloadOutline, ellipsisHorizontal, eyeOutline, heart, heartOutline, send, volumeHigh, volumeMute } from 'ionicons/icons';
 import { t, type KeptStory, type SocialPerson, type SocialStory, type StoryGroup, type StoryResult, type StorySticker } from '@vitamate/domain';
 import { reducedMotion } from '../components/Celebration';
@@ -15,15 +15,17 @@ import { setNativeTheme } from '../services/nativePlatform';
 import { workoutHaptics } from '../services/workoutActivity';
 import { stableUrl } from './data';
 import { GuideArt, guideText } from './Guide';
+import { PinStory } from './Highlights';
 import { MusicName, MusicSheet, trackOf } from './Music';
 import { ago, AudienceMark, ReportSheet } from './PostCard';
 import { Avatar, burst, centerOf, useSubmit, Verified } from './ui';
 
-export function StoryRail({ me, groups, onOpen, onCreate }: { me: SocialPerson; groups: StoryGroup[]; onOpen(index: number): void; onCreate(): void }) {
+export function StoryRail({ me, groups, live, onOpen, onCreate }: { me: SocialPerson; live?: ReactNode; groups: StoryGroup[]; onOpen(index: number): void; onCreate(): void }) {
   const mine = groups.findIndex(({ person }) => person.id === me.id);
   return <div className="story-rail" aria-label="Historias">
     <span className="story-item"><button type="button" aria-label={mine < 0 ? 'Crear una historia' : 'Ver tu historia'} onClick={() => mine < 0 ? onCreate() : onOpen(mine)}><Avatar person={me} size={62} ring={mine < 0 ? undefined : 'seen'} /><small>Tu historia</small></button>
       <button type="button" className="story-add" aria-label="Agregar a tu historia" onClick={onCreate}><IonIcon icon={addOutline} /></button></span>
+    {live}
     {groups.map((group, index) => group.person.id === me.id ? null : <span className="story-item" key={group.person.id}><button type="button" aria-label={t`Historia de ${group.person.name}`} onClick={() => onOpen(index)}><Avatar person={group.person} size={62} ring={group.seen ? 'seen' : 'new'} /><small translate="no">{group.person.name}</small></button></span>)}
   </div>;
 }
@@ -60,7 +62,7 @@ function StoryMediaView({ story, paused, muted, onReady, onWaiting, onBlocked }:
     {media.overlay && <img className="is-full" src={stableUrl(media.overlay)} alt="" draggable={false} />}</>;
 }
 
-export function StoryViewer({ groups: current, start, storyId, myId, kept, onClose, onChanged }: { /** Desde el archivo: ya no la ve nadie más. */ kept?: boolean; groups: StoryGroup[]; start: number; storyId?: string; myId: string; onClose(): void; onChanged(): void }) {
+export function StoryViewer({ groups: current, start, storyId, myId, kept, highlight, onClose, onChanged }: { /** Desde el archivo: ya no la ve nadie más. */ kept?: boolean; /** Desde el perfil: se queda fija y ya no se responde. */ highlight?: { title: string; onEdit(): void }; groups: StoryGroup[]; start: number; storyId?: string; myId: string; onClose(): void; onChanged(): void }) {
   // El inicio se actualiza por detrás; lo que se está viendo no debe cambiar de lugar.
   const [groups] = useState(current);
   useCoverFeed();
@@ -84,6 +86,7 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, onClo
   const [deleting, setDeleting] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [naming, setNaming] = useState(false);
+  const [pinning, setPinning] = useState(false);
   const [late, setLate] = useState(false);
   const press = useRef({ at: 0, x: 0, y: 0 });
   const surface = useRef<HTMLDivElement>(null);
@@ -93,7 +96,7 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, onClo
   const group = groups[place.group];
   const story = group?.stories[place.story];
   const mine = group?.person.id === myId;
-  const paused = held || typing || deleting || insights || lift > 0 || saving || reporting || menu || naming || busy;
+  const paused = held || typing || deleting || insights || lift > 0 || saving || reporting || menu || naming || pinning || busy;
   const music = story?.media?.music;
   const track = trackOf(music);
   const blank = Boolean(story?.photo && loaded !== story.id) || waiting;
@@ -197,7 +200,7 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, onClo
           <StoryMediaView story={story} paused={paused} muted={muted || Boolean(story.media?.muted)} onReady={() => setLoaded(story.id)} onWaiting={setWaiting} onBlocked={() => setMuted(true)} />
           {story.media?.guide && <GuideArt guide={story.media.guide} story />}
           {!story.media && story.body && <p translate="no">{story.body}</p>}
-          {stickersOf(story).map((sticker, index) => <div key={index} className="stage-layer" style={placed(sticker)}><StickerView sticker={sticker} author={mine} result={known[index] ?? (mine ? NO_VOTES : undefined)} onAnswer={mine && sticker.type !== 'poll' ? undefined : (choice) => answer(index, choice)} onMention={sticker.type === 'mention' ? () => person(sticker.userId) : undefined} onPost={sticker.type === 'post' ? (x) => {
+          {stickersOf(story).map((sticker, index) => <div key={index} className="stage-layer" style={placed(sticker)}><StickerView sticker={sticker} author={mine} result={known[index] ?? (mine ? NO_VOTES : undefined)} onAnswer={highlight || (mine && sticker.type !== 'poll') ? undefined : (choice) => answer(index, choice)} onMention={sticker.type === 'mention' ? () => person(sticker.userId) : undefined} onPost={sticker.type === 'post' ? (x) => {
             // En las orillas se avanza o regresa, como en el resto de la historia. Con el teclado, x es 0 y abre.
             const box = surface.current?.querySelector('.story-stage')?.getBoundingClientRect();
             const place = box && x ? (x - box.left) / box.width : .5;
@@ -206,7 +209,7 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, onClo
           {loading && <IonSpinner />}
         </div>
         <header><div className={`story-bars${paused || loading ? ' is-paused' : ''}`}>{group.stories.map((item, index) => <span key={item.id}><i className={index < place.story ? 'is-done' : index === place.story ? 'is-running' : ''} style={{ animationDuration: `${index === place.story ? ms : STORY_MS}ms` }} onAnimationEnd={() => move(1)} /></span>)}</div>
-          <div><button type="button" className="story-who" onClick={() => person(group.person.id)}><Avatar person={group.person} size={34} /><strong translate="no">{group.person.name}<Verified person={group.person} /></strong></button><small>{ago(story.createdAt)}{story.audience !== 'followers' && <> <AudienceMark audience={story.audience} />{story.audience === 'close' && ' Mejores amigos'}</>}</small>
+          <div><button type="button" className="story-who" onClick={() => person(group.person.id)}><Avatar person={group.person} size={34} /><strong translate="no">{group.person.name}<Verified person={group.person} /></strong></button><small>{highlight && <b className="story-highlight" translate="no">{highlight.title} </b>}{ago(story.createdAt)}{story.audience !== 'followers' && <> <AudienceMark audience={story.audience} />{story.audience === 'close' && ' Mejores amigos'}</>}</small>
             {sound && <button type="button" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} onClick={() => { quiet = !muted; setMuted(!muted); }}><IonIcon icon={muted ? volumeMute : volumeHigh} /></button>}
             <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>
             <button type="button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div>
@@ -215,14 +218,15 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, onClo
       <button type="button" className="story-arrow is-back" aria-label="Historia anterior" onClick={() => move(-1)}><IonIcon icon={chevronBack} /></button><button type="button" className="story-arrow" aria-label="Historia siguiente" onClick={() => move(1)}><IonIcon icon={chevronForward} /></button></div>
     {note && <p className="story-note" role="status">{note}</p>}
     <footer>{mine ? <div className="story-mine"><button type="button" className="story-views" onClick={() => setInsights(true)}><IonIcon icon={eyeOutline} />{story.views === 1 ? '1 persona la vio' : t`${story.views ?? 0} personas la vieron`}<IonIcon icon={chevronUp} /></button>{!story.media?.guide && <button type="button" className="media-round" aria-label="Guardar en Fotos" disabled={saving} onClick={() => void save()}>{saving ? <IonSpinner /> : <IonIcon icon={downloadOutline} />}</button>}</div>
-      : group.person.official ? <div className="story-only-like"><button type="button" className={isLiked ? 'is-liked' : ''} aria-label="Me gusta" aria-pressed={isLiked} onClick={like}><IonIcon icon={isLiked ? heart : heartOutline} /></button></div>
+      : group.person.official || highlight ? <div className="story-only-like"><button type="button" className={isLiked ? 'is-liked' : ''} aria-label="Me gusta" aria-pressed={isLiked} onClick={like}><IonIcon icon={isLiked ? heart : heartOutline} /></button></div>
       : <form onSubmit={reply}><input ref={field} value={text} maxLength={500} aria-label="Responder a la historia" placeholder="Responder…" enterKeyHint="send" onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChange={(event) => setText(event.target.value)} />{text.trim() ? <button type="submit" aria-label="Enviar" onPointerDown={(event) => event.preventDefault()}><IonIcon icon={send} /></button> : <button type="button" className={isLiked ? 'is-liked' : ''} aria-label="Me gusta" aria-pressed={isLiked} onClick={like}><IonIcon icon={isLiked ? heart : heartOutline} /></button>}</form>}</footer>
     {mine && <StoryInsights stories={group.stories} index={place.story} open={insights} lift={lift} saving={saving} onIndex={(next) => { setNote(''); setPlace({ ...place, story: next, from: 0 }); }} onClose={() => setInsights(false)} onSave={() => void save()} onDelete={() => setDeleting(true)} onLeave={onClose} />}
     <IonActionSheet isOpen={deleting} header="¿Eliminar esta historia para siempre?" subHeader="Tampoco quedará en tu archivo." onDidDismiss={() => setDeleting(false)} buttons={[{ text: 'Eliminar para siempre', role: 'destructive', handler: remove }, { text: 'Cancelar', role: 'cancel' }]} />
     <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} buttons={[
-      ...(mine ? [...(story.media?.guide ? [] : [{ text: 'Guardar en Fotos', handler: () => { void save(); } }]), { text: 'Ver quién la vio', handler: () => { setInsights(true); } }, ...(!kept ? [{ text: 'Archivar ahora', handler: () => archive(true) }] : (story as Partial<KeptStory>).restorable ? [{ text: 'Volver a mostrarla', handler: () => archive(false) }] : []), { text: 'Eliminar para siempre', role: 'destructive', handler: () => { window.setTimeout(() => setDeleting(true), 250); } }]
+      ...(mine ? [...(story.media?.guide ? [] : [{ text: 'Guardar en Fotos', handler: () => { void save(); } }]), { text: 'Ver quién la vio', handler: () => { setInsights(true); } }, ...(highlight ? [{ text: 'Editar destacada', handler: highlight.onEdit }] : [{ text: 'Destacar en mi perfil', handler: () => { window.setTimeout(() => setPinning(true), 250); } }]), ...(!kept ? [{ text: 'Archivar ahora', handler: () => archive(true) }] : (story as Partial<KeptStory>).restorable ? [{ text: 'Volver a mostrarla', handler: () => archive(false) }] : []), { text: 'Eliminar para siempre', role: 'destructive', handler: () => { window.setTimeout(() => setDeleting(true), 250); } }]
         : [{ text: 'Reportar historia', role: 'destructive', handler: () => { window.setTimeout(() => setReporting(true), 250); } }]),
       { text: 'Cancelar', role: 'cancel' }]} />
+    <IonModal isOpen={pinning} onDidDismiss={() => setPinning(false)}>{pinning && <PinStory story={story} me={group.person} onClose={() => setPinning(false)} onDone={(text) => { setPinning(false); setNote(text); }} />}</IonModal>
     <MusicSheet music={naming && music ? music : null} onClose={() => setNaming(false)} onLeave={onClose} />
     <ReportSheet open={reporting} type="story" id={story.id} onClose={() => setReporting(false)} onDone={() => { setReporting(false); onChanged(); onClose(); }} />
   </div>;

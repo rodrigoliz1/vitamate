@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { IonActionSheet, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { bagHandleOutline, barbellOutline, bookOutline, cartOutline, closeCircle, cubeOutline, ellipsisHorizontal, footstepsOutline, leafOutline, medkitOutline, nutritionOutline, optionsOutline, receiptOutline, searchOutline, shareOutline, shieldCheckmarkOutline, shirtOutline, storefrontOutline, watchOutline } from 'ionicons/icons';
+import { IonActionSheet, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
+import { bagHandleOutline, cartOutline, chevronForward, closeCircle, cubeOutline, ellipsisHorizontal, locationOutline, optionsOutline, personCircleOutline, receiptOutline, searchOutline, shareOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { parsePesos, SHOP_CATEGORIES, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, t, timeAgo, uiLocale, type ProductReel, type ShopCard, type ShopCategory, type ShopCondition, type ShopFilter, type ShopOption, type ShopProduct, type ShopSort, type ShopStore } from '@vitamate/domain';
+import { parsePesos, SHOP_CATEGORIES, SHOP_CATEGORY_NAMES, SHOP_CONDITION_NAMES, t, timeAgo, uiLocale, type ProductReel, type ShopAccount, type ShopCard, type ShopCategory, type ShopCondition, type ShopFilter, type ShopFront, type ShopOption, type ShopProduct, type ShopSort, type ShopStore } from '@vitamate/domain';
 import { shareProduct } from '../services/share';
 import { shopApi } from '../services/shop';
 import { workoutHaptics } from '../services/workoutActivity';
@@ -12,12 +12,14 @@ import { errorText, Sheet } from '../social/Sheets';
 import { Avatar, SheetFrame, useSubmit, Verified } from '../social/ui';
 import type { SocialState } from '../state/useSocial';
 import { AdSlot, useAds } from './AdSlot';
-import { addToCart, useCart } from './cart';
+import { LiveShelf, useLiveRooms } from '../live/Rail';
+import { AddressForm, AddressPicker } from './Address';
+import { CategoryArt, Scene } from './art';
+import { addToCart, noteSeen, seenProducts, useCart } from './cart';
 import { Price, ProductCard, SaveButton, shippingText, ShopReport, ShopSkeleton, Stars, Stepper, StoreFace, Switch } from './parts';
 import './shop.css';
 
 const PAGE = 24;
-const ICONS: Record<ShopCategory, string> = { apparel: shirtOutline, shoes: footstepsOutline, equipment: barbellOutline, accessories: watchOutline, supplements: medkitOutline, food: nutritionOutline, wellness: leafOutline, books: bookOutline, other: cubeOutline };
 const SORTS: Record<ShopSort, string> = { best: 'Recomendados', new: 'Más nuevos', cheap: 'Menor precio', dear: 'Mayor precio' };
 
 /** Catálogo por páginas para un filtro. */
@@ -48,6 +50,22 @@ export function CartButton({ user }: { user: string }) {
   return <button type="button" className="has-count" aria-label={count ? t`Carrito: ${count}` : 'Carrito'} onClick={() => router.push('/social/tienda/carrito')}><IonIcon icon={cartOutline} />{count > 0 && <b key={count}>{count > 99 ? '99+' : count}</b>}</button>;
 }
 
+interface Banner { id: string; title: string; text: string; tone: string; scene: ShopCategory[]; go: ShopFilter }
+const BANNERS: Banner[] = [
+  { id: 'train', title: 'Equípate para entrenar', text: 'Pesas, bandas y más', tone: 'lime', scene: ['equipment', 'shoes'], go: { category: 'equipment' } },
+  { id: 'offers', title: 'Ofertas de las tiendas', text: 'Precios que bajaron', tone: 'coral', scene: ['apparel', 'accessories'], go: { offer: true } },
+  { id: 'hand', title: 'Hecho a mano', text: 'Directo de quien lo crea', tone: 'sky', scene: ['other', 'wellness'], go: { condition: 'handmade' } },
+  { id: 'free', title: 'Envío gratis', text: 'El precio que ves es el que pagas', tone: 'violet', scene: ['supplements', 'food'], go: { free: true } },
+];
+function Banners({ list, onGo }: { list: Banner[]; onGo(filter: ShopFilter): void }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [slide, setSlide] = useState(0);
+  const touched = useRef(false);
+  // Avanza solo hasta que la persona lo toca; con movimiento reducido se queda quieto.
+  useEffect(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined; const timer = window.setInterval(() => { const element = track.current; if (!element || touched.current || document.hidden || !element.offsetParent) return; const next = (Math.round(element.scrollLeft / element.clientWidth) + 1) % list.length; element.scrollTo({ left: next * element.clientWidth, behavior: 'smooth' }); }, 6_000); return () => window.clearInterval(timer); }, [list.length]);
+  return <section className="shop-banners" aria-label="Destacado"><div ref={track} onPointerDown={() => { touched.current = true; }} onScroll={(event) => setSlide(Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth))}>{list.map((item) => <button type="button" key={item.id} className={`is-${item.tone}`} onClick={() => onGo(item.go)}><span><strong>{item.title}</strong><small>{item.text}</small><b>Ver</b></span><Scene items={item.scene} /></button>)}</div><span aria-hidden="true">{list.map(({ id }, index) => <i key={id} className={index === slide ? 'is-on' : ''} />)}</span></section>;
+}
+
 export function ShopPage({ social }: { social: SocialState }) {
   const router = useIonRouter();
   const user = social.userId ?? '';
@@ -57,25 +75,42 @@ export function ShopPage({ social }: { social: SocialState }) {
   const [waited, setWaited] = useState('');
   useEffect(() => { const timer = window.setTimeout(() => setWaited(q), 260); return () => window.clearTimeout(timer); }, [q]);
   const [filter, setFilter] = useState<ShopFilter>({});
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState<'filters' | 'address' | 'new-address' | null>(null);
   const asked = useMemo<ShopFilter>(() => ({ ...filter, ...(waited ? { q: waited } : {}) }), [filter, waited]);
   const plain = !Object.values(asked).some(Boolean);
   const catalog = useCatalog(user, asked);
-  const offers = useRemote<ShopCard[]>(`shop-offers:${user}`, () => user ? shopApi.find({ offer: true }) : waiting());
+  const front = useRemote<ShopFront>(`shop-home:${user}`, () => user ? shopApi.home() : waiting());
+  const account = useRemote<ShopAccount>(`shop-account:${user}`, () => user ? shopApi.account() : waiting());
+  const [visible, setVisible] = useState(false);
+  const live = useLiveRooms(user, true, visible);
+  const recent = useRemote<ShopCard[]>(`shop-recent:${user}`, () => user ? shopApi.cards(seenProducts(user)) : waiting());
   const { ads, drop } = useAds('shop', 3, Boolean(user));
-  const refreshAll = () => Promise.all([catalog.refresh(), offers.refresh()]);
-  useIonViewDidEnter(() => { void refreshAll(); });
+  const refreshAll = () => Promise.all([catalog.refresh(), front.refresh(), account.refresh(), recent.refresh(), live.refresh()]);
+  useIonViewDidEnter(() => { setVisible(true); void refreshAll(); });
+  useIonViewDidLeave(() => setVisible(false));
   const open = (id: string) => router.push(`/social/tienda/p/${id}`);
+  const content = useRef<HTMLIonContentElement>(null);
+  const go = (next: ShopFilter) => { workoutHaptics.tap(); setText(''); setFilter(next); void content.current?.scrollToTop(0); };
   const { category, sort, ...rest } = filter;
   const extra = Object.values(rest).filter(Boolean).length + (sort ? 1 : 0);
-  return <IonPage className="app-page"><IonContent fullscreen>
+  const address = account.data?.addresses[0];
+  const { offers = [], best = [], stores = [] } = front.data ?? {};
+  const banners = BANNERS.filter(({ id }) => id !== 'offers' || offers.length > 0);
+  const row = (title: string, items: ShopCard[], all?: ShopFilter, ranked = false) => items.length > 0 && <section className={`shop-row${ranked ? ' is-ranked' : ''}`}><header><h2>{title}</h2>{all && <button type="button" onClick={() => go(all)}>Ver todo</button>}</header><div>{items.map((product) => <ProductCard key={product.id} product={product} onOpen={() => open(product.id)} onMessage={say} />)}</div></section>;
+  const title = waited ? t`Resultados de «${waited}»` : category ? SHOP_CATEGORY_NAMES[category] : filter.offer ? 'En oferta' : filter.free ? 'Envío gratis' : filter.condition ? SHOP_CONDITION_NAMES[filter.condition] : sort ? SORTS[sort] : 'Para ti';
+  return <IonPage className="app-page"><IonContent ref={content} fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void refreshAll().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
-    <main className="page-shell sub-page shop-page"><NavBar title="VITASHOP"><button type="button" aria-label="Mis compras" onClick={() => router.push('/social/tienda/pedidos')}><IonIcon icon={receiptOutline} /></button><button type="button" aria-label="Vender" onClick={() => router.push('/social/tienda/vender')}><IonIcon icon={storefrontOutline} /></button><CartButton user={user} /></NavBar>
-      <div className="shop-search"><label><IonIcon icon={searchOutline} aria-hidden="true" /><input type="search" enterKeyHint="search" autoCapitalize="none" placeholder="Buscar productos" aria-label="Buscar productos" value={text} maxLength={60} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />{text && <button type="button" aria-label="Borrar búsqueda" onClick={() => setText('')}><IonIcon icon={closeCircle} /></button>}</label>
-        <button type="button" className="shop-filter" aria-label={extra ? t`Filtros: ${extra}` : 'Filtros'} onClick={() => setSheet(true)}><IonIcon icon={optionsOutline} />{extra > 0 && <i />}</button></div>
-      <nav className="shop-cats" aria-label="Categorías">{SHOP_CATEGORIES.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => { workoutHaptics.tap(); setFilter(({ category: known, ...others }) => known === item ? others : { ...others, category: item }); }}><span><IonIcon icon={ICONS[item]} /></span>{SHOP_CATEGORY_NAMES[item]}</button>)}</nav>
-      {plain && (offers.data?.length ?? 0) > 3 && <section className="shop-row"><h2>En oferta</h2><div>{offers.data!.slice(0, 10).map((product) => <ProductCard key={product.id} product={product} onOpen={() => open(product.id)} onMessage={say} />)}</div></section>}
-      <h2 className="shop-heading">{waited ? t`Resultados de «${waited}»` : category ? SHOP_CATEGORY_NAMES[category] : sort ? SORTS[sort] : 'Para ti'}</h2>
+    <main className="page-shell sub-page shop-page shop-front"><NavBar title="VITASHOP"><button type="button" aria-label="Mis compras" onClick={() => router.push('/social/tienda/pedidos')}><IonIcon icon={receiptOutline} /></button><button type="button" className={account.data?.todo ? 'has-dot' : ''} aria-label="Mi cuenta de compra" onClick={() => router.push('/social/tienda/cuenta')}><IonIcon icon={personCircleOutline} /></button><CartButton user={user} /></NavBar>
+      <div className="shop-top"><div className="shop-search"><label><IonIcon icon={searchOutline} aria-hidden="true" /><input type="search" enterKeyHint="search" autoCapitalize="none" placeholder="Buscar en VITASHOP" aria-label="Buscar productos" value={text} maxLength={60} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />{text && <button type="button" aria-label="Borrar búsqueda" onClick={() => setText('')}><IonIcon icon={closeCircle} /></button>}</label>
+        <button type="button" className="shop-filter" aria-label={extra ? t`Filtros: ${extra}` : 'Filtros'} onClick={() => setSheet('filters')}><IonIcon icon={optionsOutline} />{extra > 0 && <i />}</button></div>
+        {plain && account.data && <button type="button" className="shop-place" onClick={() => setSheet(account.data?.addresses.length ? 'address' : 'new-address')}><IonIcon icon={locationOutline} /><span>{address ? <>Enviar a <b translate="no">{`${address.line}, ${address.zip}`}</b></> : 'Agrega tu dirección de envío'}</span><IonIcon icon={chevronForward} /></button>}</div>
+      {plain && <Banners list={banners} onGo={go} />}
+      <nav className="shop-cats" aria-label="Categorías">{SHOP_CATEGORIES.map((item) => <button type="button" key={item} aria-pressed={category === item} onClick={() => { workoutHaptics.tap(); setFilter(({ category: known, ...others }) => known === item ? others : { ...others, category: item }); }}><CategoryArt category={item} />{SHOP_CATEGORY_NAMES[item]}</button>)}</nav>
+      {plain && <LiveShelf rooms={live.data ?? []} say={say} />}
+      {plain && <>{row('Ofertas', offers, { offer: true })}{row('Lo más vendido', best, undefined, true)}
+        {stores.length > 0 && <section className="shop-row store-row"><header><h2>Tiendas para conocer</h2></header><div>{stores.map((store) => <button type="button" className="store-card" key={store.id} onClick={() => router.push(`/social/tienda/t/${store.id}`)}><span className={`store-photos is-${Math.min(3, store.photos.length)}`}>{store.photos.map((photo) => <img key={photo} src={stableUrl(photo)} alt="" loading="lazy" draggable={false} />)}</span><span className="store-line"><StoreFace store={store} size={38} /><span><strong translate="no">{store.name}<Verified person={store.person} /></strong><small>{store.stars ? <Stars value={store.stars} count={store.reviews} /> : store.products === 1 ? '1 producto' : t`${store.products} productos`}</small></span></span></button>)}</div></section>}
+        {row('Vistos hace poco', recent.data ?? [])}</>}
+      <header className="shop-heading"><h2>{title}</h2>{!plain && <button type="button" onClick={() => go({})}>Quitar</button>}</header>
       {!catalog.data ? catalog.error ? <LoadError text={catalog.error} onRetry={() => void catalog.refresh()} /> : <ShopSkeleton />
         : catalog.data.length ? <div className="shop-grid">{catalog.data.flatMap((product, index) => {
           const card = <ProductCard key={product.id} product={product} onOpen={() => open(product.id)} onMessage={say} />;
@@ -83,10 +118,12 @@ export function ShopPage({ social }: { social: SocialState }) {
           const ad = index % 8 === 1 ? ads[(index - 1) / 8] : undefined;
           return ad?.product ? [card, <AdSlot key={ad.serve} ad={ad} compact onDrop={() => drop(ad.id)} onMessage={say} />] : [card];
         })}</div>
-          : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={bagHandleOutline} /></span><h2>{plain ? 'La tienda va empezando' : 'No encontramos nada así'}</h2><p>{plain ? 'Sé de las primeras personas en vender aquí.' : 'Prueba con otras palabras o quita filtros.'}</p><button type="button" className="pill-button is-primary" onClick={() => { if (plain) router.push('/social/tienda/vender'); else { setFilter({}); setText(''); } }}>{plain ? 'Abrir mi tienda' : 'Ver todo'}</button></section>}
+          : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={bagHandleOutline} /></span><h2>{plain ? 'Muy pronto habrá productos' : 'No encontramos nada así'}</h2><p>{plain ? 'Las primeras tiendas están preparando su catálogo.' : 'Prueba con otras palabras o quita filtros.'}</p>{!plain && <button type="button" className="pill-button is-primary" onClick={() => go({})}>Ver todo</button>}</section>}
       <More on={catalog.more} onNext={() => void catalog.next()} />
     </main></IonContent>
-    <Sheet open={sheet} onClose={() => setSheet(false)}><Filters value={filter} onApply={(next) => { setFilter(next); setSheet(false); }} onClose={() => setSheet(false)} /></Sheet>{toast}</IonPage>;
+    <Sheet open={sheet === 'filters'} onClose={() => setSheet(null)}><Filters value={filter} onApply={(next) => { setFilter(next); setSheet(null); }} onClose={() => setSheet(null)} /></Sheet>
+    <Sheet open={sheet === 'address' || sheet === 'new-address'} onClose={() => setSheet(null)}>{sheet === 'address' && account.data ? <SheetFrame title="¿A dónde lo mandamos?" onClose={() => setSheet(null)}><AddressPicker list={account.data.addresses} value={address?.id ?? null} onAdd={() => setSheet('new-address')} onPick={(item) => { setSheet(null); if (!item.main) void shopApi.saveAddress({ ...item, main: true }).then((addresses) => account.update((now) => ({ ...now, addresses })), (reason: unknown) => say(errorText(reason))); }} /></SheetFrame>
+      : sheet === 'new-address' && <AddressForm current={null} first={!account.data?.addresses.length} onClose={() => setSheet(null)} onSaved={(addresses) => { setSheet(null); account.update((now) => ({ ...now, addresses })); }} />}</Sheet>{toast}</IonPage>;
 }
 
 function Filters({ value, onApply, onClose }: { value: ShopFilter; onApply(filter: ShopFilter): void; onClose(): void }) {
@@ -119,6 +156,8 @@ export function ProductPage({ social }: { social: SocialState }) {
   const [added, setAdded] = useState(false);
   useIonViewDidEnter(() => { void refresh(); });
   useEffect(() => { setChosen(''); setCount(1); setSlide(0); setAdded(false); }, [id]);
+  const seen = product && !product.mine ? product.id : '';
+  useEffect(() => { if (seen) noteSeen(user, seen); }, [seen, user]);
   const single = product?.options.length === 1 && !product.options[0].name;
   const option: ShopOption | undefined = single ? product?.options[0] : product?.options.find((item) => item.id === chosen);
   const need = useRef<HTMLDivElement>(null);

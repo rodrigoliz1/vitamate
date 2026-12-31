@@ -8,7 +8,7 @@ export type SocialRelation = 'self' | 'friend' | 'requested' | 'incoming' | 'non
 /** `friends` ya no se ofrece: queda para lo publicado antes de que existieran los mejores amigos. */
 /** «everyone» sólo en publicaciones: es lo que cualquiera puede descubrir en Reels. */
 export type SocialAudience = 'everyone' | 'followers' | 'friends' | 'close';
-export type QuietGroup = 'messages' | 'posts' | 'challenges' | 'people';
+export type QuietGroup = 'messages' | 'posts' | 'challenges' | 'people' | 'shop' | 'games';
 
 export type SocialProfile = SocialPerson & {
   bio: string; isOpen: boolean; visible: boolean; relation: SocialRelation;
@@ -68,7 +68,11 @@ export interface StoryResult { choice: number | null; answered: boolean; counts:
 export type StoryViewerPerson = SocialPerson & { liked: boolean; answers?: string[] };
 export interface NewStory { photo: string | null; body: string; tone: number; audience: SocialAudience; media?: StoryMedia | null }
 export const STORY_SECONDS = 60;
+/** Videos del chat. */
 export const POST_VIDEO_SECONDS = 60;
+/** Reels y publicaciones: hasta tres minutos. */
+export const REEL_SECONDS = 180;
+export const REEL_LENGTHS = [15, 30, 60, 90, 180] as const;
 /** Una historia que ya venció o se archivó: sólo la ve quien la hizo. */
 export type KeptStory = SocialStory & { restorable: boolean };
 export type ArchiveKind = 'stories' | 'posts' | 'moments';
@@ -82,6 +86,10 @@ export interface MomentsToday { mine: SocialMoment | null; streak: number; momen
 /** Días seguidos en que dos personas se mandaron algo. */
 export interface PairStreak { days: number; best: number; today: boolean; mine: boolean; theirs: boolean; resting: boolean }
 
+/** Historias que alguien deja fijas en su perfil. */
+export interface Highlight { id: string; title: string; count: number; cover: Pick<SocialStory, 'id' | 'photo' | 'body' | 'tone'> }
+export interface OpenHighlight { id: string; title: string; cover: string | null; person: SocialPerson; stories: SocialStory[] }
+export const HIGHLIGHT_TITLE = 24;
 export interface StoryGroup { person: SocialPerson; seen: boolean; stories: SocialStory[] }
 
 export type ReactionKind = 'heart' | 'strong' | 'fire' | 'like' | 'happy';
@@ -90,7 +98,7 @@ export interface VoiceNote { clip: string; seconds: number; peaks: number[] }
 export const VOICE_SECONDS = 300;
 export const EDIT_MINUTES = 15;
 export const GROUP_LIMIT = 50;
-export interface ChatReply { id: string; mine: boolean; name?: string; body: string; hasPhoto: boolean; hasVoice?: boolean; hasVideo?: boolean; deleted: boolean }
+export interface ChatReply { id: string; mine: boolean; name?: string; body: string; hasPhoto: boolean; hasVoice?: boolean; hasVideo?: boolean; hasSticker?: boolean; deleted: boolean }
 export type ChatEvent = { type: 'created' | 'left' | 'photo' } | { type: 'added' | 'removed'; name: string } | { type: 'renamed'; name: string };
 /** Registro de una llamada entre dos personas. */
 export interface CallRef { type: 'call'; video: boolean; state: 'missed' | 'declined' | 'ended'; seconds: number }
@@ -106,7 +114,7 @@ export interface ChatKey { user: string; id: string; public: string }
 export interface ReportEvidence { text: string; photos: string[] }
 export interface StaffState { staff: boolean; owner: boolean; open: number }
 export type StaffPerson = SocialPerson & { owner: boolean };
-export type ModerationType = 'post' | 'comment' | 'story' | 'moment' | 'message' | 'person' | 'product' | 'question' | 'ad' | 'username';
+export type ModerationType = 'live' | 'post' | 'comment' | 'story' | 'moment' | 'message' | 'person' | 'product' | 'question' | 'ad' | 'username';
 export interface ModerationItem { type: ModerationType; id: string; count: number; at: string; outcome?: 'kept' | 'removed' | null; reasons: string[]; excerpt?: string | null; evidence: ReportEvidence[]; person: SocialPerson | null; username: string; suspended: boolean; before?: number; content: { body: string; photos?: string[]; video?: string | null; hidden: boolean } | null }
 export interface ChatMessage {
   id: string; mine: boolean; createdAt: string; deleted: boolean;
@@ -114,7 +122,7 @@ export interface ChatMessage {
   reactions?: Array<{ kind: ReactionKind; mine: boolean }>;
   /** El grupo todavía no tiene nada que mostrar. */
   empty?: boolean;
-  edited?: boolean; voice?: VoiceNote; photos?: string[]; film?: ChatFilmFile;
+  edited?: boolean; forwarded?: boolean; /** Uno de VITAMATE por su nombre, o la imagen de uno propio. */ sticker?: { id?: string; image?: string }; voice?: VoiceNote; photos?: string[]; film?: ChatFilmFile;
   /** Foto de una vez: el archivo sólo llega al abrirla. */
   once?: { opened: boolean };
   temporary?: boolean;
@@ -136,11 +144,11 @@ export interface CallCheck extends SocialCall { signals: Array<{ n: number; data
 export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; streak?: PairStreak | null; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
 export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; streak?: PairStreak | null; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
-export type ReportedContent = 'moment' | 'post' | 'comment' | 'story' | 'message' | 'person';
+export type ReportedContent = 'live' | 'moment' | 'post' | 'comment' | 'story' | 'message' | 'person';
 
 const CHEERS_EN: Record<CheerKind, string> = { great: 'You’re doing great!', streak: 'Keep that streak going!', train: 'Training today?', steady: 'So consistent!', congrats: 'Congratulations!', rest: 'Rest counts too' };
 
@@ -170,10 +178,12 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   if (kind === 'shop_answer') return `${english ? 'Answered your question: ' : 'Respondió tu pregunta: '}${extra ?? ''}`;
   if (kind === 'shop_review') return english ? `Rated your product ${extra} out of 5` : `Calificó tu producto con ${extra} de 5`;
   if (kind === 'missed_call') return extra === '#video' ? english ? 'Missed video call' : 'Videollamada perdida' : english ? 'Missed call' : 'Llamada perdida';
+  if (kind === 'live') return extra ? `${english ? 'Is live now: ' : 'Está en vivo: '}${extra}` : english ? 'Is live now' : 'Está en vivo';
+  if (kind === 'game_invite' || kind === 'game_turn' || kind === 'game_over') return gameText(kind, extra ?? '', english);
   if (kind === 'workout_accepted') return english ? 'Confirmed your workout together' : 'Confirmó el ejercicio que hicieron';
   const lead = quoted[kind];
   if (lead) return `${lead[english ? 1 : 0]} ${extra ?? ''}`.trim();
-  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review'>, [string, string]> = {
+  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review'>, [string, string]> = {
     request: ['Quiere ser tu amistad', 'Wants to be your friend'],
     accepted: ['Aceptó tu solicitud', 'Accepted your request'],
     follow: ['Empezó a seguirte', 'Started following you'],
@@ -185,6 +195,15 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     challenge_joined: ['Entró a tu reto', 'Joined your challenge'],
   };
   return copy[kind as keyof typeof copy][english ? 1 : 0];
+}
+
+const GAMES: Record<string, [string, string]> = { chess: ['Ajedrez', 'Chess'], checkers: ['Damas', 'Checkers'], stars: ['Damas chinas', 'Chinese checkers'], domino: ['Dominó', 'Dominoes'], cards: ['VitaCards', 'VitaCards'] };
+function gameText(kind: 'game_invite' | 'game_turn' | 'game_over', extra: string, english: boolean): string {
+  const [game, outcome] = extra.split(':');
+  const name = (GAMES[game] ?? ['un juego', 'a game'])[english ? 1 : 0];
+  if (kind === 'game_invite') return english ? `Invited you to play ${name}` : `Te invitó a jugar ${name}`;
+  if (kind === 'game_turn') return english ? `It's your turn in ${name}` : `Es tu turno en ${name}`;
+  return outcome === 'win' ? english ? `You won at ${name}` : `Ganaste en ${name}` : outcome === 'draw' ? english ? `Your ${name} game was a draw` : `Tu partida de ${name} quedó en empate` : english ? `Your ${name} game is over` : `Terminó tu partida de ${name}`;
 }
 
 /** Pantalla que abre cada aviso. */
@@ -200,6 +219,8 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
   if (['like', 'comment', 'reply', 'comment_like', 'comment_pin', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
   if (['story_like', 'story_mention', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
   if (notice.kind === 'moment_reaction') return '/social/momentos';
+  if (notice.kind === 'live' && notice.entity) return `/social/en-vivo/${notice.entity}`;
+  if (['game_invite', 'game_turn', 'game_over'].includes(notice.kind) && notice.entity) return `/juegos/partida/${notice.entity}`;
   if ((notice.kind === 'shop_order' || notice.kind === 'shop_message') && notice.entity) return `/social/tienda/pedidos/${notice.entity}`;
   if (['shop_question', 'shop_answer', 'shop_review'].includes(notice.kind) && notice.entity) return `/social/tienda/p/${notice.entity}`;
   if (notice.kind === 'workout_accepted' || notice.kind === 'missed_call') return `/social/mensajes/${notice.actor.id}`;
@@ -208,8 +229,8 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
   return '/social';
 }
 
-/** Rutas que un aviso puede abrir. Nada fuera de Amigos. */
-export const isSocialPath = (path: string): boolean => /^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|archivo|momentos(?:\?tomar=1)?|mensajes\/[0-9a-f-]{36}\?temporal=1|tienda|tienda\/(?:p|pedidos)\/[0-9a-f-]{36}|(?:mensajes|persona|publicacion|reels)\/[0-9a-f-]{36}))?$/.test(path);
+/** Rutas que un aviso puede abrir. Nada fuera de Social y Juegos. */
+export const isSocialPath = (path: string): boolean => /^\/juegos\/partida\/[0-9a-f-]{36}$|^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|archivo|momentos(?:\?tomar=1)?|mensajes\/[0-9a-f-]{36}\?temporal=1|tienda|tienda\/(?:p|pedidos)\/[0-9a-f-]{36}|(?:mensajes|persona|publicacion|reels|en-vivo)\/[0-9a-f-]{36}))?$/.test(path);
 
 export function timeAgo(iso: string, english: boolean, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));

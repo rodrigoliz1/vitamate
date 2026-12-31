@@ -7,6 +7,7 @@ import { Browser } from '@capacitor/browser';
 import { localDateKey, t, uiLanguage } from '@vitamate/domain';
 import type { LessonState } from '../data/localRepository';
 import { findLesson, LESSONS, lessonOfDay, ROUTES, say, SUBJECTS, VIDEOS, type Lesson, type Subject } from './catalog';
+import { GamesDoor } from '../games/Door';
 import './learn.css';
 
 export const openLink = (url: string): void => { if (Capacitor.isNativePlatform()) void Browser.open({ url }).catch(() => undefined); else window.open(url, '_blank', 'noopener,noreferrer'); };
@@ -29,6 +30,7 @@ export function Learn({ lessons }: { lessons: LessonState[] }) {
   const videos = VIDEOS.filter(({ subject }) => filter === 'all' || subject === filter);
   return <div className="learn">
     <Link to={`/aprende/${today.id}`} className="learn-today" style={tone(today.subject)}><small>Lectura de hoy · {SUBJECTS[today.subject].label}</small><strong translate="no">{say(today.title)}</strong><p translate="no">{say(today.hook)}</p><span>{byId.get(today.id)?.done ? <><IonIcon icon={checkmarkCircle} />Ya la leíste</> : <><IonIcon icon={bookOutline} />{t`${today.minutes} min`}<IonIcon icon={headsetOutline} />También en audio</>}</span></Link>
+    <GamesDoor />
     {open && <section><h2>Sigue donde te quedaste</h2><Row lesson={findLesson(open.id)!} state={open} /></section>}
     <section><h2>Rutas</h2><div className="learn-routes">{ROUTES.map((route) => {
       const done = route.lessons.filter((id) => byId.get(id)?.done).length;

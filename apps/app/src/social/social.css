@@ -723,8 +723,8 @@ button.settings-group.group-action { margin-bottom: 14px; padding: 0 16px; backg
 .reel-pick > button:first-child { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 30px 18px; border: 1.5px dashed var(--vita-line); border-radius: 20px; color: var(--vita-ink); background: var(--fill); }
 .reel-pick > button:first-child ion-icon { color: var(--accent-text); font-size: 2.25rem; }
 .reel-pick small { color: var(--vita-muted); font-size: .875rem; }
-.social-doors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
-.social-doors button { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 60px; padding: 8px 12px; border: .5px solid var(--card-line); border-radius: 18px; color: var(--vita-ink); background: var(--card); text-align: left; transition: transform var(--press); }
+.social-doors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.social-doors button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; min-height: 60px; padding: 8px 12px; border: .5px solid var(--card-line); border-radius: 18px; color: var(--vita-ink); background: var(--card); text-align: left; transition: transform var(--press); }
 .social-doors button:active { transform: scale(.97); }
 .social-doors ion-icon { flex: 0 0 auto; color: var(--accent-text); font-size: 1.75rem; }
 .social-doors span { display: grid; min-width: 0; line-height: 1.25; }
@@ -819,3 +819,4 @@ button.settings-group.group-action { margin-bottom: 14px; padding: 0 16px; backg
 .social-form .settings-group + form { margin-top: 18px; }
 .modal-card .pill-button + .social-note { margin-top: 14px; }
 .modal-card .pill-button + .pill-button { margin-top: 8px; }
+.reel-lengths { display: flex; justify-content: center; gap: 6px; margin: 0 0 14px; } .reel-lengths button { min-width: 54px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 20px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; } .reel-lengths [aria-pressed='true'] { color: var(--on-action); background: var(--vita-action); }

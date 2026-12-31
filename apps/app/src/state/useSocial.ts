@@ -8,6 +8,7 @@ import { networkApi } from '../services/network';
 import { sealOldMessages } from '../seal/chats';
 import { readySeal, setSealUser } from '../seal/keys';
 import { forgetSocial } from '../social/data';
+import { openPath } from '../services/navigate';
 
 const PUBLISH_DELAY_MS = 1_500;
 
@@ -107,9 +108,8 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
       clearInvite();
       setInvite(result);
       const elsewhere = window.location.pathname !== '/social';
-      window.history.replaceState({}, '', '/social');
       // Si venía de iniciar sesión estará en otra pantalla.
-      if (elsewhere) window.dispatchEvent(new PopStateEvent('popstate'));
+      if (elsewhere) openPath('/social', true); else window.history.replaceState({}, '', '/social');
     };
     void (async () => {
       try {

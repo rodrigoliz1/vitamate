@@ -27,7 +27,7 @@ export interface ShopLine { product: string; option: string; optionName: string;
 export interface ShopOrder { id: string; number: number; selling: boolean; pay: ShopPay; state: ShopState; items: ShopLine[]; subtotal: number; shipping: number; total: number; fee?: number; sent?: boolean; delivery: ShopDelivery; note: string; tracking: { carrier: string; number: string } | null; reason: string | null; test: boolean; storeName: string; createdAt: string; paidAt: string | null; shippedAt: string | null; closedAt: string | null; person: SocialPerson | null; address: ShopAddress | null }
 export interface ShopOrderDetail extends ShopOrder { messages: Array<{ id: string; mine: boolean; body: string; createdAt: string }>; reviewed: string[] }
 export type ShopPayments = 'live' | 'test' | 'off';
-export interface ShopPanel { store: ShopStore | null; adult: boolean; linked: boolean; products: ShopCard[]; todo: number; month: { orders: number; sales: number }; held: number; sent: number; payments: ShopPayments; fee: number }
+export interface ShopPanel { /** Nulo mientras no complete su registro. */ seller: SellerRecord | null; store: ShopStore | null; adult: boolean; linked: boolean; products: ShopCard[]; todo: number; month: { orders: number; sales: number }; held: number; sent: number; payments: ShopPayments; fee: number }
 
 export const AD_PLACES = ['feed', 'shop'] as const;
 export type AdPlace = typeof AD_PLACES[number];
@@ -61,3 +61,26 @@ export function shopRefusal(text: string): ShopRefusal | null {
 
 export const orderNumber = (order: Pick<ShopOrder, 'number'>): string => `VS-${String(order.number).padStart(5, '0')}`;
 export const openOrder = (state: ShopState): boolean => !['delivered', 'cancelled', 'refunded'].includes(state);
+
+// ---------- Mercado: cuenta de compra y alta de vendedores ----------
+export interface SavedAddress extends ShopAddress { id: string; label: string; main: boolean }
+export interface SavedCard { id: string; brand: string; last4: string; month: number; year: number }
+export type SellerKind = 'person' | 'business';
+/** Datos privados del alta. Nunca se enseñan en la tienda. */
+export interface SellerRecord { kind: SellerKind; legalName: string; rfc: string; phone: string; email: string; address: ShopAddress; categories: ShopCategory[]; since?: string }
+export interface ShopAccount { adult: boolean; addresses: SavedAddress[]; orders: number; saved: number; registered: boolean; store: ShopStore | null; todo: number; payments: ShopPayments }
+export interface ShopFront { offers: ShopCard[]; best: ShopCard[]; stores: Array<ShopStore & { photos: string[] }>; categories: Partial<Record<ShopCategory, number>> }
+
+/** Forma y fecha de un RFC. No consulta al SAT: sólo evita errores al escribirlo. */
+export function rfcProblem(text: string, kind: SellerKind): 'length' | 'form' | 'generic' | null {
+  const rfc = text.replace(/[\s-]/g, '').toUpperCase();
+  if (rfc.length !== (kind === 'person' ? 13 : 12)) return 'length';
+  const parts = /^([A-ZÑ&]{3,4})(\d{2})(\d{2})(\d{2})[A-Z0-9]{3}$/.exec(rfc);
+  if (!parts || parts[1].length !== (kind === 'person' ? 4 : 3)) return 'form';
+  if (/^X[AE]XX010101000$/.test(rfc)) return 'generic';
+  const [month, day] = [Number(parts[3]), Number(parts[4])];
+  const days = [31, Number(parts[2]) % 4 ? 28 : 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return month < 1 || month > 12 || day < 1 || day > days[month - 1] ? 'form' : null;
+}
+export const cleanRfc = (text: string): string => text.replace(/[\s-]/g, '').toUpperCase();
+export const MEXICAN_STATES = ['Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas', 'Chihuahua', 'Ciudad de México', 'Coahuila', 'Colima', 'Durango', 'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo', 'Jalisco', 'Michoacán', 'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca', 'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas'];

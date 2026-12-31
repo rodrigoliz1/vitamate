@@ -3,6 +3,7 @@ import { LocalNotifications, Weekday, type LocalNotificationSchema } from '@capa
 import { Preferences } from '@capacitor/preferences';
 import { isSocialPath, translate } from '@vitamate/domain';
 import type { WellnessReminder } from '../models/reminders';
+import { openPath } from './navigate';
 
 /** Archivo dentro de la app de iPhone; Swift (WorkoutRemote) y la API (apns) usan el mismo. */
 export const NOTICE_SOUND = 'vitamate-vita.caf';
@@ -60,8 +61,7 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
 function navigateFromNotification(path = '/recordatorios') {
   const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy', '/logros', '/ajustes', '/habitos', '/calendario', '/progreso']);
   const destination = allowed.has(path) || isSocialPath(path) || /^\/(?:habitos\/dejar|aprende)\/[\w-]+$/.test(path) ? path : '/recordatorios';
-  window.history.pushState({}, '', destination);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  openPath(destination);
 }
 
 export async function initializeReminderNotifications(): Promise<void> {

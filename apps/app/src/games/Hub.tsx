@@ -1,0 +1,150 @@
+import { useEffect, useState } from 'react';
+import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillEnter } from '@ionic/react';
+import { Link, useParams } from 'react-router-dom';
+import { checkmarkCircle, chevronForward, flame, helpCircleOutline, peopleOutline, playSharp } from 'ionicons/icons';
+import { GAME_IDS, GAME_NAMES, PUZZLES, SEATS, SKILL_NAMES, dailyLevel, gameLevel, gameTrophies, isBoardGame, localDateKey, rankOf, t, uiLanguage, type BoardGame, type DailyRow, type GameHome, type GameMatch, type GameStats, type Puzzle, type Skill, type SocialPerson } from '@vitamate/domain';
+import { gamesApi } from '../services/games';
+import { listenLive } from '../services/live';
+import type { SocialState } from '../state/useSocial';
+import { useRemote, waiting } from '../social/data';
+import { LoadError, NavBar, useToast } from '../social/page';
+import { Avatar, CountUp, Ring, Segments, SheetFrame } from '../social/ui';
+import { DailyTable, FriendsBoard } from './Ranking';
+import { GameCover } from './art';
+import { openSolo } from './Play';
+import { HOOKS, RULES } from './rules';
+import { clock, readSolo, writeSolo } from './store';
+import { GameMedal } from './Trophies';
+import './games.css';
+
+const useHome = (social: SocialState) => useRemote<GameHome>('games', social.userId ? () => gamesApi.home(localDateKey()) : waiting);
+
+/** Quiénes juegan, sin contarte. */
+const rivals = (match: GameMatch) => match.seats.filter((seat) => seat.seat !== match.mine);
+export function MatchRow({ match }: { match: GameMatch }) {
+  const others = rivals(match);
+  const mine = match.seats.find((seat) => seat.seat === match.mine);
+  const names = others.map((seat) => seat.person?.name ?? 'VITAMATE').join(', ');
+  const [text, hot] = match.status === 'waiting' ? mine?.status === 'invited' ? ['Te invitaron a jugar', true] : ['Esperando a que entren', false]
+    : match.status === 'done' ? [match.result?.winners.includes(match.mine ?? -1) ? 'Ganaste' : match.result?.winners.length ? 'Terminó' : 'Empate', false] : match.turn === match.mine ? ['Es tu turno', true] : ['Esperando su jugada', false];
+  return <Link to={`/juegos/partida/${match.id}`} className={`match-row${hot ? ' is-hot' : ''}`}><GameCover game={match.game} /><span><strong>{GAME_NAMES[match.game]}</strong><small translate="no">{names}</small><em>{text}</em></span><i className="match-faces" aria-hidden="true">{others.slice(0, 3).map((seat) => seat.person ? <Avatar key={seat.seat} person={seat.person} size={30} /> : null)}</i><IonIcon icon={chevronForward} aria-hidden="true" /></Link>;
+}
+
+export function LevelCard({ stats }: { stats: GameStats }) {
+  const now = gameLevel(stats.points);
+  const wins = stats.tallies.reduce((sum, tally) => sum + tally.wins, 0);
+  return <section className="game-level"><Ring ratio={(stats.points - now.from) / (now.to - now.from)} size={84} stroke={8}><b>{now.level}</b></Ring><div><small>{t`Nivel ${now.level}`}</small><h2>{rankOf(now.level)}</h2><p>{t`Faltan ${now.to - stats.points} puntos para subir`}</p></div>
+    <dl><div><dt>Puntos</dt><dd><CountUp value={stats.points} /></dd></div><div><dt>Victorias</dt><dd>{wins}</dd></div><div><dt>Racha diaria</dt><dd><IonIcon icon={flame} aria-hidden="true" />{stats.daily}</dd></div></dl></section>;
+}
+
+function DailyDoor({ game, stats, user, onOpen, busy }: { game: Puzzle; stats: GameStats | null; user: string; onOpen(): void; busy: boolean }) {
+  const today = localDateKey();
+  const done = stats?.today?.find((item) => item.game === game);
+  const open = !done && readSolo(user, game, true)?.solo.daily === today;
+  return <button type="button" className={`daily-door is-${game}`} disabled={busy} onClick={onOpen}><GameCover game={game} /><span><small>{SKILL_NAMES[dailyLevel(today)]}</small><strong>{GAME_NAMES[game]}</strong><em>{done ? done.outcome === 'win' ? <><IonIcon icon={checkmarkCircle} />{clock(done.seconds)}</> : 'Para mañana' : open ? 'Seguir' : 'Jugar'}</em></span></button>;
+}
+/** Abre el reto del día, o el resultado si ya se hizo. */
+function useDaily(social: SocialState, say: (text: string) => void) {
+  const router = useIonRouter();
+  const [busy, setBusy] = useState(false);
+  const user = social.userId ?? '';
+  return { busy, open: async (game: Puzzle) => {
+    const today = localDateKey();
+    const kept = readSolo(user, game, true);
+    if (kept?.solo.daily === today) { router.push(`/juegos/${game}/jugar?reto=1`); return; }
+    setBusy(true);
+    try { const save = await openSolo(user, { game, level: dailyLevel(today), seats: 1, goal: 0, daily: today, language: uiLanguage() }, 0); writeSolo(user, save); router.push(`/juegos/${game}/jugar?reto=1`); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo abrir el reto.'); } finally { setBusy(false); }
+  } };
+}
+
+/** Portada de los juegos. */
+export function GamesPage({ social }: { social: SocialState }) {
+  const { data, error, refresh } = useHome(social);
+  const [say, toast] = useToast();
+  const daily = useDaily(social, say);
+  useIonViewWillEnter(() => { if (social.userId) void refresh(); });
+  useEffect(() => listenLive(({ event }) => { if (event === 'game') void refresh(); }), [refresh]);
+  const open = (data?.matches ?? []).filter(({ status }) => status === 'waiting' || status === 'playing');
+  const recent = (data?.matches ?? []).filter(({ status }) => status === 'done').slice(0, 3);
+  const mine = (match: GameMatch) => match.turn === match.mine || match.seats.find((seat) => seat.seat === match.mine)?.status === 'invited';
+  const list = data ? gameTrophies(data.stats) : [];
+  return <IonPage className="app-page"><IonContent fullscreen><IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher><main className="page-shell game-page">
+    <NavBar title="Juegos" back="/social?ver=aprende" />
+    {data ? <LevelCard stats={data.stats} /> : error && <LoadError text={error} onRetry={() => void refresh()} />}
+    {open.length > 0 && <section className="game-section"><h2>Tus partidas</h2><div className="match-list">{[...open].sort((a, b) => Number(mine(b)) - Number(mine(a))).map((match) => <MatchRow key={match.id} match={match} />)}</div></section>}
+    <section className="game-section"><h2>Reto del día</h2><p className="game-note">El mismo para todas las personas. Compara tu tiempo.</p><div className="daily-doors">{PUZZLES.map((game) => <DailyDoor key={game} game={game} stats={data?.stats ?? null} user={social.userId ?? ''} busy={daily.busy} onOpen={() => void daily.open(game)} />)}</div></section>
+    <section className="game-section"><h2>Elige un juego</h2><div className="game-grid">{GAME_IDS.map((game) => { const tally = data?.stats.tallies.find((item) => item.game === game); return <Link key={game} to={`/juegos/${game}`} className={`game-tile is-${game}`}><GameCover game={game} /><strong>{GAME_NAMES[game]}</strong><small>{HOOKS[game]}</small>{tally ? <em>{t`${tally.wins} victorias`}</em> : <em>{isBoardGame(game) ? SEATS[game].max > 2 ? 'De 2 a 5' : 'Uno contra uno' : 'En solitario'}</em>}</Link>; })}</div></section>
+    {data && <FriendsBoard game={null} />}
+    {data && <section className="game-section"><h2>Reconocimientos</h2><p className="game-note">{t`${list.filter(({ have, need }) => have >= need).length} de ${list.length} conseguidos`}</p><ul className="medal-grid">{[...list].sort((a, b) => b.have / b.need - a.have / a.need).map((trophy) => <li key={trophy.id}><GameMedal trophy={trophy} /><strong>{trophy.name}</strong><small>{trophy.text}</small>{trophy.have < trophy.need && <em>{`${trophy.have}/${trophy.need}`}</em>}</li>)}</ul></section>}
+    {recent.length > 0 && <section className="game-section"><h2>Recientes</h2><div className="match-list">{recent.map((match) => <MatchRow key={match.id} match={match} />)}</div></section>}
+  </main></IonContent>{toast}</IonPage>;
+}
+
+/** Elegir contra quién se juega. */
+function InviteSheet({ game, friends, onClose, onMade }: { game: BoardGame; friends: SocialPerson[]; onClose(): void; onMade(id: string): void }) {
+  const [people, setPeople] = useState<string[]>([]);
+  const [bots, setBots] = useState(0);
+  const [goal, setGoal] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [id] = useState(() => crypto.randomUUID());
+  const room = SEATS[game].max - 1;
+  const spare = room - people.length;
+  const toggle = (person: string) => { const next = people.includes(person) ? people.filter((item) => item !== person) : room === 1 ? [person] : people.length < room ? [...people, person] : people; setPeople(next); setBots((now) => Math.min(now, room - next.length)); };
+  return <SheetFrame title={room > 1 ? t`Invita hasta ${room} amistades` : 'Elige con quién'} onClose={onClose}>
+    {friends.length ? <div className="invite-list">{friends.map((friend) => <button type="button" key={friend.id} aria-pressed={people.includes(friend.id)} disabled={!people.includes(friend.id) && spare <= 0 && room > 1} onClick={() => toggle(friend.id)}><Avatar person={friend} size={44} /><span><strong translate="no">{friend.name}</strong><small translate="no">@{friend.username}</small></span><i /></button>)}</div> : <p className="game-note">Todavía no tienes amistades aquí. Agrégalas desde Social para invitarlas.</p>}
+    {room > 1 && people.length > 0 && <><h3>Lugares para VITAMATE</h3><Segments<string> label="Lugares para VITAMATE" value={String(bots)} onChange={(value) => setBots(Number(value))} options={Array.from({ length: Math.min(3, spare) + 1 }, (_, index) => ({ value: String(index), label: index ? String(index) : 'Ninguno' }))} /></>}
+    {(game === 'domino' || game === 'cards') && <><h3>¿Hasta dónde?</h3><GoalPicker game={game} value={goal} onChange={setGoal} /></>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <button type="button" className="pill-button is-primary is-wide" disabled={!people.length || busy} onClick={() => { setBusy(true); setError(''); void gamesApi.invite({ id, game, people, bots, level: 2, goal }).then((match) => onMade(match.id), (reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : 'Invitar'}</button>
+  </SheetFrame>;
+}
+const GoalPicker = ({ game, value, onChange }: { game: BoardGame; value: number; onChange(value: number): void }) => <Segments<string> label="Meta de puntos" value={String(value)} onChange={(next) => onChange(Number(next))} options={[{ value: '0', label: 'Una mano' }, ...(game === 'domino' ? [100, 200] : [200, 500]).map((points) => ({ value: String(points), label: t`A ${points}` }))]} />;
+
+/** Un juego: cómo jugarlo, tus números y quién va arriba. */
+export function GamePage({ social }: { social: SocialState }) {
+  const { game: raw } = useParams<{ game: string }>();
+  const game = GAME_IDS.find((item) => item === raw) ?? 'chess';
+  const router = useIonRouter();
+  const user = social.userId ?? '';
+  const { data, refresh } = useHome(social);
+  const [level, setLevel] = useState<Skill>(() => { const kept = Number(localStorage.getItem(`vitamate.games.level.${game}`)); return kept === 1 || kept === 3 ? kept : 2; });
+  const [against, setAgainst] = useState(3);
+  const [goal, setGoal] = useState(0);
+  const [side, setSide] = useState<'0' | '1'>('0');
+  const [inviting, setInviting] = useState(false);
+  const [rules, setRules] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(() => readSolo(user, game));
+  const [say, toast] = useToast();
+  const daily = useDaily(social, say);
+  const today = localDateKey();
+  const puzzle = isBoardGame(game) ? null : game;
+  const board = useRemote<DailyRow[]>(`games-daily-${game}-${today}`, puzzle && social.userId ? () => gamesApi.daily(puzzle, today) : waiting);
+  useIonViewDidEnter(() => { setOpen(readSolo(user, game)); if (social.userId) { void refresh(); if (puzzle) void board.refresh(); } });
+  useEffect(() => { setOpen(readSolo(user, game)); }, [user, game]);
+  const tally = data?.stats.tallies.find((item) => item.game === game);
+  const matches = (data?.matches ?? []).filter((match) => match.game === game && (match.status === 'waiting' || match.status === 'playing'));
+  const start = async () => {
+    setBusy(true);
+    try { localStorage.setItem(`vitamate.games.level.${game}`, String(level)); await openSolo(user, { game, level, seats: puzzle ? 1 : (game === 'domino' || game === 'cards') ? against + 1 : 2, goal, daily: null, language: uiLanguage() }, puzzle ? 0 : SEATS[game as BoardGame].max === 2 ? Number(side) : 0); router.push(`/juegos/${game}/jugar`); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo empezar.'); } finally { setBusy(false); }
+  };
+  const levels = <Segments<string> label="Dificultad" value={String(level)} onChange={(value) => setLevel(Number(value) as Skill)} options={([1, 2, 3] as const).map((value) => ({ value: String(value), label: SKILL_NAMES[value] }))} />;
+  return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell game-page">
+    <NavBar title={GAME_NAMES[game]} back="/juegos"><button type="button" className="nav-icon" aria-label="Cómo se juega" onClick={() => setRules(true)}><IonIcon icon={helpCircleOutline} /></button></NavBar>
+    <section className={`game-hero is-${game}`}><GameCover game={game} /><div><h2>{HOOKS[game]}</h2>{tally && <p>{t`${tally.wins} victorias en ${tally.played} partidas`}</p>}</div></section>
+    {open && <button type="button" className="resume-row" onClick={() => router.push(`/juegos/${game}/jugar`)}><IonIcon icon={playSharp} aria-hidden="true" /><span><strong>Sigue tu partida</strong><small>{SKILL_NAMES[open.solo.level]}</small></span><IonIcon icon={chevronForward} aria-hidden="true" /></button>}
+    {matches.length > 0 && <div className="match-list">{matches.map((match) => <MatchRow key={match.id} match={match} />)}</div>}
+    {puzzle && <section className="play-card"><h2>Reto del día</h2><p>{t`Nivel: ${SKILL_NAMES[dailyLevel(today)]}. Vale la mitad más de puntos.`}</p><button type="button" className="pill-button is-primary is-wide" disabled={daily.busy} onClick={() => void daily.open(puzzle)}>{daily.busy ? <IonSpinner /> : data?.stats.today?.some((item) => item.game === game) ? 'Ver mi resultado' : 'Jugar el de hoy'}</button>{board.data && board.data.length > 0 && <DailyTable rows={board.data} />}</section>}
+    <section className="play-card"><h2>{puzzle ? 'Juego libre' : 'Contra VITAMATE'}</h2>{levels}
+      {(game === 'domino' || game === 'cards') && <><h3>Rivales</h3><Segments<string> label="Rivales" value={String(against)} onChange={(value) => setAgainst(Number(value))} options={[1, 2, 3, 4].map((value) => ({ value: String(value), label: String(value) }))} /><h3>¿Hasta dónde?</h3><GoalPicker game={game} value={goal} onChange={setGoal} /></>}
+      {isBoardGame(game) && SEATS[game].max === 2 && <><h3>¿Quién abre?</h3><Segments<'0' | '1'> label="Quién abre" value={side} onChange={setSide} options={[{ value: '0', label: game === 'chess' ? 'Yo, con blancas' : 'Yo' }, { value: '1', label: 'VITAMATE' }]} /></>}
+      <button type="button" className={`pill-button is-wide${puzzle ? '' : ' is-primary'}`} disabled={busy} onClick={() => void start()}>{busy ? <IonSpinner /> : open ? 'Empezar de nuevo' : 'Jugar'}</button></section>
+    {isBoardGame(game) && <section className="play-card"><h2>Con amistades</h2><p>{SEATS[game].max > 2 ? 'De una a cuatro. Si faltan, VITAMATE ocupa un lugar.' : 'Uno contra uno. No hace falta estar conectados al mismo tiempo.'}</p><button type="button" className="pill-button is-wide" onClick={() => setInviting(true)}><IonIcon icon={peopleOutline} />Invitar</button></section>}
+    {tally && <dl className="tally"><div><dt>Victorias</dt><dd>{tally.wins}</dd></div>{puzzle ? <div><dt>Mejor tiempo</dt><dd>{tally.best === null ? '-' : clock(tally.best)}</dd></div> : <div><dt>Empates</dt><dd>{tally.draws}</dd></div>}<div><dt>Mejor racha</dt><dd>{tally.streak}</dd></div><div><dt>Puntos</dt><dd>{tally.points}</dd></div></dl>}
+    {data && <FriendsBoard game={game} />}
+  </main></IonContent>
+    <IonModal isOpen={rules} onDidDismiss={() => setRules(false)}>{rules && <SheetFrame title={t`Cómo se juega ${GAME_NAMES[game]}`} onClose={() => setRules(false)}><ol className="game-rules">{RULES[game].map((rule) => <li key={rule}>{rule}</li>)}</ol></SheetFrame>}</IonModal>
+    <IonModal isOpen={inviting} onDidDismiss={() => setInviting(false)}>{inviting && isBoardGame(game) && <InviteSheet game={game} friends={(social.overview?.friends ?? []).filter((friend) => !friend.official)} onClose={() => setInviting(false)} onMade={(id) => { setInviting(false); void refresh(); router.push(`/juegos/partida/${id}`); }} />}</IonModal>
+    {toast}</IonPage>;
+}

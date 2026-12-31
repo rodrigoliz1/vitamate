@@ -16,6 +16,7 @@ import { useCardChoices } from './cards';
 import { PhotoViewer } from '../media/Zoom';
 import { stableUrl, useRemote } from './data';
 import { EmptyFeed, Feed, joinPosts } from './Feed';
+import { HighlightRow } from './Highlights';
 import { PairRow } from './Streak';
 import { CommonLine } from './People';
 import { commonNames, rememberPerson } from './recent';
@@ -69,6 +70,7 @@ export function ProfilePage({ social, snapshot, training }: { social: SocialStat
             onAdd={() => void act(async () => { await social.run(() => socialApi.requestFriend(person.username)); workoutHaptics.done(); })} onCancel={() => void act(() => social.run(() => socialApi.removeFriend(id)))} onAccept={() => void act(async () => { await social.run(() => socialApi.acceptFriend(id)); workoutHaptics.done(); }, t`Tú y ${person.name} ya son amigos.`)} />
         </section>
         {person.sessions !== undefined && <section className="profile-week"><span><Flame lit={Boolean(person.streak)} size={34} /><strong><CountUp value={person.streak ?? 0} /></strong><small>racha</small></span><span><strong>{person.sessions}/{person.weeklyTarget}</strong><small>entrenamientos</small></span><span><strong><CountUp value={person.activeDays ?? 0} /></strong><small>días activos</small></span><span><strong><CountUp value={person.level ?? 0} /></strong><small>nivel</small></span></section>}
+        {person.visible && <HighlightRow person={person} mine={mine} onMessage={say} />}
         {person.together && <PairRow streak={person.together} name={person.name} />}
         {person.visible ? <Feed posts={posts.data} error={posts.error} author={id} myId={me?.id ?? ''} friends={friends} onUpdate={posts.update} onRetry={() => void posts.refresh()} onMessage={say}
           empty={mine ? <EmptyFeed title="Tu primera publicación" text="Una foto, lo que lograste hoy o cómo te sientes." action="Publicar" onAction={() => setSheet('post')} /> : <EmptyFeed title="Sin publicaciones" text={t`${person.name} todavía no publica nada.`} />} />

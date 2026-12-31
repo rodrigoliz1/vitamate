@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 
 /** El servidor manda una señal sin contenido; la app pide lo nuevo a la API. */
 export const LIVE_EVENT = 'vitamate:social-live';
-export interface LiveSignal { event: 'notice' | 'chat' | 'poll' | 'private' | 'call'; actor?: string; kind?: string }
+export interface LiveSignal { event: 'notice' | 'chat' | 'poll' | 'private' | 'call' | 'game' | 'live'; actor?: string; kind?: string }
 
 let connected = false;
 /** Sin conexión en vivo, las pantallas preguntan más seguido. */
@@ -19,12 +19,14 @@ export function listenLive(handler: (signal: LiveSignal) => void): () => void {
 export function connectLive(userId: string): () => void {
   if (!supabase) return () => undefined;
   const client = supabase;
-  const relay = (event: 'notice' | 'chat' | 'private' | 'call') => ({ payload }: { payload?: { actor?: string; kind?: string } }) => emitLive({ event, actor: payload?.actor, kind: payload?.kind });
+  const relay = (event: 'notice' | 'chat' | 'private' | 'call' | 'game' | 'live') => ({ payload }: { payload?: { actor?: string; kind?: string } }) => emitLive({ event, actor: payload?.actor, kind: payload?.kind });
   const channel = client.channel(`user:${userId}`, { config: { private: true } })
     .on('broadcast', { event: 'notice' }, relay('notice'))
     .on('broadcast', { event: 'chat' }, relay('chat'))
     .on('broadcast', { event: 'private' }, relay('private'))
     .on('broadcast', { event: 'call' }, relay('call'))
+    .on('broadcast', { event: 'game' }, relay('game'))
+    .on('broadcast', { event: 'live' }, relay('live'))
     .subscribe((status) => { connected = status === 'SUBSCRIBED'; });
   return () => { connected = false; void client.removeChannel(channel); };
 }

@@ -6,15 +6,16 @@ import { fileRef, forgetFiles, openRef, uploadSealed, type SealedFile } from './
 import { chatKeys, expectMembers, myIdentity, myKeys, notePeer, readySeal, sealUser } from './keys';
 
 /** Lo que se escribe y se adjunta. Nunca sale de este dispositivo sin cerrarse. */
-export interface Quote { body: string; photo?: boolean; voice?: boolean; video?: boolean }
+export interface Quote { body: string; photo?: boolean; voice?: boolean; video?: boolean; sticker?: boolean }
 export interface FilmInfo { start: number; seconds: number; ratio: number; flip: boolean; muted: boolean }
 export interface Draft {
   id: string; body: string; once?: boolean; temporary?: boolean; replyTo: string | null; quote?: Quote | null; ref: { type: 'post' | 'story'; id: string } | null;
   photos?: SealedFile[]; voice?: { file: SealedFile; seconds: number; peaks: number[] }; film?: FilmInfo & { file: SealedFile };
+  sticker?: { id: string } | { file: SealedFile }; forwarded?: boolean;
 }
 
 interface Part { f: number; k: string; i: string; t: string }
-interface Content { body?: unknown; quote?: unknown; photos?: unknown; voice?: unknown; film?: unknown }
+interface Content { body?: unknown; quote?: unknown; photos?: unknown; voice?: unknown; film?: unknown; sticker?: unknown; forwarded?: unknown }
 
 const locked = () => new Error('Abre tus chats con tu código para poder escribir.');
 
@@ -37,8 +38,12 @@ function apply(message: ChatMessage, content: Content): ChatMessage {
   if (isPart(voice)) next.voice = { clip: refTo(voice), seconds: within((voice as { seconds?: unknown }).seconds, .3, VOICE_SECONDS + 2, 1), peaks: (Array.isArray((voice as { peaks?: unknown }).peaks) ? (voice as unknown as { peaks: unknown[] }).peaks : [8]).slice(0, 80).map((peak) => within(peak, 0, 100, 8)) };
   const film = content.film as Partial<FilmInfo> | undefined;
   if (isPart(film)) { const info = film as Part & Partial<FilmInfo>; next.film = { video: refTo(info), start: within(info.start, 0, 7_200, 0), seconds: within(info.seconds, .2, POST_VIDEO_SECONDS + 1, 1), ratio: within(info.ratio, .2, 5, .5625), flip: Boolean(info.flip), muted: Boolean(info.muted) }; }
+  const sticker = content.sticker as { id?: unknown } | undefined;
+  // Las versiones que no conocen los stickers leen el texto; aquí se quita.
+  if (isPart(sticker)) { next.sticker = { image: refTo(sticker) }; next.body = ''; } else if (sticker && typeof sticker.id === 'string') { next.sticker = { id: words(sticker.id, 24) }; next.body = ''; }
+  if (content.forwarded === true) next.forwarded = true;
   const quote = content.quote as Partial<Record<keyof Quote, unknown>> | null | undefined;
-  if (next.replyTo && !next.replyTo.deleted && quote && typeof quote === 'object') next.replyTo = { ...next.replyTo, body: words(quote.body, 140), hasPhoto: Boolean(quote.photo), hasVoice: Boolean(quote.voice), hasVideo: Boolean(quote.video) };
+  if (next.replyTo && !next.replyTo.deleted && quote && typeof quote === 'object') next.replyTo = { ...next.replyTo, body: words(quote.body, 140), hasPhoto: Boolean(quote.photo), hasVoice: Boolean(quote.voice), hasVideo: Boolean(quote.video), hasSticker: Boolean(quote.sticker) };
   return next;
 }
 
@@ -94,12 +99,15 @@ async function close<T>(chat: string, place: Place, content: Content, send: (sea
 }
 
 const part = (file: SealedFile, files: string[]): Part => { files.push(file.path); return { f: files.length - 1, k: file.k, i: file.i, t: file.t }; };
-function contentOf(draft: Pick<Draft, 'body' | 'quote' | 'photos' | 'voice' | 'film'>): { content: Content; files: string[] } {
+function contentOf(draft: Pick<Draft, 'body' | 'quote' | 'photos' | 'voice' | 'film' | 'sticker' | 'forwarded'>): { content: Content; files: string[] } {
   const files: string[] = [];
-  const { body, quote, photos, voice, film } = draft;
+  const { quote, photos, voice, film, sticker, forwarded } = draft;
+  const body = draft.body || (sticker ? 'Sticker' : '');
   const content: Content = { body, ...(quote ? { quote } : {}), ...(photos?.length ? { photos: photos.map((file) => part(file, files)) } : {}),
     ...(voice ? { voice: { ...part(voice.file, files), seconds: voice.seconds, peaks: voice.peaks } } : {}) };
   if (film) { const { file, ...info } = film; content.film = { ...part(file, files), ...info }; }
+  if (sticker) content.sticker = 'file' in sticker ? part(sticker.file, files) : { id: sticker.id };
+  if (forwarded) content.forwarded = true;
   return { content, files };
 }
 
@@ -108,8 +116,18 @@ export async function sendSealed(chat: string, draft: Draft): Promise<ChatMessag
   const { id, once: single = false, temporary = false, replyTo, ref } = draft;
   const { content, files } = contentOf(draft);
   const send = (sealed: Sealed | null) => networkApi.sendMessage(chat, { id, sealed, files, once: single, temporary, replyTo, ref });
-  const sent = !draft.body && !files.length ? await send(null) : await close(chat, { id, from: me, to: chat, temporary, once: single }, content, send);
+  const sent = !content.body && !files.length && !content.forwarded ? await send(null) : await close(chat, { id, from: me, to: chat, temporary, once: single }, content, send);
   return unseal(sent, { from: me, to: chat });
+}
+
+/** Se abre aquí y se cierra de nuevo para el otro chat, con copias propias de cada archivo. */
+export async function forwardSealed(chat: string, message: ChatMessage): Promise<void> {
+  const copy = async (ref: string, type: string) => { const answer = await plainFetch(await openRef(ref)); if (!answer.ok) throw new Error('Ese archivo ya no está disponible.'); const data = await answer.blob(); return uploadSealed(new Blob([data], { type: data.type.split(';')[0] || type })); };
+  const { voice, film, sticker, ref } = message;
+  const [photos, sound, video, image] = await Promise.all([Promise.all((message.photos ?? (message.photo ? [message.photo] : [])).map((url) => copy(url, 'image/jpeg'))), voice ? copy(voice.clip, 'audio/mp4') : null, film ? copy(film.video, 'video/mp4') : null, sticker?.image ? copy(sticker.image, 'image/png') : null]);
+  await sendSealed(chat, { id: crypto.randomUUID(), body: message.body ?? '', replyTo: null, ref: ref?.type === 'post' && ref.post ? { type: 'post', id: ref.id } : null, forwarded: true, ...(photos.length ? { photos } : {}),
+    ...(voice && sound ? { voice: { file: sound, seconds: voice.seconds, peaks: voice.peaks } } : {}), ...(film && video ? { film: { file: video, start: film.start ?? 0, seconds: film.seconds, ratio: film.ratio ?? .5625, flip: Boolean(film.flip), muted: Boolean(film.muted) } } : {}),
+    ...(image ? { sticker: { file: image } } : sticker?.id ? { sticker: { id: sticker.id } } : {}) });
 }
 
 export async function editSealed(chat: string, message: ChatMessage, body: string): Promise<ChatMessage> {
@@ -136,7 +154,13 @@ export async function evidenceOf(message: ChatMessage): Promise<ReportEvidence> 
     const image = await (await plainFetch(await openRef(ref))).arrayBuffer();
     return networkApi.uploadPhoto(`data:image/jpeg;base64,${toBase64(image)}`);
   }));
-  return { text: message.body ?? '', photos };
+  if (message.sticker?.image) {
+    const image = await createImageBitmap(await (await plainFetch(await openRef(message.sticker.image))).blob());
+    const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext('2d')!; context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(image, 0, 0);
+    photos.push(await networkApi.uploadPhoto(canvas.toDataURL('image/jpeg', .86)));
+  }
+  return { text: message.sticker?.id ? `Sticker: ${message.sticker.id}` : message.body ?? '', photos };
 }
 
 let closing = '';

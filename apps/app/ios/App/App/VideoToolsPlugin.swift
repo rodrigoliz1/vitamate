@@ -3,6 +3,7 @@ import Capacitor
 import CoreImage
 import Photos
 import UIKit
+import VideoToolbox
 
 /// Recorta y comprime un video en el teléfono antes de subirlo.
 @objc(VideoToolsPlugin)
@@ -51,9 +52,16 @@ final class VideoToolsPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let start = max(0, call.getDouble("start") ?? 0)
-        let duration = min(60, max(0.3, call.getDouble("duration") ?? 60))
+        let duration = min(180, max(0.3, call.getDouble("duration") ?? 60))
         let muted = call.getBool("muted") ?? false
         Task {
+            // De más de un minuto se comprime con un tamaño calculado: así tres minutos caben completos.
+            if duration > 61 {
+                do {
+                    call.resolve(["path": try await Self.compress(source, start: start, duration: duration, muted: muted).absoluteString])
+                    return
+                } catch { CAPLog.print("VideoTools compress:", error.localizedDescription) }
+            }
             // 720p en H.264: se reproduce en cualquier teléfono y también en la web.
             // Si por el movimiento no cabe completo, se baja el tamaño en vez de cortarlo.
             for preset in [AVAssetExportPreset1280x720, AVAssetExportPreset960x540, AVAssetExportPreset640x480] {
@@ -94,6 +102,100 @@ final class VideoToolsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPLog.print("VideoTools:", preset, export.error?.localizedDescription ?? "no cupo completo")
         try? FileManager.default.removeItem(at: output)
         return nil
+    }
+
+    /// Vuelve a codificar a 720p, 30 cuadros y color estándar, con los bits que caben en `maximumBytes`.
+    private static func compress(_ source: URL, start: Double, duration: Double, muted: Bool) async throws -> URL {
+        let asset = AVURLAsset(url: source)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw SaveError.media }
+        let (natural, orientation) = try await video.load(.naturalSize, .preferredTransform)
+        let total = try await asset.load(.duration).seconds
+        let length = min(duration, total - start)
+        guard length > 0.3 else { throw SaveError.media }
+        let range = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600), duration: CMTime(seconds: length, preferredTimescale: 600))
+        let turned = CGRect(origin: .zero, size: natural).applying(orientation)
+        let scale = min(1, 720 / min(turned.width, turned.height), 1_920 / max(turned.width, turned.height))
+        let size = CGSize(width: (turned.width * scale / 2).rounded() * 2, height: (turned.height * scale / 2).rounded() * 2)
+
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: video)
+        layer.setTransform(orientation
+            .concatenating(CGAffineTransform(translationX: -turned.minX, y: -turned.minY))
+            .concatenating(CGAffineTransform(scaleX: size.width / turned.width, y: size.height / turned.height)), at: .zero)
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: total + 1, preferredTimescale: 600))
+        instruction.layerInstructions = [layer]
+        let composition = AVMutableVideoComposition()
+        composition.renderSize = size
+        composition.frameDuration = CMTime(value: 1, timescale: 30)
+        composition.instructions = [instruction]
+        composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+        composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+        composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = range
+        let frames = AVAssetReaderVideoCompositionOutput(videoTracks: [video], videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+        frames.videoComposition = composition
+        frames.alwaysCopiesSampleData = false
+        guard reader.canAdd(frames) else { throw SaveError.media }
+        reader.add(frames)
+
+        let output = temporaryFile()
+        let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
+        writer.shouldOptimizeForNetworkUse = true
+        let sound = 128_000.0
+        let bits = min(4_500_000, Double(maximumBytes) * 8 * 0.92 / length - sound)
+        let picture = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: Int(bits), AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                AVVideoExpectedSourceFrameRateKey: 30, AVVideoMaxKeyFrameIntervalDurationKey: 2,
+                kVTCompressionPropertyKey_DataRateLimits as String: [bits * 1.5 / 8, 1]
+            ] as [String: Any]
+        ])
+        picture.expectsMediaDataInRealTime = false
+        guard writer.canAdd(picture) else { throw SaveError.media }
+        writer.add(picture)
+        var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(frames, picture)]
+        if !muted, let track = try await asset.loadTracks(withMediaType: .audio).first {
+            let voice = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false
+            ])
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: Int(sound)
+            ])
+            input.expectsMediaDataInRealTime = false
+            if reader.canAdd(voice), writer.canAdd(input) { reader.add(voice); writer.add(input); pairs.append((voice, input)) }
+        }
+        guard reader.startReading(), writer.startWriting() else { throw reader.error ?? writer.error ?? SaveError.media }
+        writer.startSession(atSourceTime: range.start)
+        await withTaskGroup(of: Void.self) { group in
+            for (index, pair) in pairs.enumerated() {
+                let (from, to) = pair
+                let queue = DispatchQueue(label: "mx.vitamate.video.\(index)")
+                group.addTask {
+                    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                        var finished = false
+                        to.requestMediaDataWhenReady(on: queue) {
+                            while !finished && to.isReadyForMoreMediaData {
+                                if let sample = from.copyNextSampleBuffer(), to.append(sample) { continue }
+                                finished = true
+                                to.markAsFinished()
+                                done.resume()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if reader.status == .failed { writer.cancelWriting() } else { await writer.finishWriting() }
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: output.path)[.size] as? Int64) ?? 0
+        guard reader.status == .completed, writer.status == .completed, bytes > 0, bytes < 45_000_000 else {
+            try? FileManager.default.removeItem(at: output)
+            throw reader.error ?? writer.error ?? SaveError.media
+        }
+        return output
     }
 
     /// El mismo video sin su pista de audio, con la orientación original.

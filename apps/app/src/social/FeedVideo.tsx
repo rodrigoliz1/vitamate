@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { play, volumeHigh, volumeHighOutline, volumeMute, volumeMuteOutline } from 'ionicons/icons';
-import { POST_VIDEO_SECONDS } from '@vitamate/domain';
+import { REEL_LENGTHS, REEL_SECONDS, t } from '@vitamate/domain';
 import { reducedMotion } from '../components/Celebration';
 import { setQuiet, useCovered, useQuiet } from '../media/music';
 import { Trim } from '../media/StoryStudio';
@@ -68,7 +69,12 @@ export function VideoDraft({ clip, onReady, onClose }: { clip: VideoClip | null;
 }
 
 function Draft({ clip, onReady, onClose }: { clip: VideoClip; onReady(video: ReadyVideo): void; onClose(): void }) {
-  const [cut, setCut] = useState({ start: 0, length: Math.min(POST_VIDEO_SECONDS, clip.duration) });
+  const [cut, setCut] = useState({ start: 0, length: Math.min(REEL_SECONDS, clip.duration) });
+  // En el teléfono se recorta de verdad; desde la web se sube el archivo completo.
+  const native = Capacitor.isNativePlatform();
+  const tooLong = !native && clip.duration > REEL_SECONDS + .5;
+  const [limit, setLimit] = useState<number>(REEL_SECONDS);
+  const shorten = (next: number) => { setLimit(next); setCut(({ start }) => { const length = Math.min(next, clip.duration); return { start: Math.min(start, clip.duration - length), length }; }); };
   const [muted, setMuted] = useState(false);
   const [thumbs, setThumbs] = useState<HTMLCanvasElement[]>([]);
   const { busy, error, submit } = useSubmit();
@@ -96,7 +102,8 @@ function Draft({ clip, onReady, onClose }: { clip: VideoClip; onReady(video: Rea
   });
   return <SheetFrame title="Tu video" onClose={onClose}>
     <div className="video-draft"><video ref={player} src={clip.url} playsInline style={{ aspectRatio: String(ratio) }} /><button type="button" className="media-round" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} aria-pressed={muted} onClick={() => setMuted(!muted)}><IonIcon icon={muted ? volumeMuteOutline : volumeHighOutline} /></button></div>
-    <Trim duration={clip.duration} thumbs={thumbs} value={cut} onChange={setCut} onSeek={(time) => { if (player.current) player.current.currentTime = time; }} />
+    {native ? <><div className="reel-lengths" role="group" aria-label="Duración">{REEL_LENGTHS.filter((seconds) => seconds < clip.duration || seconds === REEL_LENGTHS.find((item) => item >= clip.duration)).map((seconds) => <button key={seconds} type="button" aria-pressed={limit === seconds || (limit > clip.duration && seconds >= clip.duration)} disabled={busy} onClick={() => shorten(seconds)}>{seconds > 90 ? t`${seconds / 60} min` : t`${seconds} s`}</button>)}</div>
+    <Trim max={limit} duration={clip.duration} thumbs={thumbs} value={cut} onChange={setCut} onSeek={(time) => { if (player.current) player.current.currentTime = time; }} /></> : <p className="editor-hint">{tooLong ? 'Desde la web, el video puede durar hasta 3 minutos. En la app para iPhone puedes recortarlo.' : 'Se sube el video completo. En la app para iPhone puedes recortarlo.'}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button type="button" className="pill-button is-primary is-wide" disabled={busy} onClick={send}>{busy ? <><IonSpinner /> Subiendo…</> : 'Usar este video'}</button></SheetFrame>;
+    <button type="button" className="pill-button is-primary is-wide" disabled={busy || tooLong} onClick={send}>{busy ? <><IonSpinner /> Subiendo…</> : 'Usar este video'}</button></SheetFrame>;
 }

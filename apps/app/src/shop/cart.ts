@@ -31,7 +31,12 @@ export const clearSeller = (seller: string): void => set(lines.filter((line) => 
 /** El precio y la foto se refrescan al abrir el carrito. */
 export const refreshLine = (product: string, change: (line: CartLine) => CartLine | null): void => set(lines.flatMap((line) => { if (line.product !== product) return [line]; const next = change(line); return next ? [next] : []; }));
 
+/** Lo último que vio, sólo en este dispositivo. */
+const seenKey = (user: string) => `vitamate.shop-seen.${user}`;
+export const seenProducts = (user: string): string[] => { const list = read<unknown>(seenKey(user), []); return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string').slice(0, 12) : []; };
+export const noteSeen = (user: string, id: string): void => write(seenKey(user), [id, ...seenProducts(user).filter((other) => other !== id)].slice(0, 12));
+export const forgetSeen = (user: string): void => localStorage.removeItem(seenKey(user));
+
 const addressKey = (user: string) => `vitamate.address.${user}`;
 export const EMPTY_ADDRESS: ShopAddress = { name: '', phone: '', line: '', area: '', city: '', state: '', zip: '', hint: '' };
 export const savedAddress = (user: string): ShopAddress => ({ ...EMPTY_ADDRESS, ...read<Partial<ShopAddress>>(addressKey(user), {}) });
-export const rememberAddress = (user: string, address: ShopAddress): void => write(addressKey(user), address);

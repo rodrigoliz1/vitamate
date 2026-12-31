@@ -1,4 +1,4 @@
-import { localDateKey, type ArchiveKind, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
+import { localDateKey, type ArchiveKind, type Highlight, type OpenHighlight, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -45,6 +45,10 @@ export const networkApi = {
   deleteStory: (id: string) => send('DELETE', `/stories/${id}`),
   archivePost: (id: string, on: boolean) => send('PUT', `/posts/${id}/archive`, { on }),
   archiveStory: (id: string, on: boolean) => send('PUT', `/stories/${id}/archive`, { on }),
+  highlights: async (person: string) => (await get<{ items: Highlight[] }>(`/people/${person}/highlights`)).items,
+  highlight: (id: string) => get<OpenHighlight>(`/highlights/${id}`),
+  saveHighlight: (id: string | null, draft: { title: string; stories: string[]; cover: string | null }) => send<{ id: string }>(id ? 'PUT' : 'POST', id ? `/highlights/${id}` : '/highlights', draft),
+  deleteHighlight: (id: string) => send('DELETE', `/highlights/${id}`, {}),
   archive: async <T>(kind: ArchiveKind, before: string | null = null) => (await get<{ items: T[] }>(`/archive/${kind}${query({ before })}`)).items,
   /** Sin `ids`, todo lo de ese apartado. */
   clearArchive: (kind: ArchiveKind, ids: string[] | null) => send<{ more: boolean }>('POST', `/archive/${kind}/delete`, { ids }),

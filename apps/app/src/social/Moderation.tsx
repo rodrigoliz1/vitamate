@@ -11,7 +11,7 @@ import { Avatar, Name, Segments, SheetFrame, useSubmit } from './ui';
 
 type List = 'open' | 'recent' | 'closed';
 const PAGE = 30;
-const TYPES: Record<ModerationType, string> = { post: 'Publicación', comment: 'Comentario', story: 'Historia', moment: 'Momento', message: 'Mensaje reportado', person: 'Perfil de Conocer gente', product: 'Producto', question: 'Pregunta de la tienda', ad: 'Anuncio', username: 'Persona' };
+const TYPES: Record<ModerationType, string> = { live: 'Transmisión en vivo', post: 'Publicación', comment: 'Comentario', story: 'Historia', moment: 'Momento', message: 'Mensaje reportado', person: 'Perfil de Conocer gente', product: 'Producto', question: 'Pregunta de la tienda', ad: 'Anuncio', username: 'Persona' };
 const REASONS: Record<string, string> = { harassment: 'Acoso', spam: 'Spam o engaño', sexual: 'Contenido sexual', violence: 'Violencia', self_harm: 'Posible daño propio', username: 'Username', prohibited: 'Producto prohibido', scam: 'Estafa', other: 'Otra cosa' };
 const EMPTY: Record<List, [string, string]> = { open: ['Nada por revisar', 'Aquí llega lo que reporta la comunidad.'], recent: ['Todavía no hay publicaciones', 'Aquí aparece lo que se comparte con todos.'], closed: ['Sin decisiones todavía', 'Lo que revises queda aquí.'] };
 const DAYS: Array<[string, number | null]> = [['3 días', 3], ['7 días', 7], ['30 días', 30], ['Hasta nuevo aviso', null]];

@@ -7,7 +7,7 @@ import { id, socialMember } from './social.js';
 
 /** Lo revisan personas, no un programa. Los permisos y el registro de cada decisión viven en la base (migración 0033). */
 export async function moderationRoutes(app: FastifyInstance) {
-  const type = z.enum(['post', 'comment', 'story', 'moment', 'message', 'person', 'product', 'question', 'ad', 'username']);
+  const type = z.enum(['post', 'comment', 'story', 'moment', 'message', 'person', 'product', 'question', 'ad', 'live', 'username']);
   const before = z.string().datetime({ offset: true }).nullable().default(null);
 
   app.get('/v1/moderation', async (request) => ({ me: await call<StaffState | null>('social_staff_me', { p_user: await socialMember(request, 'read') }) }));

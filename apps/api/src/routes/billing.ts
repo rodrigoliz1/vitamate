@@ -7,6 +7,7 @@ import { appleInterval, verifyAppleNotification, verifyAppleRenewalInfo, verifyA
 import { requireUser } from '../services/auth.js';
 import { requireSupabase } from '../services/supabase.js';
 import { getVoiceCreditBalance, grantVoiceCredit, revokeVoiceCredit, VOICE_CREDIT_PACKAGES, voicePackage, voicePackageForAppleProduct } from '../repositories/voiceCreditsRepository.js';
+import { stripeCustomerFor } from '../services/stripeCustomer.js';
 import { settleSession } from '../services/shopMoney.js';
 import { promotionalTrialOffer } from '../services/promotionalTrial.js';
 
@@ -62,22 +63,7 @@ async function projectSubscription(incoming: Stripe.Subscription): Promise<void>
   });
 }
 
-async function stripeCustomer(userId: string): Promise<string> {
-  const current = await customerIdForUser(userId);
-  if (current) return current;
-  const { data, error } = await requireSupabase().auth.admin.getUserById(userId);
-  if (error || !data.user)
-    throw Object.assign(new Error('No encontramos tu cuenta.'), {
-      statusCode: 404,
-    });
-  const customer = await requireStripe().customers.create({
-    email: data.user.email,
-    name: typeof data.user.user_metadata?.full_name === 'string' ? data.user.user_metadata.full_name : undefined,
-    metadata: { vitamate_user_id: userId },
-  });
-  await saveCustomer(userId, customer.id);
-  return customer.id;
-}
+const stripeCustomer = (userId: string) => stripeCustomerFor(requireStripe(), userId);
 
 const ACTIVE = ['trialing', 'active'];
 /** Con el cobro atorado la suscripción sigue viva: otra igual cobraría dos veces. */
