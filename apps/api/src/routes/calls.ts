@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { callSocial } from '../repositories/socialRepository.js';
 import { callServers } from '../services/callServers.js';
 import { withPhotos } from '../services/socialMedia.js';
-import { pushPending } from '../services/socialNotices.js';
+import { pushCall, pushPending } from '../services/socialNotices.js';
 import { id, socialMember } from './social.js';
 
 /** Recado entre los dos teléfonos: cómo es su conexión (SDP) o por dónde alcanzarla (ICE). */
@@ -25,6 +25,7 @@ export async function callRoutes(app: FastifyInstance) {
     const call = z.object({ person: id, id, video: z.boolean() }).parse(request.body);
     const started = await callSocial<SocialCall>('social_call_start', { p_user: user, p_other: call.person, p_id: call.id, p_video: call.video });
     if (started.busy) await pushPending([call.person]);
+    else if (started.mine && started.state === 'ringing') await pushCall(call.person, started.id);
     return withPhotos(started);
   });
   app.post('/v1/social/calls/:id/answer', async (request) => {

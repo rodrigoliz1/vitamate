@@ -12,6 +12,12 @@ function base64Url(value: string | Buffer): string {
   return Buffer.from(value).toString('base64url');
 }
 
+/** La llave .p8 se acepta tal cual la descarga Apple o en base64. */
+export function pemOf(value: string): string {
+  const text = value.includes('BEGIN') ? value : Buffer.from(value, 'base64').toString('utf8');
+  return text.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n');
+}
+
 function providerToken(): string {
   if (cachedToken && cachedToken.expiresAt > Date.now()) return cachedToken.value;
   if (!config.APNS_KEY_ID || !config.APNS_TEAM_ID || !config.APNS_PRIVATE_KEY_BASE64) throw new Error('APNs no está configurado.');
@@ -19,8 +25,7 @@ function providerToken(): string {
   const header = base64Url(JSON.stringify({ alg: 'ES256', kid: config.APNS_KEY_ID }));
   const payload = base64Url(JSON.stringify({ iss: config.APNS_TEAM_ID, iat: issuedAt }));
   const unsigned = `${header}.${payload}`;
-  const pem = Buffer.from(config.APNS_PRIVATE_KEY_BASE64, 'base64').toString('utf8');
-  const signature = sign('sha256', Buffer.from(unsigned), { key: createPrivateKey(pem), dsaEncoding: 'ieee-p1363' });
+  const signature = sign('sha256', Buffer.from(unsigned), { key: createPrivateKey(pemOf(config.APNS_PRIVATE_KEY_BASE64)), dsaEncoding: 'ieee-p1363' });
   const value = `${unsigned}.${base64Url(signature)}`;
   cachedToken = { value, expiresAt: Date.now() + 45 * 60_000 };
   return value;
@@ -51,6 +56,10 @@ export async function sendApplePush(input: {
   /** Agrupa los avisos de un mismo chat. */
   thread?: string;
   badge?: number;
+  /** El mismo aviso no aparece dos veces en el teléfono. */
+  id?: string;
+  /** Segundos que vale: una llamada no debe sonar cuando ya terminó. */
+  lives?: number;
 }): Promise<{ status: number; reason?: string }> {
   const origin = input.environment === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
   const client = session(origin);
@@ -70,6 +79,8 @@ export async function sendApplePush(input: {
       'apns-topic': config.APNS_BUNDLE_ID,
       'apns-push-type': 'alert',
       'apns-priority': '10',
+      ...(input.id ? { 'apns-collapse-id': input.id } : {}),
+      ...(input.lives ? { 'apns-expiration': String(Math.floor(Date.now() / 1000) + input.lives) } : {}),
       'content-type': 'application/json',
     });
     let status = 0;

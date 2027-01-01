@@ -1,7 +1,8 @@
-import { noticePath, noticeText, type SocialNotice } from '@vitamate/domain';
+import { noticePath, noticeText, type SocialCall, type SocialNotice } from '@vitamate/domain';
 import { deactivateNotificationDevice, notificationDevicesForUser } from '../repositories/notificationRepository.js';
 import { networkRepository } from '../repositories/networkRepository.js';
 import { apnsConfigured, sendApplePush } from './apns.js';
+import { callSocial } from '../repositories/socialRepository.js';
 import { requireSupabase } from './supabase.js';
 
 export interface PhoneNotice { id: string; title: string; body: string; path: string; thread: string }
@@ -31,7 +32,7 @@ export async function pushPending(recipients: string[]): Promise<void> {
       await Promise.all(notices.flatMap((notice) => devices.map(async (device) => {
         const { title, body, path, thread } = phoneNotice(notice, english);
         // Un teléfono que falla no repite el aviso en los demás.
-        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, badge: counts.notices + counts.chats }).catch((error: Error) => ({ status: 0, reason: error.message }));
+        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, badge: counts.notices + counts.chats, id: `social.${notice.id}` }).catch((error: Error) => ({ status: 0, reason: error.message }));
         if (result.status === 200) accepted.add(notice.id);
         if (result.status === 410 || result.reason === 'BadDeviceToken' || result.reason === 'Unregistered') await deactivateNotificationDevice(device.id);
       })));
@@ -39,4 +40,24 @@ export async function pushPending(recipients: string[]): Promise<void> {
       if (accepted.size) await networkRepository.shownNotices(recipient, [...accepted]);
     } catch (error) { console.warn('social push failed', (error as Error).name); }
   }));
+}
+
+/** Una llamada entrante avisa aunque la app esté cerrada; al abrirla, sigue sonando ahí. */
+export async function pushCall(callee: string, callId: string): Promise<void> {
+  if (!apnsConfigured()) return;
+  try {
+    const devices = await notificationDevicesForUser(callee);
+    if (!devices.length) return;
+    const [call, { data }] = await Promise.all([
+      callSocial<SocialCall | null>('social_call_ringing', { p_user: callee }),
+      requireSupabase().from('profiles').select('locale').eq('id', callee).maybeSingle(),
+    ]);
+    if (call?.id !== callId) return;
+    const english = (data as { locale?: string } | null)?.locale === 'en-US';
+    const body = call.video ? english ? 'Incoming video call' : 'Videollamada entrante' : english ? 'Incoming call' : 'Llamada entrante';
+    await Promise.all(devices.map(async (device) => {
+      const result = await sendApplePush({ token: device.token, environment: device.environment, title: call.person.name, body, path: '/social', thread: 'social.call', id: `call.${callId}`, lives: 40 }).catch(() => null);
+      if (result && (result.status === 410 || result.reason === 'BadDeviceToken' || result.reason === 'Unregistered')) await deactivateNotificationDevice(device.id);
+    }));
+  } catch (error) { console.warn('call push failed', (error as Error).name); }
 }
