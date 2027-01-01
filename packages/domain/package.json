@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./learn-content": "./src/learn/content/index.ts",
-    "./lingo": "./src/lingo/index.ts"
+    "./lingo": "./src/lingo/index.ts",
+    "./soul": "./src/soul/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

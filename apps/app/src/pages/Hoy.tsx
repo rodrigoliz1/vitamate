@@ -12,6 +12,7 @@ import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { TodayLesson } from '../learn/Learn';
 import { LearnDoor } from '../vitalearn/Door';
 import { LingoDoor } from '../vitalingo/Door';
+import { SoulDoor } from '../soul/Door';
 import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
 import { MealCheck } from '../components/MealCheck';
 import { useEngagement } from '../state/useAchievements';
@@ -70,6 +71,7 @@ const Hoy = ({ snapshot, isPremium, health, care, onSavePreferences }: { snapsho
           <p>{week.complete ? 'Completaste todos tus entrenamientos. Lo que sigue es recuperarte bien.' : week.done.length > 0 ? week.pending.length === 1 ? t`Solo falta ${week.pending[0].title} para completar tu semana.` : t`Sigue ${week.pending[0].title}. Te faltan ${week.pending.length} para completar tu semana.` : weeklyWorkout.remainingMinutes ? t`Llevas ${weeklyWorkout.minutes} min. Te faltan ${weeklyWorkout.remainingMinutes} min esta semana.` : 'Cumpliste tu meta semanal. Lo que sigue es recuperarte bien.'}</p>
         </Link>
       </div>
+      <SoulDoor />
       <LingoDoor />
       <LearnDoor />
       <TodayLesson lessons={snapshot.lessons} />

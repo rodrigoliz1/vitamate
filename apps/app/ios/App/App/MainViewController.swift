@@ -44,6 +44,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(PrivateVaultPlugin())
         bridge?.registerPluginInstance(CycleHealthPlugin())
         bridge?.registerPluginInstance(NarratorPlugin())
+        bridge?.registerPluginInstance(SoulSoundPlugin())
         bridge?.registerPluginInstance(CallAidPlugin())
         bridge?.registerPluginInstance(GameScreenPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())

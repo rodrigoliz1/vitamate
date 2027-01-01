@@ -11,6 +11,7 @@ export default defineConfig({
       // Va antes: el alias de abajo también atraparía esta ruta.
       '@vitamate/domain/learn-content': fileURLToPath(new URL('../../packages/domain/src/learn/content/index.ts', import.meta.url)),
       '@vitamate/domain/lingo': fileURLToPath(new URL('../../packages/domain/src/lingo/index.ts', import.meta.url)),
+      '@vitamate/domain/soul': fileURLToPath(new URL('../../packages/domain/src/soul/index.ts', import.meta.url)),
       '@vitamate/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
     },
   },

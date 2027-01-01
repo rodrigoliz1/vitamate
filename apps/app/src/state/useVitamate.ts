@@ -1363,6 +1363,7 @@ export function useVitamate() {
       await deleteRemoteAccount();
       await forgetVault(cloudUserId);
       await cycleDisk(cloudUserId).clear().catch(() => undefined);
+      await cycleDisk(`soul-${cloudUserId}`).clear().catch(() => undefined);
       await clearInbox();
       await supabase.auth.signOut({ scope: 'local' });
       const empty = browserLocalRepository.empty();

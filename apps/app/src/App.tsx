@@ -117,6 +117,17 @@ const LingoProfilePage = later(() => import('./vitalingo/More').then((x) => x.Li
 const LingoWords = later(() => import('./vitalingo/More').then((x) => x.LingoWords));
 const LingoTalk = later(() => import('./vitalingo/Talk').then((x) => x.LingoTalk));
 const LingoStories = later(() => import('./vitalingo/Talk').then((x) => x.LingoStories));
+const SoulHome = later(() => import('./soul/Home').then((x) => x.SoulHome));
+const SoulSettings = later(() => import('./soul/Home').then((x) => x.SoulSettings));
+const BreathePage = later(() => import('./soul/Calm').then((x) => x.BreathePage));
+const PausePage = later(() => import('./soul/Calm').then((x) => x.PausePage));
+const SoundsPage = later(() => import('./soul/Calm').then((x) => x.SoundsPage));
+const SleepPage = later(() => import('./soul/Calm').then((x) => x.SleepPage));
+const DiaryPage = later(() => import('./soul/Diary').then((x) => x.DiaryPage));
+const MorningPage = later(() => import('./soul/Moment').then((x) => x.MorningPage));
+const EveningPage = later(() => import('./soul/Moment').then((x) => x.EveningPage));
+const PathPage = later(() => import('./soul/Path').then((x) => x.PathPage));
+const RosaryPage = later(() => import('./soul/Path').then((x) => x.RosaryPage));
 const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
 const GamesPage = later(() => import('./games/Hub').then((m) => m.GamesPage));
@@ -430,6 +441,17 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/tienda/guardados" render={() => <SavedProductsPage social={social} />} />
             <Route exact path="/social/tienda/anuncios" render={() => <AdsPage social={social} />} />
             <Route exact path="/aprende/:id" render={() => <LessonPage lessons={snapshot.lessons} onSave={actions.saveLesson} />} />
+            <Route exact path="/vitasoul" render={() => <SoulHome userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/ajustes" render={() => <SoulSettings userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/respirar" render={() => <BreathePage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/pausa/:id" render={() => <PausePage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/sonidos" render={() => <SoundsPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/dormir" render={() => <SleepPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/diario" render={() => <DiaryPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/manana" render={() => <MorningPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/noche" render={() => <EveningPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/camino" render={() => <PathPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/rosario" render={() => <RosaryPage userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo" render={() => <LingoHome userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/leccion/:unit/:node" render={() => <LingoPlay kind="leccion" userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/saltar/:unit" render={() => <LingoPlay kind="saltar" userId={actions.cloud.userId} />} />

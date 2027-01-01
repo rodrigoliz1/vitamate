@@ -1,0 +1,69 @@
+/** El ambiente que suena. En iPhone lo lleva la app nativa, para que siga con la pantalla apagada; en la web, Web Audio. */
+import { useSyncExternalStore } from 'react';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { mixWav, type SoundMix } from '@vitamate/domain/soul';
+import { toBase64 } from '../seal/crypto';
+
+interface SoulSoundPlugin {
+  play(options: { base64: string; title: string }): Promise<void>;
+  timer(options: { seconds: number }): Promise<void>;
+  stop(): Promise<void>;
+  addListener(event: 'soulSound', listener: (data: { state: PlayState }) => void): Promise<PluginListenerHandle>;
+}
+type PlayState = 'stopped' | 'playing' | 'paused';
+const Native = registerPlugin<SoulSoundPlugin>('SoulSound');
+const native = Capacitor.getPlatform() === 'ios';
+
+interface Player { state: PlayState; /** Cuándo se apaga solo; nulo si no hay límite. */ endsAt: number | null }
+let player: Player = { state: 'stopped', endsAt: null };
+const listeners = new Set<() => void>();
+const emit = (next: Partial<Player>) => { player = { ...player, ...next }; listeners.forEach((listener) => listener()); };
+if (native) void Native.addListener('soulSound', ({ state }) => emit(state === 'stopped' ? { state, endsAt: null } : { state }));
+
+let context: AudioContext | null = null;
+let now: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+let ending: number | undefined;
+const fadeOut = (seconds: number) => {
+  if (!context || !now) return;
+  const { source, gain } = now;
+  gain.gain.cancelScheduledValues(context.currentTime);
+  gain.gain.setValueAtTime(gain.gain.value, context.currentTime);
+  gain.gain.linearRampToValueAtTime(0, context.currentTime + seconds);
+  source.stop(context.currentTime + seconds);
+};
+
+let turn = 0;
+export const sound = {
+  async play(mix: SoundMix): Promise<void> {
+    const mine = ++turn;
+    if (!native) { context ??= new AudioContext(); void context.resume(); } // Dentro del toque, o el navegador lo calla.
+    const wav = mixWav(mix);
+    if (!wav) return sound.stop();
+    if (native) { await Native.play({ base64: toBase64(wav), title: 'VITASOUL' }); return; }
+    const buffer = await context!.decodeAudioData(wav.buffer);
+    if (mine !== turn) return;
+    fadeOut(0.5);
+    const source = context!.createBufferSource();
+    const gain = context!.createGain();
+    source.buffer = buffer; source.loop = true;
+    gain.gain.setValueAtTime(0, context!.currentTime); gain.gain.linearRampToValueAtTime(1, context!.currentTime + 0.8);
+    source.connect(gain).connect(context!.destination);
+    source.start();
+    now = { source, gain };
+    emit({ state: 'playing' });
+  },
+  async timer(minutes: number | null): Promise<void> {
+    const seconds = (minutes ?? 0) * 60;
+    emit({ endsAt: seconds ? Date.now() + seconds * 1_000 : null });
+    if (native) { await Native.timer({ seconds }); return; }
+    window.clearTimeout(ending);
+    if (seconds) ending = window.setTimeout(() => { fadeOut(30); window.setTimeout(() => { if (player.endsAt && player.endsAt <= Date.now() + 1_000) void sound.stop(); }, 30_000); }, (seconds - 30) * 1_000);
+  },
+  async stop(): Promise<void> {
+    turn += 1;
+    window.clearTimeout(ending);
+    if (native) await Native.stop().catch(() => undefined); else { fadeOut(0.6); now = null; }
+    emit({ state: 'stopped', endsAt: null });
+  },
+};
+export const usePlayer = (): Player => useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => player);
