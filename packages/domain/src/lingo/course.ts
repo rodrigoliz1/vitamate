@@ -1,6 +1,13 @@
 /** Cursos, ejercicios y calificación de VitaLingo. Todo sale del temario y de una semilla. */
 import { LINGO_UNITS as BASICS } from './content.js';
 import { LINGO_ADVANCED } from './advanced.js';
+import { LINGO_TIPS } from './tips.js';
+import type { LingoPack } from './langs/types.js';
+import { JA } from './langs/ja.js';
+import { ZH } from './langs/zh.js';
+import { KO } from './langs/ko.js';
+import { RU } from './langs/ru.js';
+import { NL } from './langs/nl.js';
 
 export const LINGO_LEVELS = [
   { id: 'A1', es: 'Principiante', en: 'Beginner' }, { id: 'A2', es: 'Básico', en: 'Elementary' }, { id: 'B1', es: 'Intermedio', en: 'Intermediate' },
@@ -9,37 +16,88 @@ export const LINGO_LEVELS = [
 export type LingoLevel = typeof LINGO_LEVELS[number]['id'];
 const SOURCES = [...BASICS.map((unit) => ({ ...unit, level: 'A1' as LingoLevel })), ...LINGO_ADVANCED];
 
-export type LingoLang = 'es' | 'en' | 'fr' | 'it' | 'pt' | 'de';
-export const LINGO_LANGS: Record<LingoLang, { es: string; en: string; flag: string; voice: string }> = {
-  es: { es: 'Español', en: 'Spanish', flag: '🇲🇽', voice: 'es-MX' },
-  en: { es: 'Inglés', en: 'English', flag: '🇺🇸', voice: 'en-US' },
-  fr: { es: 'Francés', en: 'French', flag: '🇫🇷', voice: 'fr-FR' },
-  it: { es: 'Italiano', en: 'Italian', flag: '🇮🇹', voice: 'it-IT' },
-  pt: { es: 'Portugués', en: 'Portuguese', flag: '🇧🇷', voice: 'pt-BR' },
-  de: { es: 'Alemán', en: 'German', flag: '🇩🇪', voice: 'de-DE' },
+export type LingoLang = 'es' | 'en' | 'fr' | 'it' | 'pt' | 'de' | 'nl' | 'ru' | 'ja' | 'ko' | 'zh';
+export const LINGO_LANGS: Record<LingoLang, { es: string; en: string; native: string; flag: string; voice: string }> = {
+  es: { es: 'Español', en: 'Spanish', native: 'Español', flag: '🇲🇽', voice: 'es-MX' },
+  en: { es: 'Inglés', en: 'English', native: 'English', flag: '🇺🇸', voice: 'en-US' },
+  fr: { es: 'Francés', en: 'French', native: 'Français', flag: '🇫🇷', voice: 'fr-FR' },
+  it: { es: 'Italiano', en: 'Italian', native: 'Italiano', flag: '🇮🇹', voice: 'it-IT' },
+  pt: { es: 'Portugués', en: 'Portuguese', native: 'Português', flag: '🇧🇷', voice: 'pt-BR' },
+  de: { es: 'Alemán', en: 'German', native: 'Deutsch', flag: '🇩🇪', voice: 'de-DE' },
+  ja: { es: 'Japonés', en: 'Japanese', native: '日本語', flag: '🇯🇵', voice: 'ja-JP' },
+  zh: { es: 'Chino mandarín', en: 'Mandarin Chinese', native: '中文', flag: '🇨🇳', voice: 'zh-CN' },
+  ko: { es: 'Coreano', en: 'Korean', native: '한국어', flag: '🇰🇷', voice: 'ko-KR' },
+  ru: { es: 'Ruso', en: 'Russian', native: 'Русский', flag: '🇷🇺', voice: 'ru-RU' },
+  nl: { es: 'Neerlandés', en: 'Dutch', native: 'Nederlands', flag: '🇳🇱', voice: 'nl-NL' },
 };
-export const LINGO_COURSES = ['es-en', 'es-fr', 'es-it', 'es-pt', 'es-de', 'en-es'] as const;
-export type LingoCourseId = typeof LINGO_COURSES[number];
+export const LINGO_LANG_IDS = Object.keys(LINGO_LANGS) as LingoLang[];
+export type LingoCourseId = `${LingoLang}-${LingoLang}`;
+/** Cualquier idioma se puede aprender desde cualquier otro. */
+export const LINGO_COURSES = LINGO_LANG_IDS.flatMap((from) => LINGO_LANG_IDS.filter((to) => to !== from).map((to): LingoCourseId => `${from}-${to}`)) as [LingoCourseId, ...LingoCourseId[]];
 export const courseLangs = (course: LingoCourseId) => { const [from, to] = course.split('-') as [LingoLang, LingoLang]; return { from, to }; };
 
-/** Un renglón del temario visto desde un curso: lo que se sabe (from) y lo que se aprende (to). */
-export interface LingoItem { id: string; from: string[]; to: string[]; icon: string }
-export interface LingoUnit { id: string; level: LingoLevel; title: [string, string]; icon: string; tip: string; words: LingoItem[]; phrases: LingoItem[] }
+/** Un renglón del temario visto desde un curso: lo que se sabe (from) y lo que se aprende (to). `cut` son sus fichas. */
+export interface LingoItem { id: string; from: string[]; to: string[]; cut: { from: string[]; to: string[] }; icon: string }
+export interface LingoUnit { id: string; level: LingoLevel; title: [string, string]; icon: string; tip: [es: string, en: string]; words: LingoItem[]; phrases: LingoItem[] }
+
+/** El chino y el japonés no llevan espacios: las fichas los necesitan, la pantalla no. */
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/;
+const GAP = /(?<=[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef])\s+(?=[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef])/g;
+const pretty = (text: string) => text.replace(GAP, '');
+const PUNCTUATION = /[.,!?¿¡;:…«»"()。、？！「」『』・，：；（）—]/g;
+export const lingoTokens = (text: string): string[] => text.replace(PUNCTUATION, ' ').split(/\s+/).filter(Boolean);
 
 const COLUMNS: LingoLang[] = ['es', 'en', 'fr', 'it', 'pt', 'de'];
+const PACKS: Partial<Record<LingoLang, LingoPack>> = { ja: JA, zh: ZH, ko: KO, ru: RU, nl: NL };
 const rows = (block: string) => block.trim().split('\n').map((line) => line.split('|'));
+type Row = { id: string; icon: string; text: (lang: LingoLang) => string[] };
+const rowsOf = (unit: typeof SOURCES[number], kind: 'w' | 's'): Row[] => rows(kind === 'w' ? unit.words : unit.phrases).map((cells, index) => ({
+  id: `${unit.id}:${kind}${index}`, icon: cells[6] ?? '',
+  text: (lang) => {
+    const pack = PACKS[lang]?.[unit.id];
+    return pack ? [pack[kind === 'w' ? 0 : 1].split('|')[index].split('~')[0]] : cells[COLUMNS.indexOf(lang)].split('/');
+  },
+}));
+/** El consejo depende del idioma que se aprende y se lee en el idioma de la app. */
+function tipOf(unit: typeof SOURCES[number], to: LingoLang): [string, string] {
+  const pack = PACKS[to]?.[unit.id];
+  if (pack) return [pack[2], pack[3]];
+  const column = COLUMNS.indexOf(to);
+  const other = LINGO_TIPS[unit.id].split('§')[column];
+  return column === 0 ? [other, unit.tips[0]] : [unit.tips[column], other];
+}
 const cache = new Map<LingoCourseId, LingoUnit[]>();
 export function lingoUnits(course: LingoCourseId): LingoUnit[] {
   let units = cache.get(course);
   if (units) return units;
   const { from, to } = courseLangs(course);
-  const item = (unit: string, kind: 'w' | 's') => (cells: string[], index: number): LingoItem => ({
-    id: `${unit}:${kind}${index}`, icon: cells[6] ?? '',
-    from: cells[COLUMNS.indexOf(from)].split('/'), to: cells[COLUMNS.indexOf(to)].split('/'),
-  });
-  units = SOURCES.map((unit) => ({ id: unit.id, level: unit.level, title: unit.title, icon: unit.icon, tip: unit.tips[COLUMNS.indexOf(to)], words: rows(unit.words).map(item(unit.id, 'w')), phrases: rows(unit.phrases).map(item(unit.id, 's')) }));
+  const item = (row: Row): LingoItem => {
+    const known = row.text(from); const learned = row.text(to);
+    return { id: row.id, icon: row.icon, from: known.map(pretty), to: learned.map(pretty), cut: { from: lingoTokens(known[0]), to: lingoTokens(learned[0]) } };
+  };
+  units = SOURCES.map((unit) => ({ id: unit.id, level: unit.level, title: unit.title, icon: unit.icon, tip: tipOf(unit, to), words: rowsOf(unit, 'w').map(item), phrases: rowsOf(unit, 's').map(item) }));
   cache.set(course, units);
   return units;
+}
+
+const key = (text: string) => lingoTokens(pretty(text)).join(' ');
+const readings = new Map<LingoLang, Map<string, string>>();
+/** Cómo se lee en letras latinas una palabra, ficha o frase escrita en otro alfabeto. */
+export function lingoReading(lang: LingoLang, text: string): string | undefined {
+  const pack = PACKS[lang];
+  if (!pack || lang === 'nl') return undefined;
+  let found = readings.get(lang);
+  if (!found) {
+    const map = new Map<string, string>();
+    for (const [words, phrases] of Object.values(pack)) for (const entry of [...words.split('|'), ...phrases.split('|')]) {
+      const [native, roman] = entry.split('~');
+      map.set(key(native), roman);
+      const tokens = lingoTokens(native); const sounds = roman.split(' ');
+      if (tokens.length === sounds.length) tokens.forEach((token, index) => { if (!map.has(token)) map.set(token, sounds[index]); });
+    }
+    readings.set(lang, found = map);
+  }
+  return found.get(key(text));
 }
 
 /** Los cinco niveles de cada unidad. */
@@ -69,13 +127,12 @@ export function lingoShuffle<T>(list: readonly T[], random: () => number): T[] {
   return next;
 }
 
-const PUNCTUATION = /[.,!?¿¡;:…«»"()]/g;
-export const lingoTokens = (text: string): string[] => text.replace(PUNCTUATION, ' ').split(/\s+/).filter(Boolean);
 /** «I'm» y «I am» son lo mismo; «yo», «io» y «eu» se pueden omitir. */
 const open = (text: string) => text.replace(/\bwon't\b/g, 'will not').replace(/\bcan't\b|\bcannot\b/g, 'can not').replace(/n't\b/g, ' not').replace(/(\w)'m\b/g, '$1 am').replace(/(\w)'re\b/g, '$1 are')
   .replace(/(\w)'ve\b/g, '$1 have').replace(/(\w)'ll\b/g, '$1 will').replace(/\b(he|she|it|that|what|there|where|who)'s\b/g, '$1 is').replace(/^(yo|io|eu) /, '');
-const plain = (text: string) => open(lingoTokens(text.replace(/[’‘]/g, "'")).join(' ').toLowerCase());
-const bare = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
+const plain = (text: string) => pretty(open(lingoTokens(text.replace(/[’‘]/g, "'")).join(' ').toLowerCase()));
+/** Quita acentos latinos y la diéresis de «ё»; respeta «й» y las marcas del japonés. */
+const bare = (text: string) => text.normalize('NFD').replace(/(?<=\p{Script=Latin}\p{M}*)\p{M}/gu, '').replace(/е\u0308/g, 'е').normalize('NFC').replace(/ß/g, 'ss');
 function oneEdit(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
   let start = 0; while (start < a.length && a[start] === b[start]) start += 1;
@@ -92,7 +149,8 @@ export function gradeText(answer: string, accept: string[]): LingoVerdict {
   if (accept.some((option) => plain(option) === given)) return 'right';
   if (accept.some((option) => bare(plain(option)) === bare(given))) return 'accent';
   const mine = bare(given).split(' ');
-  const typo = accept.some((option) => {
+  // En chino y japonés un solo signo cambia el significado: ahí no hay «dedazo».
+  const typo = !CJK.test(given) && accept.some((option) => {
     const theirs = bare(plain(option)).split(' ');
     if (theirs.length !== mine.length) return false;
     const off = theirs.map((word, index) => [word, mine[index]]).filter(([a, b]) => a !== b);
@@ -102,8 +160,14 @@ export function gradeText(answer: string, accept: string[]): LingoVerdict {
 }
 /** Para lo que se dijo en voz alta basta con reconocer la mayoría de las palabras. */
 export function gradeSpeech(heard: string, accept: string[]): boolean {
-  const said = new Set(bare(plain(heard)).split(' '));
-  return accept.some((option) => { const wanted = bare(plain(option)).split(' '); return wanted.filter((word) => said.has(word)).length / wanted.length >= 0.7; });
+  const heardPlain = bare(plain(heard));
+  return accept.some((option) => {
+    const wantedPlain = bare(plain(option));
+    // Sin espacios se comparan signos en vez de palabras.
+    const split = (text: string) => CJK.test(wantedPlain) ? [...text.replace(/\s+/g, '')] : text.split(' ');
+    const said = new Set(split(heardPlain)); const wanted = split(wantedPlain);
+    return Boolean(heardPlain) && wanted.filter((part) => said.has(part)).length / wanted.length >= 0.7;
+  });
 }
 
 export function gradeLingo(exercise: LingoExercise, answer: number | string | number[]): LingoVerdict {
@@ -137,11 +201,19 @@ function builder(course: LingoCourseId, random: () => number, level: LingoLevel 
     const list = lingoShuffle([item, ...others(item, side, 2)], random);
     return { options: list.map((entry) => entry[side][0]), icons: list.map((entry) => entry.icon), answer: list.indexOf(item) };
   };
+  const { from, to } = courseLangs(course);
+  // Al escribir en otro alfabeto también vale teclearlo en letras latinas.
+  const typed = (item: LingoItem, side: 'from' | 'to') => {
+    const roman = lingoReading(side === 'to' ? to : from, item[side][0]);
+    if (!roman) return item[side];
+    const joined = roman.replace(/['’-]/g, '');
+    return [...new Set([...item[side], roman, joined, ...(CJK.test(item[side][0]) ? [joined.replace(/\s+/g, '')] : [])])];
+  };
   const bank = (item: LingoItem, toTarget: boolean, type: 'bank' | 'listen'): LingoExercise => {
     const side = toTarget ? 'to' : 'from';
-    const right = lingoTokens(item[side][0]);
+    const right = item.cut[side];
     const have = new Set(right.map((word) => word.toLowerCase()));
-    const extra = lingoShuffle(near.flatMap((other) => lingoTokens(other[side][0])), random).filter((word) => !have.has(word.toLowerCase()) && Boolean(have.add(word.toLowerCase()))).slice(0, Math.max(2, 6 - right.length));
+    const extra = lingoShuffle(near.flatMap((other) => other.cut[side]), random).filter((word) => !have.has(word.toLowerCase()) && Boolean(have.add(word.toLowerCase()))).slice(0, Math.max(2, 6 - right.length));
     return { type, item: item.id, prompt: item[toTarget ? 'from' : 'to'][0], say: type === 'listen' || !toTarget ? item.to[0] : undefined, chips: lingoShuffle([...right, ...extra], random), accept: item[side], toTarget };
   };
   return {
@@ -154,16 +226,20 @@ function builder(course: LingoCourseId, random: () => number, level: LingoLevel 
     },
     bank: (item: LingoItem, toTarget: boolean) => bank(item, toTarget, 'bank'),
     listen: (item: LingoItem) => bank(item, true, 'listen'),
-    write: (item: LingoItem, toTarget: boolean): LingoExercise => ({ type: 'write', item: item.id, prompt: item[toTarget ? 'from' : 'to'][0], say: toTarget ? undefined : item.to[0], accept: item[toTarget ? 'to' : 'from'], toTarget }),
-    dictation: (item: LingoItem): LingoExercise => ({ type: 'dictation', item: item.id, prompt: '', say: item.to[0], accept: item.to, toTarget: true }),
+    write: (item: LingoItem, toTarget: boolean): LingoExercise => ({ type: 'write', item: item.id, prompt: item[toTarget ? 'from' : 'to'][0], say: toTarget ? undefined : item.to[0], accept: typed(item, toTarget ? 'to' : 'from'), toTarget }),
+    dictation: (item: LingoItem): LingoExercise => ({ type: 'dictation', item: item.id, prompt: '', say: item.to[0], accept: typed(item, 'to'), toTarget: true }),
     speak: (item: LingoItem): LingoExercise => ({ type: 'speak', item: item.id, prompt: item.to[0], say: item.to[0], accept: item.to }),
     blank: (item: LingoItem): LingoExercise => {
-      const parts = lingoTokens(item.to[0]);
+      const parts = item.cut.to;
       const longest = parts.reduce((best, word, index) => word.length > parts[best].length ? index : best, 0);
       const right = parts[longest];
-      const wrong = lingoShuffle(allPhrases.flatMap((other) => lingoTokens(other.to[0])).filter((word) => word.length > 2 && word.toLowerCase() !== right.toLowerCase()), random);
+      const joined = CJK.test(item.to[0]);
+      const least = joined || to === 'ko' ? 2 : 3;
+      const wrong = lingoShuffle(allPhrases.flatMap((other) => other.cut.to).filter((word) => word.length >= least && word.toLowerCase() !== right.toLowerCase()), random);
       const options = lingoShuffle([right, ...[...new Set(wrong)].slice(0, 2)], random);
-      return { type: 'blank', item: item.id, prompt: item.to[0].replace(new RegExp(`(?<![\\p{L}])${right.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u'), '_____'), hint: item.from[0], options, answer: options.indexOf(right), say: item.to[0] };
+      const escaped = right.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const hole = joined ? new RegExp(escaped, 'u') : new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, 'u');
+      return { type: 'blank', item: item.id, prompt: item.to[0].replace(hole, '_____'), hint: item.from[0], options, answer: options.indexOf(right), say: item.to[0] };
     },
   };
 }
@@ -229,13 +305,16 @@ export function legendExercises(course: LingoCourseId, unitId: string, seed: num
   return [make.write(words[0], true), make.write(phrases[0], true), make.dictation(phrases[1]), make.write(words[1], true), make.write(phrases[2], true), make.write(phrases[3], false), make.dictation(phrases[4]), make.write(words[2], true), make.write(phrases[5], true), make.write(words[3], true)];
 }
 
-/** Examen de ubicación: tres preguntas por nivel, de A1 a C1. Cada tanda se aprueba con dos. */
-export const PLACEMENT_PASS = 2;
-export function placementExercises(course: LingoCourseId, level: number, seed: number): LingoExercise[] {
+/** Examen de ubicación: cinco preguntas variadas por nivel, de A1 a C1. Cada tanda se aprueba con cuatro. */
+export const PLACEMENT_PASS = 4;
+export const PLACEMENT_SIZE = 5;
+export const PLACEMENT_LEVELS = 5;
+export function placementExercises(course: LingoCourseId, level: number, seed: number, options: Options = {}): LingoExercise[] {
   const units = lingoUnits(course).filter((unit) => unit.level === LINGO_LEVELS[level]?.id);
-  if (!units.length) return [];
+  if (!units.length || level >= PLACEMENT_LEVELS) return [];
   const random = lingoRandom(seed + level);
   const make = builder(course, random, units[0].level);
   const phrases = lingoShuffle(units.flatMap((unit) => unit.phrases), random);
-  return [make.bank(phrases[0], false), make.blank(phrases[1]), make.bank(phrases[2], true)];
+  const words = lingoShuffle(units.flatMap((unit) => unit.words), random);
+  return [make.meaning(words[0]), make.bank(phrases[0], false), make.blank(phrases[1]), make.bank(phrases[2], true), options.audio === false ? make.bank(phrases[3], false) : make.listen(phrases[3])];
 }

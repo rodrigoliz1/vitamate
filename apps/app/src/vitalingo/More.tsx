@@ -3,9 +3,10 @@ import { IonIcon } from '@ionic/react';
 import { volumeHigh } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, uiLanguage } from '@vitamate/domain';
-import { courseLangs, LINGO_QUESTS, LINGO_RULES, lingoAchievements, lingoDayShift, lingoUnits, lingoWeek } from '@vitamate/domain/lingo';
+import { courseLangs, LINGO_QUESTS, LINGO_RULES, lingoAchievements, lingoDayShift, lingoReading, lingoUnits, lingoWeek } from '@vitamate/domain/lingo';
 import { canRecord, say } from './audio';
-import { CoursePicker, Counters, nameOf, Shell, unitTitle, type LingoProps } from './Home';
+import { Link } from 'react-router-dom';
+import { Counters, langName, Shell, unitTitle, type LingoProps } from './Home';
 import { lingoActions, lingoApi, useLingo, type BoardRow } from './store';
 import './vitalingo.css';
 
@@ -20,10 +21,10 @@ export function LingoGuide({ userId }: LingoProps) {
   if (!found) return <Shell title="Guía"><p>No encontramos esta unidad.</p></Shell>;
   return <Shell title="Guía">
     <h2 translate="no">{found.icon} {unitTitle(found.title)}</h2>
-    <p className="lg-note" translate="no">{found.tip}</p>
+    <p className="lg-note" translate="no">{found.tip[lang()]}</p>
     {([['Palabras', found.words], ['Frases', found.phrases]] as const).map(([label, items]) => <section key={label}><h3>{label}</h3><ul className="lg-words">{items.map((item) => <li key={item.id}>
       <button type="button" aria-label={t`Escuchar ${item.to[0]}`} onClick={() => say(item.to[0], to)}><IonIcon icon={volumeHigh} /></button>
-      <span translate="no"><strong lang={to}>{item.to[0]}</strong><small>{item.from[0]}</small></span></li>)}</ul></section>)}
+      <span translate="no"><strong lang={to}>{item.to[0]}</strong>{lingoReading(to, item.to[0]) && <small className="lg-reading">{lingoReading(to, item.to[0])}</small>}<small>{item.from[0]}</small></span></li>)}</ul></section>)}
   </Shell>;
 }
 
@@ -73,7 +74,7 @@ export function LingoProfilePage({ userId }: LingoProps) {
     <div className="lg-week">{Array.from({ length: 7 }, (_, index) => { const day = lingoDayShift(monday, index); return <span key={day} className={progress.days.has(day) ? 'is-on' : progress.frozen.has(day) ? 'is-frozen' : ''}><small>{'LMMJVSD'[index]}</small><i>{progress.days.has(day) ? '🔥' : progress.frozen.has(day) ? '🧊' : ''}</i></span>; })}</div>
     <section><h2>Misiones de hoy</h2>{LINGO_QUESTS.map((quest) => { const value = Math.min(quest.goal, quest.value(progress.today)); return <div key={quest.id} className="lg-quest"><span translate="no">{quest[uiLanguage()]}</span><small>{value}/{quest.goal}</small><i className="lg-bar"><b style={{ width: `${value / quest.goal * 100}%` }} /></i></div>; })}<p className="lg-muted">{t`Cada misión cumplida da ${LINGO_RULES.gems.quest} gemas.`}</p></section>
     <section><h2>Logros</h2><ul className="lg-badges">{lingoAchievements(progress).map((badge) => <li key={badge.id} className={badge.level ? 'is-earned' : ''}><span aria-hidden="true">{badge.icon}</span><p><strong translate="no">{badge[uiLanguage()]}</strong><small>{t`Nivel ${badge.level}`} · <span translate="no">{Math.min(badge.value, badge.goal)}/{badge.goal} {badge.unit[lang()]}</span></small></p></li>)}</ul></section>
-    <section><h2>Idioma</h2><p className="lg-muted">{t`Estudias ${nameOf(profile.course).toLowerCase()}. Cada idioma guarda su propio camino.`}</p><CoursePicker value={profile.course} onPick={(course) => lingoActions.profile({ course })} /></section>
+    <section><h2>Idioma</h2><p className="lg-muted">{t`Estudias ${langName(courseLangs(profile.course).to)}. Cada idioma guarda su propio camino.`}</p><Link className="lg-quiet" to="/vitalingo/idiomas">Cambiar de idioma</Link><Link className="lg-quiet" to="/vitalingo/ubicacion">Hacer el examen de ubicación</Link></section>
     <section><h2>Ajustes</h2>
       <div className="lg-chips">{([10, 20, 30, 50] as const).map((goal) => <button type="button" key={goal} aria-pressed={profile.goal === goal} onClick={() => lingoActions.profile({ goal })}>{t`${goal} XP al día`}</button>)}</div>
       <label className="lg-switch"><span><strong>Recordatorio</strong><small>Déjalo vacío para no recibirlo.</small></span><input type="time" value={profile.reminder} onChange={(event) => lingoActions.profile({ reminder: event.target.value })} /></label>
@@ -101,7 +102,7 @@ export function LingoWords({ userId }: LingoProps) {
     {!mine.length && <p className="lg-muted">Termina una lección y aquí aparecerán sus palabras.</p>}
     <ul className="lg-words">{found.map((item) => <li key={item.id}>
       <button type="button" aria-label={t`Escuchar ${item.to[0]}`} onClick={() => say(item.to[0], to)}><IonIcon icon={volumeHigh} /></button>
-      <span translate="no"><strong lang={to}>{item.icon} {item.to[0]}</strong><small>{item.from[0]}</small></span>
+      <span translate="no"><strong lang={to}>{item.icon} {item.to[0]}</strong>{lingoReading(to, item.to[0]) && <small className="lg-reading">{lingoReading(to, item.to[0])}</small>}<small>{item.from[0]}</small></span>
       <i className="lg-strength" role="img" aria-label={t`Firmeza ${known!.get(item.id)!.level} de 5`}>{[1, 2, 3, 4, 5].map((mark) => <b key={mark} className={known!.get(item.id)!.level >= mark ? 'is-on' : ''} />)}</i>
     </li>)}</ul>
   </Shell>;

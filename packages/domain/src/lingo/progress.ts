@@ -17,7 +17,7 @@ export interface LingoEvent {
   correct: number; mistakes: number; strong: string[]; weak: string[]; seconds: number;
   item?: 'hearts' | 'freeze' | 'boost';
 }
-export interface LingoProfile { course: LingoCourseId; goal: 10 | 20 | 30 | 50; reason: string; reminder: string; ranked: boolean; sound: boolean; speak: boolean; onboarded: boolean; updatedAt: string }
+export interface LingoProfile { course: LingoCourseId; goal: 10 | 20 | 30 | 50; reason: string; reminder: string; ranked: boolean; sound: boolean; speak: boolean; onboarded: boolean; updatedAt: string; /** Cursos cuyo examen de ubicación ya se hizo o se saltó. */ placed?: LingoCourseId[] }
 export const DEFAULT_LINGO_PROFILE: LingoProfile = { course: 'es-en', goal: 20, reason: '', reminder: '', ranked: false, sound: true, speak: false, onboarded: false, updatedAt: '' };
 
 export const LINGO_RULES = {

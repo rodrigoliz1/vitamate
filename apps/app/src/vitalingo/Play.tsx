@@ -3,11 +3,11 @@ import { IonContent, IonIcon, IonPage, useIonViewWillEnter, useIonViewWillLeave 
 import { closeOutline, mic, stop, volumeHigh } from 'ionicons/icons';
 import { useHistory, useParams } from 'react-router-dom';
 import { t } from '@vitamate/domain';
-import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_RULES, lessonExercises, lingoDue, lingoMistakes, lingoProgress, lingoUnits, PLACEMENT_PASS, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoVerdict } from '@vitamate/domain/lingo';
+import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_RULES, lessonExercises, lingoDue, lingoMistakes, lingoProgress, lingoReading, lingoUnits, PLACEMENT_LEVELS, PLACEMENT_PASS, PLACEMENT_SIZE, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoLang, type LingoVerdict } from '@vitamate/domain/lingo';
 import { useBack } from '../services/useBack';
 import { feedback } from '../vitalearn/feedback';
 import { canRecord, canSay, hush, record, say } from './audio';
-import type { LingoProps } from './Home';
+import { langName, markPlaced, nameOf, type LingoProps } from './Home';
 import { Pico } from './Pico';
 import { lingoActions, lingoApi, useLingo } from './store';
 import './vitalingo.css';
@@ -19,6 +19,9 @@ const Speaker = ({ text, lang }: { text: string; lang: ReturnType<typeof courseL
   <button type="button" aria-label="Escuchar" onClick={() => say(text, lang)}><IonIcon icon={volumeHigh} /></button>
   <button type="button" aria-label="Escuchar despacio" onClick={() => say(text, lang, true)}><span aria-hidden="true">🐢</span></button>
 </span> : null;
+
+/** La lectura en letras latinas, debajo de lo escrito en otro alfabeto. */
+const Reading = ({ lang, text }: { lang: LingoLang; text: string }) => { const sound = lingoReading(lang, text); return sound ? <small className="lg-reading" translate="no">{sound}</small> : null; };
 
 function Speak({ course, value, checked, onChange, onSkip }: { course: LingoCourseId; value: Answer | undefined; checked: boolean; onChange(value: Answer): void; onSkip(): void }) {
   const [state, setState] = useState<'idle' | 'recording' | 'listening'>('idle');
@@ -52,9 +55,9 @@ function Exercise({ exercise, course, value, checked, onChange, onSkip }: { exer
   const list = Array.isArray(value) ? value : [];
   const mark = (index: number, right: number) => checked ? index === right ? 'is-right' : index === value ? 'is-wrong' : '' : '';
   switch (exercise.type) {
-    case 'picture': return <><h2>{t`¿Cómo se dice «${exercise.prompt}»?`}</h2><div className="lg-pictures">{exercise.options.map((option, index) => <button type="button" key={option} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => { onChange(index); say(option, to); }}><span aria-hidden="true">{exercise.icons?.[index]}</span><strong translate="no" lang={to}>{option}</strong></button>)}</div></>;
-    case 'meaning': return <><h2>¿Qué significa?</h2><p className="lg-prompt"><Speaker text={exercise.prompt} lang={to} /><strong translate="no" lang={to}>{exercise.prompt}</strong></p><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={from} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => onChange(index)}>{option}</button>)}</div></>;
-    case 'blank': return <><h2>Completa la frase</h2><p className="lg-muted" translate="no">{exercise.hint}</p><p className="lg-prompt" translate="no" lang={to}><strong>{typeof value === 'number' ? exercise.prompt.replace('_____', exercise.options[value]) : exercise.prompt}</strong></p><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={to} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => onChange(index)}>{option}</button>)}</div></>;
+    case 'picture': return <><h2>{t`¿Cómo se dice «${exercise.prompt}»?`}</h2><div className="lg-pictures">{exercise.options.map((option, index) => <button type="button" key={option} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => { onChange(index); say(option, to); }}><span aria-hidden="true">{exercise.icons?.[index]}</span><strong translate="no" lang={to}>{option}</strong><Reading lang={to} text={option} /></button>)}</div></>;
+    case 'meaning': return <><h2>¿Qué significa?</h2><p className="lg-prompt"><Speaker text={exercise.prompt} lang={to} /><strong translate="no" lang={to}>{exercise.prompt}</strong><Reading lang={to} text={exercise.prompt} /></p><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={from} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => onChange(index)}>{option}<Reading lang={from} text={option} /></button>)}</div></>;
+    case 'blank': return <><h2>Completa la frase</h2><p className="lg-muted" translate="no">{exercise.hint}</p><p className="lg-prompt" translate="no" lang={to}><strong>{typeof value === 'number' ? exercise.prompt.replace('_____', exercise.options[value]) : exercise.prompt}</strong></p><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={to} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => onChange(index)}>{option}<Reading lang={to} text={option} /></button>)}</div></>;
     case 'match': {
       const pair = (right: number) => {
         if (left < 0) return;
@@ -63,27 +66,25 @@ function Exercise({ exercise, course, value, checked, onChange, onSkip }: { exer
         const next = exercise.left.map((_, index) => index === left ? right : list[index] ?? -1);
         say(exercise.right[right], to); setLeft(-1); onChange(next);
       };
-      return <><h2>Une las parejas</h2><div className="lg-match"><div>{exercise.left.map((text, index) => <button type="button" key={text} translate="no" lang={from} aria-pressed={left === index} disabled={(list[index] ?? -1) >= 0} onClick={() => setLeft(index)}>{text}</button>)}</div>
-        <div>{order.map((index) => <button type="button" key={index} translate="no" lang={to} className={miss === index ? 'is-wrong' : ''} disabled={list.includes(index)} onClick={() => pair(index)}>{exercise.right[index]}</button>)}</div></div></>;
+      return <><h2>Une las parejas</h2><div className="lg-match"><div>{exercise.left.map((text, index) => <button type="button" key={text} translate="no" lang={from} aria-pressed={left === index} disabled={(list[index] ?? -1) >= 0} onClick={() => setLeft(index)}>{text}<Reading lang={from} text={text} /></button>)}</div>
+        <div>{order.map((index) => <button type="button" key={index} translate="no" lang={to} className={miss === index ? 'is-wrong' : ''} disabled={list.includes(index)} onClick={() => pair(index)}>{exercise.right[index]}<Reading lang={to} text={exercise.right[index]} /></button>)}</div></div></>;
     }
     case 'bank': case 'listen': {
       const written = exercise.toTarget ? to : from;
       return <><h2>{exercise.type === 'listen' ? 'Escucha y arma la frase' : 'Traduce esta frase'}</h2>
-        <p className="lg-prompt">{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'bank' && <strong translate="no" lang={exercise.toTarget ? from : to}>{exercise.prompt}</strong>}</p>
-        <div className="lg-line" translate="no" lang={written} aria-label="Tu frase">{list.map((chip, position) => <button type="button" key={chip} disabled={checked} onClick={() => onChange(list.filter((_, at) => at !== position))}>{exercise.chips[chip]}</button>)}</div>
-        <div className="lg-chips" translate="no" lang={written}>{exercise.chips.map((word, index) => <button type="button" key={`${word}-${index}`} disabled={checked || list.includes(index)} onClick={() => { onChange([...list, index]); if (exercise.toTarget) say(word, to); }}>{word}</button>)}</div></>;
+        <p className="lg-prompt">{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'bank' && <><strong translate="no" lang={exercise.toTarget ? from : to}>{exercise.prompt}</strong><Reading lang={exercise.toTarget ? from : to} text={exercise.prompt} /></>}</p>
+        <div className="lg-line" translate="no" lang={written} aria-label="Tu frase">{list.map((chip, position) => <button type="button" key={chip} disabled={checked} onClick={() => onChange(list.filter((_, at) => at !== position))}>{exercise.chips[chip]}<Reading lang={written} text={exercise.chips[chip]} /></button>)}</div>
+        <div className="lg-chips" translate="no" lang={written}>{exercise.chips.map((word, index) => <button type="button" key={`${word}-${index}`} disabled={checked || list.includes(index)} onClick={() => { onChange([...list, index]); if (exercise.toTarget) say(word, to); }}>{word}<Reading lang={written} text={word} /></button>)}</div></>;
     }
     case 'write': case 'dictation': {
       const written = exercise.toTarget ? to : from;
       return <><h2>{exercise.type === 'dictation' ? 'Escribe lo que oyes' : 'Escribe la traducción'}</h2>
-        <p className="lg-prompt">{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'write' && <strong translate="no" lang={exercise.toTarget ? from : to}>{exercise.prompt}</strong>}</p>
-        <textarea className="lg-text" rows={3} maxLength={200} lang={written} autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={checked} aria-label="Tu respuesta" placeholder={t`Escribe en ${nameIn(written)}`} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value)} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></>;
+        <p className="lg-prompt">{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'write' && <><strong translate="no" lang={exercise.toTarget ? from : to}>{exercise.prompt}</strong><Reading lang={exercise.toTarget ? from : to} text={exercise.prompt} /></>}</p>
+        <textarea className="lg-text" rows={3} maxLength={200} lang={written} autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={checked} aria-label="Tu respuesta" placeholder={lingoReading(written, exercise.accept[0]) ? t`Escribe en ${langName(written)} o en letras latinas` : t`Escribe en ${langName(written)}`} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value)} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></>;
     }
-    case 'speak': return <><h2>Di esta frase</h2><p className="lg-prompt"><Speaker text={exercise.say} lang={to} /><strong translate="no" lang={to}>{exercise.prompt}</strong></p><Speak course={course} value={value} checked={checked} onChange={onChange} onSkip={onSkip} /></>;
+    case 'speak': return <><h2>Di esta frase</h2><p className="lg-prompt"><Speaker text={exercise.say} lang={to} /><strong translate="no" lang={to}>{exercise.prompt}</strong><Reading lang={to} text={exercise.prompt} /></p><Speak course={course} value={value} checked={checked} onChange={onChange} onSkip={onSkip} /></>;
   }
 }
-const nameIn = (lang: string) => ({ es: t`español`, en: t`inglés`, fr: t`francés`, it: t`italiano`, pt: t`portugués`, de: t`alemán` })[lang] ?? lang;
-
 const answerOf = (exercise: LingoExercise): string => {
   switch (exercise.type) {
     case 'picture': case 'meaning': case 'blank': return exercise.options[exercise.answer];
@@ -116,7 +117,7 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
     if (kind === 'leccion') return lessonExercises(course, unit, Number(node), attempt, { speak: state.profile.speak && canRecord, audio: canSay });
     if (kind === 'saltar') return jumpExercises(course, unit, attempt);
     if (kind === 'legendario') return legendExercises(course, unit, attempt);
-    if (kind === 'ubicacion') return placementExercises(course, 0, attempt);
+    if (kind === 'ubicacion') return placementExercises(course, 0, attempt, { audio: canSay });
     return reviewExercises(course, kind === 'errores' ? lingoMistakes(course, state.progress).slice(0, 12) : lingoDue(course, state.progress, state.today), attempt, { audio: canSay });
   };
   const [queue, setQueue] = useState<Array<{ key: number; exercise: LingoExercise }> | null>(null);
@@ -127,11 +128,11 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
   const [combo, setCombo] = useState(0);
   const [why, setWhy] = useState<'busy' | { acceptable: boolean; explanation: string; example: string } | 'failed' | null>(null);
   const [paid, setPaid] = useState(false);
-  const fresh = () => ({ correct: 0, mistakes: 0, run: 0, best: 0, level: 0, inLevel: 0, strong: new Set<string>(), weak: new Set<string>(), from: Date.now(), before: state.progress });
+  const fresh = () => ({ correct: 0, mistakes: 0, run: 0, best: 0, level: 0, inLevel: 0, missed: 0, strong: new Set<string>(), weak: new Set<string>(), from: Date.now(), before: state.progress });
   const tally = useRef(fresh());
   useEffect(() => {
     setQueue(build().map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(null);
-    setPaid(kind !== 'legendario');
+    setPaid(kind !== 'legendario' && kind !== 'ubicacion');
     tally.current = fresh();
     return hush;
   }, [course, unit, node, kind, attempt]);
@@ -163,6 +164,7 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
     // En la ubicación se abren todas las unidades de los niveles aprobados.
     const reached = level === undefined ? '' : [...units].reverse().find((item) => LINGO_LEVELS.findIndex(({ id }) => id === item.level) < level)?.id ?? '';
     const passed = done && (kind !== 'saltar' || mistakes <= LINGO_RULES.jumpMistakes) && (kind !== 'legendario' || mistakes <= LINGO_RULES.legendMistakes);
+    if (kind === 'ubicacion') markPlaced(state.profile.placed, course);
     let events = state.events;
     if (kind !== 'ubicacion' || reached) {
       const event = lingoActions.record({
@@ -191,6 +193,9 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
   const advance = (skip = false) => {
     hush();
     const counted = !skip && verdict !== null && !(verdict === 'wrong' && exercise?.type === 'speak');
+    // En el examen, «no lo sé» y los errores restan posibilidades de aprobar el nivel.
+    if (kind === 'ubicacion' && (skip || verdict === 'wrong')) { tally.current.missed += 1; if (skip) tally.current.mistakes += 1; }
+    if (kind === 'ubicacion' && tally.current.missed > PLACEMENT_SIZE - PLACEMENT_PASS) { finish(true, tally.current.level); return; }
     const wrong = counted && verdict === 'wrong';
     if (counted && exercise) {
       const ids = exercise.type === 'match' ? exercise.items : [exercise.item];
@@ -209,9 +214,9 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
       // Cada nivel aprobado abre el siguiente; al primero que se resista, ahí se queda.
       const passed = tally.current.inLevel >= PLACEMENT_PASS;
       const level = tally.current.level + (passed ? 1 : 0);
-      const more = passed && level < 5 ? placementExercises(course, level, attempt) : [];
+      const more = passed && level < PLACEMENT_LEVELS ? placementExercises(course, level, attempt, { audio: canSay }) : [];
       if (!more.length) { finish(true, level); return; }
-      tally.current.level = level; tally.current.inLevel = 0;
+      tally.current.level = level; tally.current.inLevel = 0; tally.current.missed = 0;
       grown = [...grown, ...more.map((item, index) => ({ key: level * 1_000 + index, exercise: item }))];
     }
     if (grown !== queue) setQueue(grown);
@@ -238,21 +243,22 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
   const unlock = () => setPaid(true);
   return <IonPage className="app-page">
     <IonContent fullscreen><main className="page-shell lg lg-play">
-      <header className="lg-top"><button type="button" className="lg-icon" aria-label="Salir" onClick={() => goBack('/vitalingo')}><IonIcon icon={closeOutline} /></button>
+      <header className="lg-top"><button type="button" className="lg-icon" aria-label="Salir" onClick={() => kind === 'ubicacion' ? history.replace('/vitalingo') : goBack('/vitalingo')}><IonIcon icon={closeOutline} /></button>
         <i className="lg-bar" role="progressbar" aria-label="Avance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={total ? Math.round(step / total * 100) : 0}><b style={{ width: `${result ? 100 : total ? (step + (verdict ? 1 : 0)) / total * 100 : 0}%` }} /></i>
+        {/* El hueco siempre está: la racha cambia de número sin mover nada. */}
+        {!result && <span className={`lg-combo${combo ? '' : ' is-off'}`} role="status" aria-label={combo ? t`¡${combo} seguidas!` : undefined}><b key={combo} aria-hidden="true">🔥 {combo}</b></span>}
         {costs && <span className="lg-hearts" aria-label={t`Vidas: ${hearts}`}>❤️ {hearts}</span>}
         {(kind === 'saltar' || kind === 'legendario') && <span className="lg-hearts">🛡️ {Math.max(0, 3 - tally.current.mistakes - (verdict === 'wrong' ? 1 : 0))}</span>}</header>
-      {!result && combo >= 3 && <p className="lg-combo" key={combo}>{t`¡${combo} seguidas!`}</p>}
       {result ? <section className="lg-result">
         {result.done && <Confetti />}
         <Pico size={150} mood={result.done ? 'cheer' : 'sad'} />
         <h1>{result.done ? kind === 'ubicacion' ? t`Tu nivel: ${result.level ?? 'A1'}` : kind === 'saltar' ? '¡Unidad superada!' : kind === 'legendario' ? '¡Unidad dorada!' : review ? '¡Buen repaso!' : '¡Lección completa!' : result.dead ? 'Te quedaste sin vidas' : 'Todavía no'}</h1>
         {result.done ? <div className="lg-stats"><span><b>+{result.xp}</b><small>XP</small></span><span><b>{result.accuracy} %</b><small>precisión</small></span><span><b>+{Math.max(0, result.gems)}</b><small>gemas</small></span></div>
           : <p>{kind === 'saltar' || kind === 'legendario' ? 'El examen admite dos errores. Puedes intentarlo otra vez cuando quieras.' : 'Una práctica te devuelve una vida.'}</p>}
-        {kind === 'ubicacion' && <p className="lg-muted">Ya abrimos las unidades de los niveles que dominas.</p>}
+        {kind === 'ubicacion' && <p className="lg-muted">{result.level === 'A1' ? 'Empiezas desde el principio, con buenas bases.' : 'Ya abrimos las unidades de los niveles que dominas.'}</p>}
         {result.done && result.combo >= LINGO_RULES.combo[1] && kind === 'leccion' && <p className="lg-muted">{t`${result.combo} seguidas: recuperaste una vida.`}</p>}
         {result.done && review && <p className="lg-muted">Recuperaste una vida.</p>}
-        <button type="button" className="lg-main" onClick={() => goBack('/vitalingo')}>Continuar</button>
+        <button type="button" className="lg-main" onClick={() => kind === 'ubicacion' ? history.replace('/vitalingo') : goBack('/vitalingo')}>Continuar</button>
         {!result.done && kind === 'leccion' && <button type="button" className="lg-quiet" onClick={() => history.replace('/vitalingo/practica')}>Practicar</button>}
       </section> : blocked ? <section className="lg-result">
         <Pico size={130} mood="sad" />
@@ -266,6 +272,12 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
         <h1>{kind === 'errores' ? 'Sin errores pendientes' : review ? 'Nada que repasar todavía' : 'No encontramos esta lección'}</h1>
         <p>Termina una lección y aquí aparecerán sus palabras.</p>
         <button type="button" className="lg-quiet" onClick={() => goBack('/vitalingo')}>Volver</button>
+      </section> : !paid && kind === 'ubicacion' ? <section className="lg-result">
+        <Pico size={140} mood="happy" />
+        <h1 translate="no">{nameOf(course)}</h1>
+        <p>{t`Examen de ubicación: hasta ${PLACEMENT_LEVELS * PLACEMENT_SIZE} preguntas. Sube de nivel mientras aciertes ${PLACEMENT_PASS} de cada ${PLACEMENT_SIZE}. No cuesta vidas.`}</p>
+        <button type="button" className="lg-main" onClick={unlock}>Empezar examen</button>
+        <button type="button" className="lg-quiet" onClick={() => { markPlaced(state.profile.placed, course); history.replace('/vitalingo'); }}>Nunca lo he estudiado: empezar de cero</button>
       </section> : !paid ? <section className="lg-result">
         <Pico size={140} mood="happy" />
         <h1>Nivel dorado</h1>
@@ -280,9 +292,10 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
     </main></IonContent>
     {!result && !empty && !blocked && paid && exercise && <div className={`lg-foot${verdict ? verdict === 'wrong' ? ' is-wrong' : ' is-right' : ''}`} aria-live="polite">
       {verdict && <div className="lg-verdict"><Pico size={52} mood={verdict === 'wrong' ? 'sad' : 'happy'} /><p><strong>{verdict === 'wrong' ? 'Casi' : verdict === 'accent' ? 'Bien, ojo con los acentos' : verdict === 'typo' ? 'Bien, se coló un dedazo' : '¡Muy bien!'}</strong>
-        {verdict !== 'right' && answerOf(exercise) && <span translate="no">{answerOf(exercise)}</span>}</p></div>}
+        {verdict !== 'right' && answerOf(exercise) && <span translate="no">{answerOf(exercise)}</span>}{verdict !== 'right' && <Reading lang={exercise.type === 'meaning' || ((exercise.type === 'bank' || exercise.type === 'write') && !exercise.toTarget) ? courseLangs(course).from : courseLangs(course).to} text={answerOf(exercise)} />}</p></div>}
       {verdict && why && <p className="lg-why" role="status">{why === 'busy' ? 'Pico lo está revisando…' : why === 'failed' ? 'Pico no puede responder ahora. Inténtalo en un momento.' : <><strong>{why.acceptable ? 'Tienes razón, tu respuesta también vale.' : ''}</strong> <span translate="no">{why.explanation} {why.example}</span></>}</p>}
-      {verdict && verdict !== 'right' && !why && exercise.type !== 'match' && exercise.type !== 'speak' && <button type="button" className="lg-link" onClick={() => void explain()}>Explícame por qué</button>}
+      {verdict && verdict !== 'right' && !why && kind !== 'ubicacion' && exercise.type !== 'match' && exercise.type !== 'speak' && <button type="button" className="lg-link" onClick={() => void explain()}>Explícame por qué</button>}
+      {!verdict && kind === 'ubicacion' && <button type="button" className="lg-link" onClick={() => advance(true)}>No lo sé</button>}
       {verdict ? <button type="button" className="lg-main" onClick={() => advance()}>Continuar</button> : <button type="button" className="lg-main" disabled={!ready(exercise, value)} onClick={check}>Comprobar</button>}
     </div>}
   </IonPage>;

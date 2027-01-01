@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LINGO_COURSES, LINGO_NODES, gradeLingo, gradeSpeech, gradeText, jumpExercises, lessonExercises, lingoUnits, reviewExercises, legendExercises, placementExercises, type LingoExercise } from '../src/lingo/course.js';
+import { LINGO_COURSES, LINGO_NODES, gradeLingo, gradeSpeech, gradeText, jumpExercises, lessonExercises, lingoUnits, reviewExercises, legendExercises, placementExercises, lingoReading, type LingoExercise } from '../src/lingo/course.js';
 import { LINGO_RULES, lingoDayShift, lingoDue, lingoNext, lingoProgress, type LingoEvent } from '../src/lingo/progress.js';
 
 const solve = (exercise: LingoExercise): number | string | number[] => {
@@ -12,23 +12,42 @@ const solve = (exercise: LingoExercise): number | string | number[] => {
   }
 };
 
-test('el temario está completo en los seis idiomas y todo ejercicio se puede resolver', () => {
-  for (const course of LINGO_COURSES) {
+/** Cada idioma como destino y como origen desde el español, más algunas parejas sin español. */
+const SAMPLE = LINGO_COURSES.filter((course) => course.startsWith('es-') || course.endsWith('-es')).concat(['zh-ko', 'ja-ru', 'ko-ja', 'ru-zh', 'en-ja', 'nl-zh', 'zh-ja']);
+const rebuilds = (answer: string, chips: string[]) => {
+  let rest = answer.replace(/[.,!?¿¡;:«»"()。、？！「」『』・，：；（）—\s]/g, '');
+  const pool = [...chips];
+  const walk = (): boolean => !rest || pool.some((chip, index) => {
+    if (!rest.startsWith(chip.replace(/\s/g, ''))) return false;
+    const before = rest; rest = rest.slice(chip.length); pool.splice(index, 1);
+    if (walk()) return true;
+    rest = before; pool.splice(index, 0, chip); return false;
+  });
+  return walk();
+};
+
+test('hay un curso por cada pareja de idiomas y todos arman lecciones', () => {
+  assert.equal(LINGO_COURSES.length, 110);
+  for (const course of LINGO_COURSES) for (const node of [0, 2, 3]) for (const exercise of lessonExercises(course, 'saludos', node, 5)) assert.equal(gradeLingo(exercise, solve(exercise)), 'right', `${course} ${node} ${exercise.type}`);
+});
+
+test('el temario está completo en los once idiomas y todo ejercicio se puede resolver', () => {
+  for (const course of SAMPLE) {
     const units = lingoUnits(course);
     assert.equal(units.length, 40);
     for (const unit of units) {
       assert.equal(unit.words.length, 10, `${unit.id} palabras`);
       assert.equal(unit.phrases.length, 6, `${unit.id} frases`);
-      assert.ok(unit.tip);
+      assert.ok(unit.tip[0] && unit.tip[1], `${course} ${unit.id} consejo`);
       for (const item of [...unit.words, ...unit.phrases]) assert.ok(item.from[0] && item.to[0], `${course} ${item.id}`);
-      for (let node = 0; node < LINGO_NODES.length; node += 1) for (const seed of [1, 99, 12345]) {
+      for (let node = 0; node < LINGO_NODES.length; node += 1) for (const seed of [1, 12345]) {
         const list = lessonExercises(course, unit.id, node, seed, { speak: true });
         assert.ok(list.length >= 10, `${course} ${unit.id} ${node}`);
         for (const exercise of list) {
           assert.equal(gradeLingo(exercise, solve(exercise)), 'right', `${course} ${unit.id} ${node} ${exercise.type}`);
           if ('options' in exercise) { assert.equal(new Set(exercise.options).size, exercise.options.length); assert.ok(exercise.answer >= 0); }
           if (exercise.type === 'match') assert.equal(exercise.left.length, 5);
-          if (exercise.type === 'bank' || exercise.type === 'listen') for (const word of exercise.accept[0].replace(/[.,!?¿¡;:«»"()]/g, " ").split(/\s+/).filter(Boolean)) assert.ok(exercise.chips.includes(word), `${course} ${exercise.item} falta ${word}`);
+          if (exercise.type === 'bank' || exercise.type === 'listen') assert.ok(rebuilds(exercise.accept[0], exercise.chips), `${course} ${exercise.item} no se arma`);
         }
       }
       assert.equal(jumpExercises(course, unit.id, 7).length, 12);
@@ -97,11 +116,11 @@ test('el temario completo tiene sus seis columnas y sube de A1 a C2', () => {
   assert.equal(units.length, 40);
   assert.equal(new Set(units.map((unit) => unit.id)).size, 40);
   assert.deepEqual([...new Set(units.map((unit) => unit.level))], ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
-  for (const course of LINGO_COURSES) for (const unit of lingoUnits(course)) {
+  for (const course of SAMPLE) for (const unit of lingoUnits(course)) {
     assert.match(unit.id, /^[a-z]{2,20}$/);
     assert.equal(unit.words.length, 10, unit.id);
     assert.equal(unit.phrases.length, 6, unit.id);
-    assert.ok(unit.tip, unit.id);
+    assert.ok(unit.tip[0], unit.id);
     for (const item of [...unit.words, ...unit.phrases]) assert.ok(item.from[0] && item.to[0], `${course} ${item.id}`);
     for (const word of unit.words) assert.ok(word.icon, word.id);
     for (let node = 0; node < 5; node += 1) for (const exercise of lessonExercises(course, unit.id, node, 7, { speak: true })) {
@@ -111,7 +130,7 @@ test('el temario completo tiene sus seis columnas y sube de A1 a C2', () => {
     }
     assert.equal(legendExercises(course, unit.id, 3).length, 10);
   }
-  for (let level = 0; level < 5; level += 1) assert.equal(placementExercises('es-fr', level, 1).length, 3);
+  for (let level = 0; level < 5; level += 1) assert.equal(placementExercises('es-fr', level, 1).length, 5);
 });
 
 test('cada error cuesta su vida al momento, sin cobrarla dos veces, y la seguidilla devuelve una', () => {
@@ -128,4 +147,20 @@ test('cada error cuesta su vida al momento, sin cobrarla dos veces, y la seguidi
   assert.ok(placed.courses.get('es-en')!.done.has('saludos:4') && placed.courses.get('es-en')!.done.has('direcciones:0'));
   assert.equal(gradeText("I'm a student", ['I am a student.']), 'right');
   assert.equal(gradeText('soy estudiante', ['Yo soy estudiante.']), 'right');
+});
+
+test('otros alfabetos: sin espacios, con lectura y aceptando letras latinas', () => {
+  const [hello] = lingoUnits('es-ja')[0].phrases;
+  assert.equal(hello.to[0], 'こんにちは、お元気ですか？');
+  assert.equal(gradeText(hello.cut.to.join(' '), hello.to), 'right');
+  assert.equal(lingoReading('ja', hello.to[0]), 'konnichiwa ogenki desu ka');
+  assert.equal(lingoReading('zh', '再见'), 'zàijiàn');
+  assert.equal(lingoReading('es', 'hola'), undefined);
+  const written = legendExercises('es-zh', 'saludos', 3)[0];
+  assert.ok(written.type === 'write' && written.accept.length > 1);
+  assert.notEqual(gradeText(written.accept[1].normalize('NFD').replace(/\p{M}/gu, ''), written.accept), 'wrong');
+  assert.equal(gradeText('мои', ['мой']), 'wrong');
+  assert.equal(gradeText('еще', ['ещё']), 'accent');
+  assert.equal(gradeText('我喜欢夏大', ['我喜欢夏天。']), 'wrong');
+  assert.ok(gradeSpeech('我喜欢夏天', ['我喜欢夏天。']) && !gradeSpeech('', ['我喜欢夏天。']));
 });

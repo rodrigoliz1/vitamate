@@ -36,7 +36,7 @@ export const lingoEventSchema = z.object({
 }, 'suceso');
 export const lingoProfileSchema = z.object({
   course: z.enum(LINGO_COURSES), goal: z.union([z.literal(10), z.literal(20), z.literal(30), z.literal(50)]), reason: z.string().max(40),
-  reminder: z.string().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/), ranked: z.boolean(), sound: z.boolean(), speak: z.boolean(), onboarded: z.boolean(), updatedAt: z.string().max(40),
+  reminder: z.string().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/), ranked: z.boolean(), sound: z.boolean(), speak: z.boolean(), onboarded: z.boolean(), updatedAt: z.string().max(40), placed: z.array(z.enum(LINGO_COURSES)).max(110).optional(),
 }).strict();
 
 const course = z.enum(LINGO_COURSES);

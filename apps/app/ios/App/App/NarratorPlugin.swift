@@ -71,7 +71,8 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
     private func voice() -> AVSpeechSynthesisVoice? {
         let base = String(language.prefix(2))
         let options = AVSpeechSynthesisVoice.speechVoices().filter { option in
-            guard option.language.hasPrefix(base) else { return false }
+            // «zh» también trae cantonés, que no es lo que se está estudiando.
+            guard option.language.hasPrefix(base), option.language != "zh-HK" else { return false }
             // Las voces de broma existen desde iOS 17.
             if #available(iOS 17.0, *) { return !option.voiceTraits.contains(.isNoveltyVoice) }
             return true

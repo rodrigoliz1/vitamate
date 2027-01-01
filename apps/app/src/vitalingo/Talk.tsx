@@ -27,7 +27,7 @@ const Privacy = () => <p className="lg-muted">Pico usa inteligencia artificial d
 /** Cuenta como práctica del día: XP, racha y una vida. */
 const reward = (course: LingoCourseId, correct: number, mistakes: number, seconds: number) => { lingoActions.record({ course, kind: 'practice', done: true, correct, mistakes, strong: [], weak: [], seconds: Math.min(3_600, seconds) }); };
 
-interface Line { role: 'user' | 'pico'; text: string; translation?: string; correction?: string }
+interface Line { role: 'user' | 'pico'; text: string; reading?: string; translation?: string; correction?: string }
 
 export function LingoTalk({ userId }: LingoProps) {
   const state = useLingo(userId);
@@ -51,9 +51,9 @@ export function LingoTalk({ userId }: LingoProps) {
   const ask = async (current: string, history: Line[]) => {
     setBusy(true); setProblem('');
     try {
-      const { reply, translation, correction, suggestions } = (await lingoApi.ai<{ reply: string; translation: string; correction: string; suggestions: string[] }>({ task: 'chat', course, level, scene: current, messages: history.slice(-20).map((line) => ({ role: line.role, text: line.text.slice(0, 400) })) })).result;
+      const { reply, reading, translation, correction, suggestions } = (await lingoApi.ai<{ reply: string; reading?: string; translation: string; correction: string; suggestions: string[] }>({ task: 'chat', course, level, scene: current, messages: history.slice(-20).map((line) => ({ role: line.role, text: line.text.slice(0, 400) })) })).result;
       // La corrección es de lo último que escribió la persona.
-      const next: Line[] = [...history.map((line, index) => index === history.length - 1 && line.role === 'user' ? { ...line, correction } : line), { role: 'pico', text: reply, translation }];
+      const next: Line[] = [...history.map((line, index) => index === history.length - 1 && line.role === 'user' ? { ...line, correction } : line), { role: 'pico', text: reply, reading, translation }];
       setLines(next); setIdeas(suggestions); say(reply, to);
       if (!paid.current && next.filter((line) => line.role === 'user').length >= 4) { paid.current = true; reward(course, 4, 0, Math.round((Date.now() - started.current) / 1_000)); }
     } catch (error) { setProblem(error instanceof Error ? error.message : 'Pico no puede responder ahora. Inténtalo en un momento.'); }
@@ -79,7 +79,7 @@ export function LingoTalk({ userId }: LingoProps) {
       <div className="lg-talk" aria-live="polite">
         {lines.map((line, index) => line.role === 'pico' ? <div key={index} className="lg-bubble is-pico">
           <button type="button" aria-label="Escuchar" onClick={() => say(line.text, to)}><IonIcon icon={volumeHigh} /></button>
-          <p translate="no"><span lang={to}>{line.text}</span>{open === index && <small>{line.translation}</small>}</p>
+          <p translate="no"><span lang={to}>{line.text}</span>{line.reading && <small className="lg-reading">{line.reading}</small>}{open === index && <small>{line.translation}</small>}</p>
           <button type="button" className="lg-translate" aria-expanded={open === index} onClick={() => setOpen(open === index ? -1 : index)}>Traducir</button>
         </div> : <div key={index} className="lg-mine"><div className="lg-bubble"><p translate="no" lang={to}>{line.text}</p></div>{line.correction && <p className="lg-fix" translate="no">✏️ {line.correction}</p>}</div>)}
         {busy && <div className="lg-bubble is-pico"><IonSpinner name="dots" /></div>}
@@ -96,7 +96,7 @@ export function LingoTalk({ userId }: LingoProps) {
   </Shell>;
 }
 
-interface Story { title: string; lines: Array<{ text: string; translation: string }>; questions: Array<{ question: string; options: string[]; answer: number }> }
+interface Story { title: string; lines: Array<{ text: string; reading?: string; translation: string }>; questions: Array<{ question: string; options: string[]; answer: number }> }
 
 export function LingoStories({ userId }: LingoProps) {
   const state = useLingo(userId);
@@ -143,7 +143,7 @@ export function LingoStories({ userId }: LingoProps) {
       <button type="button" className="lg-quiet" onClick={() => say(story.lines.map((line) => line.text).join(' '), to)}>Escuchar todo</button>
       <ul className="lg-story">{story.lines.map((line, index) => <li key={index}>
         <button type="button" aria-label="Escuchar" onClick={() => say(line.text, to)}><IonIcon icon={volumeHigh} /></button>
-        <button type="button" aria-expanded={shown.includes(index)} onClick={() => setShown((now) => now.includes(index) ? now.filter((item) => item !== index) : [...now, index])}><span translate="no" lang={to}>{line.text}</span>{shown.includes(index) && <small translate="no">{line.translation}</small>}</button>
+        <button type="button" aria-expanded={shown.includes(index)} onClick={() => setShown((now) => now.includes(index) ? now.filter((item) => item !== index) : [...now, index])}><span translate="no" lang={to}>{line.text}</span>{line.reading && <small className="lg-reading" translate="no">{line.reading}</small>}{shown.includes(index) && <small translate="no">{line.translation}</small>}</button>
       </li>)}</ul>
       <p className="lg-muted">Toca una línea para ver su traducción.</p>
       {story.questions.map((item, question) => <section key={item.question}><h3 translate="no">{item.question}</h3><div className="lg-options">{item.options.map((option, index) => <button type="button" key={option} translate="no" disabled={given[question] !== undefined} className={given[question] === undefined ? '' : index === item.answer ? 'is-right' : index === given[question] ? 'is-wrong' : ''} onClick={() => answer(question, index)}>{option}</button>)}</div></section>)}

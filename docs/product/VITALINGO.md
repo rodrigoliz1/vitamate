@@ -4,20 +4,23 @@ Curso de idiomas dentro de VITAMATE, paso a paso. Mecánicas conocidas de este t
 con nombre, mascota (Pico, un colibrí), dibujos y lecciones propios.
 
 ## Qué hay
-- Cursos: inglés, francés, italiano, portugués y alemán desde español; español desde inglés.
+- 11 idiomas (español, inglés, francés, italiano, portugués, alemán, japonés, chino mandarín, coreano, ruso y neerlandés),
+  cualquiera desde cualquiera: 110 cursos. Japonés, chino, coreano y ruso muestran su lectura en letras latinas
+  y aceptan respuestas escritas así.
 - 40 unidades × 5 niveles (200 lecciones por curso) en seis etapas A1–C2. 400 palabras y 240 frases por curso.
 - Ejercicios: elegir con dibujo, significado, parejas, armar la frase, escuchar y armar, escribir,
   dictado, completar y hablar (opcional). Combos a las 5 y 10 seguidas.
 - Vidas: 5; cada error cuesta una al momento (salir no la devuelve); una cada 4 h, al practicar,
   con 10 seguidas o comprando con gemas. Exámenes y repaso no cuestan vidas.
 - Gemas, doble XP 15 min, protector de racha, meta diaria, 3 misiones, logros, ligas y tabla entre amistades.
-- Examen de ubicación A1–C1, salto de unidad, nivel dorado (100 gemas, se paga al empezar),
+- Cada curso nuevo ofrece examen de ubicación A1–C1 (cinco preguntas por nivel, se sube con cuatro; «no lo sé» vale),
+  o empezar de cero. Se puede repetir desde Logros. Salto de unidad, nivel dorado (100 gemas, se paga al empezar),
   cuaderno de errores, mis palabras y repaso espaciado.
 - Con IA (OpenAI, sin guardar el texto): conversar por escenas, historias a tu nivel y «¿por qué?»,
   que además acepta respuestas válidas. Topes por persona y día: 80 mensajes, 8 historias, 40 explicaciones.
 
 ## Dónde vive
-- Reglas y temario: `packages/domain/src/lingo/`. Para agregar una unidad: un bloque en `content.ts` (A1 inicial) o `advanced.ts`.
+- Reglas y temario: `packages/domain/src/lingo/`. Para agregar una unidad: un bloque en `content.ts` (A1 inicial) o `advanced.ts`; ja, zh, ko, ru y nl van en `langs/`, un renglón por unidad y en el mismo orden.
 - Pantallas: `apps/app/src/vitalingo/`. API: `apps/api/src/routes/lingo.ts` y
   `apps/api/src/providers/openaiLingo.ts`.
 - Base: `supabase/migrations/202612310044_vitalingo.sql`.

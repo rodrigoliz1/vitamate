@@ -108,6 +108,7 @@ const LearnSettingsPage = later(() => import('./vitalearn/More').then((x) => x.L
 const CardsPage = later(() => import('./vitalearn/More').then((x) => x.CardsPage));
 const CertificatePage = later(() => import('./vitalearn/More').then((x) => x.CertificatePage));
 const LingoHome = later(() => import('./vitalingo/Home').then((x) => x.LingoHome));
+const LingoLanguages = later(() => import('./vitalingo/Home').then((x) => x.LingoLanguages));
 const LingoPlay = later(() => import('./vitalingo/Play').then((x) => x.LingoPlay));
 const LingoGuide = later(() => import('./vitalingo/More').then((x) => x.LingoGuide));
 const LingoLeague = later(() => import('./vitalingo/More').then((x) => x.LingoLeague));
@@ -434,6 +435,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/vitalingo/saltar/:unit" render={() => <LingoPlay kind="saltar" userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/practica" render={() => <LingoPlay kind="practica" userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/guia/:unit" render={() => <LingoGuide userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/idiomas" render={() => <LingoLanguages userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/liga" render={() => <LingoLeague userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/tienda" render={() => <LingoShop userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/perfil" render={() => <LingoProfilePage userId={actions.cloud.userId} />} />
