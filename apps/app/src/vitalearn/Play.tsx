@@ -192,13 +192,13 @@ function Session({ userId, premium, onPremium, kind, id }: PlayProps & { kind: K
         {result.missed.length > 0 && <><h2>Para repasar</h2>{result.missed.map((item) => <details key={item.id}><summary translate="no">{item.prompt}</summary>{solution(item) && <p><strong translate="no">{solution(item)}</strong></p>}{item.type === 'hotspot' && <p><strong>{REGION_NAMES[item.answer]}</strong></p>}<p translate="no">{item.explanation}</p></details>)}</>}
         {nextLesson && <button type="button" className="vl-main" onClick={() => history.replace(`/vitalearn/estudiar/leccion/${nextLesson.id}`)}>{t`Siguiente: ${nextLesson.title}`}</button>}
         <button type="button" className={nextLesson ? 'vl-quiet' : 'vl-main'} onClick={() => { void syncLearn(); goBack(plan.back); }}>Terminar</button>
-        {kind === 'leccion' && <button type="button" className="vl-quiet" disabled={practice === 'busy'} onClick={() => void more()}>{practice === 'busy' ? 'Preparando…' : 'Más práctica generada por IA'}</button>}
+        {kind === 'leccion' && <button type="button" className="vl-quiet" disabled={practice === 'busy'} onClick={() => void more()}>{practice === 'busy' ? 'Preparando…' : 'Más práctica'}</button>}
         {practice === 'none' && <p className="vl-muted" role="status">No pudimos preparar práctica válida ahora.</p>}
       </section> : inIntro ? <section className="vl-intro" translate="no">
         <small>{plan.title}</small>{page === 0 && plan.lesson && <p className="vl-goal">{plan.lesson.objective}</p>}
         {reading[page].map((block, index) => <BlockView key={index} block={block} />)}
       </section> : <section className="vl-exercise" key={exercise.id}>
-        <small>{t`Ejercicio ${step + 1} de ${exercises.length}`}{generated && ' · práctica generada por IA, sin revisar'}</small>
+        <small>{t`Ejercicio ${step + 1} de ${exercises.length}`}{generated && ' · práctica extra, puede tener errores'}</small>
         <ExerciseView exercise={exercise} value={value} checked={checked} onChange={setValue} />
       </section>}
     </main></IonContent>

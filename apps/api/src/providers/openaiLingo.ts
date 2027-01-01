@@ -45,9 +45,9 @@ export async function askPico(task: keyof typeof SCHEMAS, instructions: string, 
     }),
     signal: AbortSignal.timeout(45_000),
   });
-  if (!response.ok) throw new Error(`OpenAI respondió ${response.status}`);
+  if (!response.ok) throw new Error(`El proveedor respondió ${response.status}`);
   const data = await response.json() as { output?: Array<{ content?: Array<{ type?: string; text?: string }> }> };
   const found = data.output?.flatMap((output) => output.content ?? []).find((content) => content.type === 'output_text')?.text;
-  if (!found) throw new Error('La IA no devolvió una respuesta utilizable.');
+  if (!found) throw new Error('No hubo una respuesta utilizable.');
   return JSON.parse(found);
 }

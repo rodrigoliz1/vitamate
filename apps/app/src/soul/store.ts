@@ -1,10 +1,7 @@
-/** VITASOUL vive sólo en este dispositivo, cifrado: camino, ánimo y diario nunca se mandan al servidor ni a la IA. */
+/** VITASOUL vive sólo en este dispositivo, cifrado: camino, ánimo y diario nunca se mandan al servidor. */
 import { useEffect, useSyncExternalStore } from 'react';
 import { EMPTY_VAULT, readVault, type NoteKind, type SoulVault } from '@vitamate/domain/soul';
 import { cycleDisk } from '../cycle/disk';
-
-/** El contenido religioso sólo se enseña en las compilaciones de revisión hasta que esté aprobado. */
-export const PATH_OPEN = import.meta.env.DEV || import.meta.env.VITE_SOUL_PATH === '1';
 
 export const soulDisk = (user: string) => cycleDisk(`soul-${user}`);
 interface State { user: string; vault: SoulVault | null; error: boolean }
@@ -17,7 +14,6 @@ async function open(user: string, again = false): Promise<void> {
   emit({ user, vault: null, error: false });
   try {
     const vault = readVault(await soulDisk(user).read());
-    if (!PATH_OPEN) vault.path = 'secular';
     if (state.user === user) emit({ vault });
   } catch { if (state.user === user) emit({ error: true }); } // Ilegible no es vacío: no se escribe encima.
 }

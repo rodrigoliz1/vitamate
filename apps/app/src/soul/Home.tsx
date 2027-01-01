@@ -9,8 +9,9 @@ import { canLock, unlock } from '../services/deviceLock';
 import { shareFile } from '../services/share';
 import { useToast } from '../social/page';
 import { KINDS } from './Diary';
-import { usePlayer, sound } from './player';
-import { PATH_OPEN, soul } from './store';
+import { sound } from './player';
+import { usePlayer } from './playing';
+import { soul } from './store';
 import { pick, Shell, type SoulProps } from './shell';
 
 /** Cielo propio: cambia con la hora y no usa imágenes. */
@@ -52,7 +53,7 @@ function Space({ vault }: { vault: SoulVault }) {
     </nav>
     {vault.path !== 'secular' && <Link to="/vitasoul/camino" className="so-row"><i style={{ background: isFaith(vault.path) ? TRADITIONS[vault.path].color : SEASONS[season(today)].color }}><IonIcon icon={flower} /></i><span><strong>Mi camino</strong>{isFaith(vault.path) ? <small translate="no" lang="es">{TRADITIONS[vault.path].about}</small> : <small>{vault.path === 'catolico' ? 'Oraciones, rosario y calendario' : 'Oración, pasajes y calendario'}</small>}</span><IonIcon icon={chevronForward} /></Link>}
     <section><h2>Pausas guiadas</h2><div className="so-list">{PAUSES.map((pause) => <Link key={pause.id} to={`/vitasoul/pausa/${pause.id}`}><strong>{pick(pause.title)}</strong><small>{t`${Math.round(pause.steps.reduce((sum, [seconds]) => sum + seconds, 0) / 60)} min`}</small><IonIcon icon={chevronForward} /></Link>)}</div></section>
-    <p className="so-private"><IonIcon icon={lockClosed} /><span>Lo que escribes y eliges aquí se queda cifrado en este dispositivo. No llega a VITAMATE, a tus amigos ni a la IA.</span></p>
+    <p className="so-private"><IonIcon icon={lockClosed} /><span>Lo que escribes y eliges aquí se queda cifrado en este dispositivo. Nadie más lo ve, tampoco VITAMATE.</span></p>
   </>;
 }
 
@@ -107,7 +108,7 @@ function PathPicker({ vault }: { vault: SoulVault }) {
   };
   return <div className="so-paths" role="radiogroup" aria-label="Mi camino">
     {PATHS.map(({ id, name, about }) => <div key={id}>
-      <button type="button" role="radio" aria-checked={vault.path === id} disabled={id !== 'secular' && !PATH_OPEN} onClick={() => choose(id)}><strong>{name}</strong><small>{id !== 'secular' && !PATH_OPEN ? 'En revisión: pronto' : about}</small></button>
+      <button type="button" role="radio" aria-checked={vault.path === id} onClick={() => choose(id)}><strong>{name}</strong><small>{about}</small></button>
       {asking === id && <div className="so-consent"><p>Tu religión es un dato sensible. Si aceptas, la guardamos cifrada sólo en este dispositivo para mostrarte este contenido. Puedes quitarla cuando quieras.</p><button type="button" className="pill-button is-primary" onClick={() => { soul.set(() => ({ path: id, consentAt: new Date().toISOString() })); setAsking(null); }}>Acepto</button><button type="button" className="pill-button" onClick={() => setAsking(null)}>Ahora no</button></div>}
     </div>)}
     <small>Si tu tradición no está aquí, el camino sin religión también es para ti.</small>

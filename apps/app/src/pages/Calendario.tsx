@@ -175,7 +175,7 @@ function Photos({ photos, error, onRetry, onAdd, onDay }: { photos: ProgressPhot
         {pair && <>{pairs.length > 1 && <div className="care-chips">{pairs.map((item) => <button type="button" key={item.pose} aria-pressed={item.pose === pair.pose} onClick={() => setPose(item.pose)}>{POSES[item.pose]}</button>)}</div>}
           <div className="photo-compare">{[pair.first, pair.last].map((photo, index) => <figure key={photo.id}><img src={stableUrl(photo.url)} alt={index ? 'Foto más reciente' : 'Primera foto'} loading="lazy" /><figcaption><strong>{index ? 'Ahora' : 'Antes'}</strong>{shortDate(photo.day)}</figcaption></figure>)}</div></>}
         <div className="photo-strip">{photos.map((photo) => <button type="button" key={photo.id} aria-label={t`Foto del ${longDay(photo.day)}`} onClick={() => onDay(photo.day)}><img src={stableUrl(photo.url)} alt="" loading="lazy" /><small>{shortDate(photo.day)}</small></button>)}</div></>}
-    <p className="social-note"><IonIcon icon={lockClosed} /> Sólo las ves tú. No se publican ni las analiza ninguna inteligencia artificial.</p></section>;
+    <p className="social-note"><IonIcon icon={lockClosed} /> Sólo las ves tú. No se publican ni se analizan.</p></section>;
 }
 
 function AddPhoto({ open, day, taken, onClose, onSaved, onError }: { open: boolean; day: string; taken: ProgressPhoto[]; onClose(): void; onSaved(photo: ProgressPhoto): void; onError(text: string): void }) {

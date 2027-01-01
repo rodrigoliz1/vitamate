@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Nosotros", description: "La misión 
 const principles = [
   ["Practicidad", "Una recomendación sólo sirve si cabe en tu horario, tu presupuesto y tu cocina."],
   ["Transparencia", "Mostramos fuentes, supuestos y límites. Una estimación se presenta como estimación."],
-  ["Autonomía", "Tú corriges, cambias, borras y decides. La IA acompaña; no reemplaza tu criterio."],
+  ["Autonomía", "Tú corriges, cambias, borras y decides. VITAMATE acompaña; no reemplaza tu criterio."],
   ["Continuidad", "El progreso se mira en semanas y tendencias, no en un momento aislado."],
 ] as const;
 

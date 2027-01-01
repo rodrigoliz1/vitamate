@@ -22,7 +22,7 @@ export const levelOf = (course: LingoCourseId, progress: LingoProgress): LingoLe
   return lingoUnits(course).find((unit) => unit.id === next?.unit)?.level ?? 'C2';
 };
 const Levels = ({ value, onPick }: { value: LingoLevel; onPick(level: LingoLevel): void }) => <div className="lg-chips" role="group" aria-label="Nivel">{LINGO_LEVELS.map(({ id }) => <button type="button" key={id} aria-pressed={value === id} onClick={() => onPick(id)}>{id}</button>)}</div>;
-const Privacy = () => <p className="lg-muted">Pico usa inteligencia artificial de OpenAI: lo que escribes se envía para responderte y no se guarda. Puede equivocarse.</p>;
+const Privacy = () => <p className="lg-muted">Pico puede equivocarse. VITAMATE no guarda lo que escribes aquí.</p>;
 
 /** Cuenta como práctica del día: XP, racha y una vida. */
 const reward = (course: LingoCourseId, correct: number, mistakes: number, seconds: number) => { lingoActions.record({ course, kind: 'practice', done: true, correct, mistakes, strong: [], weak: [], seconds: Math.min(3_600, seconds) }); };

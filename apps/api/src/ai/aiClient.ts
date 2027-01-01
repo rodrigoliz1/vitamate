@@ -64,7 +64,7 @@ export class AiClient {
     const primaryKey = config.AI_API_KEY;
     const model = modelFor(input.task);
     if (!primaryKey && !(config.AI_FALLBACK_ENABLED && config.OPENAI_API_KEY)) {
-      throw new AiTransportError('El servicio de IA no está configurado.', 'NOT_CONFIGURED', 503, requestId);
+      throw new AiTransportError('El servicio no está disponible.', 'NOT_CONFIGURED', 503, requestId);
     }
 
     const providers: Array<{ provider: AiRequestResult['provider']; baseUrl: string; apiKey: string; model: string }> = [];
@@ -119,7 +119,7 @@ export class AiClient {
           const detail = safeUpstreamDetail(await response.text());
           const code = response.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM';
           lastError = new AiTransportError(
-            detail ? `El proveedor de IA respondió ${response.status}: ${detail}` : `El proveedor de IA respondió ${response.status}.`,
+            detail ? `El proveedor respondió ${response.status}: ${detail}` : `El proveedor respondió ${response.status}.`,
             code,
             response.status,
             requestId,
@@ -128,7 +128,7 @@ export class AiClient {
         } catch (error) {
           const timedOut = timeoutController.signal.aborted && !input.signal?.aborted;
           lastError = new AiTransportError(
-            timedOut ? 'La solicitud de IA excedió el tiempo de espera.' : 'No fue posible conectar con el proveedor de IA.',
+            timedOut ? 'La solicitud tardó demasiado.' : 'No fue posible conectar con el servicio.',
             timedOut ? 'TIMEOUT' : 'UPSTREAM',
             502,
             requestId,
@@ -142,7 +142,7 @@ export class AiClient {
         await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt + Math.floor(Math.random() * 100)));
       }
     }
-    throw lastError ?? new AiTransportError('El servicio de IA no respondió.', 'UPSTREAM', 502, requestId);
+    throw lastError ?? new AiTransportError('El servicio no respondió.', 'UPSTREAM', 502, requestId);
   }
 }
 

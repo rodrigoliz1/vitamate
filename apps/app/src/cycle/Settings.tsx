@@ -92,7 +92,7 @@ export function CycleSettingsPage({ cycle, snapshot, onFlag }: { cycle: CycleAcc
       <div className="settings-row"><span className="settings-label">Tapar al cambiar de app<small>En el iPhone no se ve en las apps recientes</small></span><Switch checked={settings.shield} label="Tapar al cambiar de app" onChange={(shield) => cycle.set({ shield })} /></div></div></section>
 
     <section><h2>Qué puede ver VITACOACH</h2><div className="settings-group">{(Object.keys(COACH_SCOPES) as CoachScope[]).map((scope) => <div className="settings-row" key={scope}><span className="settings-label">{COACH_SCOPES[scope].name}<small>{COACH_SCOPES[scope].hint}</small></span><Switch checked={Boolean(settings.coach[scope])} label={COACH_SCOPES[scope].name} onChange={(on) => setScope(scope, on)} /></div>)}</div>
-      <p className="settings-note">VITACOACH usa inteligencia artificial de OpenAI. Al escribirle, recibe un resumen corto de lo que autorices aquí. Nunca recibe notas, vida sexual, pruebas ni anticonceptivos. Al apagarlo deja de recibirlo, aunque lo ya conversado sigue en ese chat hasta que lo borres.</p></section>
+      <p className="settings-note">Al escribirle, VITACOACH recibe un resumen corto de lo que autorices aquí. Nunca recibe notas, vida sexual, pruebas ni anticonceptivos. Al apagarlo deja de recibirlo, aunque lo ya conversado sigue en ese chat hasta que lo borres.</p></section>
 
     {healthSupported && <section><h2>Apple Health</h2><div className="settings-group">
       <div className="settings-row"><span className="settings-label">Traer de Apple Health<small>Ciclo, temperatura, flujo y pruebas que autorices</small></span><Switch checked={settings.health.read} label="Traer de Apple Health" onChange={(on) => void setHealth('read', on)} /></div>

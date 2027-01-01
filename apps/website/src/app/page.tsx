@@ -85,7 +85,7 @@ export default function Home() {
           <Reveal className="stage is-aprende has-two"><Phone shot="aprende" alt="Aprende: la lectura de hoy, rutas y temas" /><Phone shot="lectura" alt="Una lectura abierta con el botón para escucharla" /></Reveal>
           <Reveal className="copy">
             <h2>Dos minutos que sí te dejan algo.</h2>
-            <p>Lecturas breves sobre nutrición, sueño, dinero, negocios, derecho y más. Las preparamos con apoyo de inteligencia artificial a partir de libros, estudios y leyes, y cada una dice de dónde sale.</p>
+            <p>Lecturas breves sobre nutrición, sueño, dinero, negocios, derecho y más. Las preparamos a partir de libros, estudios y leyes, y cada una dice de dónde sale.</p>
             <ul className="ticks">
               <li><Icon name="check" />Léelas o escúchalas mientras caminas</li>
               <li><Icon name="check" />Una pregunta y algo que hacer hoy mismo</li>

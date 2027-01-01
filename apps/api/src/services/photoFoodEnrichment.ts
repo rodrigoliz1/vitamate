@@ -146,7 +146,7 @@ export async function enrichPhotoFoodAnalysis(analysis: PhotoFoodAnalysis, local
   }), { calories: 0, proteinG: 0, carbohydratesG: 0, fatG: 0 });
   const matched = enrichedItems.filter((item) => item.dataSource !== 'vision').length;
   const sourceNote = locale === 'en-US'
-    ? `${matched} of ${enrichedItems.length} items were cross-checked against the VITAMATE, USDA, or Open Food Facts databases without another AI call.`
-    : `${matched} de ${enrichedItems.length} alimentos se contrastaron con VITAMATE, USDA u Open Food Facts sin otra llamada a la IA.`;
+    ? `${matched} of ${enrichedItems.length} items were cross-checked against the VITAMATE, USDA, or Open Food Facts databases.`
+    : `${matched} de ${enrichedItems.length} alimentos se contrastaron con VITAMATE, USDA u Open Food Facts.`;
   return { ...analysis, items: enrichedItems, totals, notes: [...analysis.notes, sourceNote], requiresConfirmation: true };
 }

@@ -86,7 +86,7 @@ function Reader({ id, lessons, onSave }: { id: string; lessons: LessonState[]; o
       <label className="lesson-note"><strong>Tu nota</strong><textarea value={note} maxLength={600} rows={3} placeholder="Lo que te quieres llevar. Sólo tú la ves." onChange={(event) => setNote(event.target.value)} onBlur={() => { if (note.trim() !== (state?.note ?? '')) keep({ note: note.trim() || undefined }); }} /></label>
       <button type="button" className={`pill-button lesson-finish${state?.done ? '' : ' is-primary'}`} disabled={Boolean(state?.done)} onClick={finish}>{state?.done ? <><IonIcon icon={checkmarkCircle} />Leída</> : 'Terminé'}</button>
       <section className="lesson-sources"><h2>Fuentes</h2><ul>{lesson.sources.map((source) => <li key={source.text}>{source.url ? <button type="button" onClick={() => openLink(source.url!)}><span>{source.text}</span><IonIcon icon={openOutline} /></button> : <span>{source.text}</span>}</li>)}</ul>
-        <p>Texto escrito por VITAMATE con apoyo de inteligencia artificial a partir de estas fuentes. {lesson.book && 'Si te interesó, vale la pena leer la obra completa. '}Es información general y no sustituye asesoría profesional.</p></section>
+        <p>Síntesis de VITAMATE a partir de estas fuentes. {lesson.book && 'Si te interesó, vale la pena leer la obra completa. '}Es información general y no sustituye asesoría profesional.</p></section>
       {state?.done && next && <Link to={`/aprende/${next.id}`} replace className="lesson-next"><small>Sigue</small><strong translate="no">{say(next.title)}</strong><span translate="no">{say(next.hook)}</span></Link>}
     </>}
   </main></IonContent>

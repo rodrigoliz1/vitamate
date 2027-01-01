@@ -48,10 +48,10 @@ export class OpenAiFoodVisionProvider {
       }),
       signal: AbortSignal.timeout(30000),
     });
-    if (!response.ok) throw new Error(`OpenAI respondió ${response.status}`);
+    if (!response.ok) throw new Error(`El proveedor respondió ${response.status}`);
     const data = await response.json() as { output?: Array<{ content?: Array<{ type?: string; text?: string }> }>; usage?: unknown };
     const text = data.output?.flatMap((output) => output.content ?? []).find((content) => content.type === 'output_text')?.text;
-    if (!text) throw new Error('La IA no devolvió un análisis utilizable.');
+    if (!text) throw new Error('No hubo un análisis utilizable.');
     const parsed = JSON.parse(text) as PhotoFoodAnalysis;
     parsed.requiresConfirmation = true;
     return { analysis: parsed, usage: parseOpenAiUsage(data.usage), model: config.OPENAI_VISION_MODEL };

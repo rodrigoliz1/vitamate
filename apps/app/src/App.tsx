@@ -60,6 +60,7 @@ import { MomentsPage } from './social/Moments';
 import { MentionPage, SavedPage } from './social/Mentions';
 import { UsernameGate } from './components/UsernameGate';
 import { useSocial } from './state/useSocial';
+import { MiniPlayer } from './soul/MiniPlayer';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
 import { allowTables, forgetCoins, syncCoins } from './services/coins';
 import { syncWorkoutActivity } from './services/workoutActivity';
@@ -536,6 +537,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         </IonTabs>
         <div className="side-brand"><BrandMark compact /></div>
         <nav className="side-account" aria-label={english ? 'Account' : 'Cuenta'}><Link to="/cuenta">{social.overview?.me ? <Avatar person={social.overview.me} size={36} /> : <span className="avatar-link">{snapshot.profile.preferredName.charAt(0)}</span>}<span><strong translate="no">{snapshot.profile.preferredName}</strong><small>{english ? 'Account and settings' : 'Cuenta y ajustes'}</small></span></Link></nav>
+        <MiniPlayer />
         <ActiveWorkoutBar profileCompletedAt={snapshot.profile.completedAt} />
         <SubscriptionModal isOpen={subscriptionOpen} onDismiss={() => setSubscriptionOpen(false)} entitlement={actions.billing.entitlement} offers={actions.billing.offers} configured={actions.billing.configured} loading={actions.billing.busy} statusMessage={actions.billing.message} native={actions.billing.native} onRefresh={actions.billing.refresh} onPurchase={actions.billing.purchase} onManage={actions.billing.manage} onRestore={actions.billing.restore} onLeavingForCheckout={actions.completePlanSelection} />
         {promoNotice && (

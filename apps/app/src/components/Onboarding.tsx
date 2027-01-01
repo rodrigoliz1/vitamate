@@ -103,7 +103,7 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
     if (step === 3) return Number(draft.weeklyTrainingDays) >= 1 && Number(draft.trainingMinutes) >= 15;
     if (step === 4) return Number(draft.mealsPerDay) >= 2;
     if (step === 5) return Number(draft.availableCookingMinutes) >= 5 && Number(draft.weeklyFoodBudgetMxn) >= 300;
-    if (step === 7) return draft.terms && draft.privacy && draft.ai;
+    if (step === 7) return draft.terms && draft.privacy;
     return true;
   }, [draft, step]);
 
@@ -237,9 +237,8 @@ export function Onboarding({ onComplete, onExitToAuth, initialProfile, initialSt
               <p className="lead">Selecciona cualquier situación aplicable. Si existe una bandera, no generaremos objetivos personalizados hasta contar con revisión profesional.</p>
               <div className="check-list">{SAFETY_OPTIONS.map((option) => <label key={option.value}><input type="checkbox" checked={draft.safetyFlags.includes(option.value)} onChange={() => toggleSafety(option.value)} /><span>{option.label}</span></label>)}</div>
               <div className="consent-box">
-                <label><input type="checkbox" checked={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.checked })} /><span>Acepto los términos de uso.</span></label>
-                <label><input type="checkbox" checked={draft.privacy} onChange={(e) => setDraft({ ...draft, privacy: e.target.checked })} /><span>Acepto el aviso de privacidad.</span></label>
-                <label><input type="checkbox" checked={draft.ai} onChange={(e) => setDraft({ ...draft, ai: e.target.checked })} /><span>Entiendo que la IA puede equivocarse y no sustituye atención médica.</span></label>
+                <label><input type="checkbox" checked={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.checked, ai: e.target.checked })} /><span>Soy mayor de edad y acepto los <a href="https://vitamate.mx/terminos" target="_blank" rel="noreferrer">Términos y condiciones</a>.</span></label>
+                <label><input type="checkbox" checked={draft.privacy} onChange={(e) => setDraft({ ...draft, privacy: e.target.checked })} /><span>Acepto el <a href="https://vitamate.mx/privacidad" target="_blank" rel="noreferrer">Aviso de privacidad</a> y autorizo expresamente el tratamiento de mis datos sensibles, como los de salud, y su envío a los proveedores que ahí se indican.</span></label>
               </div>
             </section>}
 

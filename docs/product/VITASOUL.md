@@ -22,8 +22,10 @@ Un lugar para detenerse: respirar, descansar, escribir y, si se quiere, vivir la
 - Sin rachas, puntos, ligas ni VITACOINS. El ánimo bajo sólo muestra líneas de ayuda: no diagnostica.
 - Religión, ánimo y diario viven cifrados en el dispositivo (`soul-<cuenta>`): no van al servidor, a la IA ni a las copias.
   Guardar un camino de fe pide consentimiento. Borrar la cuenta desde el dispositivo también borra esto en él.
-- **El contenido religioso está cerrado en producción.** Sólo se ve en desarrollo o compilando con `VITE_SOUL_PATH=1`.
-  Se abre cuando alguien de cada tradición lo apruebe: ver `VITASOUL_revision.md`.
+- El contenido religioso está abierto a todos desde la versión 35, por decisión de Rodrigo (31-dic-2026). Sigue sin revisión
+  de una autoridad de cada tradición: `VITASOUL_revision.md` reúne todo lo que conviene cotejar.
+- Si un ambiente sigue sonando fuera de VITASOUL, aparece un reproductor flotante (`MiniPlayer.tsx`) que se arrastra,
+  pausa, quita o regresa a donde se encendió. `playing.ts` guarda el estado sin cargar VITASOUL en el resto de la app.
 
 ## Dónde vive
 - `packages/domain/src/soul/` (sonidos, calendario, textos), `apps/app/src/soul/` (pantallas),

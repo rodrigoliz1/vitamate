@@ -39,7 +39,7 @@ function Options({ voice, temporary, canClear, busy, onClose, onVoice, onTempora
       {LOOKS.map((look) => <button type="button" role="radio" aria-checked={look.voice === voice} key={look.voice} onClick={() => onVoice(look.voice)}>
         <img src={COACH_LOOKS[look.voice].photo} alt="" /><IonIcon icon={checkmarkCircle} aria-hidden="true" /><span>{look.label}</span></button>)}
     </div>
-    <p className="coach-looks-note">Es un coach con inteligencia artificial. La foto y la voz son sólo su presentación, y la voz cambia en tu próxima llamada.</p>
+    <p className="coach-looks-note">VITACOACH es un asistente digital: la foto y la voz son sólo su presentación. La voz cambia en tu próxima llamada.</p>
     <div className="settings-group">
       {toggle('Chat temporal', 'No se guarda y no usa lo que ya platicaron.', temporary, () => { onTemporary(!temporary); onClose(); })}
       <button type="button" className="settings-row settings-row--action coach-clear" disabled={busy || !canClear} onClick={() => setClearing(true)}><span className="social-setting"><strong>Limpiar conversación</strong><small>{canClear ? 'Empieza de cero con tu coach.' : 'Todavía no hay mensajes guardados.'}</small></span><IonIcon icon={trashOutline} aria-hidden="true" /></button>

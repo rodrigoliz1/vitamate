@@ -145,6 +145,6 @@ export function CoursePage({ userId }: LearnProps) {
       })}
       <Link className={`vl-summit${finished ? ' is-done' : ''}`} to={finished ? `/vitalearn/certificado/${course.id}` : `/vitalearn/estudiar/examen-curso/${course.id}`}><IonIcon icon={ribbonOutline} /><strong>{finished ? 'Ver mi reconocimiento' : 'Cima: evaluación final'}</strong><small>{final ? t`Mejor resultado ${Math.round(final.best * 100)} %` : t`Se aprueba con ${LEARN_RULES.pass * 100} %`}</small></Link>
     </div>
-    <section className="vl-sources"><h2>Fuentes</h2><ul>{course.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" translate="no">{source.title}</a></li>)}</ul><p className="vl-muted">{t`Consultadas y redactadas el ${course.reviewedOn}. Versión ${course.version}.`} Texto propio escrito con apoyo de inteligencia artificial. Es educación general, no una consulta.</p></section>
+    <section className="vl-sources"><h2>Fuentes</h2><ul>{course.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" translate="no">{source.title}</a></li>)}</ul><p className="vl-muted">{t`Consultadas y redactadas el ${course.reviewedOn}. Versión ${course.version}.`} Texto propio. Es educación general, no una consulta.</p></section>
   </Shell>;
 }

@@ -259,7 +259,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
         source: 'photo',
         ...analysis.totals,
       });
-      setMessage(databaseMatches.length ? t`La IA identificó la foto y ${databaseMatches.length} alimento${databaseMatches.length === 1 ? '' : 's'} se contrastaron con bases nutricionales. Confirma las porciones antes de guardar.` : t`Estimación visual con ${Math.round(analysis.overallConfidence * 100)}% de confianza. No encontramos una coincidencia suficientemente segura en las bases; confirma antes de guardar.`);
+      setMessage(databaseMatches.length ? t`Reconocimos tu foto y ${databaseMatches.length} alimento${databaseMatches.length === 1 ? '' : 's'} se contrastaron con bases nutricionales. Confirma las porciones antes de guardar.` : t`Estimación visual con ${Math.round(analysis.overallConfidence * 100)}% de confianza. No encontramos una coincidencia suficientemente segura en las bases; confirma antes de guardar.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No pudimos analizar la imagen.');
     } finally {
@@ -589,7 +589,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                   >
                     <IonIcon icon={cameraOutline} />
                     <strong>Subir una foto {!isPremium && <IonIcon className="inline-premium-lock" icon={lockClosedOutline} />}</strong>
-                    <span>{isPremium ? 'La IA identifica alimentos y estima porciones.' : 'Disponible con VITAMATE Premium.'}</span>
+                    <span>{isPremium ? 'Identifica alimentos y estima porciones.' : 'Disponible con VITAMATE Premium.'}</span>
                   </button>
                   <button onClick={() => setMode('search')}>
                     <IonIcon icon={searchOutline} />
@@ -695,7 +695,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                   <IonButton expand="block" className="primary-button" disabled={!photo || loading} onClick={analyzePhoto}>
                     {loading ? <IonSpinner /> : 'Analizar alimento'}
                   </IonButton>
-                  <p className="source-attribution">La IA identifica el contenido una sola vez y después contrasta coincidencias con bases nutricionales. Confirma siempre la porción antes de guardar.</p>
+                  <p className="source-attribution">Identificamos el contenido y lo contrastamos con bases nutricionales. Confirma siempre la porción antes de guardar.</p>
                 </section>
               )}
               {mode === 'personal' && (

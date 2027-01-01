@@ -7,9 +7,9 @@ const sans = Geist({ variable: "--font-sans", subsets: ["latin"] });
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://vitamate.mx"),
   title: { default: "VITAMATE — La vida fit que se adapta a tu vida", template: "%s · VITAMATE" },
-  description: "Entrenamiento guiado, plan de comidas, amigos y un coach con IA que recuerda cómo va tu semana.",
+  description: "Entrenamiento guiado, plan de comidas, amigos y un coach que recuerda cómo va tu semana.",
   applicationName: "VITAMATE",
-  keywords: ["entrenamiento personalizado", "nutrición", "coach IA", "macronutrientes", "bienestar"],
+  keywords: ["entrenamiento personalizado", "nutrición", "coach personal", "macronutrientes", "bienestar"],
   icons: {
     icon: [
       { url: "/favicon.svg?v=vitamate-20261230", type: "image/svg+xml" },

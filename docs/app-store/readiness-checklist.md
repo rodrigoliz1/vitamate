@@ -67,3 +67,5 @@
 ## Condición de salida
 
 No declarar “lista para publicar” hasta que exista un Archive firmado, una compilación procesada en TestFlight, la matriz Sandbox aprobada, los datos jurídicos definitivos y una beta en dispositivos reales sin errores bloqueantes.
+- [ ] Regla 5.1.2(i) de Apple: avisar y pedir permiso antes de enviar datos personales a IA de terceros. Hoy el permiso se pide en el registro y el proveedor se nombra sólo en el Aviso de privacidad; revisión podría pedir nombrarlo en pantalla.
+- [ ] Aviso de privacidad: agregar nombre o razón social y domicilio del responsable.

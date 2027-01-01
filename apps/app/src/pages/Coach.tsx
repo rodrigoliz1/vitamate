@@ -782,7 +782,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
               <span className={`coach-avatar${busy ? ' is-thinking' : ''}`}><img src={look.small} alt="" /></span>
               <span>
                 <h1>VITACOACH</h1>
-                <small>{busy ? (english ? 'Typing…' : 'Escribiendo…') : temporary ? (english ? 'Temporary chat' : 'Chat temporal') : english ? 'Your AI coach' : 'Tu coach con IA'}</small>
+                <small>{busy ? (english ? 'Typing…' : 'Escribiendo…') : temporary ? (english ? 'Temporary chat' : 'Chat temporal') : english ? 'Your coach' : 'Tu coach'}</small>
               </span>
             </button>
             <button type="button" className="coach-more" aria-label={english ? 'Clear or temporary chat' : 'Limpiar o chat temporal'} onClick={() => setOptionsOpen(true)}>

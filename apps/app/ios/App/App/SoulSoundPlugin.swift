@@ -8,7 +8,7 @@ import MediaPlayer
 final class SoulSoundPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "SoulSoundPlugin"
     let jsName = "SoulSound"
-    let pluginMethods: [CAPPluginMethod] = ["play", "timer", "stop"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    let pluginMethods: [CAPPluginMethod] = ["play", "timer", "pause", "resume", "stop"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var player: AVAudioPlayer?
     private var ending: DispatchWorkItem?
@@ -61,6 +61,8 @@ final class SoulSoundPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func pause(_ call: CAPPluginCall) { DispatchQueue.main.async { self.hold(); call.resolve() } }
+    @objc func resume(_ call: CAPPluginCall) { DispatchQueue.main.async { self.go(); call.resolve() } }
     @objc func stop(_ call: CAPPluginCall) { DispatchQueue.main.async { self.close(fade: 1); call.resolve() } }
 
     private func close(fade: TimeInterval) {
