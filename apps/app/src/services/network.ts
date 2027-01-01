@@ -1,4 +1,4 @@
-import { localDateKey, type HashtagInfo, type ShopCard, type ShopCase, type ShopReadiness, type ArchiveKind, type Highlight, type OpenHighlight, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
+import { localDateKey, type NewTag, type TagsFrom, type SocialStory, type HashtagInfo, type ShopCard, type ShopCase, type ShopReadiness, type ArchiveKind, type Highlight, type OpenHighlight, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -16,7 +16,7 @@ export type FindKind = 'all' | 'reels' | 'posts';
 export const networkApi = {
   uploadPhoto: async (photo: string) => (await send<{ path: string }>('POST', '/media', { photo })).path,
   profile: (id: string) => get<SocialProfile>(`/people/${id}?today=${localDateKey()}`),
-  updateProfile: (changes: { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; keepStories?: boolean; quiet?: QuietGroup[] }) => send('PUT', '/profile', changes),
+  updateProfile: (changes: { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; keepStories?: boolean; tagsFrom?: TagsFrom; quiet?: QuietGroup[] }) => send('PUT', '/profile', changes),
   connections: async (id: string, kind: 'followers' | 'following', offset = 0) => (await get<{ people: SocialConnection[] }>(`/people/${id}/${kind}?offset=${offset}`)).people,
   follow: (id: string, on: boolean) => send(on ? 'PUT' : 'DELETE', `/follows/${id}`),
   removeFollower: (id: string) => send('DELETE', `/followers/${id}`),
@@ -33,7 +33,10 @@ export const networkApi = {
   posts: async (author: string | null = null, before: string | null = null) => (await get<{ posts: SocialPost[] }>(`/posts${query({ author, before })}`)).posts,
   post: (id: string) => get<SocialThread>(`/posts/${id}`),
   createPost: (post: NewPost) => send<SocialPost>('POST', '/posts', post),
-  editPost: (id: string, body: string, audience: SocialAudience) => send<SocialPost>('PUT', `/posts/${id}`, { body, audience }),
+  editPost: (id: string, body: string, audience: SocialAudience, people?: NewTag[]) => send<SocialPost>('PUT', `/posts/${id}`, { body, audience, ...(people ? { people } : {}) }),
+  untagPost: (id: string) => send('DELETE', `/posts/${id}/tag`),
+  /** A quién se puede mencionar; con `tag`, sólo quien permite que lo etiquetes. */
+  mentionable: async (value: string, tag = false) => (await get<{ people: SocialPerson[] }>(`/mentionable${query({ q: value, tag: tag ? '1' : null })}`)).people,
   savePost: (id: string, on: boolean) => send('PUT', `/posts/${id}/save`, { on }),
   saved: async () => (await get<{ posts: SocialPost[] }>('/saved')).posts,
   deletePost: (id: string) => send('DELETE', `/posts/${id}`),
@@ -49,6 +52,9 @@ export const networkApi = {
   stories: async () => (await get<{ groups: StoryGroup[] }>('/stories')).groups,
   videoTicket: () => send<{ path: string; url: string }>('POST', '/media/video'),
   answerStory: async (id: string, author: string, answer: { sticker: number; choice?: number; body?: string }) => (await send<{ results: Record<string, StoryResult> }>('POST', `/stories/${id}/answer`, { author, ...answer })).results,
+  story: async (id: string) => (await get<{ group: StoryGroup }>(`/stories/${id}`)).group,
+  mentionInStory: async (id: string, people: Array<{ id: string; hidden: boolean }>) => (await send<{ story: SocialStory }>('PUT', `/stories/${id}/people`, { people })).story,
+  unmentionStory: (id: string) => send('DELETE', `/stories/${id}/mention`),
   createStory: (story: NewStory) => send<{ id: string }>('POST', '/stories', story),
   deleteStory: (id: string) => send('DELETE', `/stories/${id}`),
   archivePost: (id: string, on: boolean) => send('PUT', `/posts/${id}/archive`, { on }),

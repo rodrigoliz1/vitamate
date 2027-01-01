@@ -18,7 +18,9 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         CAPPluginMethod(name: "warm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "say", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hush", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "release", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "release", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tune", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "chime", returnType: CAPPluginReturnPromise)
     ]
 
     /// Hay una lectura en curso o en pausa; los ambientes no le quitan el audio.
@@ -52,6 +54,14 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         phrases.say(text, language: call.getString("language") ?? "es-MX", slow: call.getBool("slow") ?? false)
         call.resolve()
     }
+
+    /// Guarda un efecto ya hecho (16 bits, un canal) para tocarlo por su nombre.
+    @objc func tune(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), let text = call.getString("base64"), let data = Data(base64Encoded: text) else { return call.reject("Falta el sonido.") }
+        phrases.tune(name, data, rate: call.getDouble("rate") ?? 24_000)
+        call.resolve()
+    }
+    @objc func chime(_ call: CAPPluginCall) { phrases.chime(call.getString("name") ?? ""); call.resolve() }
 
     @objc func hush(_ call: CAPPluginCall) { phrases.hush(); call.resolve() }
     @objc func release(_ call: CAPPluginCall) { phrases.release(now: call.getBool("now") ?? false); call.resolve() }
@@ -222,6 +232,14 @@ final class PhraseVoice {
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private var format: AVAudioFormat?
+    /// Los efectos: varios a la vez, sin cortar la voz.
+    private let bells = (0..<4).map { _ in AVAudioPlayerNode() }
+    private var bell = 0
+    private var bellFormat: AVAudioFormat?
+    private var chimes: [String: AVAudioPCMBuffer] = [:]
+    /// Lo último que se pidió: si el audio se reacomoda en ese instante, se repite.
+    private var asked: (job: Job, at: Date, again: Bool)?
+    private var rung: (name: String, at: Date)?
     private var clips: [String: Clip] = [:]
     private var order: [String] = []
     private var voices: [String: AVSpeechSynthesisVoice] = [:]
@@ -243,14 +261,21 @@ final class PhraseVoice {
     init() {
         Self.shared = self
         engine.attach(node)
+        bells.forEach(engine.attach)
         watch(AVAudioSession.interruptionNotification) { me, note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
             Self.open = false
             if AVAudioSession.InterruptionType(rawValue: raw) == .ended, me.held { me.wake() }
         }
-        watch(AVAudioSession.mediaServicesWereResetNotification) { me, _ in Self.open = false; me.format = nil; if me.held { me.wake() } }
+        watch(AVAudioSession.mediaServicesWereResetNotification) { me, _ in Self.open = false; me.format = nil; me.bellFormat = nil; if me.held { me.wake() } }
         // Conectar audífonos apaga el motor: se enciende de nuevo sin esperar al siguiente toque.
-        watch(.AVAudioEngineConfigurationChange, from: engine) { me, _ in me.format = nil; if me.held { me.wake() } }
+        watch(.AVAudioEngineConfigurationChange, from: engine) { me, _ in 
+            me.format = nil
+            me.bellFormat = nil
+            if me.held { me.wake() }
+            // Abrir el audio también avisa de un cambio, y se lleva la frase que apenas empezaba.
+            if let asked = me.asked, !asked.again, me.current == asked.job.key, Date().timeIntervalSince(asked.at) < 0.6 { me.start(asked.job, again: true) }
+        }
         watch(UIApplication.didEnterBackgroundNotification) { me, _ in me.away = true; me.current = nil; me.sleep() }
         watch(UIApplication.willEnterForegroundNotification) { me, _ in me.away = false; if me.held { me.wake() } }
         watch(UIApplication.didReceiveMemoryWarningNotification) { me, _ in me.forget() }
@@ -281,33 +306,83 @@ final class PhraseVoice {
 
     func say(_ text: String, language: String, slow: Bool) {
         let job = Job(text: text, language: language, slow: slow)
+        lane.async { self.start(job, again: false) }
+    }
+
+    private func start(_ job: Job, again: Bool) {
+        asked = (job, Date(), again)
+        // Con el micrófono a medio cerrar, la frase espera a que termine.
+        guard !blocked else { return }
+        wake()
+        node.stop()
+        if plain.isSpeaking { plain.stopSpeaking(at: .immediate) }
+        current = job.key
+        rest()
+        if let clip = clips[job.key] {
+            if clip.done { order.removeAll { $0 == job.key }; order.append(job.key) }
+            clip.parts.forEach(play)
+            return
+        }
+        queue.removeAll { $0 == job }
+        render(job, with: urgent)
+    }
+
+    func tune(_ name: String, _ data: Data, rate: Double) {
         lane.async {
-            guard !self.blocked else { return }
-            self.wake()
-            self.node.stop()
-            if self.plain.isSpeaking { self.plain.stopSpeaking(at: .immediate) }
-            self.current = job.key
-            self.rest()
-            if let clip = self.clips[job.key] {
-                if clip.done { self.order.removeAll { $0 == job.key }; self.order.append(job.key) }
-                clip.parts.forEach(self.play)
-                return
-            }
-            self.queue.removeAll { $0 == job }
-            self.render(job, with: self.urgent)
+            let count = data.count / 2
+            guard count > 0, let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1), let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)), let out = buffer.floatChannelData?[0] else { return }
+            data.withUnsafeBytes { raw in for index in 0..<count { out[index] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: index * 2, as: Int16.self))) / 32_768 } }
+            buffer.frameLength = AVAudioFrameCount(count)
+            self.chimes[name] = buffer
         }
     }
 
-    func hush() { lane.async { self.current = nil; self.node.stop(); if self.plain.isSpeaking { self.plain.stopSpeaking(at: .immediate) } } }
+    func chime(_ name: String) { lane.async { self.ring(name) } }
+
+    private func ring(_ name: String) {
+        guard let sound = chimes[name], !away else { return }
+        guard !lent else { rung = (name, Date()); return }
+        if held || Self.open || SoulSoundPlugin.current != nil { wake() } else if !NarratorPlugin.speaking {
+            // Fuera de una lección hablada suena encima de la música de la persona, sin bajarla.
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playAndRecord { try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers]) }
+            try? session.setActive(true)
+        }
+        if bellFormat != sound.format {
+            for bell in bells { bell.stop(); engine.connect(bell, to: engine.mainMixerNode, format: sound.format) }
+            bellFormat = sound.format
+        }
+        if !engine.isRunning { engine.prepare(); try? engine.start() }
+        guard engine.isRunning else { return }
+        let bell = bells[self.bell]
+        self.bell = (self.bell + 1) % bells.count
+        bell.stop()
+        bell.scheduleBuffer(sound, completionHandler: nil)
+        bell.play()
+        rest()
+    }
+
+    func hush() { lane.async { self.current = nil; self.asked = nil; self.node.stop(); if self.plain.isSpeaking { self.plain.stopSpeaking(at: .immediate) } } }
 
     /// Se salió de la lección: la música de la persona vuelve a su volumen.
     /// Con `now`, el audio se suelta en el momento: alguien va a hablar.
     func release(now: Bool) { lane.async { self.held = false; self.queue = []; if now { self.idle?.cancel(); self.current = nil; self.sleep() } else { self.rest(after: 2) } } }
 
     /// Alguien va a abrir el micrófono: el motor no puede seguir usando la salida.
-    func yield() { lane.sync { lent = true; current = nil; node.stop(); engine.stop(); Self.open = false } }
+    func yield() { lane.sync { lent = true; current = nil; asked = nil; rung = nil; node.stop(); engine.stop(); Self.open = false } }
     /// El micrófono ya se cerró. Devuelve si la voz se queda con el audio.
-    func takeBack() -> Bool { lane.sync { lent = false; if held && !blocked { wake(); return true }; return false } }
+    func takeBack() -> Bool {
+        lane.sync {
+            lent = false
+            guard held && !blocked else { return false }
+            wake()
+            // Lo que se pidió mientras se cerraba.
+            if let rung, Date().timeIntervalSince(rung.at) < 2 { ring(rung.name) }
+            if let asked, Date().timeIntervalSince(asked.at) < 2 { start(asked.job, again: false) }
+            rung = nil
+            return true
+        }
+    }
 
     // MARK: Motor
 
@@ -315,13 +390,16 @@ final class PhraseVoice {
         idle?.cancel()
         guard !blocked else { return }
         // Con un ambiente de VITASOUL encendido, el audio ya está abierto.
-        if !Self.open && SoulSoundPlugin.current == nil {
-            let session = AVAudioSession.sharedInstance()
-            // La música de otra app baja de volumen; no se corta.
-            try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
-            if (try? session.setActive(true)) != nil { Self.open = true }
-        }
+        if !Self.open { claim() }
         connect(format ?? AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1)!)
+    }
+
+    private func claim() {
+        guard SoulSoundPlugin.current == nil else { return }
+        let session = AVAudioSession.sharedInstance()
+        // La música de otra app baja de volumen; no se corta.
+        try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+        if (try? session.setActive(true)) != nil { Self.open = true }
     }
 
     private func connect(_ wanted: AVAudioFormat) {
@@ -330,7 +408,14 @@ final class PhraseVoice {
             engine.connect(node, to: engine.mainMixerNode, format: wanted)
             format = wanted
         }
-        if !engine.isRunning { engine.prepare(); try? engine.start() }
+        guard !engine.isRunning else { return }
+        engine.prepare()
+        do { try engine.start() } catch {
+            // Otra parte de la app cerró el audio sin avisar: se vuelve a pedir.
+            claim()
+            engine.prepare()
+            try? engine.start()
+        }
     }
 
     private func sleep() {

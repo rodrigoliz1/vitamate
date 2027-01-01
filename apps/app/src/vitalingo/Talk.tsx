@@ -39,7 +39,7 @@ export function LingoTalk({ userId }: LingoProps) {
   const turn = turns[said.length];
   const coming = turns.slice(said.length);
   useVoices(to, [...coming.slice(0, 2).flatMap((item) => [item.pico.text, ...item.options.map((option) => option.text)]), ...coming.slice(2).map((item) => item.pico.text)]);
-  useEffect(() => { if (!turn) return undefined; const timer = window.setTimeout(() => say(turn.pico.text, to), said.length ? 900 : 250); return () => window.clearTimeout(timer); }, [turn]);
+  useEffect(() => { if (!turn) return undefined; const timer = window.setTimeout(() => say(turn.pico.text, to), said.length ? 900 : 0); return () => window.clearTimeout(timer); }, [turn]);
 
   const begin = (id: string) => { tally.current = { mistakes: 0, from: Date.now() }; setSaid([]); setMiss([]); setNote(''); setShown(-1); setScene({ id, seed: seed() }); };
   const choose = (option: number) => {

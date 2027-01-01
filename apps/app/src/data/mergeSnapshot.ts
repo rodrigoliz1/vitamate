@@ -25,6 +25,7 @@ const LISTS = {
   healthDocuments: (item) => item.id,
   reminders: (item) => item.id,
   reminderLogs: (item) => item.id,
+  waterLogs: (item) => item.id,
   mealPlans: (item) => item.weekStart,
   favoriteDishes: (item) => item.id,
   habits: (item) => item.id,
@@ -40,10 +41,10 @@ const FIELDS = ['profile', 'nutritionTarget', 'workoutPlan', 'preferences'] as c
 /** El orden de cada lista tras fusionarla; las demás conservan el de la copia más reciente. */
 const ORDER: Partial<Record<ListName, [field: string, direction: 1 | -1]>> = {
   meals: ['createdAt', -1], workoutSessions: ['completedAt', -1], weightEntries: ['recordedAt', -1], sleepEntries: ['endedAt', -1],
-  coachMessages: ['createdAt', 1], healthDocuments: ['uploadedAt', -1], reminders: ['createdAt', -1], reminderLogs: ['completedAt', -1], mealPlans: ['weekStart', 1],
+  coachMessages: ['createdAt', 1], healthDocuments: ['uploadedAt', -1], reminders: ['createdAt', -1], reminderLogs: ['completedAt', -1], waterLogs: ['at', -1], mealPlans: ['weekStart', 1],
   favoriteDishes: ['createdAt', 1], lessons: ['at', -1], habits: ['createdAt', 1], habitLogs: ['day', -1], quits: ['createdAt', 1], quitEvents: ['at', -1], intimacy: ['at', -1],
 };
-const LIMIT: Partial<Record<ListName, number>> = { sleepEntries: 180, reminderLogs: 500, coachMemories: 60, healthDocuments: 20, favoriteDishes: 20, habits: 40, lessons: 400, habitLogs: 4_000, quits: 20, quitEvents: 4_000, intimacy: 4_000 };
+const LIMIT: Partial<Record<ListName, number>> = { sleepEntries: 180, reminderLogs: 1_500, waterLogs: 2_000, coachMemories: 60, healthDocuments: 20, favoriteDishes: 20, habits: 40, lessons: 400, habitLogs: 4_000, quits: 20, quitEvents: 4_000, intimacy: 4_000 };
 
 /** Postgres devuelve las llaves de un JSON en otro orden. */
 function canonical(value: unknown): unknown {

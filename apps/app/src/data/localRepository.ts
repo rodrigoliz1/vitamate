@@ -20,6 +20,7 @@ import { generateStarterWorkoutPlan, INTIMACY_OFF, type
   FavoriteDish, WeeklyMealPlan,
 } from '@vitamate/domain';
 import { buildMenu, KEPT_MENUS, needsMenu, withMenu } from '../state/menu';
+import type { WaterLog } from '../models/pills';
 import type { ReminderLog, WellnessReminder } from '../models/reminders';
 
 export interface EngagementState {
@@ -43,6 +44,10 @@ export interface AppPreferences {
   mealDays?: string[];
   /** Ocultó la invitación a VITACYCLE del calendario. Se activa desde Ajustes. */
   hideCycle?: boolean;
+  /** Meta de agua elegida; sin ella se usa la de su perfil. */
+  waterGoalMl?: number;
+  /** Los avisos del pastillero no dicen el nombre de lo que toma. */
+  discreetPills?: boolean;
   /** Hasta dónde ha visto el recorrido. 0: cuenta recién creada, todavía no lo ve. */
   tour?: number;
 }
@@ -74,6 +79,7 @@ export interface VitamateSnapshot {
   healthDocuments: HealthDocumentSummary[];
   reminders: WellnessReminder[];
   reminderLogs: ReminderLog[];
+  waterLogs: WaterLog[];
   mealPlans: WeeklyMealPlan[];
   /** Platillos que le gustan: los que entran al plan van una vez por semana. */
   favoriteDishes: FavoriteDish[];
@@ -110,6 +116,7 @@ const EMPTY: VitamateSnapshot = {
   healthDocuments: [],
   reminders: [],
   reminderLogs: [],
+  waterLogs: [],
   mealPlans: [],
   favoriteDishes: [],
   habits: [],
@@ -175,6 +182,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
     healthDocuments: value.healthDocuments ?? [],
     reminders: value.reminders ?? [],
     reminderLogs: value.reminderLogs ?? [],
+    waterLogs: value.waterLogs ?? [],
     habits: value.habits ?? [],
     lessons: value.lessons ?? [],
     habitLogs: value.habitLogs ?? [],
@@ -191,7 +199,7 @@ export function normalizeVitamateSnapshot(value: Omit<Partial<VitamateSnapshot>,
 
 export const browserLocalRepository = {
   empty(): VitamateSnapshot {
-    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], mealPlans: [], favoriteDishes: [], habits: [], lessons: [], habitLogs: [], quits: [], quitEvents: [], intimacy: [], engagement: { trophies: {}, goals: [], level: 1 } };
+    return { ...EMPTY, meals: [], personalFoods: [], workoutSessions: [], weightEntries: [], sleepEntries: [], coachMessages: [], coachMemories: [], healthDocuments: [], reminders: [], reminderLogs: [], waterLogs: [], mealPlans: [], favoriteDishes: [], habits: [], lessons: [], habitLogs: [], quits: [], quitEvents: [], intimacy: [], engagement: { trophies: {}, goals: [], level: 1 } };
   },
   load(): VitamateSnapshot {
     if (typeof window === 'undefined') return EMPTY;

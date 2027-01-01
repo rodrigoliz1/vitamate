@@ -1,0 +1,7 @@
+.update-gate { position: fixed; z-index: 100000; inset: 0; display: grid; place-items: center; padding: calc(var(--safe-top) + 24px) 28px calc(var(--safe-bottom) + 24px); color: var(--vita-ink); background: var(--vita-canvas, var(--card)); animation: update-in 220ms ease-out both; }
+.update-gate > div { display: grid; justify-items: center; gap: 14px; width: min(100%, 380px); text-align: center; }
+.update-gate ion-icon { color: var(--accent-text); font-size: 4.5rem; }
+.update-gate h1 { margin: 0; font-size: 1.75rem; }
+.update-gate p { margin: 0 0 10px; color: var(--vita-muted); font-size: 1.0625rem; line-height: 1.45; }
+.update-gate small { color: var(--vita-muted); font-size: .875rem; line-height: 1.4; }
+@keyframes update-in { from { opacity: 0; } }

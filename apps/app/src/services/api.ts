@@ -227,7 +227,7 @@ export function verifyAppleVoicePurchase(input: { transactionId: string; jwsRepr
   });
 }
 
-export function registerPushDevice(input: { token: string; platform: 'ios' | 'ios_voip'; environment: 'sandbox' | 'production' }): Promise<{ registered: true }> {
+export function registerPushDevice(input: { token: string; platform: 'ios' | 'ios_voip'; environment: 'sandbox' | 'production'; coach?: boolean }): Promise<{ registered: true }> {
   return request('/v1/notifications/devices', {
     method: 'POST',
     body: JSON.stringify({
@@ -517,13 +517,14 @@ export async function resolveCoachTool(name: string, rawArguments: string, timez
   return action;
 }
 
-export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string[] | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = [], temporary = false): Promise<CoachReply> {
+export async function sendCoachMessage(context: CoachChatContext, history: CoachChatMessage[], message: string, attachment?: string[] | { filename: string; mimeType: 'application/pdf'; dataUrl: string }, clientMessage?: CoachChatMessage, memory: CoachMemory[] = [], temporary = false, device?: string): Promise<CoachReply> {
   return request<CoachReply>('/v1/coach/chat', {
     method: 'POST',
     body: JSON.stringify({
       ...context,
       recentWorkouts: context.recentWorkouts.map(({ workoutTitle, ...workout }) => ({ ...workout, title: workoutTitle })),
       temporary,
+      device: temporary ? undefined : device,
       history: history.slice(-10).map(({ role, content }) => ({ role, content })),
       message,
       clientMessage: clientMessage
@@ -548,6 +549,13 @@ export async function sendCoachMessage(context: CoachChatContext, history: Coach
     }),
   });
 }
+
+/** La respuesta que no alcanzó a llegar; nada si VITACOACH todavía escribe. */
+export async function fetchCoachReply(messageId: string): Promise<CoachReply | null> {
+  const { reply } = await request<{ reply: { assistantMessage: CoachChatMessage; actions: CoachAction[]; quickReplies: string[]; photos: string[] } | null }>(`/v1/coach/reply/${messageId}`);
+  return reply && { ...reply, response: reply.assistantMessage.content, action: reply.actions[0] ?? null, memoryUpdated: false, memoryUpdates: [] };
+}
+export const checkAppVersion = (build: number): Promise<{ update: boolean; url: string }> => request(`/v1/app/version?build=${build}`);
 
 /** Lo que dice una nota de voz ya subida. */
 export const hearCoachVoice = async (clip: string, locale: 'es-MX' | 'en-US', temporary: boolean): Promise<string> => (await request<{ text: string }>('/v1/coach/voice', { method: 'POST', body: JSON.stringify({ clip, locale, temporary }) })).text;

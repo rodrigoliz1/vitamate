@@ -53,3 +53,9 @@ test('lo íntimo de dos teléfonos se conserva y lo borrado no revive', () => {
   const merged = mergeSnapshots(start, copy('2026-12-30T01:00:00.000Z', [], { intimacy: [entry('aquí')] }), copy('2026-12-30T02:00:00.000Z', [], { intimacy: [entry('a'), entry('allá')] }));
   assert.deepEqual(merged.intimacy.map(({ id }) => id).sort(), ['allá', 'aquí']);
 });
+test('el agua sumada en el reloj y en el teléfono se junta', () => {
+  const glass = (id: string) => ({ id, at: `2026-12-30T0${id}:00:00.000Z`, ml: 250 });
+  const start = snapshotBase('yo', copy('2026-12-30T00:00:00.000Z', [], { waterLogs: [glass('1')] }));
+  const merged = mergeSnapshots(start, copy('2026-12-30T03:00:00.000Z', [], { waterLogs: [glass('2'), glass('1')] }), copy('2026-12-30T04:00:00.000Z', [], { waterLogs: [glass('3'), glass('1')] }));
+  assert.deepEqual(merged.waterLogs.map(({ id }) => id), ['3', '2', '1']);
+});

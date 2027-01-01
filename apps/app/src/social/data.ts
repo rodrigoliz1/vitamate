@@ -19,8 +19,11 @@ export function useRemote<T>(key: string, load: () => Promise<T>, join?: (known:
   loader.current = load;
   const joiner = useRef(join);
   joiner.current = join;
+  // Quien guardó un `refresh` anterior (al entrar a la pantalla, por ejemplo) pide siempre lo de ahora: con la clave vieja, la respuesta se perdía y la pantalla seguía cargando.
+  const latest = useRef(key);
+  latest.current = key;
   const refresh = useCallback(async () => {
-    const mine = ++turn.current;
+    const mine = ++turn.current, key = latest.current;
     try {
       const fresh = await loader.current();
       if (mine !== turn.current) return;

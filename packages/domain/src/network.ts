@@ -14,7 +14,7 @@ export type QuietGroup = 'messages' | 'posts' | 'challenges' | 'people' | 'shop'
 export type SocialProfile = SocialPerson & {
   bio: string; isOpen: boolean; visible: boolean; relation: SocialRelation;
   following: boolean; followsYou: boolean; followers: number; followed: number; posts: number;
-  memberSince: string; quiet?: QuietGroup[]; searchable?: boolean; keepStories?: boolean; together?: PairStreak;
+  memberSince: string; quiet?: QuietGroup[]; searchable?: boolean; keepStories?: boolean; tagsFrom?: TagsFrom; together?: PairStreak;
   /** Sólo aparece cuando ya cumple todo para pedir la verificación. */
   canVerify?: boolean; mutual?: number; mutualNames?: string[];
 } & Partial<SocialActivity>;
@@ -31,10 +31,20 @@ export type SocialCard =
 export interface GuideText { eyebrow: string; title: string; points?: string[]; note?: string; body?: string; question?: string; options?: string[] }
 export type GuideCard = { kind: 'guide'; tone: number; art: string; en?: GuideText } & GuideText;
 
+/** Persona señalada en una foto: cuál foto y en qué lugar, de 0 a 1. */
+export type PhotoTag = SocialPerson & TagPlace;
+export interface TagPlace { slot: number; x: number; y: number }
+/** Quién puede etiquetarte; «conocidos» son tus amigos y a quienes sigues. */
+export type TagsFrom = 'everyone' | 'known' | 'nobody';
+export type NewTag = TagPlace & { id: string };
+/** Cuántas personas caben en una publicación o en una historia. */
+export const TAG_LIMIT = 20;
 export interface SocialPost {
   id: string; author: SocialPerson; body: string; photos: string[]; card: SocialCard | null;
   audience: SocialAudience; createdAt: string; likes: number; liked: boolean; comments: number;
   /** Ancho entre alto de sus fotos. */
+  /** Personas señaladas en sus fotos. */
+  people?: PhotoTag[];
   ratio?: number | null; edited?: boolean; saved?: boolean; archived?: boolean;
   /** Con video, `photos` trae sólo su portada. */
   video?: string | null; videoSeconds?: number; views?: number;
@@ -50,24 +60,29 @@ export interface SocialPost {
 export interface ProductReel { id: string; photo: string | null; author: SocialPerson; views: number }
 export interface SocialComment { id: string; author: SocialPerson; body: string; createdAt: string; parentId?: string | null; likes?: number; liked?: boolean; pinned?: boolean }
 export type SocialThread = SocialPost & { thread: SocialComment[] };
-export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null; video?: string | null; videoSeconds?: number; music?: PostMusic | null; products?: string[]; paidPromo?: boolean }
+export interface NewPost { body: string; photos: string[]; card: SocialCard | null; audience: SocialAudience; ratio?: number | null; video?: string | null; videoSeconds?: number; music?: PostMusic | null; products?: string[]; paidPromo?: boolean; people?: NewTag[] }
 
-export interface SocialStory { id: string; photo: string | null; body: string; tone: number; audience: SocialAudience; createdAt: string; seen: boolean; liked: boolean; views?: number; media?: StoryMedia | null; results?: Record<string, StoryResult> }
+export interface SocialStory { id: string; photo: string | null; body: string; tone: number; audience: SocialAudience; createdAt: string; seen: boolean; liked: boolean; views?: number; media?: StoryMedia | null; results?: Record<string, StoryResult>;
+  /** Mencionadas sin estar dibujadas. Las ocultas sólo llegan a su autor y a cada persona mencionada. */
+  people?: StoryMention[]; /** Te menciona. */ named?: boolean; /** La puedes llevar a tu historia. */ repostable?: boolean }
+export type StoryMention = SocialPerson & { hidden: boolean };
 /** Lugar de un elemento en el lienzo 9:16: centro de 0 a 1, tamaño y giro en grados. */
 export interface Placement { x: number; y: number; scale: number; rotation: number }
 export type StorySticker = Placement & (
-  | { type: 'mention'; userId: string; username: string }
+  | { type: 'mention'; userId: string; username: string; /** Esa persona quitó su mención. */ gone?: boolean }
   | { type: 'poll'; question: string; options: string[] }
   | { type: 'question'; question: string }
   /** Publicación compartida: ya va pintada en la imagen; esto sólo es el lugar que se toca. */
-  | { type: 'post'; postId: string; width: number; height: number });
+  | { type: 'post'; postId: string; width: number; height: number }
+  /** Historia de alguien más, también pintada. Al tocarla se ve completa ahí mismo o se abre la de su autor. */
+  | { type: 'story'; storyId: string; open: 'full' | 'author'; width: number; height: number; username?: string });
 export interface StoryMedia {
   video?: string | null; overlay?: string | null; duration?: number; start?: number; muted?: boolean; flip?: boolean;
   filter?: string; frame?: Placement; colors?: [string, string]; stickers?: StorySticker[]; guide?: GuideCard; music?: PostMusic | null;
 }
 export interface StoryResult { choice: number | null; answered: boolean; counts: number[] | null }
 export type StoryViewerPerson = SocialPerson & { liked: boolean; answers?: string[] };
-export interface NewStory { photo: string | null; body: string; tone: number; audience: SocialAudience; media?: StoryMedia | null }
+export interface NewStory { photo: string | null; body: string; tone: number; audience: SocialAudience; media?: StoryMedia | null; people?: Array<{ id: string; hidden: boolean }> }
 export const STORY_SECONDS = 60;
 /** Videos del chat. */
 export const POST_VIDEO_SECONDS = 60;
@@ -147,7 +162,7 @@ export interface CallCheck extends SocialCall { signals: Array<{ n: number; data
 export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; streak?: PairStreak | null; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
 export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; streak?: PairStreak | null; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'tag' | 'story_like' | 'story_mention' | 'story_repost' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
@@ -195,6 +210,8 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     story_like: ['Le gustó tu historia', 'Liked your story'],
     moment_reaction: ['Reaccionó a tu momento', 'Reacted to your moment'],
     story_mention: ['Te mencionó en su historia', 'Mentioned you in their story'],
+    story_repost: ['Compartió tu historia en la suya', 'Shared your story in theirs'],
+    tag: ['Te etiquetó en una publicación', 'Tagged you in a post'],
     challenge: ['Te invitó a un reto', 'Invited you to a challenge'],
     challenge_joined: ['Entró a tu reto', 'Joined your challenge'],
   };
@@ -222,8 +239,8 @@ const shopText = (step: string, english: boolean): string => (SHOP_TEXTS[step] ?
 
 export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group'> & { extra?: string | null; actor: Pick<SocialPerson, 'id'> }): string {
   if (notice.kind === 'message') return `/social/mensajes/${notice.group?.id ?? notice.actor.id}${notice.extra === '#temporary' ? '?temporal=1' : ''}`;
-  if (['like', 'comment', 'reply', 'comment_like', 'comment_pin', 'mention'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
-  if (['story_like', 'story_mention', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
+  if (['like', 'comment', 'reply', 'comment_like', 'comment_pin', 'mention', 'tag'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
+  if (['story_like', 'story_mention', 'story_repost', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
   if (notice.kind === 'moment_reaction') return '/social/momentos';
   if (notice.kind === 'live' && notice.entity) return `/social/en-vivo/${notice.entity}`;
   if (['game_invite', 'game_turn', 'game_over'].includes(notice.kind) && notice.entity) return `/juegos/partida/${notice.entity}`;

@@ -2,8 +2,8 @@ import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
-import { arrowUndoOutline, at, barChartOutline, brushOutline, calendarOutline, chevronBack, closeOutline, colorFilterOutline, colorPaletteOutline, contrastOutline, createOutline, cutOutline, downloadOutline, flashOutline, happyOutline, helpCircleOutline, people, removeOutline, reorderThreeOutline, ribbonOutline, star, textOutline, timeOutline, trashOutline, volumeHighOutline, volumeMuteOutline, musicalNotesOutline } from 'ionicons/icons';
-import { STORY_MUSIC_SECONDS, type PostMusic, STORY_SECONDS, t, type Placement, type SocialAudience, type SocialFriend, type SocialPost, type StoryMedia, type StorySticker } from '@vitamate/domain';
+import { arrowForwardOutline, arrowUndoOutline, at, expandOutline, eyeOffOutline, barChartOutline, brushOutline, calendarOutline, chevronBack, closeOutline, colorFilterOutline, colorPaletteOutline, contrastOutline, createOutline, cutOutline, downloadOutline, flashOutline, happyOutline, helpCircleOutline, people, removeOutline, reorderThreeOutline, ribbonOutline, star, textOutline, timeOutline, trashOutline, volumeHighOutline, volumeMuteOutline, musicalNotesOutline } from 'ionicons/icons';
+import { STORY_MUSIC_SECONDS, type PostMusic, STORY_SECONDS, t, type Placement, type SocialAudience, type SocialPerson, type SocialPost, type SocialStory, type StoryMedia, type StorySticker } from '@vitamate/domain';
 import { savePhoto, saveVideo } from '../services/gallery';
 import { networkApi } from '../services/network';
 import { setNativeTheme } from '../services/nativePlatform';
@@ -11,7 +11,8 @@ import { grabFrames, readClip, uploadVideo, type VideoClip } from '../services/v
 import { workoutHaptics } from '../services/workoutActivity';
 import type { CardChoice } from '../social/PostCard';
 import { CloseFriends, useCloseFriends } from '../social/CloseFriends';
-import { Avatar, SheetFrame } from '../social/ui';
+import { HiddenChoice, PeoplePicker } from '../social/Tagging';
+import { SheetFrame } from '../social/ui';
 import { useGesture } from './gesture';
 import { cssFilter, FILTERS, paintLook, PLAIN, type FilterId } from './look';
 import { readPhoto, shrink } from './pick';
@@ -19,7 +20,7 @@ import { dropDraft, keepDraft, openLayers, photoBlob, saveLayer, thumbOf, videoB
 import { MusicPicker } from './MusicPicker';
 import { useCoverFeed, useSound } from './music';
 import { placed, StageFrame, StickerView, useStage } from './Stage';
-import { COLORS, drawStroke, drawStrokes, edgeColors, FONTS, HEIGHT, inks, interactive, loadCardArt, paintLayer, renderOverlay, renderScene, stampOf, startFrame, TONES, WIDTH, type Base, type Layer, type LayerKind, type Pen, type PostStamp, type Stroke, type TextStyle } from './story';
+import { COLORS, drawStroke, drawStrokes, edgeColors, FONTS, HEIGHT, inks, interactive, loadCardArt, paintLayer, renderOverlay, renderScene, stampOf, startFrame, storyStampOf, TONES, WIDTH, type Base, type Layer, type LayerKind, type Pen, type PostStamp, type StoryStamp, type Stroke, type TextStyle } from './story';
 
 type Media = { kind: 'photo'; full: HTMLCanvasElement; small: HTMLCanvasElement } | { kind: 'video'; clip: VideoClip } | { kind: 'text' };
 type Mode = 'move' | 'text' | 'draw' | 'filter' | 'trim';
@@ -28,8 +29,8 @@ export const NEW_TEXT: TextStyle = { text: '', font: 'clasica', color: '#ffffff'
 const errorOf = (reason: unknown) => errorText(reason, 'No se pudo. Inténtalo de nuevo.');
 
 /** Con qué se abre el editor: lo que se tomó, un texto, una publicación o un borrador. */
-export type StoryStart = { kind: 'photo'; photo: HTMLCanvasElement } | { kind: 'video'; source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'> } | { kind: 'text' } | { kind: 'post'; post: SocialPost } | { kind: 'draft'; id: string; data: StoryDraft };
-interface Opened { media: Media; stamp: PostStamp | null; saved?: Omit<StoryDraft, 'media' | 'layers'> & { id: string; layers: Layer[] } }
+export type StoryStart = { kind: 'photo'; photo: HTMLCanvasElement } | { kind: 'video'; source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'> } | { kind: 'text' } | { kind: 'post'; post: SocialPost } | { kind: 'story'; story: SocialStory; person: SocialPerson } | { kind: 'draft'; id: string; data: StoryDraft };
+interface Opened { media: Media; stamp: PostStamp | null; shared?: StoryStamp; saved?: Omit<StoryDraft, 'media' | 'layers'> & { id: string; layers: Layer[] } }
 
 async function openStart(start: StoryStart): Promise<Opened> {
   const photo = (full: HTMLCanvasElement): Media => ({ kind: 'photo', full, small: shrink(full, full.width, full.height, 1_200) });
@@ -37,8 +38,9 @@ async function openStart(start: StoryStart): Promise<Opened> {
   if (start.kind === 'photo') return { media: photo(start.photo), stamp: null };
   if (start.kind === 'video') return { media: { kind: 'video', clip: await readClip(start.source) }, stamp: null };
   if (start.kind === 'post') return { media: { kind: 'text' }, stamp: await stampOf(start.post) };
+  if (start.kind === 'story') return { media: { kind: 'text' }, stamp: null, shared: await storyStampOf(start.story, start.person) };
   const { id, data: { media, layers, ...rest } } = start;
-  const [ready] = await Promise.all([openLayers(layers, async (post) => stampOf(await networkApi.post(post))), ...layers.map((layer) => layer.kind === 'card' ? loadCardArt(layer.card) : null)]);
+  const [ready] = await Promise.all([openLayers(layers, async (post) => stampOf(await networkApi.post(post)), async (story) => { const group = await networkApi.story(story); return storyStampOf(group.stories[0], group.person); }), ...layers.map((layer) => layer.kind === 'card' ? loadCardArt(layer.card) : null)]);
   const saved = { ...rest, id, layers: ready };
   if (media.kind === 'text') return { media, stamp: null, saved };
   const url = URL.createObjectURL(media.kind === 'photo' ? media.photo : media.file);
@@ -46,31 +48,34 @@ async function openStart(start: StoryStart): Promise<Opened> {
   return { media: { kind: 'video', clip: { ...media.clip, url, file: media.file } }, stamp: null, saved };
 }
 
-export function StoryStudio({ owner, start, friends, choices, music, onDone, onKept, onBack }: { /** De quién son los borradores. */ owner: string; start: StoryStart; friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; onDone(): void; /** Se guardó como borrador. */ onKept(): void; onBack(error?: string): void }) {
+export function StoryStudio({ owner, start, choices, music, onDone, onKept, onBack }: { /** De quién son los borradores. */ owner: string; start: StoryStart; choices: CardChoice[]; music?: PostMusic | null; onDone(): void; /** Se guardó como borrador. */ onKept(): void; onBack(error?: string): void }) {
   useCoverFeed();
   const [opened, setOpened] = useState<Opened | null>(null);
   const leave = useRef(onBack);
   leave.current = onBack;
   useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
   useEffect(() => { let live = true; void openStart(start).then((next) => { if (live) setOpened(next); }, (reason) => { if (live) leave.current(errorOf(reason)); }); return () => { live = false; }; }, [start]);
-  if (!opened) return <div className="studio is-opening"><IonSpinner /><p>{start.kind === 'video' ? 'Preparando video…' : start.kind === 'post' ? 'Preparando la publicación…' : 'Preparando…'}</p></div>;
-  return <Editor {...opened} owner={owner} friends={friends} choices={choices} initialMusic={opened.saved ? opened.saved.music : music ?? null} onBack={() => onBack()} onKept={onKept} onDone={onDone} />;
+  if (!opened) return <div className="studio is-opening"><IonSpinner /><p>{start.kind === 'video' ? 'Preparando video…' : start.kind === 'post' ? 'Preparando la publicación…' : start.kind === 'story' ? 'Preparando la historia…' : 'Preparando…'}</p></div>;
+  return <Editor {...opened} owner={owner} choices={choices} initialMusic={opened.saved ? opened.saved.music : music ?? null} onBack={() => onBack()} onKept={onKept} onDone={onDone} />;
 }
 
 const loadCover = (url: string) => readPhoto(url, 640);
 const musicLayer = ({ title = '', artist = '' }: PostMusic, look = 0): LayerKind => ({ kind: 'music', title, artist, look });
 
-function Editor({ owner, media, saved: kept, friends, choices, initialMusic, stamp, onBack, onKept, onDone }: Opened & { owner: string; onKept(): void; friends: SocialFriend[]; choices: CardChoice[]; initialMusic: PostMusic | null; onBack(): void; onDone(): void }) {
+function Editor({ owner, media, saved: kept, choices, initialMusic, stamp, shared, onBack, onKept, onDone }: Opened & { owner: string; onKept(): void; choices: CardChoice[]; initialMusic: PostMusic | null; onBack(): void; onDone(): void }) {
   const video = media.kind === 'video' ? media.clip : null;
   const natural = useMemo(() => media.kind === 'photo' ? { width: media.full.width, height: media.full.height } : video ?? { width: WIDTH, height: HEIGHT }, [media, video]);
-  const [mode, setMode] = useState<Mode>(media.kind === 'text' && !stamp && !kept ? 'text' : 'move');
+  const [mode, setMode] = useState<Mode>(media.kind === 'text' && !stamp && !shared && !kept ? 'text' : 'move');
   const [frame, setFrame] = useState<Placement>(() => kept ? kept.frame : media.kind === 'text' ? HOME : { ...startFrame(natural), scale: startFrame(natural).scale * (video?.zoom ?? 1) });
-  const [colors, setColors] = useState<[string, string]>(() => kept ? kept.colors : media.kind === 'photo' ? edgeColors(media.small) : stamp?.photo ? edgeColors(stamp.photo) : media.kind === 'text' ? TONES[0] : ['#23282c', '#101214']);
+  const [colors, setColors] = useState<[string, string]>(() => kept ? kept.colors : media.kind === 'photo' ? edgeColors(media.small) : stamp?.photo ? edgeColors(stamp.photo) : shared ? edgeColors(shared.photo) : media.kind === 'text' ? TONES[0] : ['#23282c', '#101214']);
   const [filter, setFilter] = useState<FilterId>(kept?.filter ?? 'normal');
-  const [layers, setLayers] = useState<Layer[]>(() => kept ? kept.layers : stamp ? [{ ...HOME, id: 1, kind: 'post', post: stamp, look: 0 }] : initialMusic ? [{ ...HOME, y: .78, id: 1, ...musicLayer(initialMusic) } as Layer] : []);
+  const [layers, setLayers] = useState<Layer[]>(() => kept ? kept.layers : shared ? [{ ...HOME, id: 1, kind: 'story', story: shared, look: 0, open: 'full' }] : stamp ? [{ ...HOME, id: 1, kind: 'post', post: stamp, look: 0 }] : initialMusic ? [{ ...HOME, y: .78, id: 1, ...musicLayer(initialMusic) } as Layer] : []);
   const [music, setMusic] = useState(initialMusic);
   const [picking, setPicking] = useState(false);
   const [strokes, setStrokes] = useState<Stroke[]>(kept?.strokes ?? []);
+  /** Menciones ocultas: no van en la imagen. */
+  const [secret, setSecret] = useState<SocialPerson[]>(kept?.people ?? []);
+  const carried = layers.find((layer): layer is Extract<Layer, { kind: 'story' }> => layer.kind === 'story');
   const [editing, setEditing] = useState<Layer | null>(null);
   const [tray, setTray] = useState(false);
   const [muted, setMuted] = useState(kept?.muted ?? initialMusic?.kind === 'track');
@@ -217,6 +222,7 @@ function Editor({ owner, media, saved: kept, friends, choices, initialMusic, sta
       const stickers: StorySticker[] = layers.flatMap((layer) => {
         const at = { x: layer.x, y: layer.y, scale: layer.scale, rotation: layer.rotation };
         if (interactive(layer)) return [{ ...layer.sticker, ...at }];
+        if (layer.kind === 'story') { const face = paintLayer(layer, .2); return face ? [{ type: 'story' as const, storyId: layer.story.id, open: layer.open, width: Math.round(face.width), height: Math.min(HEIGHT, Math.round(face.height)), ...at }] : []; }
         const painted = layer.kind === 'post' ? paintLayer(layer, .2) : null;
         return painted && layer.kind === 'post' ? [{ type: 'post' as const, postId: layer.post.id, width: Math.round(painted.width), height: Math.min(1_920, Math.round(painted.height)), ...at }] : [];
       });
@@ -231,7 +237,7 @@ function Editor({ owner, media, saved: kept, friends, choices, initialMusic, sta
       setBusy('Publicando…');
       const photo = await networkApi.uploadPhoto(renderScene({ base, frame, filter, colors, strokes, layers }));
       const words = layers.flatMap((layer) => layer.kind === 'text' ? [layer.style.text.trim()] : []).join(' ').slice(0, 200);
-      await networkApi.createStory({ photo, body: words, tone: 0, audience, media: extra });
+      await networkApi.createStory({ photo, body: words, tone: 0, audience, media: extra, people: secret.map(({ id }) => ({ id, hidden: true })) });
       if (kept) void dropDraft(kept.id).catch(() => undefined);
       workoutHaptics.done();
       onDone();
@@ -248,7 +254,7 @@ function Editor({ owner, media, saved: kept, friends, choices, initialMusic, sta
       const stored: SavedMedia = media.kind === 'photo' ? { kind: 'photo', photo: await photoBlob(media.full) } : media.kind === 'video'
         ? { kind: 'video', file: await videoBlob(media.clip), clip: { width: media.clip.width, height: media.clip.height, duration: media.clip.duration, flip: media.clip.flip, zoom: media.clip.zoom } } : { kind: 'text' };
       const text = layers.flatMap((layer) => layer.kind === 'text' ? [layer.style.text.trim()] : []).join(' ').slice(0, 80);
-      await keepDraft({ id: kept?.id ?? crypto.randomUUID(), owner, kind: 'story', thumb: thumbOf(cover), text, data: { media: stored, frame, colors, filter, layers: layers.map(saveLayer), strokes, music, muted, clip } });
+      await keepDraft({ id: kept?.id ?? crypto.randomUUID(), owner, kind: 'story', thumb: thumbOf(cover), text, data: { media: stored, frame, colors, filter, layers: layers.map(saveLayer), people: secret, strokes, music, muted, clip } });
       workoutHaptics.done();
       onKept();
     } catch (reason) { setError(errorOf(reason)); setBusy(''); }
@@ -287,6 +293,8 @@ function Editor({ owner, media, saved: kept, friends, choices, initialMusic, sta
         <button type="button" className="media-round" aria-label={video ? 'Guardar video' : 'Guardar imagen'} disabled={empty} onClick={() => void keep()}><IonIcon icon={downloadOutline} /></button>
         {video && <><button type="button" className="media-round" aria-label="Recortar video" onClick={() => setMode('trim')}><IonIcon icon={cutOutline} /></button><button type="button" className="media-round" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} aria-pressed={muted} onClick={() => { workoutHaptics.tap(); setMuted(!muted); }}><IonIcon icon={muted ? volumeMuteOutline : volumeHighOutline} /></button></>}
       </div></div>}
+    {tools && (carried || secret.length > 0) && <div className="studio-chips">{carried && <button type="button" onClick={() => { workoutHaptics.tap(); setLayers((current) => current.map((layer) => layer.kind === 'story' ? { ...layer, open: layer.open === 'full' ? 'author' : 'full' } : layer)); }}><IonIcon icon={carried.open === 'full' ? expandOutline : arrowForwardOutline} />{carried.open === 'full' ? 'Al tocarla: se ve completa' : t`Al tocarla: va a la historia de @${carried.story.username}`}</button>}
+      {secret.map((person) => <button type="button" key={person.id} aria-label={t`Quitar la mención oculta de ${person.name}`} onClick={() => setSecret((current) => current.filter(({ id }) => id !== person.id))}><IonIcon icon={eyeOffOutline} /><span translate="no">{`@${person.username}`}</span><IonIcon icon={closeOutline} /></button>)}</div>}
     {error && <p className="studio-note" role="alert">{error}</p>}
     {saved && !error && <p className="studio-note" role="status">{saved}</p>}
     {busy && <div className="studio-busy" role="status"><IonSpinner /><p>{busy}</p></div>}
@@ -298,7 +306,7 @@ function Editor({ owner, media, saved: kept, friends, choices, initialMusic, sta
     <IonModal isOpen={choosing} onDidDismiss={() => setChoosing(false)}>{choosing && <CloseFriends action="Guardar y publicar" onClose={() => setChoosing(false)} onSaved={(ids) => { setChoosing(false); void close.refresh(); if (ids.length) void publish('close'); }} />}</IonModal>
 
     <MusicPicker open={picking} seconds={seconds} value={music} onPick={choose} onClose={() => setPicking(false)} />
-    <StickerTray open={tray} friends={friends} choices={choices} onClose={() => setTray(false)} onAdd={async (layer) => { setTray(false); if (layer.kind === 'card') await loadCardArt(layer.card); add(layer); }} />
+    <StickerTray open={tray} taken={[...secret.map(({ id }) => id), ...layers.flatMap((layer) => interactive(layer) && layer.sticker.type === 'mention' ? [layer.sticker.userId] : [])]} onSecret={(person) => { setTray(false); setSecret((current) => [...current, person]); workoutHaptics.tap(); }} choices={choices} onClose={() => setTray(false)} onAdd={async (layer) => { setTray(false); if (layer.kind === 'card') await loadCardArt(layer.card); add(layer); }} />
     {leaving && <div className="studio-ask" role="alertdialog" aria-label="¿Descartar la historia?"><div><h2>¿Descartar la historia?</h2><p>Puedes guardarla como borrador y seguir después. Se conserva 7 días en este dispositivo.</p><button type="button" className="is-main" disabled={empty} onClick={() => void keepAsDraft()}>Guardar borrador</button><button type="button" className="is-danger" onClick={onBack}>{kept ? 'Salir sin guardar cambios' : 'Descartar'}</button><button type="button" onClick={() => setLeaving(false)}>Seguir editando</button></div></div>}
   </div>;
 }
@@ -319,7 +327,7 @@ export function PaintedLayer({ layer, unit, busy }: { layer: Layer; unit: number
   const target = useRef<HTMLSpanElement>(null);
   const density = useRef(1);
   if (!busy) density.current = Math.round(Math.min(3, Math.max(.4, layer.scale * unit * Math.min(3, window.devicePixelRatio || 1))) * 4) / 4 || .25;
-  const key = JSON.stringify('style' in layer ? layer.style : 'card' in layer ? [layer.card, layer.look] : layer.kind === 'music' ? [layer.title, layer.artist, layer.look] : layer.kind === 'post' ? [layer.post.id, layer.look] : 'look' in layer ? [layer.kind, layer.look, layer.at] : '');
+  const key = JSON.stringify('style' in layer ? layer.style : 'card' in layer ? [layer.card, layer.look] : layer.kind === 'music' ? [layer.title, layer.artist, layer.look] : layer.kind === 'post' ? [layer.post.id, layer.look] : layer.kind === 'story' ? [layer.story.id, layer.look] : 'look' in layer ? [layer.kind, layer.look, layer.at] : '');
   const latest = useRef(layer);
   latest.current = layer;
   const sharp = density.current;
@@ -432,20 +440,21 @@ export function Trim({ duration, thumbs, value, max = STORY_SECONDS, onChange, o
     <div style={{ left: `${value.start / duration * 100}%`, width: `${value.length / duration * 100}%` }}><button type="button" data-part="start" aria-label="Inicio" onKeyDown={step('start')} /><button type="button" data-part="end" aria-label="Final" onKeyDown={step('end')} /></div></div></div>;
 }
 
-function StickerTray({ open, friends, choices, onAdd, onClose }: { open: boolean; friends: SocialFriend[]; choices: CardChoice[]; onAdd(layer: LayerKind): Promise<void>; onClose(): void }) {
+function StickerTray({ open, taken, onSecret, choices, onAdd, onClose }: { open: boolean; /** Ya mencionadas. */ taken: string[]; onSecret(person: SocialPerson): void; choices: CardChoice[]; onAdd(layer: LayerKind): Promise<void>; onClose(): void }) {
   const [step, setStep] = useState<'all' | 'mention' | 'poll' | 'question' | 'card'>('all');
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '']);
-  const close = () => { setStep('all'); setQuestion(''); setOptions(['', '']); onClose(); };
+  const [hidden, setHidden] = useState(false);
+  const close = () => { setStep('all'); setQuestion(''); setOptions(['', '']); setHidden(false); onClose(); };
   const put = (layer: LayerKind) => { void onAdd(layer); close(); };
-  const sticker = (next: Exclude<StorySticker, { type: 'post' }>): LayerKind => ({ kind: next.type, sticker: next });
+  const sticker = (next: Exclude<StorySticker, { type: 'post' | 'story' }>): LayerKind => ({ kind: next.type, sticker: next });
   const filled = options.map((option) => option.trim()).filter(Boolean);
   const titles = { all: 'Stickers', mention: 'Mencionar', poll: 'Encuesta', question: 'Pregunta', card: 'Tus logros' };
   return <IonModal className="sticker-modal" isOpen={open} onDidDismiss={close} initialBreakpoint={.62} breakpoints={[0, .62, .94]}>{open && <SheetFrame title={titles[step]} onClose={close}>
     {step === 'all' && <div className="sticker-grid">
-      <button type="button" onClick={() => setStep('mention')} disabled={!friends.length}><IonIcon icon={at} />Mención</button><button type="button" onClick={() => setStep('poll')}><IonIcon icon={barChartOutline} />Encuesta</button><button type="button" onClick={() => setStep('question')}><IonIcon icon={helpCircleOutline} />Pregunta</button>
+      <button type="button" onClick={() => setStep('mention')}><IonIcon icon={at} />Mención</button><button type="button" onClick={() => setStep('poll')}><IonIcon icon={barChartOutline} />Encuesta</button><button type="button" onClick={() => setStep('question')}><IonIcon icon={helpCircleOutline} />Pregunta</button>
       <button type="button" onClick={() => put({ kind: 'time', look: 0, at: Date.now() })}><IonIcon icon={timeOutline} />Hora</button><button type="button" onClick={() => put({ kind: 'date', look: 0, at: Date.now() })}><IonIcon icon={calendarOutline} />Fecha</button><button type="button" disabled={!choices.length} onClick={() => setStep('card')}><IonIcon icon={ribbonOutline} />Logro</button></div>}
-    {step === 'mention' && <div className="settings-group">{friends.map((person) => <button type="button" className="settings-row social-row" key={person.id} onClick={() => put(sticker({ type: 'mention', userId: person.id, username: person.username, ...HOME }))}><Avatar person={person} /><span><strong translate="no">{person.name}</strong><small translate="no">{`@${person.username}`}</small></span></button>)}</div>}
+    {step === 'mention' && <><HiddenChoice hidden={hidden} onChange={setHidden} /><PeoplePicker skip={taken} onPick={(person) => { if (hidden) { onSecret(person); close(); } else put(sticker({ type: 'mention', userId: person.id, username: person.username, ...HOME })); }} /></>}
     {step === 'poll' && <form onSubmit={(event) => { event.preventDefault(); if (filled.length > 1) put(sticker({ type: 'poll', question: question.trim(), options: filled, ...HOME })); }}><label className="field"><span>Pregunta</span><input value={question} maxLength={80} placeholder="¿Pierna o espalda?" autoFocus onChange={(event) => setQuestion(event.target.value)} /></label>
       {options.map((option, index) => <label className="field" key={index}><span>{t`Opción ${index + 1}`}</span><input value={option} maxLength={28} onChange={(event) => setOptions(options.map((item, place) => place === index ? event.target.value : item))} /></label>)}
       {options.length < 4 && <button type="button" className="text-button" onClick={() => setOptions([...options, ''])}>Agregar opción</button>}<button type="submit" className="pill-button is-primary is-wide" disabled={filled.length < 2}>Agregar</button></form>}

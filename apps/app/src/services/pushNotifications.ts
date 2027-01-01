@@ -7,6 +7,23 @@ let configuredForUser: string | null = null;
 let deviceToken: string | null = null;
 let callToken: string | null = null;
 
+/** El teléfono que pregunta, para que la respuesta de VITACOACH lo alcance aunque la app se cierre. */
+export const pushToken = (): string | undefined => deviceToken ?? undefined;
+let coach: boolean | undefined;
+let registeredAt = 0;
+function register(token: string): Promise<unknown> {
+  registeredAt = Date.now();
+  return registerPushDevice({ token, platform: 'ios', environment: apnsEnvironment(), coach });
+}
+/** Si la persona acepta que VITACOACH le escriba cuando lleva días sin platicar. */
+export function setCoachFollowUp(on: boolean): void {
+  if (coach === on) return;
+  coach = on;
+  if (deviceToken) void register(deviceToken).catch(() => { coach = undefined; });
+}
+// El servidor sabe así cuándo se usó la app por última vez.
+if (typeof window !== 'undefined') window.addEventListener('vitamate:native-resume', () => { if (deviceToken && Date.now() - registeredAt > 6 * 3_600_000) void register(deviceToken).catch(() => undefined); });
+
 /** El iPhone entrega otro token sólo para llamadas; no necesita permiso de notificaciones. */
 export function registerCallPhone(token: string): void {
   if (callToken === token) return;
@@ -39,7 +56,7 @@ export async function enableRemoteNotifications(userId: string): Promise<'regist
   }
   await PushNotifications.addListener('registration', ({ value }) => {
     deviceToken = value;
-    void registerPushDevice({ token: value, platform: 'ios', environment: apnsEnvironment() });
+    void register(value).catch(() => undefined);
   });
   await PushNotifications.addListener('registrationError', ({ error }) => {
     configuredForUser = null;

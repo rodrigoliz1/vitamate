@@ -1,7 +1,7 @@
 import { errorText } from '../services/errorText';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
-import { addOutline, chevronBack, chevronForward, chevronUp, closeOutline, downloadOutline, ellipsisHorizontal, eyeOutline, heart, heartOutline, send, volumeHigh, volumeMute } from 'ionicons/icons';
+import { addCircleOutline, addOutline, chevronBack, chevronForward, chevronUp, closeOutline, downloadOutline, ellipsisHorizontal, eyeOffOutline, eyeOutline, personCircleOutline, heart, heartOutline, send, volumeHigh, volumeMute } from 'ionicons/icons';
 import { t, type KeptStory, type SocialPerson, type SocialStory, type StoryGroup, type StoryResult, type StorySticker } from '@vitamate/domain';
 import { reducedMotion } from '../components/Celebration';
 import { cssFilter, type FilterId } from '../media/look';
@@ -20,6 +20,7 @@ import { GuideArt, guideText } from './Guide';
 import { PinStory } from './Highlights';
 import { MusicName, MusicSheet, trackOf } from './Music';
 import { ago, AudienceMark, ReportSheet } from './PostCard';
+import { StoryPeople, TaggedList } from './Tagging';
 import { Avatar, burst, centerOf, useSubmit, Verified } from './ui';
 
 export function StoryRail({ me, groups, live, onOpen, onCreate }: { me: SocialPerson; live?: ReactNode; groups: StoryGroup[]; onOpen(index: number): void; onCreate(): void }) {
@@ -64,6 +65,27 @@ function StoryMediaView({ story, paused, muted, onReady, onWaiting, onBlocked }:
     {media.overlay && <img className="is-full" src={stableUrl(media.overlay)} alt="" draggable={false} />}</>;
 }
 
+/** La original de una historia compartida, completa encima de la que se está viendo. */
+function SharedStory({ id, size, muted, onAuthor, onClose, onGone }: { id: string; size: { width: number; height: number }; muted: boolean; onAuthor(): void; onClose(): void; onGone(text: string): void }) {
+  const [group, setGroup] = useState<StoryGroup | null>(null);
+  const [ready, setReady] = useState(false);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    let live = true;
+    networkApi.story(id).then((next) => { if (live) setGroup(next); }, (reason: unknown) => { if (live) gone.current(errorText(reason)); });
+    return () => { live = false; };
+  }, [id]);
+  const story = group?.stories[0];
+  const quietly = useCallback(() => undefined, []);
+  return <div className="story-shared" role="dialog" aria-label="Historia completa" onClick={onClose} onPointerDown={(event) => event.stopPropagation()}>
+    <StageFrame size={size} background={story?.media?.colors} className={`story-stage tone-${story?.tone ?? 6}${story?.photo ? ' has-photo' : ''}`}>
+      <div className="story-touch">{story && <StoryMediaView story={story} paused={false} muted={muted || Boolean(story.media?.muted)} onReady={() => setReady(true)} onWaiting={quietly} onBlocked={quietly} />}{story && !story.media && story.body && <p translate="no">{story.body}</p>}
+        {story && stickersOf(story).map((sticker, index) => <div key={index} className="stage-layer is-still" style={placed(sticker)}><StickerView sticker={sticker} /></div>)}{(!story || (story.photo && !ready)) && <IonSpinner />}</div>
+      <header><div>{group && <button type="button" className="story-who" onClick={(event) => { event.stopPropagation(); onAuthor(); }}><Avatar person={group.person} size={34} /><strong translate="no">{group.person.name}<Verified person={group.person} /></strong></button>}{story && <small>{ago(story.createdAt)}</small>}<button type="button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div></header>
+    </StageFrame></div>;
+}
+
 /** La historia de al lado, ya a la vista mientras se desliza hacia ella. */
 function StoryPeek({ group, index, size, side }: { group: StoryGroup; index: number; size: { width: number; height: number }; side: 1 | -1 }) {
   const story = group.stories[index] ?? group.stories[0];
@@ -104,6 +126,11 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
   const [naming, setNaming] = useState(false);
   const [pinning, setPinning] = useState(false);
   const [late, setLate] = useState(false);
+  /** Lo que cambió desde que se abrió, como una mención nueva. */
+  const [changed, setChanged] = useState<Record<string, Partial<SocialStory>>>({});
+  const [mentioning, setMentioning] = useState(false);
+  const [listing, setListing] = useState(false);
+  const [shared, setShared] = useState<string | null>(null);
   const grab = useRef<Grab | null>(null);
   const track = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -126,9 +153,10 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
   useLayoutEffect(() => slide.set(0), [place.group, slide]);
   const { busy, submit } = useSubmit();
   const group = groups[place.group];
-  const story = group?.stories[place.story];
+  const base = group?.stories[place.story];
+  const story = useMemo(() => base && changed[base.id] ? { ...base, ...changed[base.id] } : base, [base, changed]);
   const mine = group?.person.id === myId;
-  const paused = held || typing || deleting || insights || pulling || saving || reporting || menu || naming || pinning || busy;
+  const paused = held || typing || deleting || insights || pulling || saving || reporting || menu || naming || pinning || mentioning || listing || shared !== null || busy;
   const music = story?.media?.music;
   const song = trackOf(music);
   const blank = Boolean(story?.photo && loaded !== story.id) || waiting;
@@ -254,6 +282,25 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
     void networkApi.answerStory(story.id, group.person.id, { sticker, ...choice }).then((next) => setResults((all) => ({ ...all, [story.id]: next })), (reason: Error) => setNote(errorText(reason)));
   };
   const person = (id: string) => { onClose(); window.setTimeout(() => router.push(`/social/persona/${id}`), 260); };
+  const goTo = (path: string) => { onClose(); window.setTimeout(() => router.push(path), 260); };
+  /** En las orillas se avanza o regresa, como en el resto de la historia. Con el teclado, x es 0 y abre. */
+  const inside = (x: number, action: () => void) => {
+    const box = surface.current?.querySelector('.story-stage')?.getBoundingClientRect();
+    const at = box && x ? (x - box.left) / box.width : .5;
+    if (at < .25 || at > .75) return move(at < .25 ? -1 : 1);
+    return action();
+  };
+  const people = story.people ?? [];
+  const drawn = (story.media?.stickers ?? []).some((sticker) => sticker.type === 'mention' && sticker.userId === myId && !sticker.gone);
+  const named = !mine && (drawn || people.some(({ id }) => id === myId));
+  const live = !kept && !highlight;
+  const unmention = () => void submit(async () => {
+    try {
+      await networkApi.unmentionStory(story.id);
+      setChanged((known) => ({ ...known, [story.id]: { named: false, repostable: false, people: people.filter(({ id }) => id !== myId), media: story.media && { ...story.media, stickers: story.media.stickers?.map((sticker) => sticker.type === 'mention' && sticker.userId === myId ? { ...sticker, gone: true, username: '' } : sticker) } } }));
+      setNote('Quitamos tu mención.');
+    } catch (reason) { setNote(errorText(reason)); }
+  });
   const ms = (story.media?.video ? (story.media.duration ?? 15) * 1_000 : song ? song.seconds * 1_000 : STORY_MS * (reducedMotion() ? 2 : 1));
   const sound = Boolean(song || (story.media?.video && !story.media.muted));
   return <div className={`story-viewer${held ? ' is-held' : ''}`} ref={surface}>
@@ -266,12 +313,8 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
           <StoryMediaView story={story} paused={paused} muted={muted || Boolean(story.media?.muted)} onReady={() => setLoaded(story.id)} onWaiting={setWaiting} onBlocked={() => setMuted(true)} />
           {story.media?.guide && <GuideArt guide={story.media.guide} story />}
           {!story.media && story.body && <p translate="no">{story.body}</p>}
-          {stickersOf(story).map((sticker, index) => <div key={index} className="stage-layer" style={placed(sticker)}><StickerView sticker={sticker} author={mine} result={known[index] ?? (mine ? NO_VOTES : undefined)} onAnswer={highlight || (mine && sticker.type !== 'poll') ? undefined : (choice) => answer(index, choice)} onMention={sticker.type === 'mention' ? () => person(sticker.userId) : undefined} onPost={sticker.type === 'post' ? (x) => {
-            // En las orillas se avanza o regresa, como en el resto de la historia. Con el teclado, x es 0 y abre.
-            const box = surface.current?.querySelector('.story-stage')?.getBoundingClientRect();
-            const place = box && x ? (x - box.left) / box.width : .5;
-            if (place < .25 || place > .75) return move(place < .25 ? -1 : 1);
-            onClose(); window.setTimeout(() => router.push(`/social/publicacion/${sticker.postId}`), 260); } : undefined} onTyping={setTyping} /></div>)}
+          {stickersOf(story).map((sticker, index) => <div key={index} className="stage-layer" style={placed(sticker)}><StickerView sticker={sticker} author={mine} result={known[index] ?? (mine ? NO_VOTES : undefined)} onAnswer={highlight || (mine && sticker.type !== 'poll') ? undefined : (choice) => answer(index, choice)} onMention={sticker.type === 'mention' ? () => person(sticker.userId) : undefined} onPost={sticker.type === 'post' ? (x) => inside(x, () => goTo(`/social/publicacion/${sticker.postId}`)) : undefined}
+            onStory={sticker.type === 'story' ? (x) => inside(x, () => sticker.open === 'author' ? goTo(`/social?historia=${sticker.storyId}`) : setShared(sticker.storyId)) : undefined} onTyping={setTyping} /></div>)}
           {loading && <IonSpinner />}
         </div>
         <header><div className={`story-bars${paused || loading ? ' is-paused' : ''}`}>{group.stories.map((item, index) => <span key={item.id}><i className={index < place.story ? 'is-done' : index === place.story ? 'is-running' : ''} style={{ animationDuration: `${index === place.story ? ms : STORY_MS}ms` }} onAnimationEnd={() => move(1)} /></span>)}</div>
@@ -279,9 +322,12 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
             {sound && <button type="button" aria-label={muted ? 'Activar sonido' : 'Quitar sonido'} onClick={() => { quiet = !muted; setMuted(!muted); }}><IonIcon icon={muted ? volumeMute : volumeHigh} /></button>}
             <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)}><IonIcon icon={ellipsisHorizontal} /></button>
             <button type="button" aria-label="Cerrar" onClick={onClose}><IonIcon icon={closeOutline} /></button></div>
-          {music && <MusicName music={music} playing={sounding === 'playing'} className="story-music" onClick={() => setNaming(true)} />}</header>
+          {music && <MusicName music={music} playing={sounding === 'playing'} className="story-music" onClick={() => setNaming(true)} />}
+          {people.length > 0 && <button type="button" className="story-with" onClick={() => mine && live ? setMentioning(true) : setListing(true)}><IonIcon icon={people.every(({ hidden }) => hidden) ? eyeOffOutline : personCircleOutline} /><span translate="no">{people.map(({ username }) => `@${username}`).join(', ')}</span></button>}</header>
       </StageFrame></div></div>
       <button type="button" className="story-arrow is-back" aria-label="Historia anterior" onClick={() => move(-1)}><IonIcon icon={chevronBack} /></button><button type="button" className="story-arrow" aria-label="Historia siguiente" onClick={() => move(1)}><IonIcon icon={chevronForward} /></button></div>
+    {shared && <SharedStory id={shared} size={size} muted={muted} onClose={() => setShared(null)} onGone={(text) => { setShared(null); setNote(text); }} onAuthor={() => goTo(`/social?historia=${shared}`)} />}
+    {live && story.repostable && !typing && <button type="button" className="story-repost" onClick={() => goTo(`/social?compartir=${story.id}`)}><IonIcon icon={addCircleOutline} />Agregar a tu historia</button>}
     {note && <p className="story-note" role="status">{note}</p>}
     <footer ref={foot}>{mine ? <div className="story-mine"><button type="button" className="story-views" onClick={() => show(true)}><IonIcon icon={eyeOutline} />{story.views === 1 ? '1 persona la vio' : t`${story.views ?? 0} personas la vieron`}<IonIcon icon={chevronUp} /></button>{!story.media?.guide && <button type="button" className="media-round" aria-label="Guardar en Fotos" disabled={saving} onClick={() => void save()}>{saving ? <IonSpinner /> : <IonIcon icon={downloadOutline} />}</button>}</div>
       : group.person.official || highlight ? <div className="story-only-like"><button type="button" className={isLiked ? 'is-liked' : ''} aria-label="Me gusta" aria-pressed={isLiked} onClick={like}><IonIcon icon={isLiked ? heart : heartOutline} /></button></div>
@@ -289,10 +335,15 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
     {mine && <StoryInsights stories={group.stories} index={place.story} open={insights} panel={panel} active={insights || pulling} saving={saving} onIndex={(next) => { setNote(''); setPlace({ ...place, story: next }); }} onClose={() => show(false)} onDrag={(by) => rise.set(Math.max(0, Math.min(1, 1 - by / height())))} onRelease={(speed) => show(rise.get() - speed / height() * .2 > .72, -speed / height())} onSave={() => void save()} onDelete={() => setDeleting(true)} onLeave={onClose} />}
     <IonActionSheet isOpen={deleting} header="¿Eliminar esta historia para siempre?" subHeader="Tampoco quedará en tu archivo." onDidDismiss={() => setDeleting(false)} buttons={[{ text: 'Eliminar para siempre', role: 'destructive', handler: remove }, { text: 'Cancelar', role: 'cancel' }]} />
     <IonActionSheet isOpen={menu} onDidDismiss={() => setMenu(false)} buttons={[
+      ...(mine && live ? [{ text: people.length ? 'Cambiar menciones' : 'Mencionar a alguien', handler: () => { window.setTimeout(() => setMentioning(true), 250); } }] : []),
+      ...(live && story.repostable ? [{ text: 'Agregar a tu historia', handler: () => goTo(`/social?compartir=${story.id}`) }] : []),
+      ...(named && live ? [{ text: 'Quitar mi mención', handler: unmention }] : []),
       ...(mine ? [...(story.media?.guide ? [] : [{ text: 'Guardar en Fotos', handler: () => { void save(); } }]), { text: 'Ver quién la vio', handler: () => { show(true); } }, ...(highlight ? [{ text: 'Editar destacada', handler: highlight.onEdit }] : [{ text: 'Destacar en mi perfil', handler: () => { window.setTimeout(() => setPinning(true), 250); } }]), ...(!kept ? [{ text: 'Archivar ahora', handler: () => archive(true) }] : (story as Partial<KeptStory>).restorable ? [{ text: 'Volver a mostrarla', handler: () => archive(false) }] : []), { text: 'Eliminar para siempre', role: 'destructive', handler: () => { window.setTimeout(() => setDeleting(true), 250); } }]
         : [{ text: 'Reportar historia', role: 'destructive', handler: () => { window.setTimeout(() => setReporting(true), 250); } }]),
       { text: 'Cancelar', role: 'cancel' }]} />
     <IonModal isOpen={pinning} onDidDismiss={() => setPinning(false)}>{pinning && <PinStory story={story} me={group.person} onClose={() => setPinning(false)} onDone={(text) => { setPinning(false); setNote(text); }} />}</IonModal>
+    <IonModal isOpen={mentioning} onDidDismiss={() => setMentioning(false)}>{mentioning && <StoryPeople story={story} onClose={() => setMentioning(false)} onSaved={(next) => { setMentioning(false); setChanged((known) => ({ ...known, [story.id]: { people: next.people ?? [] } })); setNote('Listo. Ya les avisamos.'); onChanged(); }} />}</IonModal>
+    <TaggedList title="En esta historia" open={listing} people={people} onClose={() => setListing(false)} onLeave={onClose} />
     <MusicSheet music={naming && music ? music : null} onClose={() => setNaming(false)} onLeave={onClose} />
     <ReportSheet open={reporting} type="story" id={story.id} onClose={() => setReporting(false)} onDone={() => { setReporting(false); onChanged(); onClose(); }} />
   </div>;

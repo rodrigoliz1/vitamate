@@ -9,6 +9,7 @@ import { useRemote } from './data';
 import { Feed } from './Feed';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { errorText } from './Sheets';
+import { useMentionable } from './Tagging';
 import { Avatar } from './ui';
 
 /** Lleva de `@nombre` al perfil de esa persona. */
@@ -52,8 +53,10 @@ export function SavedPage({ social }: { social: SocialState }) {
 /** Sugiere a quién mencionar mientras se escribe `@`. */
 export function MentionHints({ text, people, onPick }: { text: string; people: SocialPerson[]; onPick(text: string): void }) {
   const typed = /(?:^|\s)@([a-z0-9_]{0,20})$/i.exec(text)?.[1].toLowerCase();
+  const { people: asked } = useMentionable(typed);
   if (typed === undefined) return null;
-  const found = people.filter(({ name, username }) => username.startsWith(typed) || name.toLocaleLowerCase().startsWith(typed)).slice(0, 6);
+  // Lo que ya está en el teléfono sale al instante; después se suma quien se encuentre en VITAMATE.
+  const found = [...new Map([...people, ...asked ?? []].map((person) => [person.id, person])).values()].filter(({ name, username }) => username.startsWith(typed) || name.toLocaleLowerCase().split(' ').some((word) => word.startsWith(typed))).slice(0, 12);
   if (!found.length) return null;
   return <div className="mention-hints" role="listbox" aria-label="Mencionar">{found.map((person) => <button type="button" role="option" aria-selected={false} key={person.id} onPointerDown={(event) => event.preventDefault()} onClick={() => onPick(`${text.slice(0, text.length - typed.length)}${person.username} `)}><Avatar person={person} size={28} /><span translate="no">{person.username}</span></button>)}</div>;
 }

@@ -8,7 +8,7 @@ import { Celebration, type CelebrationItem } from '../components/Celebration';
 import { Flame } from '../components/Medal';
 import { useBack } from '../services/useBack';
 import { CountUp } from '../social/ui';
-import { feedback } from '../vitalearn/feedback';
+import { feedback, tuneFeedback } from '../vitalearn/feedback';
 import { awardItem } from './Awards';
 import { canListen, canSay, hush, lessonVoices, listen, release, say, warm } from './audio';
 import { langName, markPlaced, nameOf, type LingoProps } from './Home';
@@ -239,7 +239,8 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
   const [paid, setPaid] = useState(false);
   const fresh = () => ({ correct: 0, mistakes: 0, run: 0, best: 0, level: 0, inLevel: 0, missed: 0, half: false, cheered: 0, strong: new Set<string>(), weak: new Set<string>(), from: Date.now(), before: state.progress });
   const tally = useRef(fresh());
-  const prime = (list: LingoExercise[]) => { const { texts, slow } = lessonVoices(course, list); warm(courseLangs(course).to, texts, slow, true); };
+  const holder = useRef({}).current;
+  const prime = (list: LingoExercise[]) => { const { texts, slow } = lessonVoices(course, list); warm(courseLangs(course).to, texts, slow, holder); };
   useEffect(() => {
     const list = build();
     setQueue(list.map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(false); setCheer(null); setScene('result');
@@ -269,11 +270,12 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
     setPaid(false); setAttempt((now) => now + 1);
   };
   // El audio queda abierto sólo mientras la lección está en pantalla.
-  useIonViewWillEnter(() => { if (queue && !result) prime(queue.slice(step).map((item) => item.exercise)); });
-  useIonViewWillLeave(() => { leaving.current(); hush(); release(); });
-  useEffect(() => release, []);
+  const left = useRef(false);
+  const [entered, setEntered] = useState(0);
+  useIonViewWillEnter(() => { if (queue && !result) prime(queue.slice(step).map((item) => item.exercise)); if (left.current) { left.current = false; setEntered((now) => now + 1); } });
+  useIonViewWillLeave(() => { left.current = true; leaving.current(); release(holder); });
+  useEffect(() => { void tuneFeedback(); return () => release(holder); }, []);
   const exercise = current?.exercise;
-  useEffect(() => { if (paid && !cheer && exercise && (exercise.type === 'listen' || exercise.type === 'dictation' || exercise.type === 'meaning') && exercise.say) say(exercise.say, courseLangs(course).to); }, [current?.key, paid, Boolean(cheer)]);
   // El ánimo de Pico se quita solo; tocarlo también sigue.
   useEffect(() => { if (!cheer) return undefined; feedback('cheer', state.profile.sound, cheer.run); const timer = window.setTimeout(() => setCheer(null), 1_600); return () => window.clearTimeout(timer); }, [cheer]);
   // El fallo que se está mirando ya se ve descontado; se guarda al continuar.
@@ -371,6 +373,13 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
   const known = state.progress.courses.get(course)?.words;
   const unseen = lesson && exercise && exercise.type !== 'match' && current!.key < 100 && !known?.has(exercise.item) && !tally.current.strong.has(exercise.item);
   const blocked = costs && state.progress.hearts <= 0 && !verdict && !result;
+  // Todo ejercicio con bocina suena en cuanto aparece. Las imágenes y los huecos no: dirían la respuesta.
+  const spoken = exercise && exercise.type !== 'match' && exercise.type !== 'picture' && exercise.type !== 'blank' ? exercise.say : undefined;
+  const audible = paid && !cheer && !blocked && !result;
+  useEffect(() => { if (audible && spoken) say(spoken, courseLangs(course).to); }, [current?.key, audible, entered]);
+  // La frase completa se oye cuando el hueco ya se llenó.
+  const filled = verdict !== null && exercise?.type === 'blank' ? exercise.say : '';
+  useEffect(() => { if (!filled) return undefined; const timer = window.setTimeout(() => say(filled, courseLangs(course).to), 450); return () => window.clearTimeout(timer); }, [filled, current?.key]);
   const empty = queue?.length === 0 || (kind === 'leccion' && (!unitFound || Number(node) >= LINGO_NODES.length));
   const wait = state.progress.nextHeartAt ? Math.max(1, Math.round((state.progress.nextHeartAt - Date.now()) / 60_000)) : 0;
   const refill = () => lingoActions.record({ course, kind: 'buy', item: 'hearts', done: false, correct: 0, mistakes: 0, strong: [], weak: [], seconds: 0 });

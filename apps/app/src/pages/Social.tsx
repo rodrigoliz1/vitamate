@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
 import { cameraOutline, chatbubbleEllipsesOutline, imagesOutline, notificationsOutline, peopleCircleOutline, playCircleOutline, radioOutline, searchOutline, storefrontOutline } from 'ionicons/icons';
 import { useLocation } from 'react-router-dom';
-import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic, type SocialPost } from '@vitamate/domain';
+import { STORY_MUSIC_SECONDS, POST_MUSIC_SECONDS, t, type PostMusic, type SocialPost, type StoryGroup } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { networkApi } from '../services/network';
 import { noticeStatus } from '../services/inbox';
@@ -49,6 +49,8 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
   const [watching, setWatching] = useState<number | null>(null);
   const [music, setMusic] = useState<PostMusic | null>(null);
   const [telling, setTelling] = useState<SocialPost | null>(null);
+  const [sharing, setSharing] = useState<StoryGroup | null>(null);
+  const [lone, setLone] = useState<StoryGroup | null>(null);
   const [target, setTarget] = useState<string>();
   const [say, toast] = useToast();
   const me = overview?.me ?? null;
@@ -90,7 +92,9 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     // La lista guardada puede ser anterior al aviso: antes de decir que no existe, se pide de nuevo.
     if (found < 0 && looked.current !== wanted) { void reloadStories().finally(() => { looked.current = wanted; setLookedFor(wanted); }); return; }
     router.push('/social', 'none', 'replace');
-    if (found >= 0) { setTarget(wanted); setWatching(found); } else say('Esa historia ya no está disponible.');
+    if (found >= 0) { setTarget(wanted); setWatching(found); return; }
+    // Puede ser de alguien que no sigues, como la original de una compartida.
+    void networkApi.story(wanted).then(setLone, (reason: Error) => say(errorText(reason)));
   }, [visible, wanted, found, stories.data, router, say, reloadStories, lookedFor]);
   // «Usar esta pista» abre el editor con ella puesta.
   useEffect(() => {
@@ -119,6 +123,13 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     if (!visible || !id) return;
     router.push('/social', 'none', 'replace');
     void networkApi.post(id).then((post) => { setTelling(post); setCreating('story'); }, (reason: Error) => say(errorText(reason)));
+  }, [visible, location.pathname, location.search, router, say]);
+  // Compartir en la tuya una historia donde te mencionan.
+  useEffect(() => {
+    const id = location.pathname === '/social' ? new URLSearchParams(location.search).get('compartir') : null;
+    if (!visible || !id) return;
+    router.push('/social', 'none', 'replace');
+    void networkApi.story(id).then((group) => { setSharing(group); setCreating('story'); }, (reason: Error) => say(errorText(reason)));
   }, [visible, location.pathname, location.search, router, say]);
   useEffect(() => {
     if (!visible) return undefined;
@@ -175,9 +186,10 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
 
   {me && <>
     <Sheet open={composing} onClose={() => { setComposing(false); setMusic(null); setDraft(''); setStart(null); }}><PostComposer reel={start?.reel} start={start} initialBody={draft} initialMusic={music} me={me} friends={overview?.friends ?? []} isOpen={own.data?.isOpen} choices={choices} onClose={() => setComposing(false)} onKept={() => { setComposing(false); say('Guardamos tu borrador por 7 días.'); }} onPosted={(post) => { feed.update((posts) => [post, ...posts]); setComposing(false); workoutHaptics.done(); say(post.video && start?.reel ? 'Tu reel ya se ve.' : 'Publicado.'); }} /></Sheet>
-    <IonModal className="full-modal" isOpen={creating !== null} enterAnimation={edge.enter} leaveAnimation={edge.leave} onDidDismiss={() => { setCreating(null); setTelling(null); setGiven(undefined); if (!composing) setMusic(null); }}>{creating && <CreateStudio owner={me.id} mode={creating} music={music} given={given} post={telling} friends={overview?.friends ?? []} choices={choices} onClose={() => setCreating(null)}
+    <IonModal className="full-modal" isOpen={creating !== null} enterAnimation={edge.enter} leaveAnimation={edge.leave} onDidDismiss={() => { setCreating(null); setTelling(null); setSharing(null); setGiven(undefined); if (!composing) setMusic(null); }}>{creating && <CreateStudio owner={me.id} mode={creating} music={music} given={given} post={telling} shared={sharing} choices={choices} onClose={() => setCreating(null)}
       onStory={() => { setCreating(null); void reloadStories(); say('Tu historia ya se ve.'); }} onKept={() => { setCreating(null); say('Guardamos tu borrador por 7 días.'); }} onCompose={(next) => after(() => { setStart(next); setComposing(true); })} onLive={() => after(() => void openStudio(say))} onMoment={() => after(() => router.push('/social/momentos'))} />}</IonModal>
     <IonModal className="full-modal" isOpen={watching !== null && Boolean(groups[watching])} onDidDismiss={() => { setWatching(null); setTarget(undefined); void reloadStories(); }}>{watching !== null && groups[watching] && <StoryViewer groups={groups} start={watching} storyId={target} myId={me.id} onClose={() => setWatching(null)} onChanged={() => void reloadStories()} />}</IonModal>
+    <IonModal className="full-modal" isOpen={Boolean(lone)} onDidDismiss={() => setLone(null)}>{lone && <StoryViewer groups={[lone]} start={0} myId={me.id} onClose={() => setLone(null)} onChanged={() => void reloadStories()} />}</IonModal>
     <IonModal isOpen={visible && Boolean(social.invite)} onDidDismiss={social.dismissInvite}>{social.invite && <InviteSheet invite={social.invite} onClose={social.dismissInvite} onCancel={async () => {
       const person = overview?.outgoing.find(({ username }) => username === social.invite?.username);
       if (person) await social.run(() => socialApi.removeFriend(person.id));

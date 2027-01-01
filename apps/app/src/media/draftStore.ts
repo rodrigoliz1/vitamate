@@ -1,8 +1,8 @@
-import type { Placement, PostMusic, ShopCard, SocialAudience, SocialCard } from '@vitamate/domain';
+import type { PhotoTag, SocialPerson, Placement, PostMusic, ShopCard, SocialAudience, SocialCard } from '@vitamate/domain';
 import { plainFetch, type VideoClip } from '../services/video';
 import type { View } from './geometry';
 import type { FilterId, Look } from './look';
-import type { Layer, LayerKind, Stroke } from './story';
+import type { Layer, LayerKind, StoryStamp, Stroke } from './story';
 
 /** Los borradores viven sólo en este dispositivo, separados por cuenta, y se borran solos a los siete días. */
 export const DRAFT_DAYS = 7;
@@ -11,11 +11,11 @@ const MAX_VIDEO = 150_000_000;
 const LIMIT = 30;
 
 /** Una publicación puesta en la historia se guarda por su identificador: al abrir se vuelve a pedir. */
-export type SavedLayer = Exclude<Layer, { kind: 'post' }> | (Placement & { id: number; kind: 'post'; postId: string; look: number });
+export type SavedLayer = Exclude<Layer, { kind: 'post' | 'story' }> | (Placement & { id: number; kind: 'story'; storyId: string; look: number; open: 'full' | 'author' }) | (Placement & { id: number; kind: 'post'; postId: string; look: number });
 export type SavedMedia = { kind: 'text' } | { kind: 'photo'; photo: Blob } | { kind: 'video'; file: Blob; clip: Omit<VideoClip, 'url' | 'path' | 'file'> };
-export interface StoryDraft { media: SavedMedia; frame: Placement; colors: [string, string]; filter: FilterId; layers: SavedLayer[]; strokes: Stroke[]; music: PostMusic | null; muted: boolean; clip: { start: number; length: number } }
+export interface StoryDraft { media: SavedMedia; frame: Placement; colors: [string, string]; filter: FilterId; layers: SavedLayer[]; /** Menciones ocultas. */ people?: SocialPerson[]; strokes: Stroke[]; music: PostMusic | null; muted: boolean; clip: { start: number; length: number } }
 export interface SavedShot { photo: Blob; view: View; quarter: number; angle: number; flip: boolean; look: Look }
-export interface PostDraft { body: string; shots: SavedShot[]; ratio: number | null; card: SocialCard | null; music: PostMusic | null; products: ShopCard[]; paid: boolean; audience: SocialAudience; video: { file: Blob; preview: string; seconds: number; ratio: number } | null }
+export interface PostDraft { body: string; shots: SavedShot[]; ratio: number | null; card: SocialCard | null; music: PostMusic | null; products: ShopCard[]; paid: boolean; audience: SocialAudience; people?: PhotoTag[]; video: { file: Blob; preview: string; seconds: number; ratio: number } | null }
 export type Draft = { id: string; owner: string; at: number; thumb: string; text: string } & ({ kind: 'story'; data: StoryDraft } | { kind: 'post' | 'reel'; data: PostDraft });
 
 let base: Promise<IDBDatabase> | null = null;
@@ -69,13 +69,15 @@ export const thumbOf = (source: HTMLCanvasElement): string => {
   return canvas.toDataURL('image/jpeg', .72);
 };
 export const saveLayer = (layer: Layer): SavedLayer => {
+  if (layer.kind === 'story') { const { story, ...rest } = layer; return { ...rest, storyId: story.id }; }
   if (layer.kind !== 'post') return layer;
   const { post, ...rest } = layer;
   return { ...rest, postId: post.id };
 };
-/** Sólo las publicaciones necesitan volver a cargarse; si ya no existe, esa pieza se omite. */
-export async function openLayers(saved: SavedLayer[], stamp: (id: string) => Promise<Extract<LayerKind, { kind: 'post' }>['post']>): Promise<Layer[]> {
+/** Sólo lo compartido necesita volver a cargarse; si ya no existe, esa pieza se omite. */
+export async function openLayers(saved: SavedLayer[], stamp: (id: string) => Promise<Extract<LayerKind, { kind: 'post' }>['post']>, shared: (id: string) => Promise<StoryStamp>): Promise<Layer[]> {
   const layers = await Promise.all(saved.map(async (layer): Promise<Layer | null> => {
+    if (layer.kind === 'story') { const { storyId, ...rest } = layer; try { return { ...rest, story: await shared(storyId) }; } catch { return null; } }
     if (layer.kind !== 'post') return layer;
     const { postId, ...rest } = layer;
     try { return { ...rest, post: await stamp(postId) }; } catch { return null; }

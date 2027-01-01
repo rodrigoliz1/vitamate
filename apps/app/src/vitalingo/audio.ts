@@ -9,9 +9,12 @@ export const canSay = canNarrate;
 let listening = false;
 export function say(text: string, lang: LingoLang, slow = false): void { if (canNarrate && !listening) quickVoice.say(text, LINGO_LANGS[lang].voice, slow); }
 export const hush = () => quickVoice.hush();
-/** Convierte en sonido lo que se va a oír, antes de que lo toquen. `hold` deja el audio abierto: se cierra con `release`. */
-export const warm = (lang: LingoLang, texts: string[] = [], slow: string[] = [], hold = false) => { if (canNarrate) quickVoice.warm(LINGO_LANGS[lang].voice, unique(texts), unique(slow), hold); };
-export const release = () => quickVoice.release();
+/** Pantallas que tienen el audio abierto. Al pasar de una a otra, la que se va avisa después de que la nueva ya empezó. */
+const holders = new Set<object>();
+/** Convierte en sonido lo que se va a oír, antes de que lo toquen. Con `holder` el audio queda abierto hasta su `release`. */
+export const warm = (lang: LingoLang, texts: string[] = [], slow: string[] = [], holder?: object) => { if (holder) holders.add(holder); if (canNarrate) quickVoice.warm(LINGO_LANGS[lang].voice, unique(texts), unique(slow), holders.size > 0); };
+/** Sólo la última pantalla en irse calla la voz y suelta el audio. */
+export const release = (holder: object) => { if (holders.delete(holder) && !holders.size) { hush(); quickVoice.release(); } };
 const unique = (texts: string[]) => [...new Set(texts.filter(Boolean))].slice(0, 160);
 
 /** Cada palabra tal como se toca en pantalla. */

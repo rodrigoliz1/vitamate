@@ -13,6 +13,7 @@ export async function upsertNotificationDevice(input: {
   environment: 'sandbox' | 'production';
   locale?: string;
   timezone?: string;
+  coach?: boolean;
 }): Promise<void> {
   const now = new Date().toISOString();
   const { error } = await requireSupabase().from('notification_devices').upsert({
@@ -22,6 +23,7 @@ export async function upsertNotificationDevice(input: {
     device_token: input.token,
     locale: input.locale ?? null,
     timezone: input.timezone ?? null,
+    ...(input.coach === undefined ? {} : { coach: input.coach }),
     active: true,
     last_seen_at: now,
     updated_at: now,

@@ -2,7 +2,7 @@ import { errorText } from '../services/errorText';
 import { useEffect, useState, type FormEvent } from 'react';
 import { IonButton, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
 import { barbell, flame, moon, ribbon, thumbsUp, trophy } from 'ionicons/icons';
-import { CHALLENGE_DAYS, CHALLENGE_METRICS, CHEERS, safeLink, suggestedTarget, t, translate, uiLocale, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type QuietGroup, type SocialFriend, type SocialOverview, type SocialPerson, type SocialProfile, type SocialRequestCard, type StaffState } from '@vitamate/domain';
+import { CHALLENGE_DAYS, CHALLENGE_METRICS, CHEERS, safeLink, suggestedTarget, t, translate, uiLocale, type ChallengeMetric, type ChallengeMode, type CheerKind, type NewChallenge, type QuietGroup, type SocialFriend, type SocialOverview, type SocialPerson, type SocialProfile, type SocialRequestCard, type StaffState, type TagsFrom } from '@vitamate/domain';
 import { UsernameForm } from '../components/UsernameGate';
 import { MyCode } from '../seal/SealUi';
 import { moderationApi, networkApi } from '../services/network';
@@ -134,8 +134,10 @@ const QUIET: Array<{ group: QuietGroup; label: string; hint: string }> = [
   { group: 'games', label: 'Juegos', hint: 'Invitaciones, tu turno y resultados.' },
   { group: 'shop', label: 'VITASHOP', hint: 'Pedidos, preguntas y calificaciones.' },
   { group: 'challenges', label: 'Retos y ánimos', hint: 'Invitaciones, quien se une y ánimos.' },
-  { group: 'posts', label: 'Publicaciones', hint: 'Me gusta y comentarios.' },
+  { group: 'posts', label: 'Publicaciones', hint: 'Me gusta, comentarios, etiquetas y menciones.' },
 ];
+
+const TAGS_FROM: Array<{ id: TagsFrom; label: string }> = [{ id: 'everyone', label: 'Todos' }, { id: 'known', label: 'Conocidos' }, { id: 'nobody', label: 'Nadie' }];
 
 export function SocialSettings({ social, onMessage, onClose }: { social: SocialState; onMessage(text: string): void; onClose(): void }) {
   const [profile, setProfile] = useState<SocialProfile | null>(null);
@@ -159,7 +161,7 @@ export function SocialSettings({ social, onMessage, onClose }: { social: SocialS
   if (panel === 'code') return <MyCode onClose={() => setPanel(null)} />;
   if (panel === 'verify') return <VerifyForm onClose={() => setPanel(null)} onSent={() => { setPanel(null); setProfile((current) => current && { ...current, canVerify: false }); onMessage('Recibimos tu solicitud. La revisa una persona de VITAMATE.'); }} />;
   const quiet = profile?.quiet ?? [];
-  const change = (changes: { isOpen?: boolean; searchable?: boolean; keepStories?: boolean; quiet?: QuietGroup[] }) => void submit(async () => { await networkApi.updateProfile(changes); setProfile((current) => current ? { ...current, ...changes } : current); });
+  const change = (changes: { isOpen?: boolean; searchable?: boolean; keepStories?: boolean; tagsFrom?: TagsFrom; quiet?: QuietGroup[] }) => void submit(async () => { await networkApi.updateProfile(changes); setProfile((current) => current ? { ...current, ...changes } : current); });
   const toggle = (label: string, hint: string, on: boolean, onClick: () => void, disabled = busy) => <div className="settings-row" key={label}><span className="social-setting"><strong>{label}</strong><small>{hint}</small></span><button type="button" role="switch" className="switch" aria-label={label} aria-checked={on} disabled={disabled} onClick={onClick}><i /></button></div>;
   return <SheetFrame title="Ajustes de amigos" onClose={onClose}>
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -170,6 +172,9 @@ export function SocialSettings({ social, onMessage, onClose }: { social: SocialS
       {toggle('Compartir mi semana', 'Racha, nivel, días activos y entrenamientos cumplidos.', me.sharing, () => void submit(() => social.run(() => socialApi.setSharing(!me.sharing))))}</div>
     <div className="settings-group"><button type="button" className="settings-row settings-row--action" onClick={() => setPanel('close')}><span className="social-setting"><strong>Mejores amigos</strong><small>Elige quién ve lo que marcas con la estrella.</small></span></button>
       {profile?.canVerify && <button type="button" className="settings-row settings-row--action" onClick={() => setPanel('verify')}><span className="social-setting"><strong>Solicitar verificación</strong><small>Tu cuenta ya puede pedir el sello de VITAMATE.</small></span></button>}</div>
+    <h3>Quién puede etiquetarte</h3>
+    <div className="audience-picker" role="radiogroup" aria-label="Quién puede etiquetarte">{TAGS_FROM.map(({ id: from, label }) => <button type="button" role="radio" key={from} aria-checked={(profile?.tagsFrom ?? 'known') === from} disabled={busy || !profile} onClick={() => change({ tagsFrom: from })}>{label}</button>)}</div>
+    <p className="social-note">{profile?.tagsFrom === 'everyone' ? 'Cualquiera puede etiquetarte o mencionarte. Siempre puedes quitarte.' : profile?.tagsFrom === 'nobody' ? 'Nadie puede etiquetarte ni avisarte con una mención.' : 'Tus amigos y las personas que sigues. Siempre puedes quitarte.'}</p>
     <h3>Avisarme de</h3>
     <div className="settings-group">{QUIET.map(({ group, label, hint }) => toggle(label, hint, !quiet.includes(group), () => change({ quiet: quiet.includes(group) ? quiet.filter((item) => item !== group) : [...quiet, group] }), busy || !profile))}
       {me.emailNotices !== undefined && toggle('Por correo', 'Cuando alguien te mande una solicitud.', me.emailNotices, () => void submit(() => social.run(() => socialApi.setEmailNotices(!me.emailNotices))))}</div>

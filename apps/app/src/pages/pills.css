@@ -1,0 +1,72 @@
+/* ---------- Agua y pastillero ---------- */
+.water-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 14px 16px; border: .5px solid var(--card-line); border-radius: 20px; background: var(--card); box-shadow: var(--vita-shadow); }
+.water-open { display: flex; flex: 1 1 150px; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; color: var(--vita-ink); background: none; text-align: start; }
+.water-open span { display: grid; min-width: 0; }
+.water-open strong { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.water-open small { color: var(--vita-muted); font-size: .875rem; }
+.water-glass { position: relative; display: grid; flex: 0 0 auto; place-items: center; width: 42px; height: 48px; overflow: hidden; border-radius: 8px 8px 14px 14px; color: #2b7fb8; background: rgba(63, 142, 252, .14); font-size: 1.3rem; }
+.water-glass b { position: absolute; inset: 0; background: rgba(63, 142, 252, .38); transform-origin: bottom; transition: transform 420ms cubic-bezier(.32, .72, 0, 1); }
+.water-glass ion-icon { position: relative; }
+:root[data-theme='dark'] .water-glass { color: #a9d2ff; }
+.water-card > div { display: flex; gap: 8px; }
+.water-card .pill-button { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 14px; }
+.water-total { margin: -8px 0 16px; color: var(--vita-muted); font-size: 1.0625rem; }
+.water-total strong { color: var(--vita-ink); font-size: 2rem; font-variant-numeric: tabular-nums; }
+.water-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.water-quick .pill-button { min-height: 48px; padding: 0 6px; }
+.water-other { display: flex; gap: 8px; margin-bottom: 18px; }
+.water-other input { flex: 1; min-width: 0; min-height: 48px; padding: 0 14px; border: 0; border-radius: 14px; outline: 0; color: var(--vita-ink); background: var(--fill); font: inherit; font-size: 1rem; }
+.water-other input:focus-visible { box-shadow: 0 0 0 2px var(--vita-sage); }
+.water-goal { display: flex; align-items: center; gap: 4px; }
+.water-goal b { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+.water-list { margin-top: 14px; }
+
+.pill-page > section { margin-bottom: 26px; }
+.pill-page > section > h2, .pill-day h2 { margin: 0 0 10px; font-size: 1.25rem; font-weight: 650; }
+.pill-day h2::first-letter { text-transform: uppercase; }
+.pill-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 4px 0 22px; }
+.pill-week button { display: grid; justify-items: center; gap: 6px; padding: 8px 0; border: 0; border-radius: 16px; color: var(--vita-ink); background: none; }
+.pill-week small { color: var(--vita-muted); font-size: .8125rem; }
+.pill-week i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--fill); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pill-week .is-done i { color: #101214; background: #afd83a; font-size: 1.2rem; }
+.pill-week :is(.is-part, .is-missed) i { color: #8a4b12; background: rgba(255, 138, 61, .24); }
+:root[data-theme='dark'] .pill-week :is(.is-part, .is-missed) i { color: #ffc194; }
+.pill-week .is-none i { opacity: .5; }
+.pill-week .is-picked { background: var(--fill); }
+.pill-day > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pill-day > header span { color: var(--vita-muted); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.pill-slot { margin-bottom: 12px; padding: 14px 16px; border: .5px solid var(--card-line); border-radius: 20px; background: var(--card); box-shadow: var(--vita-shadow); }
+.pill-slot > header { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.pill-slot time { color: var(--vita-muted); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pill-dose { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+.pill-dose + .pill-dose { border-top: .5px solid var(--vita-line); }
+.pill-dose:last-child { padding-bottom: 0; }
+.pill-dose > span { display: grid; flex: 1; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.pill-dose strong { font-size: 1.0625rem; font-weight: 600; }
+.pill-dose small { color: var(--vita-muted); font-size: .9375rem; }
+.pill-dose em { color: var(--vita-muted); font-size: .875rem; font-style: normal; }
+.pill-dose:is(.is-late, .is-now) em { color: #a34f10; font-weight: 600; }
+:root[data-theme='dark'] .pill-dose:is(.is-late, .is-now) em { color: #ffb37e; }
+.pill-dose.is-taken em { color: var(--accent-text); }
+.pill-state { flex: 0 0 auto; color: var(--vita-muted); font-size: 1.7rem; }
+.is-taken .pill-state { color: var(--vita-sage); }
+.pill-answer { display: grid; flex: 0 0 auto; justify-items: center; gap: 2px; }
+.pill-answer .pill-button, .pill-answer .text-button { min-height: 44px; }
+.pill-alert { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: rgba(255, 138, 61, .16); }
+.pill-alert > ion-icon { font-size: 1.4rem; }
+.pill-alert span { display: grid; }
+.pill-alert small { color: var(--vita-muted); font-size: .875rem; }
+.pill-alert .form-error { grid-column: 1 / -1; margin: 0; }
+.pill-form { display: grid; gap: 18px; }
+.pill-form .weekday-picker { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.pill-door { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 16px; border: .5px solid var(--card-line); border-radius: 20px; background: var(--card); box-shadow: var(--vita-shadow); }
+.pill-door.is-due { box-shadow: inset 0 0 0 1.5px #ff8a3d; }
+.pill-door > .social-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
+.pill-door .social-open > span { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pill-door small { color: var(--vita-muted); font-size: .875rem; }
+.pill-door .pill-button { min-height: 44px; }
+.pill-door .social-open > ion-icon { color: var(--vita-muted); }
+@media (prefers-reduced-motion: reduce) { .water-glass b { transition: none; } }
+.pill-list .settings-label { display: grid; align-items: start; gap: 1px; }
+.dashboard-shell > :is(.so-door, .lg-door, .vl-door) { margin-top: 14px; }
+.dashboard-shell > .lg-door + .vl-door { margin-top: 19px; }

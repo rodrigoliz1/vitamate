@@ -59,6 +59,7 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   PRIVATE_GONE: [404, 'Esa solicitud ya no está disponible.'],
   PROGRESS_ADULTS: [403, 'Las fotos de progreso son sólo para mayores de 18 años.'],
   PROGRESS_LIMIT: [409, 'Llegaste a 500 fotos. Borra alguna para agregar otra.'],
+  STORY_REPOST: [403, 'Esta historia no se puede compartir en la tuya.'],
   STORY_POST: [403, 'Sólo se pueden agregar a tu historia publicaciones de perfiles abiertos o tuyas.'],
   SHOP_ADULT: [403, 'Para comprar, vender o anunciar necesitas ser mayor de edad. Revisa tu fecha de nacimiento en tu perfil.'],
   SHOP_SELLER: [409, 'Primero completa tu registro como vendedor.'],

@@ -2,7 +2,9 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications, Weekday, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import { Preferences } from '@capacitor/preferences';
 import { isSocialPath, translate } from '@vitamate/domain';
+import { amountText, isPill, pillSlots } from '../models/pills';
 import type { WellnessReminder } from '../models/reminders';
+import { pillBoxReady } from './pills';
 import { visit } from './navigate';
 
 /** Archivo dentro de la app de iPhone; Swift (WorkoutRemote) y la API (apns) usan el mismo. */
@@ -31,6 +33,8 @@ export function stableNotificationId(value: string): number {
 }
 
 function reminderBody(reminder: WellnessReminder): string {
+  const amount = amountText(reminder);
+  if (amount) return [amount, reminder.details.trim()].filter(Boolean).join(' · ');
   if (reminder.details.trim()) return reminder.details.trim();
   if (reminder.kind === 'water') return 'Un vaso ahora suma a tu energía y recuperación.';
   if (reminder.kind === 'meal') return 'Registra lo que comiste para mantener tu balance semanal al día.';
@@ -51,7 +55,7 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
     title: translate(reminder.kind === 'vitacoach' ? 'VITACOACH está contigo' : reminder.title),
     body: translate(reminderBody(reminder)),
     sound: NOTICE_SOUND,
-    actionTypeId: 'VITAMATE_REMINDER',
+    actionTypeId: reminder.kind === 'water' ? 'VITAMATE_WATER' : 'VITAMATE_REMINDER',
     threadIdentifier: `vitamate.${reminder.kind}`,
     schedule: { on: { ...(weekday === null ? {} : { weekday: weekdayMap[weekday] }), hour, minute }, repeats: true },
     extra: { reminderId: reminder.id, time, path: '/recordatorios' },
@@ -59,7 +63,7 @@ function nativeNotification(reminder: WellnessReminder, weekday: number | null, 
 }
 
 function navigateFromNotification(path = '/recordatorios') {
-  const allowed = new Set(['/recordatorios', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy', '/logros', '/ajustes', '/habitos', '/calendario', '/calendario/ciclo', '/progreso', '/vitalearn', '/vitalingo']);
+  const allowed = new Set(['/recordatorios', '/pastillero', '/nutricion', '/entrenar', '/entrenar?sesion=1', '/coach', '/hoy', '/logros', '/ajustes', '/habitos', '/calendario', '/calendario/ciclo', '/progreso', '/vitalearn', '/vitalingo']);
   const destination = allowed.has(path) || /^\/nutricion\?dia=\d{4}-\d\d-\d\d$/.test(path) || isSocialPath(path) || /^\/(?:habitos\/dejar|aprende)\/[\w-]+$/.test(path) ? path : '/recordatorios';
   visit(destination);
 }
@@ -72,6 +76,12 @@ export async function initializeReminderNotifications(): Promise<void> {
       id: 'VITAMATE_REMINDER',
       actions: [
         { id: 'COMPLETE', title: translate('Listo') },
+        { id: 'OPEN', title: translate('Abrir VITAMATE'), foreground: true },
+      ],
+    }, {
+      id: 'VITAMATE_WATER',
+      actions: [
+        { id: 'WATER', title: translate('Tomé un vaso') },
         { id: 'OPEN', title: translate('Abrir VITAMATE'), foreground: true },
       ],
     }],
@@ -135,7 +145,9 @@ function scheduleWebSession(reminders: WellnessReminder[]) {
   }, Math.min(next.at - Date.now(), 2_147_000_000));
 }
 
-export async function syncReminderNotifications(reminders: WellnessReminder[], requestPermission = false): Promise<'granted' | 'denied' | 'prompt'> {
+export async function syncReminderNotifications(all: WellnessReminder[], requestPermission = false): Promise<'granted' | 'denied' | 'prompt'> {
+  // En el iPhone, los medicamentos los avisa el pastillero (PillBox.swift): insiste hasta que se contesta.
+  const reminders = pillBoxReady ? all.filter((item) => !isPill(item)) : all;
   const permission = await notificationPermission(requestPermission);
   if (permission !== 'granted') return permission;
   if (!Capacitor.isNativePlatform()) {
@@ -156,5 +168,5 @@ export async function syncReminderNotifications(reminders: WellnessReminder[], r
 }
 
 export function reminderSlotCount(reminders: WellnessReminder[]): number {
-  return reminders.filter((reminder) => reminder.enabled).reduce((total, reminder) => total + reminderSlots(reminder).length * reminder.times.length, 0);
+  return (pillBoxReady ? pillSlots(reminders) : 0) + reminders.filter((reminder) => reminder.enabled && !(pillBoxReady && isPill(reminder))).reduce((total, reminder) => total + reminderSlots(reminder).length * reminder.times.length, 0);
 }

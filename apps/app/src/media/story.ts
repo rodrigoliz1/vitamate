@@ -1,4 +1,4 @@
-import { t, translate, uiLocale, weeklyRatio, type Placement, type SocialCard, type SocialPost, type StoryMedia, type SocialStory, type StorySticker } from '@vitamate/domain';
+import { t, translate, uiLocale, weeklyRatio, type Placement, type SocialCard, type SocialPerson, type SocialPost, type StoryMedia, type SocialStory, type StorySticker } from '@vitamate/domain';
 import { flameSvg, medalSvg } from '../components/medalArt';
 import { isPlain, paintLook, PLAIN, type FilterId, type Look } from './look';
 
@@ -23,9 +23,12 @@ export type LayerKind =
   | { kind: 'card'; card: SocialCard; look: number }
   | { kind: 'music'; title: string; artist: string; look: number }
   | { kind: 'post'; post: PostStamp; look: number }
+  /** Historia de alguien más; `open` dice qué pasa al tocarla. */
+  | { kind: 'story'; story: StoryStamp; look: number; open: 'full' | 'author' }
   | { kind: 'mention' | 'poll' | 'question'; sticker: StorySticker };
 /** Publicación lista para dibujarse: sus imágenes ya se cargaron. */
 export interface PostStamp { id: string; name: string; username: string; body: string; ratio: number; video: boolean; avatar: HTMLCanvasElement | null; photo: HTMLCanvasElement | null; card: SocialCard | null }
+export interface StoryStamp { id: string; name: string; username: string; video: boolean; avatar: HTMLCanvasElement | null; photo: HTMLCanvasElement }
 export type Layer = Placement & LayerKind & { id: number };
 
 const light = (color: string) => { const value = parseInt(color.slice(1), 16); return (value >> 16) * .299 + (value >> 8 & 255) * .587 + (value & 255) * .114 > 150; };
@@ -216,6 +219,49 @@ function clip(context: CanvasRenderingContext2D, text: string, max: number): str
   while (context.measureText(shown).width > max && shown.length > 2) shown = `${shown.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
   return shown;
 }
+/** La historia compartida se dibuja como se ve, con sus textos y stickers. */
+export async function storyStampOf(story: SocialStory, person: SocialPerson): Promise<StoryStamp> {
+  const [avatar, photo] = await Promise.all([loadImage(person.avatar, 160), publishedPhoto(story).then((image) => loadImage(image, HEIGHT))]);
+  if (!photo) throw new Error('No pudimos preparar la historia. Revisa tu conexión e inténtalo de nuevo.');
+  return { id: story.id, name: person.name, username: person.username, video: Boolean(story.media?.video), avatar, photo };
+}
+function paintFace(context: CanvasRenderingContext2D, avatar: HTMLCanvasElement | null, name: string, x: number, y: number, radius: number): void {
+  context.save(); context.beginPath(); context.arc(x, y, radius, 0, Math.PI * 2); context.clip();
+  if (avatar) { const side = Math.min(avatar.width, avatar.height); context.drawImage(avatar, (avatar.width - side) / 2, (avatar.height - side) / 2, side, side, x - radius, y - radius, radius * 2, radius * 2); }
+  else { context.fillStyle = '#2f4509'; context.fillRect(x - radius, y - radius, radius * 2, radius * 2); context.fillStyle = '#dff1a5'; context.font = `700 ${radius}px ${SANS}`; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText(name.slice(0, 1).toUpperCase(), x, y + 2); }
+  context.restore();
+}
+/** Cuántos aspectos tiene una historia compartida: con marco, sola y a pantalla completa. */
+function paintStory(story: StoryStamp, look: number, density: number): Painted {
+  const kind = look % 3;
+  const width = kind === 2 ? WIDTH : 700;
+  const head = kind === 0 ? 120 : 0;
+  const pad = kind === 0 ? 20 : 0;
+  const art = (width - pad * 2) * HEIGHT / WIDTH;
+  const height = head + art + pad;
+  const canvas = canvasOf(width * density, height * density);
+  const context = contextOf(canvas);
+  context.scale(density, density);
+  if (kind !== 2) { context.beginPath(); context.roundRect(0, 0, width, height, 48); context.clip(); }
+  context.fillStyle = '#ffffff'; context.fillRect(0, 0, width, height);
+  context.save();
+  context.beginPath(); context.roundRect(pad, head, width - pad * 2, art, pad ? 34 : 0); context.clip();
+  context.drawImage(story.photo, pad, head, width - pad * 2, art);
+  if (!head) { const shade = context.createLinearGradient(0, 0, 0, 260); shade.addColorStop(0, 'rgba(16, 18, 20, .6)'); shade.addColorStop(1, 'rgba(16, 18, 20, 0)'); context.fillStyle = shade; context.fillRect(0, 0, width, 260); }
+  if (story.video) {
+    const middle = head + art / 2;
+    context.fillStyle = 'rgba(16, 18, 20, .55)'; context.beginPath(); context.arc(width / 2, middle, 66, 0, Math.PI * 2); context.fill();
+    context.fillStyle = '#ffffff'; context.beginPath(); context.moveTo(width / 2 - 20, middle - 32); context.lineTo(width / 2 + 36, middle); context.lineTo(width / 2 - 20, middle + 32); context.closePath(); context.fill();
+  }
+  context.restore();
+  // A pantalla completa, el nombre baja para no quedar debajo del de quien comparte.
+  const line = head ? 62 : kind === 2 ? 290 : 62;
+  paintFace(context, story.avatar, story.name, 62, line, 34);
+  context.textAlign = 'left'; context.textBaseline = 'middle'; context.font = `700 36px ${SANS}`; context.fillStyle = head ? '#101214' : '#ffffff';
+  if (!head) { context.shadowColor = 'rgba(0, 0, 0, .6)'; context.shadowBlur = 10 * density; }
+  context.fillText(clip(context, `@${story.username}`, width - 150), 114, line + 2);
+  return { canvas, width, height };
+}
 function paintPost(post: PostStamp, look: number, density: number): Painted {
   const width = 820;
   const pad = 32;
@@ -268,7 +314,7 @@ function paintPost(post: PostStamp, look: number, density: number): Painted {
 
 /** Mención, encuesta o pregunta como imagen fija, para el archivo que se guarda en Fotos. */
 function paintSticker(sticker: StorySticker, density: number): Painted | null {
-  if (sticker.type === 'post') return null;
+  if (sticker.type === 'post' || sticker.type === 'story' || (sticker.type === 'mention' && sticker.gone)) return null;
   const measure = contextOf(canvasOf(1, 1));
   const font = (weight: number, size: number) => `${weight} ${size}px ${SANS}`;
   const start = (width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] => { const canvas = canvasOf(width * density, height * density); const context = contextOf(canvas); context.scale(density, density); context.textAlign = 'center'; context.textBaseline = 'middle'; return [canvas, context]; };
@@ -305,6 +351,7 @@ export function paintLayer(layer: Layer, density = 1): Painted | null {
   if (layer.kind === 'music') return paintMusic(layer, density);
   if (layer.kind === 'card') return paintCard(layer.card, layer.look, density);
   if (layer.kind === 'post') return paintPost(layer.post, layer.look, density);
+  if (layer.kind === 'story') return paintStory(layer.story, layer.look, density);
   return null;
 }
 

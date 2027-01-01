@@ -28,11 +28,14 @@ export function useStage(holder: RefObject<HTMLElement | null>, frozen = false):
 export const placed = ({ x, y, scale, rotation }: Placement): CSSProperties => ({ left: `${x * 100}%`, top: `${y * 100}%`, transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})` });
 
 /** Elemento interactivo de una historia. Sin `onAnswer` sólo se muestra, como en el editor. */
-export function StickerView({ sticker, result, author, onAnswer, onMention, onPost, onTyping }: { sticker: StorySticker; result?: StoryResult; author?: boolean; onAnswer?(answer: { choice?: number; body?: string }): void; onMention?(): void; onPost?(x: number): void; onTyping?(typing: boolean): void }) {
+export function StickerView({ sticker, result, author, onAnswer, onMention, onPost, onStory, onTyping }: { sticker: StorySticker; result?: StoryResult; author?: boolean; onAnswer?(answer: { choice?: number; body?: string }): void; onMention?(): void; onPost?(x: number): void; onStory?(x: number): void; onTyping?(typing: boolean): void }) {
   const [text, setText] = useState('');
+  // Quien quitó su mención deja el hueco: las respuestas se guardan por lugar.
+  if (sticker.type === 'mention' && sticker.gone) return null;
   if (sticker.type === 'mention') return <button type="button" className="sticker-mention" tabIndex={onMention ? 0 : -1} translate="no" onClick={onMention}>{`@${sticker.username}`}</button>;
   // La publicación ya está dibujada en la imagen; aquí sólo se puede tocar.
   if (sticker.type === 'post') return onPost ? <button type="button" className="sticker-post" aria-label="Ver publicación" style={{ width: `${sticker.width / 10.8}cqw`, height: `${sticker.height / 10.8}cqw` }} onClick={(event) => onPost(event.clientX)} /> : null;
+  if (sticker.type === 'story') return onStory ? <button type="button" className="sticker-post" aria-label={sticker.username ? t`Ver la historia de @${sticker.username}` : 'Ver la historia'} style={{ width: `${sticker.width / 10.8}cqw`, height: `${sticker.height / 10.8}cqw` }} onClick={(event) => onStory(event.clientX)} /> : null;
   if (sticker.type === 'poll') {
     const counts = result?.counts;
     const total = counts?.reduce((sum, value) => sum + value, 0) ?? 0;

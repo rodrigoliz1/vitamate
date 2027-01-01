@@ -99,6 +99,7 @@ final class SocialInbox {
     private func run(_ task: BGTask) {
         schedule()
         let work = Task {
+            await withCheckedContinuation { done in PillBox.shared.refresh { done.resume() } }
             let succeeded = await check()
             task.setTaskCompleted(success: succeeded)
         }

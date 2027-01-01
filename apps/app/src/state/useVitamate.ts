@@ -3,7 +3,7 @@ import { forgetDrafts } from '../social/drafts';
 import { keepLocal } from '../services/keep';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, localDateKey, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type LessonState, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, keepBase, reconcileCloudSnapshot, syncHistory } from '../services/cloudRepository';
@@ -13,6 +13,7 @@ import { forgetVault } from '../seal/keys';
 import { claimPromotionalTrial as claimRemotePromotionalTrial, deleteAccount as deleteRemoteAccount, fetchBillingStatus, reconcileCheckout as reconcileStripeCheckout, reconcileVoiceCheckout as reconcileStripeVoiceCheckout, registerAccount, requestAuthOtp, requestPasswordReset, resendRegistrationOtp, type BillingEntitlement, type BillingOffer, type OtpVerificationType, type ProfileChanges, type PromotionalTrialOffer, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { isCancelled, loadBillingOffers, loadVoiceOffers, manageSubscription, nativeBilling, purchaseVoiceTime, restoreSubscriptions, startSubscription, watchPurchases } from '../services/nativeBilling';
 import { readNativeHealthSummary, supportsNativeHealth, type NativeHealthSummary } from '../services/nativeHealth';
+import { dayOfLog } from '../models/pills';
 import type { WellnessReminder } from '../models/reminders';
 import { useToday } from './today';
 import { buildMenu, menuWithDishes, needsMenu, withMenu } from './menu';
@@ -20,7 +21,8 @@ import { notificationPermission, syncReminderNotifications } from '../services/r
 import { clearInbox, closeInbox } from '../services/inbox';
 import { cycleDisk } from '../cycle/disk';
 import { setCoachNotices, syncEngagementNotices } from '../services/engagementNotices';
-import { disableRemoteNotifications, enableRemoteNotifications } from '../services/pushNotifications';
+import { pillsAllowed } from '../services/pills';
+import { disableRemoteNotifications, enableRemoteNotifications, setCoachFollowUp } from '../services/pushNotifications';
 
 const localSnapshotOwnerKey = 'vitamate.snapshot.owner.v1';
 const billingKey = 'vitamate.billing.v1';
@@ -122,6 +124,7 @@ export function useVitamate() {
   const [healthMessage, setHealthMessage] = useState('');
   const syncing = useRef<Promise<'uploaded' | 'downloaded' | 'same' | null> | null>(null);
   const latestSnapshot = useRef(snapshot);
+  const logDoseRef = useRef<(id: string, time: string | undefined, day: string, outcome: 'completed' | 'skipped' | null, at?: string) => void>(() => undefined);
   const currentUserId = useRef<string | null>(null);
   const authRevision = useRef(0);
   const cloudEmailRef = useRef<string | null>(null);
@@ -370,20 +373,7 @@ export function useVitamate() {
       const reminderId = (event as CustomEvent<{ reminderId?: string; time?: string }>).detail?.reminderId;
       const time = (event as CustomEvent<{ time?: string }>).detail?.time;
       if (!reminderId) return;
-      const now = new Date().toISOString();
-      update((current) => ({
-        ...current,
-        reminderLogs: [
-          {
-            id: createId(),
-            reminderId,
-            ...(time ? { time } : {}),
-            completedAt: now,
-            outcome: 'completed' as const,
-          },
-          ...current.reminderLogs,
-        ].slice(0, 500),
-      }));
+      logDoseRef.current(reminderId, time, localDateKey(), 'completed');
     };
     window.addEventListener('vitamate:reminder-completed', complete);
     return () => window.removeEventListener('vitamate:reminder-completed', complete);
@@ -885,23 +875,22 @@ export function useVitamate() {
     [update],
   );
 
-  const completeReminder = useCallback(
-    (reminderId: string, time?: string, outcome: 'completed' | 'skipped' = 'completed') => {
-      const entry = {
-        id: createId(),
-        reminderId,
-        ...(time ? { time } : {}),
-        completedAt: new Date().toISOString(),
-        outcome,
-      } as const;
-      update((current) => ({
-        ...current,
-        reminderLogs: [entry, ...current.reminderLogs].slice(0, 500),
-      }));
-    },
-    [update],
-  );
+  /** Una sola respuesta por dosis: la nueva reemplaza a la anterior y `null` la quita. */
+  const logDose = useCallback((reminderId: string, time: string | undefined, day: string, outcome: 'completed' | 'skipped' | null, at = new Date().toISOString()) => update((current) => {
+    const rest = time ? current.reminderLogs.filter((log) => !(log.reminderId === reminderId && log.time === time && dayOfLog(log) === day)) : current.reminderLogs;
+    return { ...current, reminderLogs: outcome ? [{ id: createId(), reminderId, ...(time ? { time } : {}), day, completedAt: at, outcome }, ...rest].slice(0, 1_500) : rest };
+  }), [update]);
+  logDoseRef.current = logDose;
+  const completeReminder = useCallback((reminderId: string, time?: string, outcome: 'completed' | 'skipped' = 'completed') => logDose(reminderId, time, localDateKey(), outcome), [logDose]);
 
+  const addWater = useCallback((ml: number, at = new Date().toISOString(), id = createId()) => {
+    update((current) => current.waterLogs.some((log) => log.id === id) ? current : { ...current, waterLogs: [{ id, at, ml }, ...current.waterLogs].sort((left, right) => right.at.localeCompare(left.at)).slice(0, 2_000) });
+    return id;
+  }, [update]);
+  const deleteWater = useCallback((id: string) => update((current) => ({ ...current, waterLogs: current.waterLogs.filter((log) => log.id !== id) })), [update]);
+
+  const followUps = latestSnapshot.current.profile ? routineFor(latestSnapshot.current.profile).notices.followUp : undefined;
+  useEffect(() => { if (followUps !== undefined) setCoachFollowUp(followUps); }, [followUps]);
   // Con el permiso ya dado, los avisos del servidor y su enlace quedan listos en cada apertura.
   useEffect(() => {
     if (!cloudUserId) return;
@@ -912,6 +901,7 @@ export function useVitamate() {
     const permission = await syncReminderNotifications(latestSnapshot.current.reminders, true);
     if (permission !== 'granted') throw new Error('No se concedió permiso para mostrar notificaciones. Puedes activarlo después desde Configuración.');
     await syncEngagementNotices(latestSnapshot.current);
+    pillsAllowed();
     // El calendario local ya está activo en este punto. APNs es una capa
     // adicional y puede no estar disponible en el simulador o antes del
     // siguiente despliegue del backend, por lo que nunca invalida el permiso.
@@ -1437,6 +1427,9 @@ export function useVitamate() {
     saveReminder,
     deleteReminder,
     completeReminder,
+    logDose,
+    addWater,
+    deleteWater,
     enableNotifications,
     appendCoachMessages,
     mergeCoachMessages,
@@ -1493,6 +1486,8 @@ export function useVitamate() {
       userId: cloudUserId,
       sessionReady,
       snapshotReady: cloudSnapshotReady,
+      /** De quién son los avisos de este teléfono: nulo sin sesión, indefinido mientras no se sabe. */
+      noticeOwner: noticesFor === 'waiting' ? undefined : cloudUserId,
       failed: cloudFailed,
       retry: () => retryCloud.current(),
       busy: cloudBusy,

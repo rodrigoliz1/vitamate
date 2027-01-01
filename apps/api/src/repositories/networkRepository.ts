@@ -1,7 +1,7 @@
-import type { Highlight, OpenHighlight, ArchiveKind, ChatKey, KeyBackup, MyKey, ReportEvidence, Sealed, MomentsToday, NewMoment, SocialMoment, MeetChanges, MeetFilters, MeetPerson, MeetProfile, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
+import type { NewTag, SocialStory, TagsFrom, Highlight, OpenHighlight, ArchiveKind, ChatKey, KeyBackup, MyKey, ReportEvidence, Sealed, MomentsToday, NewMoment, SocialMoment, MeetChanges, MeetFilters, MeetPerson, MeetProfile, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
-export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[]; keepStories?: boolean }
+export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[]; keepStories?: boolean; tagsFrom?: TagsFrom }
 export interface NewMessage { id: string; sealed: Sealed | null; files: string[]; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
 type Paths = string[];
 
@@ -21,7 +21,11 @@ export const networkRepository = {
   feed: (user: string, author: string | null, before: string | null) => call<SocialPost[]>('social_feed', { p_user: user, p_author: author, p_before: before }),
   post: (user: string, post: string) => call<SocialThread>('social_open_post', { p_user: user, p_post: post }),
   createPost: (user: string, post: NewPost) => call<SocialPost>('social_create_post', { p_user: user, p_post: post }),
-  editPost: (user: string, post: string, body: string, audience: SocialAudience) => call<SocialPost>('social_edit_post', { p_user: user, p_post: post, p_body: body, p_audience: audience }),
+  editPost: (user: string, post: string, body: string, audience: SocialAudience, people: NewTag[] | null = null) => call<SocialPost>('social_edit_post', { p_user: user, p_post: post, p_body: body, p_audience: audience, p_people: people }),
+  untagPost: (user: string, post: string) => call('social_untag_post', { p_user: user, p_post: post }),
+  mentionable: (user: string, query: string, tag: boolean) => call<SocialPerson[]>('social_mentionable', { p_user: user, p_query: query, p_tag: tag }),
+  /** A quién hay que avisarle por push de lo que se acaba de hacer. */
+  told: (user: string, entity: string) => call<string[]>('social_told', { p_user: user, p_entity: entity }),
   savePost: (user: string, post: string, on: boolean) => call('social_save_post', { p_user: user, p_post: post, p_on: on }),
   savedPosts: (user: string) => call<SocialPost[]>('social_saved_posts', { p_user: user }),
   deletePost: (user: string, post: string) => call<Paths>('social_delete_post', { p_user: user, p_post: post }),
@@ -34,6 +38,9 @@ export const networkRepository = {
   openProduct: (user: string, post: string, product: string) => call('social_product_open', { p_user: user, p_post: post, p_product: product }),
   tracks: () => call<MusicTrack[]>('social_tracks_list', {}),
   stories: (user: string) => call<StoryGroup[]>('social_story_rail', { p_user: user }),
+  story: (user: string, story: string) => call<StoryGroup>('social_story_one', { p_user: user, p_story: story }),
+  mentionInStory: (user: string, story: string, people: Array<{ id: string; hidden: boolean }>) => call<SocialStory>('social_story_mention', { p_user: user, p_story: story, p_people: people }),
+  unmentionStory: (user: string, story: string) => call('social_story_unmention', { p_user: user, p_story: story }),
   createStory: (user: string, story: NewStory) => call<string>('social_create_story', { p_user: user, p_story: story }),
   deleteStory: (user: string, story: string) => call<Paths>('social_delete_story', { p_user: user, p_story: story }),
   unusedFiles: (user: string, files: string[]) => call<string[]>('social_unused_files', { p_user: user, p_files: files }),

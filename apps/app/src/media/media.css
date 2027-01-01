@@ -531,3 +531,21 @@
 
 /* En pantallas altas el encuadre es más angosto: los botones se quedan dentro. */
 .studio.is-create > .studio-top { right: calc(var(--side, 0px) + 12px); left: calc(var(--side, 0px) + 12px); } .studio.is-create > .create-tools { left: calc(var(--side, 0px) + 12px); }
+
+/* ---------- Menciones y historias compartidas ---------- */
+.studio-chips { position: absolute; z-index: 5; right: 14px; bottom: calc(var(--safe-bottom) + 84px); left: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: none; }
+.studio-chips button { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; color: white; background: rgba(16, 18, 20, .78); font-size: .9375rem; font-weight: 600; pointer-events: auto; transition: transform var(--press); }
+.studio-chips button:active { transform: scale(.97); }
+.studio-chips ion-icon { flex: 0 0 auto; font-size: 1.125rem; }
+.studio:has(.studio-chips) .studio-note { bottom: calc(var(--safe-bottom) + 142px); }
+.story-stage > header .story-with { position: relative; display: flex; align-items: center; gap: 6px; width: fit-content; max-width: calc(100% - 60px); height: 30px; margin: -4px 0 0 48px; padding: 0; border: 0; color: white; background: none; font-size: .8125rem; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.story-stage > header .story-with::after { content: ''; position: absolute; inset: -6px -8px -8px; }
+.story-with span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-repost { position: absolute; z-index: 4; bottom: calc(var(--safe-bottom) + 84px); left: 50%; display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 23px; color: #101214; background: white; font-size: .9375rem; font-weight: 650; white-space: nowrap; transform: translateX(-50%); transition: transform var(--press); }
+.story-repost:active { transform: translateX(-50%) scale(.97); }
+.story-repost ion-icon { font-size: 1.25rem; }
+.story-shared { position: absolute; z-index: 20; inset: 0; display: grid; align-items: start; justify-items: center; padding-top: var(--safe-top); background: rgba(0, 0, 0, .86); animation: story-shared 260ms var(--glide) both; }
+.story-shared .stage-layer.is-still { pointer-events: none; }
+@keyframes story-shared { from { opacity: 0; transform: scale(.72); } }
+@media (prefers-reduced-motion: reduce) { .story-shared { animation-name: none; } }
+.story-shared .story-stage > header > div { display: flex; align-items: center; gap: 2px; }

@@ -47,7 +47,9 @@ import Hoy from './pages/Hoy';
 import Nutricion from './pages/Nutricion';
 import PlanSemanal from './pages/PlanSemanal';
 import Progreso from './pages/Progreso';
+import PastilleroPage from './pages/Pastillero';
 import Recordatorios from './pages/Recordatorios';
+import { usePills } from './state/usePills';
 import Social from './pages/Social';
 import { ChatPage, ChatsPage } from './social/Chats';
 import { Navigator } from './components/Navigator';
@@ -89,6 +91,8 @@ import './media/gallery.css';
 import './social/together.css';
 import './social/archive.css';
 import './pages/calendario.css';
+import './pages/pills.css';
+import { UpdateGate } from './components/UpdateGate';
 import './cycle/entry.css';
 import './wide.css';
 
@@ -361,6 +365,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   const [touring, setTouring] = useState(false);
   // Una cuenta nueva lo ve al entrar; las demás, sólo cuando se agrega algo.
   const watch = useWatch(snapshot, actions.cloud.userId, Boolean(actions.cloud.snapshotReady && snapshot.profile), actions);
+  usePills(snapshot, actions.cloud.noticeOwner, actions);
   const forMe = ({ needsWatch }: TourStep) => !needsWatch || watch.paired;
   const unseen = tourSteps(snapshot.preferences.tour).filter(forMe);
   const tour = touring ? TOUR.filter(forMe) : unseen;
@@ -433,10 +438,11 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
 
   return (
     <IonApp>
+      <UpdateGate signedIn={Boolean(actions.cloud.userId)} />
       <UnitsProvider units={units}><IonReactRouter>
         <IonTabs>
           <IonRouterOutlet>
-            <Route exact path="/hoy" render={still(() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} care={actions} onSavePreferences={actions.savePreferences} />)} />
+            <Route exact path="/hoy" render={still(() => <Hoy snapshot={snapshot} water={actions} isPremium={premium} health={actions.health} care={actions} onSavePreferences={actions.savePreferences} />)} />
             <Route exact path="/habitos" render={still(() => <HabitsPage snapshot={snapshot} actions={actions} />)} />
             <Route exact path="/habitos/dejar/:id" render={() => <QuitPage snapshot={snapshot} actions={actions} />} />
             <Route exact path="/nutricion" render={still(() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onRestoreMeal={(item) => actions.restoreEntry({ list: 'meals', item })} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />)} />
@@ -526,7 +532,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/calendario" render={still(() => <CalendarioPage snapshot={snapshot} log={log} cycle={cycle} onHideCycle={() => actions.savePreferences({ hideCycle: true })} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />)} />
             <Route exact path="/logros" render={still(() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />)} />
             <Route exact path="/ajustes" render={still(() => <Ajustes snapshot={snapshot} log={log} cycle={cycle} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} onTour={() => setTouring(true)} />)} />
-            <Route exact path="/recordatorios" render={still(() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} />)} />
+            <Route exact path="/recordatorios" render={still(() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} actions={actions} />)} />
+            <Route exact path="/pastillero" render={still(() => <PastilleroPage snapshot={snapshot} actions={actions} />)} />
             <Route exact path="/">
               <Redirect to="/hoy" />
             </Route>

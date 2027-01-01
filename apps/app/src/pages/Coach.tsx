@@ -7,10 +7,12 @@ import { WeekReview } from '../components/WeekReview';
 import { assumedDays, COACH_PHOTOS, COACH_VOICE_SECONDS, talksAboutWeight, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, calculateNutritionTarget, formatWeight, METRIC_UNITS, minimumGoalWeightKg, movementAllowance, summarizeNutritionDay, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MealType, type PersonalGoal, type SleepEntry, type VoiceNote, type WorkoutSession, t, translate, uiLocale } from '@vitamate/domain';
 import { CoachOptions } from '../components/CoachOptions';
 import { RecordBar, VoicePlayer } from '../media/VoiceNote';
+import { coachOnScreen } from '../services/pills';
+import { pushToken } from '../services/pushNotifications';
 import { uploadVoice, useVoiceNote, type Recording } from '../media/voice';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
-import { clearCoachMessages, coachVoiceLink, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchRealtimeToken, hearCoachVoice, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
+import { clearCoachMessages, coachVoiceLink, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchCoachReply, fetchRealtimeToken, hearCoachVoice, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type CoachReply, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
 import { careContext, coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
 import { confirmsDraft } from '../services/confirmsDraft';
@@ -331,7 +333,10 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
     };
   }, []);
 
+  const rescueRef = useRef<() => Promise<void>>(async () => undefined);
   useIonViewDidEnter(() => {
+    coachOnScreen(true);
+    void rescueRef.current();
     void fetchCoachHistory(100)
       .then(({ messages: saved, clearedAt, forgottenAt }) => {
         if (clearedAt || forgottenAt) onClear(clearedAt ?? null, forgottenAt ?? null);
@@ -349,7 +354,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
   }, [messages.length, temporary, busy, pendingQueue.length, lastActions.length, hearing]);
 
   useIonViewWillEnter(() => setKeyboardAccessory(false));
-  useIonViewWillLeave(() => setKeyboardAccessory(true));
+  useIonViewWillLeave(() => { setKeyboardAccessory(true); coachOnScreen(false); });
   useEffect(() => {
     const keepLatestVisible = () => conversationRef.current?.scrollTo({ top: conversationRef.current.scrollHeight, behavior: 'auto' });
     const onKeyboard = () => { if (document.activeElement === composerRef.current) keepLatestVisible(); };
@@ -547,6 +552,44 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
     }
   };
 
+  // ---------- Respuestas que llegaron con la app cerrada ----------
+  const waitingKey = 'vitamate.coach-waiting';
+  const expect = (id: string | null) => { if (temporary) return; try { if (id) localStorage.setItem(waitingKey, JSON.stringify({ id, at: Date.now() })); else localStorage.removeItem(waitingKey); } catch { /* sin espacio: sólo se pierde la recuperación */ } };
+  /** El iPhone corta la conexión al salir, pero VITACOACH sigue escribiendo: se recoge lo que contestó. */
+  const recover = async (id: string, tries: number): Promise<CoachReply | null> => {
+    for (let turn = 0; turn < tries; turn += 1) {
+      if (turn) await new Promise((resolve) => { window.setTimeout(resolve, 3_000); });
+      const reply = await fetchCoachReply(id).catch(() => null);
+      if (reply) return reply;
+    }
+    return null;
+  };
+  const sendOrRecover = async (id: string, send: () => Promise<CoachReply>): Promise<CoachReply> => {
+    expect(id);
+    try { return await send(); } catch (reason) {
+      // Con una respuesta del servidor no hay nada que esperar.
+      const cut = !temporary && !(reason as { status?: number }).status && navigator.onLine !== false;
+      const reply = cut ? await recover(id, 9) : null;
+      if (reply) return reply;
+      throw reason;
+    } finally { expect(null); }
+  };
+  const rescued = useRef(false);
+  const rescue = async () => {
+    if (rescued.current || busy || temporary) return;
+    rescued.current = true;
+    const waiting = (() => { try { return JSON.parse(localStorage.getItem(waitingKey) ?? 'null') as { id: string; at: number } | null; } catch { return null; } })();
+    if (!waiting) return;
+    expect(null);
+    if (Date.now() - waiting.at > 6 * 3_600_000) return;
+    setBusy(true);
+    try {
+      const reply = await recover(waiting.id, Date.now() - waiting.at < 90_000 ? 9 : 1);
+      if (reply?.assistantMessage) { onMergeMessages([reply.assistantMessage]); await stageReply(reply, waiting.id); }
+    } finally { setBusy(false); }
+  };
+  rescueRef.current = rescue;
+
   const ask = async (
     content: string,
     options?: {
@@ -572,9 +615,9 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
     const history = options?.history ?? messages;
     if (appendUser) appendMessages([userMessage]);
     try {
-      const reply = await sendCoachMessage(context(content.trim()), history, content.trim(), options?.attachment, appendUser ? userMessage : undefined, snapshot.coachMemories, temporary);
+      const reply = await sendOrRecover(userMessage.id, () => sendCoachMessage(context(content.trim()), history, content.trim(), options?.attachment, appendUser ? userMessage : undefined, snapshot.coachMemories, temporary, pushToken()));
       await stageReply(reply, userMessage.id);
-      appendMessages([
+      (temporary || !reply.assistantMessage ? appendMessages : onMergeMessages)([
         reply.assistantMessage ?? {
           id: createId(),
           role: 'assistant',
@@ -642,10 +685,11 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       const prompt = message.content === photoText(photos.length)
         ? 'Te mando esta foto. Mira qué es y ayúdame con ella: si es comida, ejercicio ya hecho o una báscula, prepáralo como registro.'
         : message.content;
-      const reply = await sendCoachMessage(context(prompt), messages.filter(({ id }) => id !== message.id), prompt, await fitPhotos(photos), message, snapshot.coachMemories, temporary);
+      const fitted = await fitPhotos(photos);
+      const reply = await sendOrRecover(message.id, () => sendCoachMessage(context(prompt), messages.filter(({ id }) => id !== message.id), prompt, fitted, message, snapshot.coachMemories, temporary, pushToken()));
       if (reply.photos?.length && !temporary) onMergeMessages([{ ...message, metadata: { source: 'TEXT', photos: reply.photos } }]);
       await stageReply(reply, message.id, 'photo', photos[0]);
-      appendMessages([reply.assistantMessage ?? { id: createId(), role: 'assistant', content: reply.response, createdAt: new Date().toISOString() }]);
+      (temporary || !reply.assistantMessage ? appendMessages : onMergeMessages)([reply.assistantMessage ?? { id: createId(), role: 'assistant', content: reply.response, createdAt: new Date().toISOString() }]);
       if (!temporary) onApplyMemoryUpdates(reply.memoryUpdates ?? []);
     } catch (reason) {
       setStuck({ message, photos });

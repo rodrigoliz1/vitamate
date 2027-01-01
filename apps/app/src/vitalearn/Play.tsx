@@ -5,7 +5,7 @@ import { Redirect, useHistory, useLocation, useParams } from 'react-router-dom';
 import { examOf, grade, learnOrder, LEARN_RULES, progressOf, reviewSet, SIMULATIONS, solution, t, type Answer, type Block, type Exercise, type LearnEvent, type Lesson } from '@vitamate/domain';
 import { useBack } from '../services/useBack';
 import { FigureMap, REGION_NAMES } from './art';
-import { feedback } from './feedback';
+import { feedback, tuneFeedback } from './feedback';
 import { learnActions, learnApi, syncLearn, useLearn, type Draft, type LearnState } from './store';
 import { Bar, type LearnProps } from './Home';
 import './vitalearn.css';
@@ -132,6 +132,7 @@ function Session({ userId, premium, onPremium, kind, id }: PlayProps & { kind: K
   const started = useRef(Date.now() - (draft?.seconds ?? 0) * 1_000);
   const content = useRef<HTMLIonContentElement>(null);
   useEffect(() => { void content.current?.scrollToTop(); }, [page, step, result]);
+  useEffect(() => { void tuneFeedback(); }, []);
   const exam = kind === 'examen-unidad' || kind === 'examen-curso' || kind === 'diagnostico';
   const exercise = exercises[step];
   const generated = Boolean(exercise?.id.startsWith('ia-'));

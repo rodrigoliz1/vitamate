@@ -105,6 +105,8 @@ export async function persistCoachExchange(input: {
   clientMessage?: { id?: string; content: string; createdAt?: string; voice?: VoiceNote; photos?: string[] };
   assistantContent: string;
   memoryUpdates: CoachMemoryUpdate[];
+  /** Lo que acompaña a la respuesta, por si el teléfono se quedó sin recibirla. */
+  extras?: { actions?: unknown; quickReplies?: string[] };
 }): Promise<{ userMessage: StoredCoachMessage; assistantMessage: StoredCoachMessage; memoryUpdated: boolean }> {
   const supabase = requireSupabase();
   const now = new Date().toISOString();
@@ -118,7 +120,7 @@ export async function persistCoachExchange(input: {
   const assistantMessage: StoredCoachMessage = { id: randomUUID(), role: 'assistant', content: input.assistantContent, createdAt: now, metadata: { source: 'TEXT' } };
   const { error: messageError } = await supabase.from('coach_messages').upsert([
     { id: userMessage.id, user_id: input.userId, thread_id: input.threadId, role: userMessage.role, content: userMessage.content, created_at: userMessage.createdAt, source: 'TEXT', metadata: userMessage.metadata },
-    { id: assistantMessage.id, user_id: input.userId, thread_id: input.threadId, role: assistantMessage.role, content: assistantMessage.content, created_at: assistantMessage.createdAt, source: 'TEXT', metadata: { source: 'TEXT' } },
+    { id: assistantMessage.id, user_id: input.userId, thread_id: input.threadId, role: assistantMessage.role, content: assistantMessage.content, created_at: assistantMessage.createdAt, source: 'TEXT', metadata: { source: 'TEXT', replyTo: userMessage.id, ...input.extras } },
   ]);
   if (messageError) throw messageError;
 
@@ -163,11 +165,32 @@ export async function listCoachMessages(userId: string, limit: number, before?: 
   return (data ?? []).reverse().map((row) => ({ id: String(row.id), role: row.role as StoredCoachMessage['role'], content: String(row.content), createdAt: String(row.created_at), metadata: { source: row.source === 'CALL' ? 'CALL' : 'TEXT', ...(row.call_id ? { callId: String(row.call_id) } : {}), ...(row.started_at ? { startedAt: String(row.started_at) } : {}), ...(row.ended_at ? { endedAt: String(row.ended_at) } : {}), ...((row.metadata as { voice?: VoiceNote } | null)?.voice ? { voice: (row.metadata as { voice: VoiceNote }).voice } : {}), ...photosOf(row.metadata), ...((row.metadata as { week?: WeekStats } | null)?.week ? { week: (row.metadata as { week: WeekStats }).week } : {}) } }));
 }
 
+/** La respuesta a un mensaje, si ya está lista. */
+export async function findCoachReply(userId: string, messageId: string): Promise<{ assistantMessage: StoredCoachMessage; actions: unknown[]; quickReplies: string[]; photos: string[] } | null> {
+  const db = requireSupabase().from('coach_messages').select('id,content,created_at,metadata').eq('user_id', userId);
+  const { data, error } = await db.eq('role', 'assistant').contains('metadata', { replyTo: messageId }).limit(1).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const { data: asked } = await requireSupabase().from('coach_messages').select('metadata').eq('user_id', userId).eq('id', messageId).maybeSingle();
+  const extras = data.metadata as { actions?: unknown; quickReplies?: unknown };
+  return { assistantMessage: { id: String(data.id), role: 'assistant', content: String(data.content), createdAt: String(data.created_at), metadata: { source: 'TEXT' } }, actions: Array.isArray(extras.actions) ? extras.actions : [], quickReplies: Array.isArray(extras.quickReplies) ? extras.quickReplies.filter((item): item is string => typeof item === 'string') : [], photos: photosOf(asked?.metadata).photos ?? [] };
+}
+
+const fixedId = (seed: string): string => { const hash = createHash('sha256').update(seed).digest('hex'); return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`; };
+/** VITACOACH retoma la plática. El id sale de la persona y el día: nunca hay dos iguales. */
+export async function persistFollowUp(userId: string, content: string): Promise<{ id: string; content: string }> {
+  const thread = await ensureThread(userId);
+  const now = new Date().toISOString();
+  const id = fixedId(`checkin:${userId}:${now.slice(0, 10)}`);
+  const { error } = await requireSupabase().from('coach_messages').upsert({ id, user_id: userId, thread_id: thread.id, role: 'assistant', content, created_at: now, source: 'TEXT', metadata: { source: 'TEXT' } }, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) throw error;
+  return { id, content };
+}
+
 /** Un resumen por semana aunque lo pidan dos teléfonos: el id sale de la persona y la semana. */
 export async function persistWeeklyMessage(userId: string, content: string, week: WeekStats): Promise<StoredCoachMessage> {
   const thread = await ensureThread(userId);
-  const hash = createHash('sha256').update(`weekly:${userId}:${week.week}`).digest('hex');
-  const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+  const id = fixedId(`weekly:${userId}:${week.week}`);
   const message: StoredCoachMessage = { id, role: 'assistant', content, createdAt: new Date().toISOString(), metadata: { source: 'TEXT', week } };
   const db = requireSupabase();
   const { error } = await db.from('coach_messages').upsert({ id, user_id: userId, thread_id: thread.id, role: 'assistant', content, created_at: message.createdAt, source: 'TEXT', metadata: message.metadata }, { onConflict: 'id', ignoreDuplicates: true });

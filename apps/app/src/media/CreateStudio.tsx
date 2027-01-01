@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Capacitor } from '@capacitor/core';
 import { IonIcon, IonSpinner } from '@ionic/react';
 import { albumsOutline, cameraOutline, cameraReverseOutline, closeOutline, colorPaletteOutline, flash, flashOff, gridOutline, imagesOutline, radioOutline, refreshOutline, resizeOutline, sparklesOutline, swapHorizontalOutline, textOutline, trashOutline, videocamOutline } from 'ionicons/icons';
-import { POST_VIDEO_SECONDS, REEL_SECONDS, STORY_SECONDS, t, type PostMusic, type SocialFriend, type SocialPost } from '@vitamate/domain';
+import { POST_VIDEO_SECONDS, REEL_SECONDS, STORY_SECONDS, t, type PostMusic, type SocialPost, type StoryGroup } from '@vitamate/domain';
 import { setNativeTheme } from '../services/nativePlatform';
 import { readClip, type VideoClip } from '../services/video';
 import { workoutHaptics } from '../services/workoutActivity';
@@ -38,18 +38,18 @@ const centered = (ratio: number, size: Size): Box => { const box = fitFrame(rati
 const place = ({ left, top, width, height }: Box): CSSProperties => ({ left, top, width, height });
 let nextKey = 0;
 
-interface Props { owner: string; mode?: CreateMode; friends: SocialFriend[]; choices: CardChoice[]; music?: PostMusic | null; /** Algo ya elegido para la historia, como lo que se comparte desde Fotos. */ given?: Picked; /** Publicación que se lleva a la historia. */ post?: SocialPost | null; onStory(): void; onKept(): void; onCompose(start: ComposeStart): void; onLive(): void; onMoment(): void; onClose(): void }
+interface Props { owner: string; mode?: CreateMode; choices: CardChoice[]; music?: PostMusic | null; /** Algo ya elegido para la historia, como lo que se comparte desde Fotos. */ given?: Picked; /** Publicación que se lleva a la historia. */ post?: SocialPost | null; /** Historia de alguien más que se comparte en la tuya. */ shared?: StoryGroup | null; onStory(): void; onKept(): void; onCompose(start: ComposeStart): void; onLive(): void; onMoment(): void; onClose(): void }
 
 /** Una sola cámara para todo lo que se comparte: se desliza entre publicación, historia, collage, reel y en vivo. */
-export function CreateStudio({ owner, mode: first = 'story', friends, choices, music, given, post, onStory, onKept, onCompose, onLive, onMoment, onClose }: Props) {
+export function CreateStudio({ owner, mode: first = 'story', choices, music, given, post, shared, onStory, onKept, onCompose, onLive, onMoment, onClose }: Props) {
   const [mode, setMode] = useState<CreateMode>(first);
-  const [story, setStory] = useState<StoryStart | null>(() => post ? { kind: 'post', post } : given?.kind === 'video' ? { kind: 'video', source: given } : null);
+  const [story, setStory] = useState<StoryStart | null>(() => shared?.stories[0] ? { kind: 'story', story: shared.stories[0], person: shared.person } : post ? { kind: 'post', post } : given?.kind === 'video' ? { kind: 'video', source: given } : null);
   const [error, setError] = useState('');
   const collage = useCollage();
   const [reading, setReading] = useState(given?.kind === 'photo');
   useEffect(() => { if (given?.kind !== 'photo') return; void readPhoto(given.url).then((photo) => setStory({ kind: 'photo', photo }), (reason) => setError(errorOf(reason))).finally(() => setReading(false)); }, [given]);
   useEffect(() => { setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, []);
-  if (story) return <StoryStudio owner={owner} start={story} friends={friends} choices={choices} music={music} onDone={onStory} onKept={onKept} onBack={(failed) => { if (post) { onClose(); return; } setError(failed ?? ''); setStory(null); }} />;
+  if (story) return <StoryStudio owner={owner} start={story} choices={choices} music={music} onDone={onStory} onKept={onKept} onBack={(failed) => { if (post || shared) { onClose(); return; } setError(failed ?? ''); setStory(null); }} />;
   if (reading) return <div className="studio is-camera chat-studio is-waiting"><IonSpinner /></div>;
   return <Camera owner={owner} mode={mode} collage={collage} error={error} onError={setError} onMode={(next) => { workoutHaptics.tap(); setError(''); setMode(next); }} onStory={setStory} onCompose={onCompose} onLive={onLive} onMoment={onMoment} onClose={onClose} />;
 }

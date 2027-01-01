@@ -3,7 +3,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OpenAiCoachProvider } from '../providers/openaiCoach.js';
 import { compactRealtimeCoachContext, compactCoachContext, selectRelevantMemories } from '../providers/coachContext.js';
-import { clearCoachConversation, coachClearedAt, listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, persistWeeklyMessage, seedCoachMemories } from '../repositories/coachRepository.js';
+import { callSocial } from '../repositories/socialRepository.js';
+import { followUpText, type DueFollowUp } from '../services/coachFollowUp.js';
+import { pushCoachMessage } from '../services/coachPush.js';
+import { clearCoachConversation, coachClearedAt, findCoachReply, persistFollowUp, listCoachMessages, loadCoachState, loadMessagesForCoachSummary, persistCoachCallTranscript, persistCoachExchange, persistCoachSummary, persistWeeklyMessage, seedCoachMemories } from '../repositories/coachRepository.js';
 import { requireUser } from '../services/auth.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { recalculateMealFromSources } from '../services/coachDeterministic.js';
@@ -232,6 +235,8 @@ const bodySchema = z.object({
   actionsVersion: z.number().int().min(1).max(100).default(1),
   /** Chat temporal: ni lee lo anterior ni guarda lo que se diga. */
   temporary: z.boolean().default(false),
+  /** Teléfono que pregunta: si la app se cierra antes, la respuesta le llega como aviso. */
+  device: z.string().trim().min(32).max(512).optional(),
   /** Voz de la llamada; acompaña a la foto que eligió la persona. */
   voice: z.enum(['marin', 'cedar']).default('marin'),
   records: z.object({
@@ -513,12 +518,15 @@ export async function coachRoutes(app: FastifyInstance) {
           clientMessage: { ...(body.clientMessage ?? { content: body.message }), ...(photos.length ? { photos } : {}) },
           assistantContent: response.message,
           memoryUpdates: response.memoryUpdates,
+          extras: { actions: response.actions ?? (response.action ? [response.action] : []), quickReplies: response.quickReplies ?? [] },
         });
       } catch (error) {
         request.log.error({ error, userId }, 'El proveedor respondió, pero no fue posible persistir el intercambio de VITACOACH.');
         await removePhotos(photos);
       }
     }
+    // Sale mientras se hace el resumen; la app lo calla si el chat está a la vista.
+    const told = persisted && body.device ? pushCoachMessage(userId, persisted.assistantMessage, body.device).catch((error) => request.log.warn({ error, userId }, 'No fue posible avisar la respuesta de VITACOACH.')) : null;
     const nextMessageCount = (durableState?.totalMessageCount ?? 0) + (persisted ? 2 : 0);
     if (persisted && durableState && nextMessageCount - durableState.summarizedMessageCount >= 20) {
       try {
@@ -543,6 +551,7 @@ export async function coachRoutes(app: FastifyInstance) {
         request.log.warn({ error, userId }, 'No fue posible actualizar el resumen durable de VITACOACH.');
       }
     }
+    await told;
     return {
       response: response.message,
       action: response.action,
@@ -553,6 +562,25 @@ export async function coachRoutes(app: FastifyInstance) {
       memoryUpdated: persisted?.memoryUpdated ?? false,
       memoryUpdates: body.temporary ? [] : response.memoryUpdates,
     };
+  });
+
+  /** La app se cerró mientras contestaba: al volver recoge la respuesta. */
+  app.get('/v1/coach/reply/:id', async (request) => {
+    const { userId } = await requireUser(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { reply: await findCoachReply(userId, id) };
+  });
+
+  /** Una vez al día: escribe a quien lleva varios días sin platicar. La base aparta a cada persona, así que repetirla no manda dos. */
+  app.get('/v1/coach/checkin', async (request, reply) => {
+    if (config.CRON_SECRET ? request.headers.authorization !== `Bearer ${config.CRON_SECRET}` : !await allowPersistentRequest('coach-checkin', 6, 3_600_000)) return reply.code(429).send({ code: 'RATE_LIMITED' });
+    const due = await callSocial<DueFollowUp[]>('coach_followups_due', {});
+    let sent = 0;
+    for (let index = 0; index < due.length; index += 10) await Promise.all(due.slice(index, index + 10).map(async (person) => {
+      try { await pushCoachMessage(person.user, await persistFollowUp(person.user, followUpText(person))); sent += 1; }
+      catch (error) { request.log.warn({ error }, 'No fue posible mandar un seguimiento de VITACOACH.'); }
+    }));
+    return { sent };
   });
 
   /** Escucha una nota ya subida y devuelve lo que dice. En el chat temporal el audio se borra aquí mismo. */

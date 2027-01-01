@@ -51,6 +51,8 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(WidgetBridgePlugin())
         bridge?.registerPluginInstance(WatchBridgePlugin())
         bridge?.registerPluginInstance(KeyboardFollowPlugin())
+        bridge?.registerPluginInstance(PillBoxPlugin())
+        NoticeDesk.shared.settle()
 
         webView?.scrollView.delegate = self
 

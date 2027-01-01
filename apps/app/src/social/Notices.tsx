@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { call, gameController, radio, arrowUndo, at, barbell, chatbubble, closeOutline, flag, heart, helpCircle, notificationsOutline, people, personAdd, pin, settingsOutline, sparkles, bagHandle, bookmark, star, storefront } from 'ionicons/icons';
+import { call, gameController, radio, arrowUndo, at, barbell, chatbubble, closeOutline, flag, heart, helpCircle, notificationsOutline, people, personAdd, personCircle, repeat, pin, settingsOutline, sparkles, bagHandle, bookmark, star, storefront } from 'ionicons/icons';
 import { noticePath, noticeText, t, uiLocale, type SocialNotice, type SocialNoticeKind, type SocialPerson } from '@vitamate/domain';
 import { NOTICE_EVENT } from '../services/inbox';
 import { listenLive } from '../services/live';
@@ -16,7 +16,7 @@ import { Avatar, burst, centerOf, Name, Verified } from './ui';
 
 const ART: Record<SocialNoticeKind, { icon: string; tone: string }> = {
   request: { icon: personAdd, tone: '#45729c' }, accepted: { icon: people, tone: '#5a7a16' }, follow: { icon: personAdd, tone: '#8a5a86' },
-  like: { icon: heart, tone: '#d9534a' }, story_like: { icon: heart, tone: '#d9534a' }, comment: { icon: chatbubble, tone: '#45729c' }, reply: { icon: arrowUndo, tone: '#45729c' }, comment_like: { icon: heart, tone: '#d9534a' }, comment_pin: { icon: pin, tone: '#8a5a86' }, mention: { icon: at, tone: '#8a5a86' }, story_mention: { icon: at, tone: '#8a5a86' }, story_answer: { icon: helpCircle, tone: '#d9702f' }, message: { icon: chatbubble, tone: '#5a7a16' },
+  like: { icon: heart, tone: '#d9534a' }, story_like: { icon: heart, tone: '#d9534a' }, comment: { icon: chatbubble, tone: '#45729c' }, reply: { icon: arrowUndo, tone: '#45729c' }, comment_like: { icon: heart, tone: '#d9534a' }, comment_pin: { icon: pin, tone: '#8a5a86' }, mention: { icon: at, tone: '#8a5a86' }, story_mention: { icon: at, tone: '#8a5a86' }, tag: { icon: personCircle, tone: '#8a5a86' }, story_repost: { icon: repeat, tone: '#5a7a16' }, story_answer: { icon: helpCircle, tone: '#d9702f' }, message: { icon: chatbubble, tone: '#5a7a16' },
   cheer: { icon: sparkles, tone: '#b8861f' }, challenge: { icon: flag, tone: '#d9702f' }, challenge_joined: { icon: flag, tone: '#5a7a16' }, workout_accepted: { icon: barbell, tone: '#5a7a16' }, moment_reaction: { icon: sparkles, tone: '#5a7a16' }, missed_call: { icon: call, tone: '#b8432f' }, game_invite: { icon: gameController, tone: '#3d5f9c' }, game_turn: { icon: gameController, tone: '#5a7a16' }, game_over: { icon: gameController, tone: '#b8861f' }, live: { icon: radio, tone: '#b8432f' },
   shop_order: { icon: bagHandle, tone: '#5a7a16' }, shop_message: { icon: chatbubble, tone: '#45729c' }, shop_question: { icon: storefront, tone: '#8a5a86' }, shop_answer: { icon: storefront, tone: '#5a7a16' }, shop_review: { icon: star, tone: '#b8861f' }, shop_saved: { icon: bookmark, tone: '#d9702f' },
 };

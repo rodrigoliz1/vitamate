@@ -11,6 +11,8 @@ const deviceSchema = z.object({
   environment: z.enum(['sandbox', 'production']).default('production'),
   locale: z.string().max(40).optional(),
   timezone: z.string().max(100).optional(),
+  /** Si acepta que VITACOACH le escriba para dar seguimiento. */
+  coach: z.boolean().optional(),
 });
 
 export async function notificationRoutes(app: FastifyInstance) {

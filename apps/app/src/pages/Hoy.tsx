@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { IonContent, IonIcon, IonModal, IonPage } from '@ionic/react';
+import { IonContent, IonIcon, IonModal, IonPage, useIonRouter } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { alarmOutline, barbellOutline, calendarOutline, settingsOutline, chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline } from 'ionicons/icons';
 import { assumedDays, localDateKey, mealQuestion, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, recentSessions, sessionsThisWeek, summarizeNutritionDay, trainingWeek, type TrainingWeek, t, dateText, uiLocale } from '@vitamate/domain';
@@ -17,13 +17,16 @@ import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
 import { MealCheck } from '../components/MealCheck';
 import { useEngagement } from '../state/useAchievements';
 import type { NativeHealthSummary } from '../services/nativeHealth';
+import { WaterCard, type WaterActions } from '../components/Water';
 import { WeekDots } from './Logros';
+import { PillDoor, type PillActions } from './Pastillero';
 
 interface HealthAccess { summary: NativeHealthSummary | null; busy: boolean; connect(): Promise<unknown> }
 
-const Hoy = ({ snapshot, isPremium, health, care, onSavePreferences }: { snapshot: VitamateSnapshot; isPremium: boolean; health: HealthAccess; care: CareActions; onSavePreferences(changes: Partial<AppPreferences>): void }) => {
+const Hoy = ({ snapshot, water, isPremium, health, care, onSavePreferences }: { snapshot: VitamateSnapshot; water: WaterActions & Pick<PillActions, 'logDose'>; isPremium: boolean; health: HealthAccess; care: CareActions; onSavePreferences(changes: Partial<AppPreferences>): void }) => {
   const [training, setTraining] = useState(() => activeWorkoutRepository.isOpen());
   useEffect(() => activeWorkoutRepository.subscribe(() => setTraining(activeWorkoutRepository.isOpen())), []);
+  const router = useIonRouter();
   const [nutritionOpen, setNutritionOpen] = useState(false);
   const { profile, nutritionTarget: target, meals } = snapshot;
   const { history, active, streak } = useEngagement(snapshot);
@@ -71,6 +74,8 @@ const Hoy = ({ snapshot, isPremium, health, care, onSavePreferences }: { snapsho
           <p>{week.complete ? 'Completaste todos tus entrenamientos. Lo que sigue es recuperarte bien.' : week.done.length > 0 ? week.pending.length === 1 ? t`Solo falta ${week.pending[0].title} para completar tu semana.` : t`Sigue ${week.pending[0].title}. Te faltan ${week.pending.length} para completar tu semana.` : weeklyWorkout.remainingMinutes ? t`Llevas ${weeklyWorkout.minutes} min. Te faltan ${weeklyWorkout.remainingMinutes} min esta semana.` : 'Cumpliste tu meta semanal. Lo que sigue es recuperarte bien.'}</p>
         </Link>
       </div>
+      <PillDoor snapshot={snapshot} logDose={water.logDose} onOpen={() => router.push('/pastillero')} />
+      <WaterCard snapshot={snapshot} actions={water} />
       <SoulDoor />
       <LingoDoor />
       <LearnDoor />

@@ -9,6 +9,7 @@ interface NarratorPlugin {
   pause(): Promise<void>; resume(): Promise<void>; stop(): Promise<void>;
   seek(options: { index: number }): Promise<void>; speed(options: { value: number }): Promise<void>;
   warm(options: { language: string; texts: string[]; slow: string[]; hold: boolean }): Promise<void>; release(options: { now: boolean }): Promise<void>; say(options: { text: string; language: string; slow: boolean }): Promise<void>; hush(): Promise<void>;
+  tune(options: { name: string; base64: string; rate: number }): Promise<void>; chime(options: { name: string }): Promise<void>;
   addListener(event: 'narrator', listener: (update: Update) => void): Promise<PluginListenerHandle>;
 }
 const Native = registerPlugin<NarratorPlugin>('Narrator');
@@ -85,12 +86,18 @@ function webVoice(wanted: string): SpeechSynthesisVoice | null {
 
 /** En una llamada el audio es de quienes hablan. */
 let lent = false;
+/** Lo que la pantalla tenía abierto: al colgar se recupera. */
+let wanted: { language: string; texts: string[]; slow: string[]; hold: boolean } | null = null;
 
 /** Frases sueltas de VitaLingo. En el iPhone ya están convertidas en sonido cuando se tocan. */
 export const quickVoice = {
   /** Prepara lo que se va a oír. Con `hold` el audio se queda abierto hasta `release`. */
-  warm(voice: string, texts: string[] = [], slow: string[] = [], hold = false): void { if (native) void Native.warm({ language: voice, texts, slow, hold: hold && !lent }).catch(() => undefined); else if (canNarrate) webVoice(voice); },
-  lend(on: boolean): void { lent = on; if (on) { quickVoice.hush(); quickVoice.release(true); } },
+  warm(voice: string, texts: string[] = [], slow: string[] = [], hold = false): void {
+    if (!native) { if (canNarrate) webVoice(voice); return; }
+    if (hold) wanted = { language: voice, texts, slow, hold };
+    void Native.warm({ language: voice, texts, slow, hold: hold && !lent }).catch(() => undefined);
+  },
+  lend(on: boolean): void { lent = on; if (!native) { if (on) quickVoice.hush(); return; } if (on) { void Native.hush().catch(() => undefined); void Native.release({ now: true }).catch(() => undefined); } else if (wanted) void Native.warm(wanted).catch(() => undefined); },
   say(text: string, voice: string, slow: boolean): void {
     if (lent) return;
     if (native) { void Native.say({ text, language: voice, slow }).catch(() => undefined); return; }
@@ -103,5 +110,11 @@ export const quickVoice = {
     speech.speak(utterance);
   },
   hush(): void { if (native) void Native.hush().catch(() => undefined); else if (canNarrate) { narrator.stop(); window.speechSynthesis.cancel(); } },
-  release(now = false): void { if (native) void Native.release({ now }).catch(() => undefined); },
+  release(): void { wanted = null; if (native) void Native.release({ now: false }).catch(() => undefined); },
 };
+
+/** Los efectos salen por el mismo motor que la voz: el de la web se queda mudo cuando la voz toma el audio. */
+export const nativeChimes = native ? {
+  tune: (name: string, base64: string, rate: number) => Native.tune({ name, base64, rate }),
+  chime: (name: string) => Native.chime({ name }),
+} : null;

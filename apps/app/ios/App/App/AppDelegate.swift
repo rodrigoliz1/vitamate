@@ -7,6 +7,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        NoticeDesk.shared.start()
         SocialInbox.shared.start()
         IncomingCalls.shared.start()
         WatchInbox.shared.start()
