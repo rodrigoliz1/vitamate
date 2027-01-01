@@ -25,8 +25,26 @@ options() {
 PLIST
 }
 
+# La firma en la nube de Xcode escribe mal los acentos del titular y Apple la rechaza.
+# Con un certificado Apple Distribution en este Mac (Xcode > Settings > Accounts > Manage Certificates) no pasa.
+check_signature() {
+  rm -rf "$out/revision" && mkdir -p "$out/revision"
+  unzip -qo "$out/listo/App.ipa" -d "$out/revision"
+  app="$out/revision/Payload/App.app"
+  for part in "$app"/Frameworks/*.framework "$app"/PlugIns/*.appex "$app"; do
+    if ! result="$(codesign --verify --strict -vv "$part" 2>&1)" || ! echo "$result" | grep -q "satisfies its Designated Requirement"; then
+      echo "Firma inválida en $(basename "$part"): Apple la rechazaría." >&2; echo "$result" >&2; return 1
+    fi
+  done
+  echo "Firma correcta en todas las partes."
+}
+
 if [ "${1:-}" = "subir" ]; then
   [ -d "$archive" ] || { echo "Primero prepara el archivo, sin 'subir'." >&2; exit 1; }
+  rm -rf "$out/listo"
+  options export
+  xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$out/export.plist" -exportPath "$out/listo" -allowProvisioningUpdates
+  check_signature
   options upload
   xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$out/upload.plist" -exportPath "$out/subida" -allowProvisioningUpdates
   exit 0
@@ -42,4 +60,5 @@ xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Rele
   -allowProvisioningUpdates archive
 options export
 xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$out/export.plist" -exportPath "$out/listo" -allowProvisioningUpdates
+check_signature
 echo "Listo: $out/listo"
