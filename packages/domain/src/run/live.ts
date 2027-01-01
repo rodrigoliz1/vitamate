@@ -1,5 +1,5 @@
 import { Climb, SampleFilter } from './filter.js';
-import { LineFollower } from './follow.js';
+import { cornersOf, LineFollower, type Corner } from './follow.js';
 import { bearing, drawable, metersBetween, packLine, turn, unpackLine, validSpot, type Spot } from './geo.js';
 import { RUN_SPORTS, type RunSportId } from './sports.js';
 import type { RunPause, RunSample, RunTrack } from './track.js';
@@ -25,7 +25,7 @@ export interface LiveConfig {
 export type LiveInput = ({ k: 's' } & RunSample) | { k: 'pause' | 'resume' | 'lap' | 'tick' | 'end'; t: number };
 export type LivePhase = 'running' | 'paused' | 'auto' | 'done';
 export type GpsState = 'good' | 'fair' | 'poor' | 'lost' | 'none';
-export interface LiveCue { kind: 'split' | 'time' | 'lap' | 'goal' | 'block' | 'off' | 'back' | 'near-end' | 'lost' | 'found' | 'auto' | 'go' | 'segment'; text: string; /** Vibra en el reloj o el teléfono. */ buzz?: boolean }
+export interface LiveCue { kind: 'split' | 'time' | 'lap' | 'goal' | 'block' | 'off' | 'back' | 'near-end' | 'turn' | 'lost' | 'found' | 'auto' | 'go' | 'segment'; text: string; /** Vibra en el reloj o el teléfono. */ buzz?: boolean }
 export interface LiveView {
   phase: LivePhase; elapsed: number; active: number; meters: number;
   /** s/km de los últimos 20 s; nulo si no hay datos recientes. */
@@ -52,7 +52,7 @@ export class LiveRun {
   private seen: { hr?: [number, number]; cad?: [number, number]; pow?: [number, number] } = {};
   private nextSplit: number; private nextTime: number; private splitAt = 0; private lapAt = 0; private lapMeters = 0;
   private goalDone = false; private nearEnd = false; private ended = false;
-  private runner: WorkoutRunner | null; private follower: LineFollower | null;
+  private runner: WorkoutRunner | null; private follower: LineFollower | null; private corners: Corner[] = [];
   private odo: number | null = null; private odoAt = 0;
   private watch: Array<LiveSegment & { spots: Spot[]; told?: boolean }>; private on: { item: LiveRun['watch'][number]; follow: LineFollower; from: number } | null = null; private result: LiveView['segment'] = null; private resultAt = 0;
   private cues: LiveCue[] = [];
@@ -62,6 +62,7 @@ export class LiveRun {
     this.runner = config.workout ? new WorkoutRunner(config.workout) : null;
     const line = config.route ? unpackLine(config.route) : [];
     this.follower = line.length > 1 ? new LineFollower(line) : null;
+    if (this.follower) this.corners = cornersOf(line, this.follower.sums);
     this.watch = (config.segments ?? []).slice(0, 40).map((item) => ({ ...item, spots: unpackLine(item.line) })).filter(({ spots }) => spots.length > 1);
     this.nextSplit = config.cues.every || Infinity; this.nextTime = config.cues.seconds || Infinity;
     if (this.runner?.step) this.tell('block', this.blockText(this.runner.step), true);
@@ -159,6 +160,13 @@ export class LiveRun {
     if (this.follower && cues.route) {
       if (change === 'off') this.tell('off', this.say('Te saliste de la ruta', 'You are off the route'), true);
       if (change === 'back') this.tell('back', this.say('Estás de nuevo en la ruta', 'Back on the route'));
+      // Con tiempo para reaccionar: unos ocho segundos antes, y nunca a menos de 35 m.
+      const ahead = Math.max(35, Math.min(150, (spot.spd ?? 3) * 8));
+      while (this.corners.length && this.corners[0]!.d <= this.follower.done) this.corners.shift();
+      if (this.corners.length && !this.follower.off && this.follower.away < 25 && this.follower.done > 0 && this.corners[0]!.d - this.follower.done <= ahead) {
+        const { side } = this.corners.shift()!;
+        this.tell('turn', side === 'left' ? this.say('Gira a la izquierda', 'Turn left') : side === 'right' ? this.say('Gira a la derecha', 'Turn right') : this.say('Da la vuelta', 'Turn around'), true);
+      }
       if (!this.nearEnd && this.follower.total > 800 && this.follower.left < 300 && this.follower.done > this.follower.total * .5) { this.nearEnd = true; this.tell('near-end', this.say('Faltan menos de 300 metros para terminar la ruta', 'Less than 300 meters to the end of the route')); }
     }
     if (this.on) {

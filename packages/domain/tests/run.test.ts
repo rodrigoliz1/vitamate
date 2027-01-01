@@ -69,6 +69,17 @@ test('la pausa manual manda: moverse no la quita', () => {
   const auto = new run.LiveRun(config()); inputs(synth([{ seconds: 60, speed: 3 }, { seconds: 30, speed: 0 }])).forEach((input) => auto.input(input));
   assert.equal(auto.phase, 'auto'); auto.input({ k: 'pause', t: 91 }); inputs(synth([{ seconds: 30, speed: 3 }], { t: 92 })).forEach((input) => auto.input(input)); assert.equal(auto.phase, 'paused');
 });
+test('la ruta avisa los giros por su forma, no las curvas largas ni el temblor', () => {
+  const at = (x: number, y: number) => ({ lat: 19.42 + y / 111_195, lon: -99.19 + x / (111_195 * Math.cos(19.42 * Math.PI / 180)) });
+  const square = [at(0, 0), at(0, 200), at(200, 200), at(200, 400), at(200, 250)];
+  assert.deepEqual(run.cornersOf(square).map(({ side }) => side), ['right', 'left', 'back']);
+  near(run.cornersOf(square)[0]!.d, 200, 6);
+  assert.equal(run.cornersOf(Array.from({ length: 90 }, (_, index) => at(300 * Math.cos(index / 14), 300 * Math.sin(index / 14)))).length, 0);
+  assert.equal(run.cornersOf(Array.from({ length: 100 }, (_, index) => at(index % 2 ? 2 : -2, index * 8))).length, 0);
+  const live = new run.LiveRun(config({ route: run.packLine(square.slice(0, 4)) })), said: string[] = [];
+  for (let t = 0; t <= 200; t += 1) { const d = t * 3, spot = d <= 200 ? at(0, d) : d <= 400 ? at(d - 200, 200) : at(200, Math.min(400, d - 200)); live.input({ k: 's', t, ...spot, acc: 5, spd: 3 }).forEach(({ kind, text }) => { if (kind === 'turn') said.push(`${text} ${d}`); }); }
+  assert.equal(said.length, 2); assert.match(said[0]!, /derecha 16[5-9]/); assert.match(said[1]!, /izquierda 3[67]/);
+});
 test('el trazo en vivo no une lo de antes y lo de después de una pausa, ni recién reanudada', () => {
   const samples = synth([{ seconds: 300, speed: 3 }]), live = run.replay(config(), inputs(samples.filter(({ t }) => t <= 200), [{ k: 'pause', t: 100.5 }, { k: 'resume', t: 199.5 }]));
   const lines = live.trace.map(run.unpackLine);

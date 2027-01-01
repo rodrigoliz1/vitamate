@@ -1,5 +1,5 @@
 import type { RunPoint } from './analyze.js';
-import { bearing, measure, metersBetween, onLeg, turn, type Spot } from './geo.js';
+import { bearing, between, measure, metersBetween, onLeg, turn, type Spot } from './geo.js';
 
 /** Sigue una línea prevista: cuánto falta y si ya se salió. Sirve para rutas y para segmentos en vivo. */
 export class LineFollower {
@@ -41,6 +41,22 @@ export class LineFollower {
   get left(): number { return Math.max(0, this.total - this.done); }
   /** Punto de la línea al que conviene volver. */
   get target(): Spot { let index = this.sums.findIndex((sum) => sum >= this.done); if (index < 0) index = this.line.length - 1; return this.line[index]!; }
+}
+
+export interface Corner { /** Metros desde el inicio de la ruta. */ d: number; side: 'left' | 'right' | 'back' }
+/** Giros de una ruta, por la forma del trazo: cambios de rumbo de 50° o más entre los 20 m de antes y los 20 de después. Una curva larga no cuenta. */
+export function cornersOf(line: readonly Spot[], sums: readonly number[] = measure(line)): Corner[] {
+  const total = sums.at(-1) ?? 0, REACH = 20, out: Array<Corner & { size: number }> = [];
+  let leg = 1;
+  const at = (d: number, from: number): Spot => { let index = from; while (index > 1 && sums[index - 1]! > d) index -= 1; while (index < line.length - 1 && sums[index]! < d) index += 1; const size = sums[index]! - sums[index - 1]!; return between(line[index - 1]!, line[index]!, size ? (d - sums[index - 1]!) / size : 0); };
+  for (let d = REACH; d <= total - REACH; d += 5) {
+    while (leg < line.length - 1 && sums[leg]! < d) leg += 1;
+    const here = at(d, leg), change = ((bearing(here, at(d + REACH, leg)) - bearing(at(d - REACH, leg), here) + 540) % 360) - 180, size = Math.abs(change);
+    if (size < 50) continue;
+    const corner = { d, size, side: size > 150 ? 'back' as const : change > 0 ? 'right' as const : 'left' as const }, last = out.at(-1);
+    if (last && d - last.d <= 30) { if (size > last.size) out[out.length - 1] = corner; } else out.push(corner);
+  }
+  return out.map(({ d, side }) => ({ d, side }));
 }
 
 // ---------- VITA SEGMENTS ----------
