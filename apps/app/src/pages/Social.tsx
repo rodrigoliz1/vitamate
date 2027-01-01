@@ -29,6 +29,7 @@ import { Requests } from '../social/Notices';
 import { openStudio } from '../live/engine';
 import { LiveCircles, useLiveRooms } from '../live/Rail';
 import { Learn } from '../learn/Learn';
+import { TAB_AGAIN } from '../services/tabTop';
 import type { SocialState } from '../state/useSocial';
 
 const REFRESH_MS = 45_000;
@@ -68,6 +69,13 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
 
   useIonViewDidEnter(() => { setVisible(true); void refresh(); void reloadFeed(); void reloadStories(); void reloadOwn(); void reloadMoments(); void reloadLive(); });
   useIonViewDidLeave(() => setVisible(false));
+  // Tocar «Social» estando hasta arriba trae lo nuevo.
+  useEffect(() => {
+    if (!visible) return undefined;
+    const again = (event: Event) => { if ((event as CustomEvent<string>).detail === 'social') void Promise.all([refresh(), reloadFeed(), reloadStories(), reloadMoments(), reloadLive()]).then(() => say('Ya ves lo más reciente.'), () => undefined); };
+    window.addEventListener(TAB_AGAIN, again);
+    return () => window.removeEventListener(TAB_AGAIN, again);
+  }, [visible, refresh, reloadFeed, reloadStories, reloadMoments, reloadLive, say]);
   useEffect(() => {
     if (location.pathname !== '/social') return;
     const asked = new URLSearchParams(location.search).get('ver');

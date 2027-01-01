@@ -7,6 +7,7 @@ import { escapeHtml } from '../services/html.js';
 import { adCheckout, cardSetup, closeCheckout, removeCard, savedCards, orderCheckout, orderMoney, paymentsAreLive, paymentsFor, refundAds, refundOrder, sellerDashboard, sellerLink, sellerStatus, settleMoney, syncAdPayment, syncOrder } from '../services/shopMoney.js';
 import { removePhotos, withPhotos } from '../services/socialMedia.js';
 import { pushPending } from '../services/socialNotices.js';
+import { allowPersistentRequest } from '../services/rateLimit.js';
 import { checkoutReturnUrl } from './billing.js';
 import { id, socialMember } from './social.js';
 
@@ -152,6 +153,15 @@ export async function shopRoutes(app: FastifyInstance) {
     return { seller: await callSocial<SellerRecord>('shop_seller_save', { p_user: user, p_seller: seller }) };
   });
 
+  /** Una vez al día: vence apartados, recuerda pendientes, devuelve y paga. Sólo adelanta lo que ya tocaba, así que repetirla no hace nada. */
+  app.get('/v1/shop/tick', async (request, reply) => {
+    if (config.CRON_SECRET ? request.headers.authorization !== `Bearer ${config.CRON_SECRET}` : !await allowPersistentRequest('shop-tick', 6, 3_600_000)) return reply.code(429).send({ code: 'RATE_LIMITED' });
+    const people = await callSocial<string[]>('shop_tick', {});
+    for (let round = 0; round < 6; round += 1) await settle(request);
+    await pushPending([...new Set([...people, ...await callSocial<string[]>('shop_waiting', { p_entity: null })])]);
+    return { done: true };
+  });
+
   // ---------- Pedidos ----------
   app.post('/v1/shop/orders', async (request) => {
     const user = await socialMember(request, 'shop-order', 12);
@@ -182,7 +192,7 @@ export async function shopRoutes(app: FastifyInstance) {
     const user = await socialMember(request, 'shop-step', 30);
     const body = z.discriminatedUnion('step', [
       z.object({ step: z.literal('accept') }), z.object({ step: z.literal('receive') }), z.object({ step: z.literal('cancel') }), z.object({ step: z.literal('refund') }),
-      z.object({ step: z.literal('ship'), tracking: z.object({ carrier: line(1, 40), number: line(1, 60) }).nullable().default(null) }), z.object({ step: z.literal('problem'), reason: line(4, 300) }),
+      z.object({ step: z.literal('ship'), tracking: z.object({ carrier: line(1, 40), number: line(1, 60) }).nullable().default(null) }), z.object({ step: z.literal('problem'), reason: line(4, 300), photos: z.array(own(user)).max(4).default([]) }),
     ]).parse(request.body);
     const order = param(request);
     if (body.step === 'refund') { await refundOrder(user, order); return { done: true }; }
@@ -234,6 +244,8 @@ export async function shopRoutes(app: FastifyInstance) {
     const product = productSchema(user).parse(request.body);
     await allowed(`${product.title}\n${product.body}\n${product.options.map(({ name }) => name).join(' ')}`);
     await removePhotos(await callSocial<string[]>('shop_product_save', { p_user: user, p_product: product }));
+    // A quien lo guardó se le avisa si volvió a haber o bajó de precio.
+    await callSocial<string[]>('shop_waiting', { p_entity: product.id }).then(pushPending).catch((error: unknown) => request.log.warn({ err: error }, 'shop saved alerts failed'));
     return { id: product.id };
   });
   app.delete('/v1/shop/products/:id', async (request) => {

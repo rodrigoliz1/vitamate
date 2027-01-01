@@ -8,7 +8,7 @@ import { requireUser } from '../services/auth.js';
 import { requireSupabase } from '../services/supabase.js';
 import { getVoiceCreditBalance, grantVoiceCredit, revokeVoiceCredit, VOICE_CREDIT_PACKAGES, voicePackage, voicePackageForAppleProduct } from '../repositories/voiceCreditsRepository.js';
 import { stripeCustomerFor } from '../services/stripeCustomer.js';
-import { settleSession } from '../services/shopMoney.js';
+import { refundedOutside, settleSession } from '../services/shopMoney.js';
 import { promotionalTrialOffer } from '../services/promotionalTrial.js';
 
 const stripe = config.STRIPE_SECRET_KEY ? new Stripe(config.STRIPE_SECRET_KEY) : null;
@@ -495,6 +495,7 @@ export async function billingRoutes(app: FastifyInstance) {
         }
       } else if (event.type === 'charge.refunded') {
         const charge = event.data.object as Stripe.Charge;
+        await refundedOutside(charge);
         const payment = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
         if (payment && charge.refunded) for (const session of (await stripe.checkout.sessions.list({ payment_intent: payment, limit: 1 })).data) if (session.metadata?.vitamate_kind === 'voice_credit') await revokeVoiceCredit('stripe', session.id);
       } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {

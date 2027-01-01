@@ -1,4 +1,4 @@
-import { localDateKey, type HashtagInfo, type ShopCard, type ArchiveKind, type Highlight, type OpenHighlight, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
+import { localDateKey, type HashtagInfo, type ShopCard, type ShopCase, type ShopReadiness, type ArchiveKind, type Highlight, type OpenHighlight, type MomentsToday, type NewMoment, type SocialMoment, type EffortLevel, type NewSharedWorkout, type PrivateInbox, type SharedWorkout, type CallCheck, type SocialCall, type Chat, type ChatMessage, type ChatSummary, type MusicTrack, type NewPost, type QuietGroup, type ReactionKind, type ReportedContent, type ReportReason, type SocialAudience, type SongResult, type SocialComment, type SocialConnection, type SocialCounts, type SocialNotice, type SocialPerson, type SocialPost, type SocialProfile, type SocialThread, type StoryGroup, type StoryResult, type StoryViewerPerson, type NewStory, type MeetChanges, type MeetFilters, type MeetPerson, type MeetProfile, type Sealed, type MyKey, type KeyBackup, type ChatKey, type ReportEvidence, type StaffState, type StaffPerson, type ModerationItem, type ModerationType } from '@vitamate/domain';
 import { request } from './api';
 
 const send = <T>(method: string, path: string, body?: unknown) => request<T>(`/v1/social${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -130,6 +130,9 @@ export const moderationApi = {
   items: async (list: 'open' | 'closed' | 'recent', before: string | null = null) => (await mod<{ items: ModerationItem[] }>('GET', `/items${query({ list, before })}`)).items,
   close: (type: ModerationType, id: string, remove: boolean) => mod('POST', '/close', { type, id, remove }),
   suspend: (person: string, days: number | null, note = '') => mod('POST', '/suspend', { person, days, note }),
+  orders: async () => (await mod<{ cases: ShopCase[] }>('GET', '/orders')).cases,
+  resolveOrder: (id: string, refund: boolean) => mod('POST', `/orders/${id}`, { refund }),
+  payments: async () => (await mod<{ ready: ShopReadiness }>('GET', '/payments')).ready,
   staff: async () => (await mod<{ people: StaffPerson[] }>('GET', '/staff')).people,
   setStaff: (username: string, on: boolean) => mod('PUT', '/staff', { username, on }),
 };

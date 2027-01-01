@@ -107,7 +107,7 @@ export function Tour({ steps, premium, ready, onDone }: { steps: TourStep[]; pre
         {last ? <span /> : <button type="button" className="tour-skip" onClick={finish}>Saltar</button>}
         {at > 0 && <button type="button" className="tour-round" aria-label="Anterior" onClick={() => go(-1)}><IonIcon icon={chevronBack} /></button>}
         {!last && <button type="button" className="tour-round" aria-label={paused ? 'Continuar' : 'Pausar'} onClick={() => setPaused(!paused)}><IonIcon icon={paused ? play : pause} />{moving && <svg key={step.id} viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20.500" pathLength="1" style={{ animationDuration: `${time}ms` }} /></svg>}</button>}
-        <button type="button" className="tour-next" onClick={() => go(1)}>{last ? 'Empezar' : 'Siguiente'}</button>
+        <button type="button" className="tour-next" onClick={() => go(1)}>{last ? steps[0]?.since === 1 ? 'Empezar' : 'Entendido' : 'Siguiente'}</button>
       </footer>
       <small className="tour-count">{t`${at + 1} de ${steps.length}`}</small>
     </div>

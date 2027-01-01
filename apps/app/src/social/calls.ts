@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { registerPlugin } from '@capacitor/core';
-import type { CallState, SocialCall, SocialPerson } from '@vitamate/domain';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { callerName, uiLocale, type CallState, type SocialCall, type SocialPerson } from '@vitamate/domain';
 import { networkApi } from '../services/network';
 import { isNativeIos } from '../services/nativePlatform';
 import { workoutHaptics } from '../services/workoutActivity';
@@ -9,9 +9,17 @@ import { ring } from './ring';
 /** Llamadas y videollamadas entre dos personas. La voz y el video van directo de un teléfono al otro,
  * cifrados; el servidor sólo ayuda a que se encuentren. */
 export type Phase = 'incoming' | 'outgoing' | 'connecting' | 'live' | 'weak' | 'over';
-export interface CallView { call: SocialCall; phase: Phase; note: string; local: MediaStream | null; remote: MediaStream | null; mic: boolean; camera: boolean; front: boolean; peer: { camera: boolean; mic: boolean }; since: number | null; small: boolean; busy: boolean }
+export interface CallView { call: SocialCall; phase: Phase; note: string; local: MediaStream | null; remote: MediaStream | null; mic: boolean; camera: boolean; front: boolean; peer: { camera: boolean; mic: boolean }; since: number | null; small: boolean; busy: boolean; /** La pantalla del iPhone es la que suena: la app no dibuja otra. */ system: boolean }
 
-const Aid = registerPlugin<{ awake(options: { on: boolean }): Promise<void> }>('CallAid');
+interface SystemState { token?: string; ringing?: string; answered?: string; declined: string[] }
+const Aid = registerPlugin<{
+  awake(options: { on: boolean }): Promise<void>;
+  ring(options: { id: string; name: string }): Promise<{ shown: boolean }>;
+  over(options: { id: string }): Promise<void>;
+  hold(options: { on: boolean }): Promise<void>;
+  state(): Promise<SystemState>;
+  addListener(event: 'change', listener: () => void): Promise<PluginListenerHandle>;
+}>('CallAid');
 let view: CallView | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
@@ -19,7 +27,7 @@ const set = (next: CallView | null) => { view = next; listeners.forEach((listene
 const patch = (changes: Partial<CallView>) => { if (view) set({ ...view, ...changes }); };
 /** Mientras se está al aire no entran llamadas: el micrófono ya está ocupado. */
 let held = false;
-export const holdCalls = (on: boolean): void => { held = on; };
+export const holdCalls = (on: boolean): void => { held = on; if (isNativeIos) void Aid.hold({ on }).catch(() => undefined); };
 export const inCall = (): boolean => Boolean(view && view.phase !== 'over');
 export const keepAwake = (on: boolean): void => { if (isNativeIos) void Aid.awake({ on }).catch(() => undefined); };
 export const useCall = (): CallView | null => useSyncExternalStore(subscribe, () => view);
@@ -47,7 +55,7 @@ const ENDINGS: Partial<Record<CallState, string>> = { missed: 'No contestó', de
 function open(call: SocialCall, phase: Phase): number {
   turn += 1;
   after = 0; waiting = []; outbox = []; lost = 0;
-  set({ call, phase, note: '', local: null, remote: null, mic: true, camera: call.video, front: true, peer: { camera: call.video, mic: true }, since: null, small: false, busy: false });
+  set({ call, phase, note: '', local: null, remote: null, mic: true, camera: call.video, front: true, peer: { camera: call.video, mic: true }, since: null, small: false, busy: false, system: false });
   return turn;
 }
 function release(): void {
@@ -60,7 +68,7 @@ function release(): void {
   peer = null;
   channel = null;
   view?.local?.getTracks().forEach((track) => track.stop());
-  if (isNativeIos) void Aid.awake({ on: false }).catch(() => undefined);
+  if (isNativeIos) { void Aid.awake({ on: false }).catch(() => undefined); if (view) void Aid.over({ id: view.call.id }).catch(() => undefined); }
 }
 /** Suelta cámara y micrófono de inmediato; el motivo se queda un momento en pantalla. */
 function over(note: string): void {
@@ -229,10 +237,51 @@ export async function lookForCall(): Promise<void> {
   if (held) return;
   const call = await networkApi.ringingCall().catch(() => null);
   if (!call || (view && (view as CallView).phase !== 'over')) return;
-  open(call, 'incoming');
-  ring.start('in');
+  arrive(call);
+}
+function arrive(call: SocialCall): void {
+  const mine = open(call, 'incoming');
+  const here = () => { if (mine === turn && view?.phase === 'incoming' && !view.busy) { patch({ system: false }); ring.start('in'); } };
+  if (isNativeIos) {
+    patch({ system: true });
+    // Si iOS no deja mostrarla (por ejemplo, en No Molestar), suena dentro de la app.
+    void Aid.ring({ id: call.id, name: callerName(call.person.name, call.video, uiLocale() === 'en-US') }).catch(here);
+  } else ring.start('in');
   window.clearInterval(timer);
   timer = window.setInterval(() => void lookForCall(), 3_000);
+}
+
+/** Lo que se contestó o rechazó en la pantalla del iPhone. Si la llamada abrió la app, aquí se retoma. */
+async function fromSystem(say: (text: string) => void, onToken: (token: string) => void): Promise<void> {
+  const { token, answered, declined } = await Aid.state();
+  if (token) onToken(token);
+  for (const id of declined) {
+    if (view?.call.id === id && view.phase === 'incoming') { release(); turn += 1; set(null); }
+    void networkApi.answerCall(id, false).catch(() => undefined);
+  }
+  if (!answered) return;
+  if (!(view?.call.id === answered && view.phase === 'incoming')) {
+    if (inCall()) return;
+    let call: SocialCall | null | undefined;
+    // Recién abierta, la red puede tardar un momento.
+    for (const wait of [0, 800, 2_000]) { if (wait) await new Promise((resolve) => { window.setTimeout(resolve, wait); }); call = await networkApi.ringingCall().catch(() => undefined); if (call !== undefined) break; }
+    if (view?.call.id !== answered || view.phase !== 'incoming') {
+      if (inCall()) return;
+      if (call?.id !== answered) { say(call === undefined ? 'No tienes conexión para contestar.' : 'La llamada ya terminó.'); return; }
+      open(call, 'incoming');
+      patch({ system: true });
+    }
+  }
+  await answer((view as CallView).call.video);
+}
+/** Conecta la app con la pantalla de llamadas del iPhone. Devuelve cómo desconectarla. */
+export function listenSystem(say: (text: string) => void, onToken: (token: string) => void): () => void {
+  if (!isNativeIos) return () => undefined;
+  const look = () => void fromSystem(say, onToken).catch(() => undefined);
+  const handle = Aid.addListener('change', look);
+  void handle.then(look, () => undefined);
+  window.addEventListener('vitamate:native-resume', look);
+  return () => { window.removeEventListener('vitamate:native-resume', look); void handle.then((listener) => listener.remove(), () => undefined); };
 }
 
 export async function answer(video: boolean): Promise<void> {

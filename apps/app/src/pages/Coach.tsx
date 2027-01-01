@@ -805,7 +805,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
             <p>Esta conversación no se guarda. Lo que registres sí.</p>
             <button type="button" disabled={busy} onClick={() => switchTemporary(false)}>Salir</button>
           </div>}
-          <section ref={conversationRef} className="coach-conversation" aria-live="polite">
+          <section ref={conversationRef} data-conversation className="coach-conversation" aria-live="polite">
             {messages.length === 0 && (
               <div className="coach-welcome">
                 <img src={look.photo} alt="" />

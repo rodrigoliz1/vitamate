@@ -9,7 +9,7 @@ export interface NotificationDevice {
 export async function upsertNotificationDevice(input: {
   userId: string;
   token: string;
-  platform: 'ios' | 'web';
+  platform: 'ios' | 'web' | 'ios_voip';
   environment: 'sandbox' | 'production';
   locale?: string;
   timezone?: string;
@@ -29,8 +29,8 @@ export async function upsertNotificationDevice(input: {
   if (error) throw error;
 }
 
-export async function notificationDevicesForUser(userId: string): Promise<NotificationDevice[]> {
-  const { data, error } = await requireSupabase().from('notification_devices').select('id,device_token,environment').eq('user_id', userId).eq('platform', 'ios').eq('active', true);
+export async function notificationDevicesForUser(userId: string, platform: 'ios' | 'ios_voip' = 'ios'): Promise<NotificationDevice[]> {
+  const { data, error } = await requireSupabase().from('notification_devices').select('id,device_token,environment').eq('user_id', userId).eq('platform', platform).eq('active', true);
   if (error) throw error;
   return (data ?? []).map((row) => ({ id: row.id, token: row.device_token, environment: row.environment }));
 }

@@ -227,7 +227,7 @@ export function verifyAppleVoicePurchase(input: { transactionId: string; jwsRepr
   });
 }
 
-export function registerPushDevice(input: { token: string; platform: 'ios'; environment: 'sandbox' | 'production' }): Promise<{ registered: true }> {
+export function registerPushDevice(input: { token: string; platform: 'ios' | 'ios_voip'; environment: 'sandbox' | 'production' }): Promise<{ registered: true }> {
   return request('/v1/notifications/devices', {
     method: 'POST',
     body: JSON.stringify({

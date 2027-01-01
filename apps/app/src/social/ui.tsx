@@ -119,6 +119,6 @@ export function useSubmit() {
 
 export function Segments<T extends string>({ value, options, label, onChange }: { value: T; options: Array<{ value: T; label: string; count?: number }>; label: string; onChange(value: T): void }) {
   const index = Math.max(0, options.findIndex((option) => option.value === value));
-  return <div className="slide-tabs" role="tablist" aria-label={label} style={{ '--count': options.length, '--index': index } as CSSProperties}><i aria-hidden="true" />
+  return <div className={`slide-tabs${options.length > 3 ? ' is-many' : ''}`} role="tablist" aria-label={label} style={{ '--count': options.length, '--index': index } as CSSProperties}><i aria-hidden="true" />
     {options.map((option) => <button type="button" role="tab" key={option.value} aria-selected={option.value === value} onClick={() => onChange(option.value)}>{option.label}{option.count ? <b>{option.count}</b> : null}</button>)}</div>;
 }

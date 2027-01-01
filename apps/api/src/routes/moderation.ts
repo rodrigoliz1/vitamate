@@ -1,8 +1,10 @@
-import type { ModerationItem, StaffPerson, StaffState } from '@vitamate/domain';
+import type { ModerationItem, ShopCase, StaffPerson, StaffState } from '@vitamate/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { callSocial as call } from '../repositories/socialRepository.js';
 import { removePhotos, withPhotos } from '../services/socialMedia.js';
+import { settleMoney, shopReadiness } from '../services/shopMoney.js';
+import { pushPending } from '../services/socialNotices.js';
 import { id, socialMember } from './social.js';
 
 /** Lo revisan personas, no un programa. Los permisos y el registro de cada decisión viven en la base (migración 0033). */
@@ -17,6 +19,20 @@ export async function moderationRoutes(app: FastifyInstance) {
     const items = await (query.list === 'recent' ? call<ModerationItem[]>('social_staff_recent', { p_user: user, p_before: query.before })
       : call<ModerationItem[]>('social_staff_reports', { p_user: user, p_closed: query.list === 'closed', p_before: query.before }));
     return { items: await withPhotos(items) };
+  });
+  app.get('/v1/moderation/orders', async (request) => ({ cases: await withPhotos(await call<ShopCase[]>('shop_staff_cases', { p_user: await socialMember(request, 'moderation', 60) })) }));
+  app.post('/v1/moderation/orders/:id', async (request) => {
+    const user = await socialMember(request, 'moderation', 60);
+    const { refund } = z.object({ refund: z.boolean() }).parse(request.body);
+    const people = await call<string[]>('shop_staff_resolve', { p_user: user, p_id: id.parse((request.params as { id: string }).id), p_refund: refund });
+    await settleMoney().catch((error: unknown) => request.log.warn({ err: error }, 'shop money sweep failed'));
+    await pushPending(people);
+    return { saved: true };
+  });
+  app.get('/v1/moderation/payments', async (request) => {
+    const me = await call<StaffState | null>('social_staff_me', { p_user: await socialMember(request, 'moderation', 60) });
+    if (!me?.owner) throw Object.assign(new Error('Esta sección es sólo para quien administra.'), { statusCode: 403, code: 'STAFF_ONLY' });
+    return { ready: await shopReadiness() };
   });
   app.post('/v1/moderation/close', async (request) => {
     const user = await socialMember(request, 'moderation', 60);

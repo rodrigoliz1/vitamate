@@ -47,7 +47,12 @@ function session(origin: string): ClientHttp2Session {
   return client;
 }
 
-export async function sendApplePush(input: {
+interface PushTarget { token: string; environment: 'sandbox' | 'production' }
+type PushResult = { status: number; reason?: string };
+/** El token ya no sirve: la app se borró o cambió de teléfono. */
+export const deadToken = (result: PushResult | null): boolean => Boolean(result && (result.status === 410 || result.reason === 'BadDeviceToken' || result.reason === 'Unregistered'));
+
+export function sendApplePush(input: {
   token: string;
   environment: 'sandbox' | 'production';
   title: string;
@@ -60,7 +65,20 @@ export async function sendApplePush(input: {
   id?: string;
   /** Segundos que vale: una llamada no debe sonar cuando ya terminó. */
   lives?: number;
-}): Promise<{ status: number; reason?: string }> {
+}): Promise<PushResult> {
+  return push(input, {
+    'apns-topic': config.APNS_BUNDLE_ID,
+    'apns-push-type': 'alert',
+    ...(input.id ? { 'apns-collapse-id': input.id } : {}),
+  }, { aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-vita.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy' }, input.lives);
+}
+
+/** Aviso de llamada: abre la app en segundo plano y el iPhone suena como con cualquier llamada. */
+export function sendCallPush(target: PushTarget, call: { call: string; name: string; key?: string; ended?: boolean }, lives: number): Promise<PushResult> {
+  return push(target, { 'apns-topic': `${config.APNS_BUNDLE_ID}.voip`, 'apns-push-type': 'voip' }, { aps: {}, ...call }, lives);
+}
+
+async function push(input: PushTarget, headers: Record<string, string>, payload: unknown, lives?: number): Promise<PushResult> {
   const origin = input.environment === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
   const client = session(origin);
   return new Promise((resolve, reject) => {
@@ -76,11 +94,9 @@ export async function sendApplePush(input: {
       ':method': 'POST',
       ':path': `/3/device/${input.token}`,
       authorization: `bearer ${providerToken()}`,
-      'apns-topic': config.APNS_BUNDLE_ID,
-      'apns-push-type': 'alert',
+      ...headers,
       'apns-priority': '10',
-      ...(input.id ? { 'apns-collapse-id': input.id } : {}),
-      ...(input.lives ? { 'apns-expiration': String(Math.floor(Date.now() / 1000) + input.lives) } : {}),
+      ...(lives ? { 'apns-expiration': String(Math.floor(Date.now() / 1000) + lives) } : {}),
       'content-type': 'application/json',
     });
     let status = 0;
@@ -103,6 +119,6 @@ export async function sendApplePush(input: {
       resolve({ status, reason: parsed.reason });
     });
     request.on('error', fail);
-    request.end(JSON.stringify({ aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-vita.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy' }));
+    request.end(JSON.stringify(payload));
   });
 }

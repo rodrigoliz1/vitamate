@@ -74,6 +74,8 @@ const schema = z.object({
   SHOP_FEE_PERCENT: z.coerce.number().min(0).max(40).default(10),
   /** Cuentas (id) que pueden probar pagos mientras Stripe está en modo de prueba. */
   SHOP_TEST_USERS: z.string().optional(),
+  /** Con ella, sólo la tarea diaria de Vercel puede pedir el cierre de la tienda. */
+  CRON_SECRET: z.string().min(16).optional(),
   BREVO_API_KEY: z.string().optional(),
   BREVO_SMTP_KEY: z.string().optional(),
   BREVO_SENDER_EMAIL: z.string().email().default('noreply@vitamate.mx'),

@@ -3,11 +3,12 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link, useLocation } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, dateText, uiLocale, translate } from '@vitamate/domain';
+import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, usualMeals, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, dateText, uiLocale, translate } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
 import { MealPhoto, RecipeContent, RECIPE_LEVEL } from '../components/RecipeSheet';
 import { QuantityField } from '../components/MeasureInputs';
+import { workoutHaptics } from '../services/workoutActivity';
 import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
 import { localFoodCatalog } from '../data/foodCatalog';
@@ -28,6 +29,7 @@ interface Props {
   ): string;
   onUpdateMeal(id: string, changes: Pick<MealEntry, 'name' | 'mealType' | 'occurredAt' | 'calories' | 'proteinG' | 'carbohydratesG' | 'fatG'>): void;
   onDeleteMeal(id: string): void;
+  onRestoreMeal(meal: MealEntry): void;
   onSavePersonalFood(
     food: Omit<PersonalFood, 'id' | 'createdAt' | 'updatedAt'> & {
       id?: string;
@@ -67,10 +69,12 @@ const EMPTY_PERSONAL = {
   fiberG: '',
 };
 
-const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateMeal, onDeleteMeal, onSavePersonalFood, onDeletePersonalFood, onSelectMealPlanOption }: Props) => {
+const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateMeal, onDeleteMeal, onRestoreMeal, onSavePersonalFood, onDeletePersonalFood, onSelectMealPlanOption }: Props) => {
   const units = useUnits();
   const [mode, setMode] = useState<Mode | null>(null);
   const [message, setMessage] = useState('');
+  /** Lo último que se hizo de un toque, por si fue sin querer. */
+  const [undo, setUndo] = useState<(() => void) | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<FoodCatalogItem[]>(localFoodCatalog);
   const [loading, setLoading] = useState(false);
@@ -136,6 +140,13 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   );
   const currentPeriod = period.start <= new Date() && new Date() < period.end;
   const currentDay = periodMode === 'day' && localDateKey(anchorDate) === localDateKey();
+  const usual = useMemo(() => (currentDay ? usualMeals(snapshot.meals, likelyMeal(snapshot)) : []), [currentDay, snapshot]);
+  const repeat = ({ name, calories, proteinG, carbohydratesG, fatG, quantityGrams, source }: MealEntry) => {
+    const id = onAddMeal({ name, calories, proteinG, carbohydratesG, fatG, quantityGrams, source, mealType: likelyMeal(snapshot), occurredAt: new Date().toISOString() });
+    workoutHaptics.done();
+    setUndo(() => () => onDeleteMeal(id));
+    setMessage(t`Registraste ${name}.`);
+  };
   const dailyPlan = useMemo(() => (isPremium && currentDay ? dailyMealPlanFromWeek(weeklyMealPlanForDate(snapshot.mealPlans, anchorDate), anchorDate) : null), [isPremium, currentDay, snapshot.mealPlans, anchorDate]);
 
   useEffect(() => {
@@ -417,6 +428,20 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               </span>
               <IonIcon icon={chevronForwardOutline} />
             </button>
+          )}
+          {usual.length > 0 && (
+            <section className="usual-meals" aria-label="Lo que comes seguido">
+              <h2>Lo que comes seguido</h2>
+              <div>
+                {usual.map((meal) => (
+                  <button type="button" key={meal.id} aria-label={t`Registrar ${meal.name}`} onClick={() => repeat(meal)}>
+                    <strong translate="no">{meal.name}</strong>
+                    <small>{meal.calories} kcal</small>
+                    <IonIcon icon={addOutline} />
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
           {meals.length === 0 ? (
             <section className="empty-state">
@@ -875,8 +900,10 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                 color="danger"
                 className="record-delete-button"
                 onClick={() => {
+                  const gone = snapshot.meals.find(({ id }) => id === editingMeal.id);
                   onDeleteMeal(editingMeal.id);
                   setEditingMeal(null);
+                  if (gone) setUndo(() => () => onRestoreMeal(gone));
                   setMessage('Registro eliminado.');
                 }}
               >
@@ -887,7 +914,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
           )}
         </div>
       </IonModal>
-      <IonToast isOpen={Boolean(message)} message={message} duration={3000} onDidDismiss={() => setMessage('')} />
+      <IonToast isOpen={Boolean(message)} message={message} duration={undo ? 5000 : 3000} buttons={undo ? [{ text: 'Deshacer', handler: undo }] : []} onDidDismiss={() => { setMessage(''); setUndo(null); }} />
     </IonPage>
   );
 };

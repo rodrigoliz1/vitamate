@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter } from '@ionic/react';
-import { alertCircleOutline, cardOutline, cartOutline, chatbubblesOutline, checkmarkCircle, cubeOutline, locationOutline, receiptOutline, storefrontOutline, trashOutline } from 'ionicons/icons';
+import { alertCircleOutline, cardOutline, cartOutline, chatbubblesOutline, checkmarkCircle, closeCircle, cubeOutline, imagesOutline, locationOutline, receiptOutline, storefrontOutline, trashOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { orderNumber, t, timeAgo, uiLocale, type ShopAccount, type ShopAddress, type ShopDelivery, type ShopOrder, type ShopOrderDetail, type ShopPay, type ShopStore } from '@vitamate/domain';
+import { orderNumber, SHOP_CARRIERS, t, trackingUrl, timeAgo, uiLocale, type ShopAccount, type ShopAddress, type ShopDelivery, type ShopOrder, type ShopOrderDetail, type ShopPay, type ShopStore } from '@vitamate/domain';
 import { openPayment, orderPaid, shopApi } from '../services/shop';
 import { workoutHaptics } from '../services/workoutActivity';
-import { useRemote, waiting } from '../social/data';
+import { openLink } from '../services/openLink';
+import { PhotoFlow } from '../media/PhotoFlow';
+import { networkApi } from '../services/network';
+import { stableUrl, useRemote, waiting } from '../social/data';
 import { LoadError, NavBar, Skeleton, useToast } from '../social/page';
 import { errorText, Sheet } from '../social/Sheets';
 import { Avatar, Segments, SheetFrame, useSubmit } from '../social/ui';
 import type { SocialState } from '../state/useSocial';
 import { AddressFields, AddressPicker, addressProblem } from './Address';
-import { clearSeller, refreshLine, EMPTY_ADDRESS, savedAddress, setCount, useCart, type CartLine } from './cart';
+import { addToCart, clearSeller, refreshLine, EMPTY_ADDRESS, savedAddress, setCount, useCart, type CartLine } from './cart';
 import { money, ProductPhoto, shippingText, STATE_NAMES, StarPicker, Stepper, Submit } from './parts';
 import './shop.css';
 
@@ -141,6 +144,18 @@ export function OrderPage({ social }: { social: SocialState }) {
   const steps = card ? ['paid', 'shipped', 'delivered'] : ['requested', 'accepted', 'shipped', 'delivered'];
   const at = steps.indexOf(state === 'problem' ? 'shipped' : state);
   const open = !['delivered', 'cancelled', 'refunded'].includes(state);
+  const track = order.tracking && trackingUrl(order.tracking.carrier, order.tracking.number);
+  /** Con el precio y la existencia de hoy; lo que ya no se vende se queda fuera. */
+  const again = async () => {
+    let added = 0;
+    for (const item of order.items) {
+      const product = await shopApi.product(item.product).catch(() => null);
+      const option = product?.options.find((one) => one.id === item.option);
+      if (product && !product.paused && option?.stock && addToCart(social.userId ?? '', product, option, Math.min(item.count, option.stock))) added += 1;
+    }
+    if (!added) throw new Error('Estos productos ya no están a la venta.');
+    router.push('/social/tienda/carrito');
+  };
   const send = () => { const body = text.trim(); if (!body) return; void act(async () => { await shopApi.say(id, crypto.randomUUID(), body); setText(''); window.setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 300); }); };
   const ASK: Record<Exclude<Ask, null>, [string, string, string]> = {
     cancel: ['¿Cancelar el pedido?', 'Los productos vuelven a la tienda.', 'Cancelar pedido'], refund: [selling ? '¿Devolver el dinero?' : '¿Pedir la devolución?', t`Se devuelven ${money(order.total)} a la tarjeta con la que se pagó. No se puede deshacer.`, selling ? 'Devolver' : 'Pedir devolución'],
@@ -150,8 +165,10 @@ export function OrderPage({ social }: { social: SocialState }) {
       {order.test && <p className="shop-tip is-warning"><IonIcon icon={alertCircleOutline} /><span>Pedido de prueba: no se cobró dinero de verdad.</span></p>}
       <section className="order-now"><IonIcon icon={state === 'delivered' ? checkmarkCircle : state === 'problem' ? alertCircleOutline : cubeOutline} /><div><h2>{title}</h2><p>{direct}</p></div>
         {at >= 0 && <ol aria-hidden="true">{steps.map((step, index) => <li key={step} className={index <= at ? 'is-done' : ''} />)}</ol>}
-        {order.tracking && <p className="order-track"><span>Guía</span> <strong translate="no">{`${order.tracking.carrier} ${order.tracking.number}`}</strong></p>}
+        {order.tracking && <div className="order-track"><p><span>Guía</span> <strong translate="no">{`${order.tracking.carrier} ${order.tracking.number}`}</strong></p><p className="order-links"><button type="button" className="text-button" onClick={() => void navigator.clipboard.writeText(order.tracking!.number).then(() => say('Copiado.'), () => say('No pudimos copiarlo.'))}>Copiar guía</button>{track && <button type="button" className="text-button" onClick={() => openLink(track)}>Rastrear</button>}</p></div>}
         {state === 'problem' && order.reason && order.reason !== 'refund' && <p className="order-track" translate="no">{order.reason}</p>}
+        {state === 'problem' && Boolean(order.photos?.length) && <div className="order-track problem-photos">{order.photos!.map((url, index) => <button type="button" key={url} onClick={() => openLink(url)}><img src={stableUrl(url)} alt={t`Foto ${index + 1}`} /></button>)}</div>}
+        {state === 'problem' && card && order.reason !== 'refund' && <p className="order-track social-note">Si no llegan a un acuerdo, el equipo de VITAMATE lee este chat y decide a quién le toca el dinero.</p>}
         <div className="order-actions">{busy ? <IonSpinner /> : <>
           {state === 'unpaid' && !selling && <button type="button" className="pill-button is-primary" onClick={() => void act(async () => openPayment(await shopApi.payOrder(id), orderPaid(id)))}>Pagar ahora</button>}
           {selling && state === 'requested' && <button type="button" className="pill-button is-primary" onClick={() => setAsk('accept')}>Aceptar</button>}
@@ -159,7 +176,8 @@ export function OrderPage({ social }: { social: SocialState }) {
           {!selling && (state === 'shipped' || (state === 'problem' && order.reason !== 'refund')) && <button type="button" className="pill-button is-primary" onClick={() => setAsk('receive')}>{state === 'problem' ? 'Ya se resolvió' : 'Ya lo recibí'}</button>}
           {!selling && state === 'shipped' && <button type="button" className="pill-button" onClick={() => setSheet('problem')}>Tengo un problema</button>}
           {((state === 'requested' || state === 'accepted') || (state === 'unpaid' && !selling)) && <button type="button" className="pill-button" onClick={() => setAsk('cancel')}>Cancelar</button>}
-          {card && ((!selling && state === 'paid') || (selling && ['paid', 'shipped', 'problem'].includes(state)) || (state === 'problem' && order.reason === 'refund')) && <button type="button" className="pill-button" onClick={() => setAsk('refund')}>{selling ? 'Devolver el dinero' : 'Cancelar y recuperar mi dinero'}</button>}</>}</div></section>
+          {card && ((!selling && state === 'paid') || (selling && ['paid', 'shipped', 'problem'].includes(state)) || (state === 'problem' && order.reason === 'refund')) && <button type="button" className="pill-button" onClick={() => setAsk('refund')}>{selling ? 'Devolver el dinero' : 'Cancelar y recuperar mi dinero'}</button>}
+          {!selling && ['delivered', 'cancelled', 'refunded'].includes(state) && <button type="button" className="pill-button" onClick={() => void act(again)}>Comprar de nuevo</button>}</>}</div></section>
       <section className="order-items">{order.items.map((item) => <div key={item.product + item.option}><button type="button" onClick={() => router.push(`/social/tienda/p/${item.product}`)}><ProductPhoto url={item.photo} title={item.title} /><span><strong translate="no">{item.title}</strong><small>{item.optionName && <><span translate="no">{item.optionName}</span> · </>}{`${item.count} × ${money(item.price)}`}</small></span></button>
         {!selling && !order.test && state === 'delivered' && !order.reviewed.includes(item.product) && <button type="button" className="text-button" onClick={() => setRating(item.product)}>Calificar</button>}</div>)}
         <dl className="shop-totals"><div><dt>Envío</dt><dd>{order.shipping ? money(order.shipping) : order.delivery === 'pickup' ? 'Se recoge' : 'Gratis'}</dd></div><div><dt>Total</dt><dd>{money(order.total)}</dd></div>{selling && card && <><div><dt>Comisión de VITAMATE</dt><dd>{`-${money(order.fee ?? 0)}`}</dd></div><div><dt>Recibes</dt><dd>{money(order.total - (order.fee ?? 0))}</dd></div></>}</dl>
@@ -174,7 +192,7 @@ export function OrderPage({ social }: { social: SocialState }) {
     </main></IonContent>
     <IonAlert isOpen={Boolean(ask)} onDidDismiss={() => setAsk(null)} header={ask ? ASK[ask][0] : ''} message={ask ? ASK[ask][1] : ''} buttons={ask ? [{ text: 'Regresar', role: 'cancel' }, { text: ASK[ask][2], role: ask === 'cancel' || ask === 'refund' ? 'destructive' : undefined, handler: () => { const step = ask; void act(() => shopApi.step(id, step)); } }] : []} />
     <Sheet open={sheet === 'ship'} onClose={() => setSheet(null)}><ShipSheet onClose={() => setSheet(null)} onSend={async (tracking) => { await shopApi.step(id, 'ship', { tracking }); setSheet(null); await refresh(); }} /></Sheet>
-    <Sheet open={sheet === 'problem'} onClose={() => setSheet(null)}><ProblemSheet card={card} onClose={() => setSheet(null)} onSend={async (reason) => { await shopApi.step(id, 'problem', { reason }); setSheet(null); await refresh(); }} /></Sheet>
+    <Sheet open={sheet === 'problem'} onClose={() => setSheet(null)}><ProblemSheet card={card} onClose={() => setSheet(null)} onSend={async (reason, photos) => { await shopApi.step(id, 'problem', { reason, photos }); setSheet(null); await refresh(); }} /></Sheet>
     <Sheet open={Boolean(rating)} onClose={() => setRating(null)}>{rating && <RateSheet title={order.items.find((item) => item.product === rating)?.title ?? ''} onClose={() => setRating(null)} onSend={async (stars, body) => { await shopApi.review(id, rating, stars, body); setRating(null); say('Gracias por tu opinión.'); await refresh(); }} />}</Sheet>{toast}</IonPage>;
 }
 
@@ -184,14 +202,24 @@ function ShipSheet({ onClose, onSend }: { onClose(): void; onSend(tracking: { ca
   const { busy, error, submit } = useSubmit();
   const whole = Boolean(carrier.trim()) === Boolean(number.trim());
   return <SheetFrame title="Envío" onClose={onClose}><form className="shop-form" onSubmit={(event) => { event.preventDefault(); void submit(() => onSend(carrier.trim() && number.trim() ? { carrier: carrier.trim(), number: number.trim() } : null)); }}><p>La guía ayuda si hay un problema con la entrega.</p>
+    <div className="meet-chips">{SHOP_CARRIERS.map((name) => <button type="button" key={name} translate="no" aria-pressed={carrier === name} onClick={() => setCarrier(name)}>{name}</button>)}</div>
     <label className="field"><span>Paquetería</span><input value={carrier} maxLength={40} onChange={(event) => setCarrier(event.target.value)} /></label><label className="field"><span>Número de guía</span><input value={number} maxLength={60} autoCapitalize="characters" autoCorrect="off" onChange={(event) => setNumber(event.target.value)} /></label>
     {error && <p className="form-error" role="alert">{error}</p>}<Submit busy={busy} disabled={!whole}>{carrier.trim() || number.trim() ? 'Marcar como enviado' : 'Enviar sin guía'}</Submit></form></SheetFrame>;
 }
-function ProblemSheet({ card, onClose, onSend }: { card: boolean; onClose(): void; onSend(reason: string): Promise<void> }) {
+function ProblemSheet({ card, onClose, onSend }: { card: boolean; onClose(): void; onSend(reason: string, photos: string[]): Promise<void> }) {
   const [reason, setReason] = useState('');
-  const { busy, error, submit } = useSubmit();
-  return <SheetFrame title="¿Qué pasó?" onClose={onClose}><form className="shop-form" onSubmit={(event) => { event.preventDefault(); void submit(() => onSend(reason.trim())); }}><p>{card ? 'La tienda no recibirá tu dinero mientras no se resuelva. Si no te contesta en 7 días, te lo devolvemos.' : 'La tienda recibirá tu mensaje para resolverlo.'}</p>
-    <label className="field"><span>Cuéntale a la tienda</span><textarea rows={3} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} /></label>{error && <p className="form-error" role="alert">{error}</p>}<Submit busy={busy} disabled={reason.trim().length < 4}>Reportar problema</Submit></form></SheetFrame>;
+  const [shots, setShots] = useState<Array<{ url: string; path?: string }>>([]);
+  const [picking, setPicking] = useState(false);
+  const { busy, error, setError, submit } = useSubmit();
+  const send = () => submit(async () => {
+    const photos: string[] = [];
+    for (const shot of shots) { shot.path ??= await networkApi.uploadPhoto(shot.url); photos.push(shot.path); }
+    await onSend(reason.trim(), photos);
+  });
+  return <SheetFrame title="¿Qué pasó?" onClose={onClose}><form className="shop-form" onSubmit={(event) => { event.preventDefault(); void send(); }}><p>{card ? 'La tienda no recibirá tu dinero mientras no se resuelva. Si no te contesta en 7 días, te lo devolvemos.' : 'La tienda recibirá tu mensaje para resolverlo.'}</p>
+    <label className="field"><span>Cuéntale a la tienda</span><textarea rows={3} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+    <h3>Fotos (opcional)</h3><div className="product-shots">{shots.map((shot, index) => <figure key={shot.url}><img src={shot.url} alt={t`Foto ${index + 1}`} /><button type="button" aria-label={t`Quitar foto ${index + 1}`} onClick={() => setShots((now) => now.filter((item) => item !== shot))}><IonIcon icon={closeCircle} /></button></figure>)}{shots.length < 4 && <button type="button" onClick={() => setPicking(true)}><IonIcon icon={imagesOutline} /><span>Agregar fotos</span></button>}</div>{error && <p className="form-error" role="alert">{error}</p>}<Submit busy={busy} disabled={reason.trim().length < 4}>Reportar problema</Submit></form>
+    <PhotoFlow open={picking} onClose={() => setPicking(false)} mode="free" limit={4 - shots.length} onError={setError} onDone={({ photos }) => { setError(''); setShots((now) => [...now, ...photos.map((url) => ({ url }))].slice(0, 4)); }} /></SheetFrame>;
 }
 function RateSheet({ title, onClose, onSend }: { title: string; onClose(): void; onSend(stars: number, body: string): Promise<void> }) {
   const [stars, setStars] = useState(0);

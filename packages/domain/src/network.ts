@@ -113,7 +113,7 @@ export interface MyKey { id: string; public: string; backup: KeyBackup | null }
 export interface ChatKey { user: string; id: string; public: string }
 /** Copia que manda quien reporta un mensaje: es lo único de un chat que puede ver quien modera. */
 export interface ReportEvidence { text: string; photos: string[] }
-export interface StaffState { staff: boolean; owner: boolean; open: number }
+export interface StaffState { staff: boolean; owner: boolean; open: number; /** Pedidos con dinero retenido y un problema abierto. */ cases?: number }
 export type StaffPerson = SocialPerson & { owner: boolean };
 export type ModerationType = 'live' | 'post' | 'comment' | 'story' | 'moment' | 'message' | 'person' | 'product' | 'question' | 'ad' | 'username';
 export interface ModerationItem { type: ModerationType; id: string; count: number; at: string; outcome?: 'kept' | 'removed' | null; reasons: string[]; excerpt?: string | null; evidence: ReportEvidence[]; person: SocialPerson | null; username: string; suspended: boolean; before?: number; content: { body: string; photos?: string[]; video?: string | null; hidden: boolean } | null }
@@ -141,11 +141,13 @@ export interface Fleeting { total: number; unread: number; at: string | null }
 export const TEMPORARY_HOURS = 24;
 export type CallState = 'ringing' | 'active' | 'ended' | 'missed' | 'declined' | 'cancelled';
 export interface SocialCall { id: string; mine: boolean; video: boolean; state: CallState; createdAt: string; answeredAt: string | null; person: SocialPerson; busy?: boolean }
+/** Como se lee en la pantalla de llamadas del iPhone, que a todas las presenta como video. */
+export const callerName = (name: string, video: boolean, english: boolean): string => video ? name : `${name} · ${english ? 'Voice' : 'Voz'}`;
 export interface CallCheck extends SocialCall { signals: Array<{ n: number; data: unknown }> }
 export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; streak?: PairStreak | null; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
 export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; streak?: PairStreak | null; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_like' | 'story_mention' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
@@ -177,6 +179,7 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   if (kind === 'shop_message') return `${english ? 'About your order: ' : 'Sobre tu pedido: '}${extra ?? ''}`;
   if (kind === 'shop_question') return `${english ? 'Asked about your product: ' : 'Preguntó por tu producto: '}${extra ?? ''}`;
   if (kind === 'shop_answer') return `${english ? 'Answered your question: ' : 'Respondió tu pregunta: '}${extra ?? ''}`;
+  if (kind === 'shop_saved') { const [news, ...title] = (extra ?? '').split(':'); return `${news === 'price' ? english ? 'Lowered the price of ' : 'Bajó de precio: ' : english ? 'Back in stock: ' : 'Ya hay otra vez: '}${title.join(':')}`; }
   if (kind === 'shop_review') return english ? `Rated your product ${extra} out of 5` : `Calificó tu producto con ${extra} de 5`;
   if (kind === 'missed_call') return extra === '#video' ? english ? 'Missed video call' : 'Videollamada perdida' : english ? 'Missed call' : 'Llamada perdida';
   if (kind === 'live') return extra ? `${english ? 'Is live now: ' : 'Está en vivo: '}${extra}` : english ? 'Is live now' : 'Está en vivo';
@@ -184,7 +187,7 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   if (kind === 'workout_accepted') return english ? 'Confirmed your workout together' : 'Confirmó el ejercicio que hicieron';
   const lead = quoted[kind];
   if (lead) return `${lead[english ? 1 : 0]} ${extra ?? ''}`.trim();
-  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review'>, [string, string]> = {
+  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved'>, [string, string]> = {
     request: ['Quiere ser tu amistad', 'Wants to be your friend'],
     accepted: ['Aceptó tu solicitud', 'Accepted your request'],
     follow: ['Empezó a seguirte', 'Started following you'],
@@ -212,6 +215,8 @@ const SHOP_TEXTS: Record<string, [string, string]> = {
   requested: ['Quiere comprarte algo. Revisa el pedido', 'Wants to buy from you. Check the order'], paid: ['Pagó su pedido. Ya puedes prepararlo', 'Paid for their order. You can prepare it'], accepted: ['Aceptó tu pedido', 'Accepted your order'],
   shipped: ['Envió tu pedido', 'Shipped your order'], ready: ['Tu pedido está listo para recoger', 'Your order is ready to pick up'], delivered: ['Recibió su pedido', 'Received their order'],
   problem: ['Reportó un problema con su pedido', 'Reported a problem with their order'], cancelled: ['Canceló el pedido', 'Canceled the order'], refunded: ['El pedido se devolvió', 'The order was refunded'],
+  settled: ['VITAMATE revisó el pedido y lo dio por entregado', 'VITAMATE reviewed the order and closed it as delivered'], remind_accept: ['Sigue esperando que aceptes su pedido', 'Is still waiting for you to accept the order'],
+  remind_ship: ['Ya pagó y espera su envío', 'Already paid and is waiting for the order'], remind_receive: ['¿Ya tienes tu pedido? Confírmalo o cuéntanos si algo salió mal', 'Do you have your order yet? Confirm it or tell us if something went wrong'],
 };
 const shopText = (step: string, english: boolean): string => (SHOP_TEXTS[step] ?? ['Hay novedades en tu pedido', 'Your order has an update'])[english ? 1 : 0];
 
@@ -223,7 +228,7 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
   if (notice.kind === 'live' && notice.entity) return `/social/en-vivo/${notice.entity}`;
   if (['game_invite', 'game_turn', 'game_over'].includes(notice.kind) && notice.entity) return `/juegos/partida/${notice.entity}`;
   if ((notice.kind === 'shop_order' || notice.kind === 'shop_message') && notice.entity) return `/social/tienda/pedidos/${notice.entity}`;
-  if (['shop_question', 'shop_answer', 'shop_review'].includes(notice.kind) && notice.entity) return `/social/tienda/p/${notice.entity}`;
+  if (['shop_question', 'shop_answer', 'shop_review', 'shop_saved'].includes(notice.kind) && notice.entity) return `/social/tienda/p/${notice.entity}`;
   if (notice.kind === 'workout_accepted' || notice.kind === 'missed_call') return `/social/mensajes/${notice.actor.id}`;
   if (notice.kind === 'accepted' || notice.kind === 'follow') return `/social/persona/${notice.actor.id}`;
   if (notice.kind === 'challenge' || notice.kind === 'challenge_joined' || notice.kind === 'cheer') return '/social?ver=retos';

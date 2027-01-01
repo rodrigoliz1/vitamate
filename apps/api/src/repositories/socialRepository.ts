@@ -38,6 +38,7 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   SUSPENDED: [403, 'Tu cuenta está suspendida: puedes leer y borrar lo tuyo, pero no publicar ni escribir. Escríbenos a soporte si crees que es un error.'],
   STAFF_ONLY: [403, 'Esta sección es sólo para quien modera.'],
   STAFF_TARGET: [409, 'Esa cuenta no se puede suspender.'],
+  ORDER_OWN: [409, 'Es tu propio pedido: lo debe revisar otra persona del equipo.'],
   EDIT_CLOSED: [409, 'Sólo puedes editar un mensaje durante los primeros 15 minutos.'],
   ONCE_OPENED: [410, 'Esta foto ya se abrió.'],
   GROUP_PEOPLE: [400, 'Elige de 1 a 49 amigos para el grupo.'],

@@ -32,6 +32,7 @@ import { canForward, ForwardSheet } from './Forward';
 import { GroupInfo, membersText, NewGroup } from './Groups';
 import { placeCall } from './calls';
 import { dropOutgoing, sendOutgoing, useOutbox } from './outbox';
+import { keepDraft, readDraft } from './drafts';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { AcceptWorkout, ActivityForm, WorkoutCard, type NewActivity } from './ActivityForm';
 import { PrivateCard, PrivateSpace } from './PrivateSpace';
@@ -85,19 +86,19 @@ export function ChatsPage({ social }: { social: SocialState }) {
   return <IonPage className="app-page"><IonContent fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
     <main className="page-shell sub-page"><NavBar title="Mensajes"><button type="button" aria-label="Mensaje nuevo" onClick={start}><IonIcon icon={createOutline} /></button></NavBar><SealGate /><CodeNudge />
-      {!data ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={6} /> : data.length ? <div className="chat-list">{data.map((chat) => <ChatRow key={chat.person.id} chat={chat} onOpen={() => open(chat.person.id)} />)}</div>
+      {!data ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={6} /> : data.length ? <div className="chat-list">{data.map((chat) => <ChatRow key={chat.person.id} chat={chat} draft={readDraft(social.userId ?? '', chat.person.id)} onOpen={() => open(chat.person.id)} />)}</div>
         : <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={chatbubbleEllipsesOutline} /></span><h2>Escríbele a alguien</h2><p>Platica con tus amigos, mándales fotos y pónganse de acuerdo para entrenar.</p><button type="button" className="pill-button is-primary" onClick={start}>Mensaje nuevo</button></section>}
     </main></IonContent>
     <Sheet open={picking} onClose={() => setPicking(false)}><SheetFrame title="Mensaje nuevo" onClose={() => setPicking(false)}><button type="button" className="settings-group settings-row group-action" onClick={() => { setPicking(false); window.setTimeout(() => setGrouping(true), 320); }}><IonIcon icon={peopleOutline} />Crear un grupo</button><div className="settings-group">{friends.map((person) => <button type="button" className="settings-row social-row" key={person.id} onClick={() => { setPicking(false); open(person.id); }}><Avatar person={person} /><Name person={person} /></button>)}</div></SheetFrame></Sheet>
     <Sheet open={grouping} onClose={() => setGrouping(false)}><NewGroup friends={friends} onClose={() => setGrouping(false)} onCreated={(id) => { setGrouping(false); open(id); }} /></Sheet>{toast}</IonPage>;
 }
 
-function ChatRow({ chat, onOpen }: { chat: ChatSummary; onOpen(): void }) {
+function ChatRow({ chat, draft, onOpen }: { chat: ChatSummary; draft: string; onOpen(): void }) {
   const last = chat.last?.empty ? null : chat.last;
   const waiting = chat.fleeting?.unread ?? 0;
   const line = last ? preview(last) : chat.fleeting?.total ? 'Chat temporal' : 'Sin mensajes';
   const author = chat.group && last && !last.mine && !last.event && !last.deleted ? last.from?.name : '';
-  return <button type="button" className={`chat-row${chat.unread || waiting ? ' is-unread' : ''}`} onClick={onOpen}><Avatar person={chat.person} size={54} /><span><strong translate="no">{chat.person.name}<Verified person={chat.person} /><PairFlame streak={chat.streak} /></strong><small>{last?.mine && !last.deleted && !last.event && <Ticks message={last} readAt={chat.readAt} />}{last && isWritten(last) ? <span translate="no">{author ? `${author}: ${line}` : line}</span> : <span>{author ? `${author}: ${translate(line)}` : line}</span>}</small></span>
+  return <button type="button" className={`chat-row${chat.unread || waiting ? ' is-unread' : ''}`} onClick={onOpen}><Avatar person={chat.person} size={54} /><span><strong translate="no">{chat.person.name}<Verified person={chat.person} /><PairFlame streak={chat.streak} /></strong><small>{draft ? null : last?.mine && !last.deleted && !last.event && <Ticks message={last} readAt={chat.readAt} />}{draft ? <><em className="chat-draft">Borrador:</em> <span translate="no">{draft}</span></> : last && isWritten(last) ? <span translate="no">{author ? `${author}: ${line}` : line}</span> : <span>{author ? `${author}: ${translate(line)}` : line}</span>}</small></span>
     <span className="chat-row-side">{(last || chat.fleeting?.at) && <time>{ago(waiting && chat.fleeting?.at ? chat.fleeting.at : (last?.createdAt ?? chat.fleeting?.at)!)}</time>}{waiting > 0 && <b className="is-fleeting" aria-label={t`${waiting} temporales sin leer`}><IonIcon icon={hourglassOutline} />{waiting}</b>}{chat.unread > 0 ? <b>{chat.unread > 99 ? '99+' : chat.unread}</b> : chat.muted ? <IonIcon icon={notificationsOffOutline} aria-label="Silenciado" /> : null}</span></button>;
 }
 
@@ -131,6 +132,9 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const outbox = useOutbox(me, id);
   const pending = useMemo(() => outbox.filter(({ message }) => Boolean(message.temporary) === temporary), [outbox, temporary]);
   const [text, setText] = useState('');
+  const keep = (next: string) => { if (!temporary) keepDraft(me ?? '', id, next); };
+  // Lo que dejó a medias sigue ahí al volver.
+  useEffect(() => { if (!asked) setText((now) => now || readDraft(me ?? '', id)); }, [asked, me, id]);
   const [reply, setReply] = useState<ChatMessage | null>(null);
   const [typing, setTyping] = useState(false);
   const [menu, setMenu] = useState<{ message: ChatMessage; box: DOMRect } | null>(null);
@@ -241,7 +245,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const sendMedia = ({ photos, film: shot, body, once: single }: ChatMedia) => { setCamera(null); compose({ body, images: shot ? [shot.cover] : photos, film: shot, single }); if (text) clearField(false); };
   const saveSticker = async (message: ChatMessage) => { try { if (!message.sticker?.image) return; await keepSticker(me, await (await plainFetch(await openRef(message.sticker.image))).blob()); say('Guardado en tus stickers.'); } catch (reason) { say(errorText(reason)); } };
   const voice = useVoiceNote({ limit: VOICE_SECONDS, onDone: (recording) => compose({ voice: recording }), onError: say });
-  const clearField = (focus = true) => { setText(''); if (field.current) { field.current.style.height = 'auto'; if (focus) field.current.focus(); } };
+  const clearField = (focus = true) => { if (editing) setText(temporary ? '' : readDraft(me ?? '', id)); else { setText(''); keep(''); } if (field.current) { field.current.style.height = 'auto'; if (focus) field.current.focus(); } };
   const patch = (key: string, change: (message: ChatMessage) => ChatMessage) => { const apply = (items: ChatMessage[]) => items.map((item) => item.id === key ? change(item) : item); setOlder(apply); update((current) => ({ ...current, messages: apply(current.messages) })); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -346,7 +350,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
         : reply && <div className="chat-reply"><span><strong translate="no">{reply.mine ? translate('Tú') : reply.from?.name ?? person?.name}</strong><small translate="no">{isWritten(reply) ? reply.body : translate(preview(reply))}</small></span><button type="button" aria-label="Quitar respuesta" onClick={() => setReply(null)}><IonIcon icon={closeOutline} /></button></div>}
       <span className="chat-tools"><button type="button" className="chat-tool" aria-label="Cámara y fotos" disabled={Boolean(editing)} onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCamera([]); }}><IonIcon icon={cameraOutline} /></button>
       {canFade && !temporary && !text && !editing && <button type="button" className="chat-tool" aria-label="Registrar ejercicio juntos" onClick={() => setMoving('new')}><IonIcon icon={fitnessOutline} /></button>}</span>
-      <div className="chat-field"><textarea ref={field} rows={1} maxLength={2_000} value={text} aria-label="Escribe un mensaje" placeholder={temporary ? 'Mensaje temporal' : 'Mensaje'} onChange={(event) => { setText(event.target.value); if (event.target.value) channel.current?.typing(); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} onKeyDown={(event) => { if (event.key === 'Escape' && editing) { setEditing(null); clearField(); } }} />{!text && !editing && <button type="button" className="chat-sticker" aria-label="Stickers" onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setStickers(true); }}><StickerIcon /></button>}</div>
+      <div className="chat-field"><textarea ref={field} rows={1} maxLength={2_000} value={text} aria-label="Escribe un mensaje" placeholder={temporary ? 'Mensaje temporal' : 'Mensaje'} onChange={(event) => { setText(event.target.value); if (!editing) keep(event.target.value); if (event.target.value) channel.current?.typing(); event.target.style.height = 'auto'; event.target.style.height = `${event.target.scrollHeight}px`; }} onKeyDown={(event) => { if (event.key === 'Escape' && editing) { setEditing(null); clearField(); } }} />{!text && !editing && <button type="button" className="chat-sticker" aria-label="Stickers" onClick={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setStickers(true); }}><StickerIcon /></button>}</div>
       {text.trim() || editing ? <button type="submit" className={`chat-send${text.trim() ? ' is-ready' : ''}`} aria-label={editing ? 'Guardar cambios' : 'Enviar'} disabled={!text.trim()} onPointerDown={(event) => event.preventDefault()}><IonIcon icon={editing ? checkmark : arrowUp} /></button>
         : <button type="button" className="chat-tool chat-mic" aria-label="Grabar nota de voz" onPointerDown={voice.press} onClick={(event) => { if (event.detail === 0) void voice.start(); }}><IonIcon icon={micOutline} /></button>}</form>
       : chat && !chat.open && <p className="chat-closed">Sólo pueden escribirse quienes son amigos.</p>}

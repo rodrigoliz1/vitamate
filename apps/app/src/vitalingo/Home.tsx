@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IonContent, IonIcon, IonPage } from '@ionic/react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { IonContent, IonIcon, IonPage, useIonRouter, useIonViewDidEnter, useIonViewWillLeave } from '@ionic/react';
 import { albums, barbell, bookOutline, chatbubbles, checkmark, chevronDown, library, lockClosed, mic, ribbon, star, storefront, trophy, chatbubbleEllipses, bandage } from 'ionicons/icons';
 import { Link, useHistory } from 'react-router-dom';
 import { t, uiLanguage } from '@vitamate/domain';
 import { courseLangs, LINGO_LANG_IDS, LINGO_LANGS, LINGO_LEVELS, lingoMistakes, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lingoDue, lingoNext, lingoUnits, type LingoCourseId, type LingoLang, type LingoProfile } from '@vitamate/domain/lingo';
 import { NavBar } from '../social/page';
 import { Pico } from './Pico';
+import { slideTo } from './slide';
 import { lingoActions, useLingo, type LingoState } from './store';
 import './vitalingo.css';
 
@@ -108,7 +109,16 @@ export function LingoHome({ userId, premium }: LingoProps) {
   // Sólo se dibuja el nivel en curso; los demás se abren al tocarlos.
   const [shown, setShown] = useState<string | null>(null);
   const level = shown ?? at;
-  useEffect(() => { const timer = window.setTimeout(() => { if (progress.courses.get(profile.course)?.lessons) current.current?.scrollIntoView({ block: 'center' }); }, 250); return () => window.clearTimeout(timer); }, [profile.onboarded, profile.course]);
+  const router = useIonRouter();
+  // Al entrar se ve primero el inicio y el camino baja solo hasta la siguiente lección. Al volver de una, sigue desde donde estabas.
+  const stop = useRef<() => void>(() => undefined);
+  // Sin lecciones y sin examen, lo siguiente está arriba: elegir por dónde empezar.
+  const fresh = !progress.courses.get(profile.course)?.lessons && !isPlaced(state, profile.course);
+  const guide = useCallback((fromTop: boolean) => { stop.current(); setShown(null); if (!fresh) stop.current = slideTo(() => current.current, fromTop); }, [fresh]);
+  useIonViewDidEnter(() => guide(!/^\/vitalingo\/./.test(router.routeInfo?.lastPathname ?? '')));
+  useIonViewWillLeave(() => stop.current());
+  const ready = useRef(`${profile.onboarded}:${profile.course}`);
+  useEffect(() => { const now = `${profile.onboarded}:${profile.course}`; if (ready.current !== now) { ready.current = now; guide(true); } }, [profile.onboarded, profile.course, guide]);
   // La bienvenida y el inicio comparten la misma pantalla: si cada una trajera la suya, Ionic la dejaría en blanco al pasar de una a otra.
   if (!profile.onboarded) return <Shell title="VitaLingo" back="/hoy"><Onboarding state={state} /></Shell>;
   let position = 0;

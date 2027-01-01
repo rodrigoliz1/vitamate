@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { call as phone, cameraReverseOutline, chevronDown, lockClosed, mic, micOff, videocam, videocamOff } from 'ionicons/icons';
 import { listenLive } from '../services/live';
+import { registerCallPhone } from '../services/pushNotifications';
 import { setNativeTheme } from '../services/nativePlatform';
-import { answer, decline, flipCamera, forgetCall, hangUp, lookForCall, shrinkCall, toggleCamera, toggleMic, useCall, type CallView } from './calls';
+import { answer, decline, flipCamera, forgetCall, hangUp, listenSystem, lookForCall, shrinkCall, toggleCamera, toggleMic, useCall, type CallView } from './calls';
 import { useToast } from './page';
 import { Avatar, Verified } from './ui';
 import './calls.css';
@@ -18,6 +19,7 @@ export function CallLayer({ userId }: { userId: string | null }) {
   const [say, toast] = useToast();
   useEffect(() => {
     if (!userId) return undefined;
+    const leave = listenSystem(say, registerCallPhone);
     void lookForCall();
     const stop = listenLive(({ event }) => { if (event === 'call') void lookForCall(); });
     const resume = () => { if (!document.hidden) void lookForCall(); };
@@ -25,11 +27,13 @@ export function CallLayer({ userId }: { userId: string | null }) {
     const timer = window.setInterval(resume, BACKUP_MS);
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('vitamate:native-resume', resume);
-    return () => { stop(); window.clearInterval(timer); document.removeEventListener('visibilitychange', resume); window.removeEventListener('vitamate:native-resume', resume); forgetCall(); };
-  }, [userId]);
-  const full = Boolean(view && !view.small);
+    return () => { leave(); stop(); window.clearInterval(timer); document.removeEventListener('visibilitychange', resume); window.removeEventListener('vitamate:native-resume', resume); forgetCall(); };
+  }, [userId, say]);
+  // Mientras suena en la pantalla del iPhone, la app no muestra otra.
+  const quiet = view?.phase === 'incoming' && view.system;
+  const full = Boolean(view && !view.small && !quiet);
   useEffect(() => { if (!full) return undefined; if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setNativeTheme('dark'); return () => setNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'); }, [full]);
-  return <>{view && <><Sound stream={view.remote} />{view.small ? <CallPill view={view} /> : view.phase === 'incoming' ? <Incoming view={view} /> : <CallScreen view={view} say={say} />}</>}{toast}</>;
+  return <>{view && !quiet && <><Sound stream={view.remote} />{view.small ? <CallPill view={view} /> : view.phase === 'incoming' ? <Incoming view={view} /> : <CallScreen view={view} say={say} />}</>}{toast}</>;
 }
 
 /** El sonido no depende de lo que se vea: sigue aunque la llamada se minimice. */

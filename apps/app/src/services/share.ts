@@ -174,5 +174,6 @@ async function shareLink(url: string, text: string): Promise<boolean> {
 export const shareInvite = (username: string): Promise<boolean> => shareLink(friendInviteUrl(username), translate('Agrégame en VITAMATE y entrenemos juntos.'));
 export const shareLive = (id: string): Promise<boolean> => shareLink(`https://app.vitamate.mx/social/en-vivo/${id}`, translate('Mira esta transmisión en vivo en VITAMATE.'));
 export const shareProduct = (id: string): Promise<boolean> => shareLink(`https://app.vitamate.mx/social/tienda/p/${id}`, translate('Mira este producto en VITASHOP.'));
+export const shareStore = (id: string): Promise<boolean> => shareLink(`https://app.vitamate.mx/social/tienda/t/${id}`, translate('Visita esta tienda en VITASHOP.'));
 /** El enlace sólo abre la publicación a quien ya tiene permiso de verla. */
 export const sharePost = (id: string): Promise<boolean> => shareLink(`https://app.vitamate.mx/social/publicacion/${id}`, translate('Mira esto en VITAMATE.'));

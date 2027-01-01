@@ -50,6 +50,8 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(GameScreenPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())
 
+        webView?.scrollView.delegate = self
+
         // La app dibuja su propia barra superior; el difuminado de iOS 26 usaría
         // el fondo claro de la vista web y dejaría una franja gris en modo oscuro.
         if #available(iOS 26.0, *) {
@@ -63,5 +65,19 @@ final class MainViewController: CAPBridgeViewController {
         }
         webView?.backgroundColor = background
         webView?.scrollView.backgroundColor = background
+    }
+}
+
+/// Tocar la barra de la hora sube al inicio, como en cualquier app. La vista web no se desplaza:
+/// lo hace su contenido, así que se le avisa.
+extension MainViewController: UIScrollViewDelegate {
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        webView?.evaluateJavaScript("window.dispatchEvent(new Event('statusTap'))")
+        return false
+    }
+
+    /// Lo que hacía el delegado de Capacitor: la app no se amplía con dos dedos.
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        scrollView.pinchGestureRecognizer?.isEnabled = false
     }
 }

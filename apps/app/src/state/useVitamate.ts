@@ -1,3 +1,4 @@
+import { forgetDrafts } from '../social/drafts';
 import { keepLocal } from '../services/keep';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
@@ -1350,6 +1351,7 @@ export function useVitamate() {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       activeWorkoutRepository.clear();
+      forgetDrafts();
       setCloudMessage('Sesión cerrada. Tus datos están guardados en tu cuenta.');
     } finally {
       setCloudBusy(false);

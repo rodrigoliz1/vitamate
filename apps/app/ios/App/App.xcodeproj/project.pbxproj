@@ -24,6 +24,7 @@
 		B22E0000000000000000A393 /* SpeechPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E0000000000000000A392 /* SpeechPlugin.swift */; };
 		B22E0000000000000000A093 /* NarratorPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E0000000000000000A092 /* NarratorPlugin.swift */; };
 		B22E0000000000000000C093 /* SoulSoundPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E0000000000000000C092 /* SoulSoundPlugin.swift */; };
+		CA11A1D00000000000000004 /* IncomingCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA11A1D00000000000000003 /* IncomingCalls.swift */; };
 		CA11A1D00000000000000002 /* CallAidPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA11A1D00000000000000001 /* CallAidPlugin.swift */; };
 		B22E00000000000000000043 /* SocialInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000042 /* SocialInboxPlugin.swift */; };
 		B22E00000000000000000012 /* WorkoutActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000002 /* WorkoutActivityPlugin.swift */; };
@@ -96,6 +97,7 @@
 		B22E0000000000000000A392 /* SpeechPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechPlugin.swift; sourceTree = "<group>"; };
 		B22E0000000000000000A092 /* NarratorPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarratorPlugin.swift; sourceTree = "<group>"; };
 		B22E0000000000000000C092 /* SoulSoundPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoulSoundPlugin.swift; sourceTree = "<group>"; };
+		CA11A1D00000000000000003 /* IncomingCalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingCalls.swift; sourceTree = "<group>"; };
 		CA11A1D00000000000000001 /* CallAidPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAidPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000042 /* SocialInboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialInboxPlugin.swift; sourceTree = "<group>"; };
 		B22E00000000000000000002 /* WorkoutActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityPlugin.swift; sourceTree = "<group>"; };
@@ -186,6 +188,7 @@
 				B22E0000000000000000A392 /* SpeechPlugin.swift */,
 				B22E0000000000000000A092 /* NarratorPlugin.swift */,
 				B22E0000000000000000C092 /* SoulSoundPlugin.swift */,
+				CA11A1D00000000000000003 /* IncomingCalls.swift */,
 				CA11A1D00000000000000001 /* CallAidPlugin.swift */,
 				B22E00000000000000000080 /* WidgetBridgePlugin.swift */,
 				B22E00000000000000000042 /* SocialInboxPlugin.swift */,
@@ -386,6 +389,7 @@
 				B22E0000000000000000A393 /* SpeechPlugin.swift in Sources */,
 				B22E0000000000000000A093 /* NarratorPlugin.swift in Sources */,
 				B22E0000000000000000C093 /* SoulSoundPlugin.swift in Sources */,
+				CA11A1D00000000000000004 /* IncomingCalls.swift in Sources */,
 				CA11A1D00000000000000002 /* CallAidPlugin.swift in Sources */,
 				B22E00000000000000000081 /* WidgetBridgePlugin.swift in Sources */,
 				B22E00000000000000000043 /* SocialInboxPlugin.swift in Sources */,
@@ -574,7 +578,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -600,7 +604,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -623,7 +627,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -647,7 +651,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;
@@ -672,7 +676,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -696,7 +700,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 40;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;

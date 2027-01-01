@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { bookmark, bookOutline, checkmarkCircle, chevronForward, headsetOutline, playSharp } from 'ionicons/icons';
-import { Capacitor } from '@capacitor/core';
-import { Browser } from '@capacitor/browser';
 import { localDateKey, t, uiLanguage } from '@vitamate/domain';
 import type { LessonState } from '../data/localRepository';
 import { findLesson, LESSONS, lessonOfDay, ROUTES, say, SUBJECTS, VIDEOS, type Lesson, type Subject } from './catalog';
@@ -12,7 +10,8 @@ import { LearnDoor } from '../vitalearn/Door';
 import { LingoDoor } from '../vitalingo/Door';
 import './learn.css';
 
-export const openLink = (url: string): void => { if (Capacitor.isNativePlatform()) void Browser.open({ url }).catch(() => undefined); else window.open(url, '_blank', 'noopener,noreferrer'); };
+import { openLink } from '../services/openLink';
+export { openLink };
 const tone = (subject: Subject) => ({ '--tone': SUBJECTS[subject].tone }) as React.CSSProperties;
 
 function Row({ lesson, state }: { lesson: Lesson; state?: LessonState }) {

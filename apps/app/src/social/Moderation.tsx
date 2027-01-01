@@ -5,11 +5,13 @@ import { t, uiLocale, type ModerationItem, type ModerationType, type StaffPerson
 import { moderationApi } from '../services/network';
 import type { SocialState } from '../state/useSocial';
 import { stableUrl, useRemote, waiting } from './data';
+import { Cases } from './Cases';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { errorText, Sheet } from './Sheets';
 import { Avatar, Name, Segments, SheetFrame, useSubmit } from './ui';
 
 type List = 'open' | 'recent' | 'closed';
+type View = List | 'orders';
 const PAGE = 30;
 const TYPES: Record<ModerationType, string> = { live: 'Transmisión en vivo', post: 'Publicación', comment: 'Comentario', story: 'Historia', moment: 'Momento', message: 'Mensaje reportado', person: 'Perfil de Conocer gente', product: 'Producto', question: 'Pregunta de la tienda', ad: 'Anuncio', username: 'Persona' };
 const REASONS: Record<string, string> = { harassment: 'Acoso', spam: 'Spam o engaño', sexual: 'Contenido sexual', violence: 'Violencia', self_harm: 'Posible daño propio', username: 'Username', prohibited: 'Producto prohibido', scam: 'Estafa', other: 'Otra cosa' };
@@ -22,7 +24,8 @@ export function ModerationPage({ social }: { social: SocialState }) {
   const me = social.overview?.me?.id;
   const router = useIonRouter();
   const [say, toast] = useToast();
-  const [list, setList] = useState<List>('open');
+  const [view, setView] = useState<View>('open');
+  const list: List = view === 'orders' ? 'open' : view;
   const [staff, setStaff] = useState<StaffState | null | undefined>(undefined);
   const [busy, setBusy] = useState('');
   const [removing, setRemoving] = useState<ModerationItem | null>(null);
@@ -45,8 +48,8 @@ export function ModerationPage({ social }: { social: SocialState }) {
   };
   return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell sub-page"><NavBar title="Moderación">{staff?.owner && <button type="button" aria-label="Quién modera" onClick={() => setTeam(true)}><IonIcon icon={peopleOutline} /></button>}</NavBar>
     {staff === null ? <section className="empty-state"><h2>Sólo para quien modera</h2><p>Tu cuenta no tiene acceso a esta sección.</p></section> : <>
-      <Segments<List> value={list} label="Moderación" onChange={setList} options={[{ value: 'open', label: 'Reportes', count: staff?.open }, { value: 'recent', label: 'Público' }, { value: 'closed', label: 'Revisado' }]} />
-      {!data ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={4} /> : !data.length ? <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={checkmarkCircleOutline} /></span><h2>{EMPTY[list][0]}</h2><p>{EMPTY[list][1]}</p></section>
+      <Segments<View> value={view} label="Moderación" onChange={setView} options={[{ value: 'open', label: 'Reportes', count: staff?.open }, { value: 'recent', label: 'Público' }, { value: 'closed', label: 'Revisado' }, { value: 'orders', label: 'Tienda', count: staff?.cases }]} />
+      {view === 'orders' ? <Cases owner={Boolean(staff?.owner)} me={me} onMessage={say} onChanged={() => void check()} /> : !data ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={4} /> : !data.length ? <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={checkmarkCircleOutline} /></span><h2>{EMPTY[list][0]}</h2><p>{EMPTY[list][1]}</p></section>
         : <div className="mod-list">{data.map((item) => <article key={`${item.type}:${item.id}`} className="mod-item">
           <header>{item.person ? <button type="button" className="mod-person" onClick={() => router.push(`/social/persona/${item.person!.id}`)}><Avatar person={item.person} size={36} /><Name person={item.person} /></button> : <strong translate="no">{`@${item.username}`}</strong>}<time>{new Date(item.at).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</time></header>
           <p className="mod-tags"><span>{TYPES[item.type]}</span>{item.count > 1 && <span>{t`${item.count} reportes`}</span>}{item.reasons.map((reason) => <span key={reason} className="is-reason">{REASONS[reason] ?? 'Otra cosa'}</span>)}{item.content?.hidden && <span>Oculto</span>}{item.suspended && <span>Suspendida</span>}{Boolean(item.before) && <span>{item.before === 1 ? 'Ya se le quitó 1 cosa' : t`Ya se le quitaron ${item.before ?? 0} cosas`}</span>}{item.outcome && <span>{item.outcome === 'removed' ? 'Se quitó' : 'Se dejó'}</span>}</p>
@@ -80,7 +83,7 @@ function Team({ onClose }: { onClose(): void }) {
   const load = useCallback(async () => setPeople(await moderationApi.staff()), []);
   useEffect(() => { load().catch((reason) => setError(errorText(reason))); }, [load, setError]);
   const add = (event: FormEvent) => { event.preventDefault(); if (name.trim()) void submit(async () => { await moderationApi.setStaff(name, true); setName(''); await load(); }); };
-  return <SheetFrame title="Quién modera" onClose={onClose}><p>Pueden ver los reportes y lo público, quitar contenido y suspender cuentas. Cada decisión queda registrada. Nadie puede leer chats.</p>
+  return <SheetFrame title="Quién modera" onClose={onClose}><p>Pueden ver los reportes y lo público, quitar contenido y suspender cuentas. Si un pedido pagado tiene un problema, también ven ese pedido y su chat. Cada decisión queda registrada. Nadie puede leer los chats entre personas.</p>
     {people ? <div className="settings-group">{people.map((person) => <div className="settings-row social-row" key={person.id}><Avatar person={person} /><Name person={person}>{person.owner ? 'Administra' : undefined}</Name>{!person.owner && <button type="button" className="pill-button" disabled={busy} onClick={() => void submit(async () => { await moderationApi.setStaff(person.username, false); await load(); })}>Quitar</button>}</div>)}</div> : !error && <IonSpinner aria-label="Cargando" />}
     <form onSubmit={add}><label className="field"><span>Agregar por username</span><input value={name} autoCapitalize="none" autoCorrect="off" maxLength={21} placeholder="@username" onChange={(event) => { setName(event.target.value); setError(''); }} /></label>{error && <p className="form-error" role="alert">{error}</p>}
       <button type="submit" className="pill-button is-primary is-wide" disabled={busy || !name.trim()}>{busy ? <IonSpinner /> : 'Agregar'}</button></form></SheetFrame>;

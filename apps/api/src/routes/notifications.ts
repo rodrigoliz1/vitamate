@@ -7,7 +7,7 @@ import { allowPersistentRequest } from '../services/rateLimit.js';
 
 const deviceSchema = z.object({
   token: z.string().trim().min(32).max(512),
-  platform: z.enum(['ios', 'web']),
+  platform: z.enum(['ios', 'web', 'ios_voip']),
   environment: z.enum(['sandbox', 'production']).default('production'),
   locale: z.string().max(40).optional(),
   timezone: z.string().max(100).optional(),

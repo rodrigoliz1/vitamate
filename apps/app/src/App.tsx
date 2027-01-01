@@ -51,6 +51,7 @@ import { ChatPage, ChatsPage } from './social/Chats';
 import { Navigator } from './components/Navigator';
 import { LiveLayer } from './live/Layer';
 import { CallLayer } from './social/CallLayer';
+import { Offline } from './components/Offline';
 import { NoticeBanner, NoticesPage } from './social/Notices';
 import { HabitsPage } from './care/Habits';
 import './care/care.css';
@@ -69,6 +70,7 @@ import { MiniPlayer } from './soul/MiniPlayer';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
 import { allowTables, forgetCoins, syncCoins } from './services/coins';
 import { syncWorkoutActivity } from './services/workoutActivity';
+import { tapTab } from './services/tabTop';
 import { useVitamate } from './state/useVitamate';
 import { useCycle } from './state/useCycle';
 import { usePrivate } from './state/usePrivate';
@@ -433,7 +435,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/hoy" render={still(() => <Hoy snapshot={snapshot} isPremium={premium} health={actions.health} care={actions} onSavePreferences={actions.savePreferences} />)} />
             <Route exact path="/habitos" render={still(() => <HabitsPage snapshot={snapshot} actions={actions} />)} />
             <Route exact path="/habitos/dejar/:id" render={() => <QuitPage snapshot={snapshot} actions={actions} />} />
-            <Route exact path="/nutricion" render={still(() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />)} />
+            <Route exact path="/nutricion" render={still(() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onRestoreMeal={(item) => actions.restoreEntry({ list: 'meals', item })} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />)} />
             <Route exact path="/plan-semanal" render={still(() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onSaveDishes={actions.saveFavoriteDishes} onReplaceMealPlanOption={actions.replaceMealPlanOption} />))} />
             <Route exact path="/entrenar" render={still(() => <Entrenar snapshot={snapshot} friends={social.overview?.friends ?? []} log={log} onAddActivity={training.add} onCompleteWorkout={actions.completeGuidedWorkout} onAddManualWorkout={actions.addManualWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />)} />
             <Route
@@ -529,29 +531,29 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             </Route>
           </IonRouterOutlet>
           <IonTabBar slot="bottom" className="app-tab-bar">
-            <IonTabButton tab="hoy" href="/hoy">
+            <IonTabButton tab="hoy" href="/hoy" onClick={() => void tapTab('hoy')}>
               <IonIcon icon={home} />
               <IonLabel>{english ? 'Today' : 'Hoy'}</IonLabel>
             </IonTabButton>
-            <IonTabButton tab="nutricion" href="/nutricion">
+            <IonTabButton tab="nutricion" href="/nutricion" onClick={() => void tapTab('nutricion')}>
               <IonIcon icon={restaurant} />
               <IonLabel>{english ? 'Nutrition' : 'Nutrición'}</IonLabel>
             </IonTabButton>
-            <IonTabButton tab="entrenar" href="/entrenar">
+            <IonTabButton tab="entrenar" href="/entrenar" onClick={() => void tapTab('entrenar')}>
               <IonIcon icon={barbell} />
               <IonLabel>{english ? 'Train' : 'Entrenar'}</IonLabel>
             </IonTabButton>
-            <IonTabButton tab="coach" href={premium ? '/coach' : undefined} onClick={premium ? undefined : requirePremium} className="vitacoach-tab">
+            <IonTabButton tab="coach" href={premium ? '/coach' : undefined} onClick={premium ? () => void tapTab('coach') : requirePremium} className="vitacoach-tab">
               <IonIcon icon={chatbubbles} />
               <IonLabel>VITACOACH</IonLabel>
               {!premium && <IonIcon className="tab-lock" icon={lockClosed} />}
             </IonTabButton>
-            <IonTabButton tab="social" href="/social">
+            <IonTabButton tab="social" href="/social" onClick={() => void tapTab('social')}>
               <IonIcon icon={people} />
               <IonLabel>Social</IonLabel>
               {social.pending > 0 && <span className="tab-count" aria-label={t`Novedades: ${social.pending}`}>{social.pending > 9 ? '9+' : social.pending}</span>}
             </IonTabButton>
-            <IonTabButton tab="progreso" href={premium ? '/progreso' : undefined} onClick={premium ? undefined : requirePremium}>
+            <IonTabButton tab="progreso" href={premium ? '/progreso' : undefined} onClick={premium ? () => void tapTab('progreso') : requirePremium}>
               <IonIcon icon={trendingUp} />
               <IonLabel>{english ? 'Progress' : 'Progreso'}</IonLabel>
               {!premium && <IonIcon className="tab-lock" icon={lockClosed} />}
@@ -593,6 +595,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         <NoticeBanner />
         <Navigator />
         <LiveLayer userId={social.userId} />
+        <Offline />
         <CallLayer userId={social.userId} />
         <LeaveSheet />
         <ShareHost social={social} premium={premium} />

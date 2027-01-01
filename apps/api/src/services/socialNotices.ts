@@ -1,7 +1,9 @@
-import { noticePath, noticeText, type SocialCall, type SocialNotice } from '@vitamate/domain';
+import { callerName, noticePath, noticeText, type SocialCall, type SocialNotice } from '@vitamate/domain';
 import { deactivateNotificationDevice, notificationDevicesForUser } from '../repositories/notificationRepository.js';
 import { networkRepository } from '../repositories/networkRepository.js';
-import { apnsConfigured, sendApplePush } from './apns.js';
+import { config } from '../config.js';
+import { apnsConfigured, deadToken, sendApplePush, sendCallPush } from './apns.js';
+import { callKey, callKeyOwner } from './callKey.js';
 import { callSocial } from '../repositories/socialRepository.js';
 import { requireSupabase } from './supabase.js';
 
@@ -34,7 +36,7 @@ export async function pushPending(recipients: string[]): Promise<void> {
         // Un teléfono que falla no repite el aviso en los demás.
         const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, badge: counts.notices + counts.chats, id: `social.${notice.id}` }).catch((error: Error) => ({ status: 0, reason: error.message }));
         if (result.status === 200) accepted.add(notice.id);
-        if (result.status === 410 || result.reason === 'BadDeviceToken' || result.reason === 'Unregistered') await deactivateNotificationDevice(device.id);
+        if (deadToken(result)) await deactivateNotificationDevice(device.id);
       })));
       // Lo que Apple no aceptó se queda pendiente para el siguiente intento.
       if (accepted.size) await networkRepository.shownNotices(recipient, [...accepted]);
@@ -42,22 +44,44 @@ export async function pushPending(recipients: string[]): Promise<void> {
   }));
 }
 
-/** Una llamada entrante avisa aunque la app esté cerrada; al abrirla, sigue sonando ahí. */
+const callSecret = (): string => { if (!config.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Falta la llave del servidor.'); return config.SUPABASE_SERVICE_ROLE_KEY; };
+/** De quién es la llave que el teléfono recibió con la llamada. */
+export const phoneOwner = (key: unknown, callId: string): string | null => config.SUPABASE_SERVICE_ROLE_KEY ? callKeyOwner(callSecret(), key, callId) : null;
+
+/** Suena en los teléfonos como llamada. Dice si Apple aceptó al menos uno. */
+async function ringPhones(callee: string, call: { call: string; name: string; key?: string; ended?: boolean }, lives: number): Promise<boolean> {
+  const phones = await notificationDevicesForUser(callee, 'ios_voip');
+  const results = await Promise.all(phones.map(async (phone) => {
+    const result = await sendCallPush(phone, call, lives).catch(() => null);
+    if (deadToken(result)) await deactivateNotificationDevice(phone.id);
+    return result?.status === 200;
+  }));
+  return results.includes(true);
+}
+
+/** Una llamada entrante suena aunque la app esté cerrada. En un teléfono sin la app al día, llega como notificación. */
 export async function pushCall(callee: string, callId: string): Promise<void> {
   if (!apnsConfigured()) return;
   try {
-    const devices = await notificationDevicesForUser(callee);
-    if (!devices.length) return;
     const [call, { data }] = await Promise.all([
       callSocial<SocialCall | null>('social_call_ringing', { p_user: callee }),
       requireSupabase().from('profiles').select('locale').eq('id', callee).maybeSingle(),
     ]);
     if (call?.id !== callId) return;
     const english = (data as { locale?: string } | null)?.locale === 'en-US';
+    if (await ringPhones(callee, { call: callId, name: callerName(call.person.name, call.video, english), key: callKey(callSecret(), callee, callId) }, 30)) return;
+    const devices = await notificationDevicesForUser(callee);
     const body = call.video ? english ? 'Incoming video call' : 'Videollamada entrante' : english ? 'Incoming call' : 'Llamada entrante';
     await Promise.all(devices.map(async (device) => {
       const result = await sendApplePush({ token: device.token, environment: device.environment, title: call.person.name, body, path: '/social', thread: 'social.call', id: `call.${callId}`, lives: 40 }).catch(() => null);
-      if (result && (result.status === 410 || result.reason === 'BadDeviceToken' || result.reason === 'Unregistered')) await deactivateNotificationDevice(device.id);
+      if (deadToken(result)) await deactivateNotificationDevice(device.id);
     }));
   } catch (error) { console.warn('call push failed', (error as Error).name); }
+}
+
+/** El teléfono revisa solo si la llamada sigue, pero iOS puede pausarlo tras medio minuto: entonces se le avisa. */
+const ALONE_MS = 20_000;
+export async function pushCallOver(call: Pick<SocialCall, 'id' | 'createdAt' | 'state'>, callee: string): Promise<void> {
+  if (!apnsConfigured() || !['cancelled', 'missed'].includes(call.state) || Date.now() - Date.parse(call.createdAt) < ALONE_MS) return;
+  try { await ringPhones(callee, { call: call.id, name: 'VITAMATE', ended: true }, 15); } catch (error) { console.warn('call push failed', (error as Error).name); }
 }

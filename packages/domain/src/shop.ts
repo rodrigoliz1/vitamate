@@ -24,8 +24,21 @@ export type ShopDelivery = 'shipping' | 'pickup';
 export type ShopState = 'unpaid' | 'requested' | 'accepted' | 'paid' | 'shipped' | 'delivered' | 'cancelled' | 'refunded' | 'problem';
 export interface ShopAddress { name: string; phone: string; line: string; area: string; city: string; state: string; zip: string; hint: string }
 export interface ShopLine { product: string; option: string; optionName: string; title: string; photo: string | null; price: number; count: number }
-export interface ShopOrder { id: string; number: number; selling: boolean; pay: ShopPay; state: ShopState; items: ShopLine[]; subtotal: number; shipping: number; total: number; fee?: number; sent?: boolean; delivery: ShopDelivery; note: string; tracking: { carrier: string; number: string } | null; reason: string | null; test: boolean; storeName: string; createdAt: string; paidAt: string | null; shippedAt: string | null; closedAt: string | null; person: SocialPerson | null; address: ShopAddress | null }
+export interface ShopOrder { id: string; number: number; selling: boolean; pay: ShopPay; state: ShopState; items: ShopLine[]; subtotal: number; shipping: number; total: number; fee?: number; sent?: boolean; delivery: ShopDelivery; note: string; tracking: { carrier: string; number: string } | null; reason: string | null; /** Fotos de quien reportó el problema. */ photos?: string[]; test: boolean; storeName: string; createdAt: string; paidAt: string | null; shippedAt: string | null; closedAt: string | null; person: SocialPerson | null; address: ShopAddress | null }
 export interface ShopOrderDetail extends ShopOrder { messages: Array<{ id: string; mine: boolean; body: string; createdAt: string }>; reviewed: string[] }
+/** Problema de un pedido pagado, para quien modera. */
+export interface ShopCase { id: string; number: number; total: number; reason: string | null; at: string; paidAt: string | null; shippedAt: string | null; delivery: ShopDelivery; tracking: ShopOrder['tracking']; photos: string[]; test: boolean; items: ShopLine[]; storeName: string; buyer: SocialPerson | null; seller: SocialPerson | null; messages: Array<{ id: string; from: 'buyer' | 'seller'; body: string; createdAt: string }> }
+/** Lo que falta para cobrar con tarjeta. «null»: Stripe no deja comprobarlo desde aquí. */
+export interface ShopReadiness { key: boolean; account: boolean | null; connect: boolean | null; webhook: boolean | null; plans: boolean | null }
+
+/** Paqueterías de siempre y la página donde cada una rastrea. */
+export const SHOP_CARRIERS = ['Estafeta', 'DHL', 'FedEx', 'UPS', 'Correos de México', 'Paquetexpress', 'Redpack'] as const;
+export function trackingUrl(carrier: string, number: string): string | null {
+  const code = encodeURIComponent(number.replace(/\s/g, ''));
+  const name = carrier.toLowerCase().replace(/[^a-z]/g, '');
+  return name.startsWith('dhl') ? `https://www.dhl.com/mx-es/home/tracking.html?tracking-id=${code}` : name.startsWith('fedex') ? `https://www.fedex.com/fedextrack/?trknbr=${code}` : name.startsWith('ups') ? `https://www.ups.com/track?tracknum=${code}`
+    : name.startsWith('estafeta') ? 'https://www.estafeta.com/' : name.startsWith('paquetexpress') ? 'https://www.paquetexpress.com.mx/' : name.startsWith('redpack') ? 'https://www.redpack.com.mx/' : name.startsWith('correos') ? 'https://www.correosdemexico.gob.mx/' : null;
+}
 export type ShopPayments = 'live' | 'test' | 'off';
 export interface ShopPanel { /** Nulo mientras no complete su registro. */ seller: SellerRecord | null; store: ShopStore | null; adult: boolean; linked: boolean; products: ShopCard[]; todo: number; month: { orders: number; sales: number }; held: number; sent: number; payments: ShopPayments; fee: number }
 

@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import type { SavedCard, ShopPayments } from '@vitamate/domain';
+import type { SavedCard, ShopPayments, ShopReadiness } from '@vitamate/domain';
 import { config } from '../config.js';
 import { customerIdForUser } from '../repositories/billingRepository.js';
 import { callSocial } from '../repositories/socialRepository.js';
@@ -176,7 +176,7 @@ export async function refundAds(): Promise<void> {
   }
 }
 
-/** Mueve el dinero pendiente de cualquier tienda: devoluciones y pagos de pedidos entregados. No hay tareas programadas, así que corre cada vez que alguien usa la tienda. */
+/** Mueve el dinero pendiente de cualquier tienda: devoluciones y pagos de pedidos entregados. Corre cada vez que alguien usa la tienda y una vez al día. */
 export async function settleMoney(): Promise<void> {
   if (!stripe) return;
   await refundsDue();
@@ -222,5 +222,29 @@ export async function sellerDashboard(user: string): Promise<string> {
   const account = await callSocial<string | null>('shop_stripe', { p_user: user, p_account: null, p_ready: null, p_live: live });
   if (!account) throw Object.assign(new Error('Primero conecta tu cuenta para recibir pagos.'), { statusCode: 409, code: 'SHOP_NO_CARD' });
   return (await requireShopStripe(user).accounts.createLoginLink(account)).url;
+}
+/** La devolución se hizo desde el panel de Stripe: la tienda ya no debe enviar el pedido. */
+export async function refundedOutside(charge: Stripe.Charge): Promise<void> {
+  const id = charge.metadata?.order_id;
+  if (charge.metadata?.vitamate_kind !== 'shop_order' || !id || !charge.refunded) return;
+  const order = await orderMoney(null, id);
+  if (order.stripe_refund || !['paid', 'shipped', 'problem'].includes(order.state)) return;
+  await callSocial('shop_refunded', { p_user: null, p_id: id, p_refund: 'external' });
+  await pushPending([order.seller, order.buyer].filter((person): person is string => Boolean(person)));
+}
+
+const EVENTS = ['checkout.session.completed', 'charge.refunded', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.paid', 'invoice.payment_failed'];
+/** Lo que falta para cobrar de verdad. Sólo dice si está o no: nunca devuelve una clave. */
+export async function shopReadiness(): Promise<ShopReadiness> {
+  if (!stripe) return { key: false, account: null, connect: null, webhook: null, plans: null };
+  const ask = <T>(action: Promise<T>, read: (value: T) => boolean | null) => action.then(read, () => null);
+  const plans = [config.STRIPE_PRICE_MONTHLY, config.STRIPE_PRICE_ANNUAL];
+  const [account, connect, webhook, prices] = await Promise.all([
+    ask(stripe.accounts.retrieveCurrent(), (own) => Boolean(own.charges_enabled && own.payouts_enabled)),
+    ask(stripe.accounts.list({ limit: 1 }), ({ data }) => data.length ? true : null),
+    ask(stripe.webhookEndpoints.list({ limit: 100 }), ({ data }) => Boolean(config.STRIPE_WEBHOOK_SECRET) && data.some(({ url, status, enabled_events: on }) => url === `${config.PUBLIC_API_URL}/v1/billing/webhook` && status === 'enabled' && (on.includes('*') || EVENTS.every((name) => on.includes(name as typeof on[number]))))),
+    plans.every(Boolean) ? Promise.all(plans.map((price) => stripe!.prices.retrieve(price!))).then((list) => list.every(({ active, livemode }) => active && livemode === live), () => false) : Promise.resolve(false),
+  ]);
+  return { key: live, account, connect, webhook, plans: prices };
 }
 export const paymentsAreLive = live;

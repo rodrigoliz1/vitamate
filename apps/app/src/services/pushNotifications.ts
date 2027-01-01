@@ -5,10 +5,19 @@ import { visit } from './navigate';
 
 let configuredForUser: string | null = null;
 let deviceToken: string | null = null;
+let callToken: string | null = null;
+
+/** El iPhone entrega otro token sólo para llamadas; no necesita permiso de notificaciones. */
+export function registerCallPhone(token: string): void {
+  if (callToken === token) return;
+  callToken = token;
+  void registerPushDevice({ token, platform: 'ios_voip', environment: apnsEnvironment() }).catch(() => { if (callToken === token) callToken = null; });
+}
 
 /** Se llama antes de cerrar sesión, mientras todavía hay permiso para pedirlo. */
 export async function disableRemoteNotifications(): Promise<void> {
   configuredForUser = null;
+  if (callToken) { const token = callToken; callToken = null; await removePushDevice(token).catch(() => undefined); }
   if (!deviceToken) return;
   await PushNotifications.removeAllListeners().catch(() => undefined);
   await removePushDevice(deviceToken).catch(() => undefined);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adStatus, discount, isSocialPath, noticePath, noticeText, orderNumber, parsePesos, pesos, shopRefusal, type AdCampaign } from '../src/index.ts';
+import { adStatus, discount, isSocialPath, noticePath, noticeText, orderNumber, parsePesos, pesos, shopRefusal, trackingUrl, type AdCampaign } from '../src/index.ts';
 
 test('los precios se leen y se escriben en centavos', () => {
   assert.equal(parsePesos('$1,250.50'), 125_050);
@@ -32,4 +32,20 @@ test('un anuncio dice por qué no sale', () => {
   assert.equal(adStatus({ ...ad, spent: 9_998 }), 'done');
   assert.equal(adStatus({ ...ad, paused: true }), 'paused');
   assert.equal(adStatus({ ...ad, product: null }), 'gone');
+});
+
+test('los avisos de la tienda dicen qué pasó y abren su pantalla', () => {
+  const id = '7f3c1b0e-3a53-4b6e-9a51-0c4cf3a4f001';
+  const say = (kind: 'shop_saved' | 'shop_order', extra: string, english = false) => noticeText({ kind, extra } as Parameters<typeof noticeText>[0], english);
+  assert.equal(say('shop_saved', 'price:Liga: fuerte'), 'Bajó de precio: Liga: fuerte');
+  assert.equal(say('shop_saved', 'stock:Playera', true), 'Back in stock: Playera');
+  for (const step of ['settled', 'remind_accept', 'remind_ship', 'remind_receive']) for (const english of [false, true]) assert.notEqual(say('shop_order', step, english), say('shop_order', '¿?', english));
+  const path = noticePath({ kind: 'shop_saved', entity: id, actor: { id } } as Parameters<typeof noticePath>[0]);
+  assert.equal(path, `/social/tienda/p/${id}`);
+  assert.ok(isSocialPath(path));
+});
+test('la guía sólo abre la página de una paquetería conocida y no deja meter otra dirección', () => {
+  assert.equal(trackingUrl('DHL Express', '12 34&x=1'), 'https://www.dhl.com/mx-es/home/tracking.html?tracking-id=1234%26x%3D1');
+  assert.match(trackingUrl('FedEx', '99')!, /^https:\/\/www\.fedex\.com\//);
+  assert.equal(trackingUrl('Mi primo', '1'), null);
 });

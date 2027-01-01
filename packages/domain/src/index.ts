@@ -990,3 +990,4 @@ export * from './calendar.js';
 export * from './mealCheck.js';
 export * from './cycle/index.js';
 export * from './games/index.js';
+export * from './usualMeals.js';
