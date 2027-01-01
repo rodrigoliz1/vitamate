@@ -46,6 +46,8 @@ const schema = z.object({
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   /** 32 bytes en base64. Cifra los registros de VITACYCLE: si se pierde, esos registros no se pueden recuperar. */
+  /** Sólo durante un cambio de llave: la anterior, para volver a cifrar lo guardado. Se quita al terminar. */
+  HEALTH_DATA_KEY_PREVIOUS: z.string().refine((value) => Buffer.from(value, 'base64').length === 32, 'Deben ser 32 bytes en base64').optional(),
   HEALTH_DATA_KEY: z.string().refine((value) => Buffer.from(value, 'base64').length === 32, 'Deben ser 32 bytes en base64').optional(),
   ADMIN_BOOTSTRAP_TOKEN: z.string().min(20).optional(),
   STRIPE_SECRET_KEY: z.string().optional(),

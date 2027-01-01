@@ -1,3 +1,4 @@
+import type { RunSportId } from './run/sports.js';
 import type { PostMusic } from './music.js';
 import type { PrivateRef, PrivateState } from './intimacy.js';
 import type { ShopCard } from './shop.js';
@@ -26,7 +27,10 @@ export type SocialCard =
   | { kind: 'week'; sessions: number; target: number }
   | { kind: 'workout'; title: string; minutes: number; exercises: number }
   | { kind: 'trophy'; title: string; detail: string; icon: string; tier: number }
+  | RunCard
   | GuideCard;
+/** Actividad de VITARUN. El recorrido ya viene recortado por el servidor: nunca trae lo que su dueño ocultó. */
+export interface RunCard { kind: 'run'; title: string; sport: RunSportId; meters: number; seconds: number; pace: number | null; up: number | null; lines: string[]; hr?: number; kcal?: number; record?: string; /** Firma del servidor; sólo viaja antes de publicar. */ seal?: string }
 /** Pieza de contenido de la cuenta oficial. Lleva su versión en inglés para que cada quien la lea en su idioma. */
 export interface GuideText { eyebrow: string; title: string; points?: string[]; note?: string; body?: string; question?: string; options?: string[] }
 export type GuideCard = { kind: 'guide'; tone: number; art: string; en?: GuideText } & GuideText;
@@ -130,7 +134,7 @@ export interface ChatKey { user: string; id: string; public: string }
 export interface ReportEvidence { text: string; photos: string[] }
 export interface StaffState { staff: boolean; owner: boolean; open: number; /** Pedidos con dinero retenido y un problema abierto. */ cases?: number }
 export type StaffPerson = SocialPerson & { owner: boolean };
-export type ModerationType = 'live' | 'post' | 'comment' | 'story' | 'moment' | 'message' | 'person' | 'product' | 'question' | 'ad' | 'username';
+export type ModerationType = 'live' | 'post' | 'comment' | 'story' | 'moment' | 'message' | 'person' | 'product' | 'question' | 'ad' | 'username' | 'run_segment' | 'run_effort' | 'run_club' | 'run_event' | 'run_note';
 export interface ModerationItem { type: ModerationType; id: string; count: number; at: string; outcome?: 'kept' | 'removed' | null; reasons: string[]; excerpt?: string | null; evidence: ReportEvidence[]; person: SocialPerson | null; username: string; suspended: boolean; before?: number; content: { body: string; photos?: string[]; video?: string | null; hidden: boolean } | null }
 export interface ChatMessage {
   id: string; mine: boolean; createdAt: string; deleted: boolean;
@@ -162,11 +166,11 @@ export interface CallCheck extends SocialCall { signals: Array<{ n: number; data
 export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; streak?: PairStreak | null; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
 export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; streak?: PairStreak | null; muted: boolean; readAt: string | null; unread: number }
 
-export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'tag' | 'story_like' | 'story_mention' | 'story_repost' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved';
+export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'tag' | 'story_like' | 'story_mention' | 'story_repost' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'run_live' | 'run_club' | 'run_event' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
 export interface SocialCounts { notices: number; chats: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
-export type ReportedContent = 'live' | 'moment' | 'post' | 'comment' | 'story' | 'message' | 'person';
+export type ReportedContent = 'live' | 'moment' | 'post' | 'comment' | 'story' | 'message' | 'person' | 'run_segment' | 'run_effort' | 'run_club' | 'run_event' | 'run_note';
 
 const CHEERS_EN: Record<CheerKind, string> = { great: 'You’re doing great!', streak: 'Keep that streak going!', train: 'Training today?', steady: 'So consistent!', congrats: 'Congratulations!', rest: 'Rest counts too' };
 
@@ -202,7 +206,10 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   if (kind === 'workout_accepted') return english ? 'Confirmed your workout together' : 'Confirmó el ejercicio que hicieron';
   const lead = quoted[kind];
   if (lead) return `${lead[english ? 1 : 0]} ${extra ?? ''}`.trim();
-  const copy: Record<Exclude<SocialNoticeKind, 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved'>, [string, string]> = {
+  if (kind === 'run_live') return english ? 'Is sharing their activity with you live' : 'Te comparte su actividad en vivo';
+  if (kind === 'run_club') return `${english ? 'Invited you to the club ' : 'Te invitó al club '}${extra ?? ''}`.trim();
+  if (kind === 'run_event') return `${english ? 'Planned a club run: ' : 'Organizó una salida del club: '}${extra ?? ''}`.trim();
+  const copy: Record<Exclude<SocialNoticeKind, 'run_live' | 'run_club' | 'run_event' | 'message' | 'cheer' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'story_answer' | 'workout_accepted' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved'>, [string, string]> = {
     request: ['Quiere ser tu amistad', 'Wants to be your friend'],
     accepted: ['Aceptó tu solicitud', 'Accepted your request'],
     follow: ['Empezó a seguirte', 'Started following you'],
@@ -242,6 +249,8 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
   if (['like', 'comment', 'reply', 'comment_like', 'comment_pin', 'mention', 'tag'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
   if (['story_like', 'story_mention', 'story_repost', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
   if (notice.kind === 'moment_reaction') return '/social/momentos';
+  if (notice.kind === 'run_live' && notice.entity) return `/vitarun/live/${notice.entity}`;
+  if ((notice.kind === 'run_club' || notice.kind === 'run_event') && notice.entity) return `/vitarun/clubes/${notice.entity}`;
   if (notice.kind === 'live' && notice.entity) return `/social/en-vivo/${notice.entity}`;
   if (['game_invite', 'game_turn', 'game_over'].includes(notice.kind) && notice.entity) return `/juegos/partida/${notice.entity}`;
   if ((notice.kind === 'shop_order' || notice.kind === 'shop_message') && notice.entity) return `/social/tienda/pedidos/${notice.entity}`;
@@ -252,8 +261,8 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
   return '/social';
 }
 
-/** Rutas que un aviso puede abrir. Nada fuera de Social y Juegos. */
-export const isSocialPath = (path: string): boolean => /^\/juegos\/partida\/[0-9a-f-]{36}$|^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|archivo|momentos(?:\?tomar=1)?|mensajes\/[0-9a-f-]{36}\?temporal=1|tienda|tienda\/(?:p|pedidos)\/[0-9a-f-]{36}|(?:mensajes|persona|publicacion|reels|en-vivo)\/[0-9a-f-]{36}))?$/.test(path);
+/** Rutas que un aviso puede abrir. Nada fuera de Social, Juegos y VITARUN. */
+export const isSocialPath = (path: string): boolean => /^\/juegos\/partida\/[0-9a-f-]{36}$|^\/vitarun\/(?:live|clubes)\/[0-9a-f-]{36}$|^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|archivo|momentos(?:\?tomar=1)?|mensajes\/[0-9a-f-]{36}\?temporal=1|tienda|tienda\/(?:p|pedidos)\/[0-9a-f-]{36}|(?:mensajes|persona|publicacion|reels|en-vivo)\/[0-9a-f-]{36}))?$/.test(path);
 
 export function timeAgo(iso: string, english: boolean, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));

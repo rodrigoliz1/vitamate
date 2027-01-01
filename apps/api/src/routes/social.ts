@@ -24,7 +24,7 @@ const activitySchema = z.object({
 
 export const challengeSchema = z.object({
   mode: z.enum(['together', 'versus']),
-  metric: z.enum(['plan', 'sessions', 'minutes', 'active_days', 'meal_days']),
+  metric: z.enum(['plan', 'sessions', 'minutes', 'active_days', 'meal_days', 'run_km', 'run_days']),
   target: z.number().int().min(1).max(100_000).nullable(),
   days: z.union([z.literal(7), z.literal(14), z.literal(30)]),
   friendIds: z.array(id).min(1).max(9),

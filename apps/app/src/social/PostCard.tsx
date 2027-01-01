@@ -4,6 +4,7 @@ import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@io
 import { addCircleOutline, addOutline, albumsOutline, bagHandleOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, filmOutline, heart, heartOutline, imagesOutline, linkOutline, lockClosed, musicalNotesOutline, optionsOutline, paperPlaneOutline, personAddOutline, personCircle, ribbonOutline, shareOutline, star, videocam, videocamOutline } from 'ionicons/icons';
 import { POST_MUSIC_SECONDS, splitLinks, splitMentions, t, timeAgo, uiLocale, safeLink, weeklyRatio, type ReportedContent, type PostMusic, type PhotoTag, type ReportReason, type SocialAudience, type SocialCard, type SocialPerson, type SocialPost, type ShopCard, type ChatMessage } from '@vitamate/domain';
 import { Flame, Medal } from '../components/Medal';
+import { PostRun } from '../vitarun/PostRun';
 import { evidenceOf, openChats, sendSealed } from '../seal/chats';
 import { networkApi } from '../services/network';
 import { socialApi } from '../services/social';
@@ -45,6 +46,7 @@ export const AudienceMark = ({ audience }: { audience: SocialAudience }) => audi
 /** El logro como pieza visual: mismo arte que los trofeos. */
 export function CardArt({ card, small }: { card: SocialCard; small?: boolean }) {
   if (card.kind === 'guide') return <GuideArt guide={card} small={small} />;
+  if (card.kind === 'run') return <PostRun card={card} small={small} />;
   const size = small ? 40 : 104;
   const content = card.kind === 'streak' ? { art: <Flame lit size={size} />, value: card.days === 1 ? '1 día' : t`${card.days} días`, label: 'de racha' }
     : card.kind === 'week' ? { art: <Ring ratio={weeklyRatio({ sessions: card.sessions, weeklyTarget: card.target })} size={size} stroke={small ? 5 : 10}><b>{card.sessions}/{card.target}</b></Ring>, value: card.sessions >= card.target ? '¡Semana cumplida!' : t`${card.sessions} de ${card.target} entrenamientos`, label: 'Mi semana' }

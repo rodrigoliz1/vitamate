@@ -80,3 +80,29 @@ export function movementAllowance(profile: UserProfile, target: NutritionTarget 
   const extra = activeCalories - alreadyCounted;
   return extra < 100 ? 0 : Math.min(500, Math.round(extra / 20) * 10);
 }
+
+/** Lo que VITARUN aporta al historial de Entrenar. Nada de recorridos ni pulso. */
+export interface RunForHistory { id: string; at: string; title: string; sport: string; seconds: number; elapsed: number; kcal: number | null; effort?: number; healthId?: string }
+/**
+ * Cada actividad de VITARUN aparece una sola vez en Entrenar. Si Apple Health ya la había traído, esa sesión se queda.
+ * `gone`: borradas en VITARUN. `hidden`: quitadas a mano de Entrenar; no regresan.
+ */
+export function mergeRuns(sessions: WorkoutSession[], runs: readonly RunForHistory[], gone: ReadonlySet<string>, hidden: ReadonlySet<string>): WorkoutSession[] {
+  let result = sessions.some(({ id, workoutDayId }) => workoutDayId === 'vitarun' && gone.has(id)) ? sessions.filter(({ id, workoutDayId }) => workoutDayId !== 'vitarun' || !gone.has(id)) : sessions;
+  for (const run of runs) {
+    if (hidden.has(run.id) || run.seconds < 60) continue;
+    const start = Date.parse(run.at), span: [number, number] = [start, start + run.elapsed * 1_000], minutes = Math.max(1, Math.round(run.seconds / 60));
+    const mine = result.find(({ id }) => id === run.id);
+    if (!mine) {
+      const other = result.find((session) => (run.healthId && (session.id === run.healthId || session.healthId === run.healthId)) || (session.source === 'apple_health' && overlaps(range(session), span)));
+      if (other && other.source !== 'apple_health') continue;
+      const fresh: WorkoutSession = { id: run.id, workoutDayId: 'vitarun', workoutTitle: run.title, startedAt: run.at, completedAt: new Date(span[1]).toISOString(), durationMinutes: minutes, perceivedEffort: run.effort ?? 5, source: 'manual', activityType: 'cardio', sport: run.sport, requirementCreditMinutes: minutes, ...(other ? { healthId: other.id } : run.healthId ? { healthId: run.healthId } : {}), ...(other?.caloriesBurned ?? run.kcal ? { caloriesBurned: other?.caloriesBurned ?? run.kcal! } : {}) };
+      result = [fresh, ...result.filter((session) => session !== other)].sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+      continue;
+    }
+    const effort = run.effort ?? mine.perceivedEffort;
+    if (mine.workoutTitle === run.title && mine.durationMinutes === minutes && mine.perceivedEffort === effort) continue;
+    result = result.map((session) => session === mine ? { ...session, workoutTitle: run.title, durationMinutes: minutes, requirementCreditMinutes: minutes, perceivedEffort: effort } : session);
+  }
+  return result;
+}

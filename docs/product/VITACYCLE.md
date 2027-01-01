@@ -64,4 +64,14 @@ Son 32 bytes en base64 (`openssl rand -base64 32`), sólo en el entorno del serv
 1. Revisión clínica de textos, señales de alerta y ventana fértil.
 2. Revisión legal del consentimiento de datos sensibles en México.
 3. Prueba en iPhone físico de Apple Health con datos reales, Face ID y avisos.
-4. Herramienta para cambiar `HEALTH_DATA_KEY`.
+
+## Cambiar `HEALTH_DATA_KEY`
+
+Sólo hace falta si se sospecha que la llave se filtró. Nadie pierde datos ni deja de usar VITACYCLE mientras tanto.
+
+1. En Vercel, copiar el valor actual de `HEALTH_DATA_KEY` a una variable nueva, `HEALTH_DATA_KEY_PREVIOUS`.
+2. Poner la llave nueva (32 bytes en base64) en `HEALTH_DATA_KEY` y volver a desplegar la API. **Guardar las dos en un lugar seguro.**
+3. Cada cuenta se vuelve a cifrar sola al abrir VITACYCLE. Para las que no abren la app, visitar `/v1/cycle/rotate` en la API hasta que responda `{"left":0}`.
+4. Con `left` en cero, borrar `HEALTH_DATA_KEY_PREVIOUS` y desplegar otra vez. Hasta entonces no se debe quitar.
+
+Las copias de seguridad de la base hechas antes del cambio siguen cifradas con la llave anterior.

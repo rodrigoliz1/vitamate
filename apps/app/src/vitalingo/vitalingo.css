@@ -293,6 +293,9 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
 .lg-medals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .lg-medals li { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 16px 10px; border-radius: 20px; background: var(--fill); text-align: center; }
 .lg-medals li.is-won { background: var(--card); }
+.lg-medal-share { position: relative; display: grid; min-width: 96px; place-items: center; padding: 0; border: 0; color: var(--vita-ink); background: none; transition: transform 160ms var(--glide); }
+.lg-medal-share:active { transform: scale(.96); }
+.lg-medal-share ion-icon { position: absolute; right: -4px; bottom: -2px; padding: 7px; border-radius: 50%; background: var(--fill); font-size: 1rem; }
 .lg-medals strong { margin-top: 4px; }
 .lg-medals small { line-height: 1.3; text-wrap: balance; }
 .lg-steps { display: flex; gap: 4px; margin-top: auto; padding-top: 8px; }
@@ -332,6 +335,11 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
 .lg-mean > span { position: relative; display: grid; justify-items: start; gap: 2px; }
 .lg-mean small { color: #d5f6ef; }
 .lg-mean button { min-height: 40px; margin-top: 4px; padding: 6px 14px; border: 0; border-radius: 12px; color: #0b3f3a; background: #c8f250; font: inherit; font-size: .9375rem; font-weight: 750; }
+.lg-mean em { font-style: normal; font-size: 1.1875rem; font-weight: 750; overflow-wrap: anywhere; }
+.lg-mean .lg-whole { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; width: 100%; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / .2); }
+.lg-mean .lg-whole small, .lg-mean .lg-whole em { grid-column: 1; }
+.lg-mean .lg-whole em { font-size: .9375rem; font-weight: 600; }
+.lg-mean .lg-whole button { grid-row: 1 / 3; grid-column: 2; width: 44px; min-height: 44px; margin: 0; padding: 0; }
 @keyframes lg-pop { from { opacity: 0; transform: translateY(-5px) scale(.97); } }
 .lg-tenses table { width: 100%; border-collapse: collapse; }
 .lg-tenses tr + tr { border-top: 1px solid var(--card-line); }

@@ -42,10 +42,13 @@
 .shared-strip { display: flex; gap: 8px; margin: 0 -4px 16px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
 .shared-strip > * { flex: 0 0 auto; width: 96px; height: 128px; border-radius: 16px; background: var(--fill); object-fit: cover; }
 .shared-doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin-bottom: 18px; }
-.shared-doors button { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 84px; padding: 8px 4px; border: 0; border-radius: 20px; color: var(--vita-ink); background: var(--fill); font-size: .8125rem; font-weight: 600; transition: transform var(--press); }
+.shared-doors button { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 84px; padding: 8px 4px; border: 0; border-radius: 20px; color: var(--vita-ink); background: var(--fill); font-size: .75rem; font-weight: 600; transition: transform var(--press); }
 .shared-doors button:active { transform: scale(.96); }
 .shared-doors ion-icon { color: var(--accent-text); font-size: 1.625rem; }
 
 /* La última foto, en el botón de la galería */
 button.media-round:has(> img) { overflow: hidden; padding: 0; border-radius: 13px; }
 .media-round > img { width: 100%; height: 100%; border: 2px solid rgba(255, 255, 255, .85); border-radius: inherit; object-fit: cover; }
+
+/* Compartir un logro: la hoja sale por encima del festejo. */
+ion-modal:has(.shared-strip) { z-index: 60010 !important; }

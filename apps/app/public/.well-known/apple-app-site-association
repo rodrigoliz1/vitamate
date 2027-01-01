@@ -71,6 +71,9 @@
             "/": "/vitalearn*"
           },
           {
+            "/": "/vitarun*"
+          },
+          {
             "/": "/aprende*"
           }
         ]

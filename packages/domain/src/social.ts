@@ -17,7 +17,7 @@ export type SocialFriend = SocialPerson & { sharing: boolean } & Partial<SocialA
 export type CheerKind = 'great' | 'streak' | 'train' | 'steady' | 'congrats' | 'rest';
 export interface SocialCheer { id: string; kind: CheerKind; createdAt: string; read: boolean; from: SocialPerson }
 export type ChallengeMode = 'together' | 'versus';
-export type ChallengeMetric = 'plan' | 'sessions' | 'minutes' | 'active_days' | 'meal_days';
+export type ChallengeMetric = 'plan' | 'sessions' | 'minutes' | 'active_days' | 'meal_days' | 'run_km' | 'run_days';
 export type ChallengeMember = SocialPerson & { status: 'invited' | 'joined'; score: number | null };
 export interface SocialChallenge {
   id: string;
@@ -60,13 +60,15 @@ export const CHALLENGE_METRICS: Record<ChallengeMetric, { label: string; hint: s
   minutes: { label: 'Minutos de ejercicio', hint: 'Cuentan hasta 120 al día: descansar también es parte.', unit: 'min' },
   active_days: { label: 'Días activos', hint: 'Días en que registraste algo.', unit: 'días' },
   meal_days: { label: 'Días registrando comidas', hint: 'Importa registrar, no cuánto comiste.', unit: 'días' },
+  run_km: { label: 'Kilómetros a pie', hint: 'Correr, caminar y senderismo en VITARUN. Cuentan hasta 20 km al día y sólo lo que cada quien autoriza.', unit: 'km' },
+  run_days: { label: 'Días en VITARUN', hint: 'Días con alguna actividad en VITARUN que cada quien autorizó a contar.', unit: 'días' },
 };
 export const CHALLENGE_DAYS = [7, 14, 30] as const;
 
 /** Meta de equipo sugerida: alcanzable para personas que entrenan 3 veces por semana. */
 export function suggestedTarget(metric: ChallengeMetric, people: number, days: number): number | null {
   const weeks = days / 7;
-  const perPerson = { plan: null, sessions: 3 * weeks, minutes: 120 * weeks, active_days: 5 * weeks, meal_days: 5 * weeks }[metric];
+  const perPerson = { plan: null, sessions: 3 * weeks, minutes: 120 * weeks, active_days: 5 * weeks, meal_days: 5 * weeks, run_km: 12 * weeks, run_days: 3 * weeks }[metric];
   return perPerson === null ? null : Math.max(1, Math.round(perPerson * people));
 }
 

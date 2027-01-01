@@ -1,7 +1,7 @@
 import { errorText } from './services/errorText';
 import { keepLocal } from './services/keep';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Redirect, Route } from 'react-router-dom';
+import { Link, Redirect, Route, useLocation } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact, useIonViewWillEnter } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
 import { barbell, chatbubbles, home, lockClosed, people, restaurant, trendingUp } from 'ionicons/icons';
@@ -93,6 +93,8 @@ import './social/archive.css';
 import './pages/calendario.css';
 import './pages/pills.css';
 import { UpdateGate } from './components/UpdateGate';
+import { Capacitor } from '@capacitor/core';
+import { RUN_PAGES } from './vitarun/names';
 import './cycle/entry.css';
 import './wide.css';
 
@@ -144,6 +146,10 @@ const EveningPage = later(() => import('./soul/Moment').then((x) => x.EveningPag
 const PathPage = later(() => import('./soul/Path').then((x) => x.PathPage));
 const CountPage = later(() => import('./soul/Path').then((x) => x.CountPage));
 const RosaryPage = later(() => import('./soul/Path').then((x) => x.RosaryPage));
+const RunPage = later(() => import('./vitarun/pages').then((x) => x.RunPage));
+/** Mientras se graba una actividad nada tapa la pantalla: los trofeos esperan al final. */
+function OffRun({ children }: { children: React.ReactNode }) { return useLocation().pathname === '/vitarun/en-vivo' ? null : <>{children}</>; }
+const RunHost = React.lazy(() => import('./vitarun/Host').then((x) => ({ default: x.RunHost })));
 const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
 const GamesPage = later(() => import('./games/Hub').then((m) => m.GamesPage));
@@ -380,6 +386,16 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   const setPregnancyPlan = useCallback((on: boolean) => { const profile = snapshot.profile; if (!profile || profile.safetyFlags.includes('pregnancy_or_breastfeeding') === on) return; updateProfile({ ...profile, safetyFlags: on ? [...profile.safetyFlags, 'pregnancy_or_breastfeeding'] : profile.safetyFlags.filter((flag) => flag !== 'pregnancy_or_breastfeeding') }); }, [snapshot.profile, updateProfile]);
   const { addManualWorkout } = actions;
   const training = useMemo(() => ({ weightKg: snapshot.profile?.weightKg ?? 70, sessions: snapshot.workoutSessions, add: (activity: NewActivity) => { addManualWorkout(activity); } }), [snapshot.profile?.weightKg, snapshot.workoutSessions, addManualWorkout]);
+  const weightKg = snapshot.profile?.weightKg ?? 70;
+  const runApp = useMemo(() => ({ userId: actions.cloud.userId, weightKg, social }), [actions.cloud.userId, weightKg, social]);
+  const runCoach = useRef<string[]>([]);
+  const keepRunLines = useCallback((lines: string[]) => { runCoach.current = lines; }, []);
+  const [runOpen, setRunOpen] = useState(() => window.localStorage.getItem('vitamate.run.live') === '1');
+  useEffect(() => { const open = () => setRunOpen(true); window.addEventListener('vitamate:run-open', open); return () => window.removeEventListener('vitamate:run-open', open); }, []);
+  // En el iPhone puede llegar algo grabado con el reloj aunque aquí nunca se haya abierto VITARUN.
+  const runs = Boolean(actions.cloud.userId && snapshot.profile) && (runOpen || Capacitor.isNativePlatform() || window.localStorage.getItem('vitamate.run.used') === actions.cloud.userId);
+  const lastRunner = useRef<string | null>(null);
+  useEffect(() => { const gone = lastRunner.current; lastRunner.current = actions.cloud.userId; if (gone && !actions.cloud.userId) { runCoach.current = []; setRunOpen(false); void import('./vitarun/data').then(({ forgetRun }) => forgetRun(gone)).catch(() => undefined); } }, [actions.cloud.userId]);
   useCoachWeek(snapshot, calm && actions.billing.isPremium, actions);
   // BrandSplash cubre la pantalla mientras no se sabe a dónde ir.
   const loaded = actions.cloud.sessionReady && (!actions.cloud.email || actions.cloud.snapshotReady || actions.cloud.failed);
@@ -451,7 +467,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route
               exact
               path="/coach"
-              render={still(() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} cycleLines={cycle.coachLines} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onClear={actions.clearCoach} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddWeight={actions.addWeight} onDeleteWeight={actions.deleteWeight} onSaveReminder={actions.saveReminder} onDeleteReminder={actions.deleteReminder} onEnableNotifications={actions.enableNotifications} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} onApplyProfileChanges={actions.applyProfileChanges} onRestoreEntry={actions.restoreEntry} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />))}
+              render={still(() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} cycleLines={() => [...runCoach.current, ...cycle.coachLines()]} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onClear={actions.clearCoach} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddWeight={actions.addWeight} onDeleteWeight={actions.deleteWeight} onSaveReminder={actions.saveReminder} onDeleteReminder={actions.deleteReminder} onEnableNotifications={actions.enableNotifications} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} onApplyProfileChanges={actions.applyProfileChanges} onRestoreEntry={actions.restoreEntry} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />))}
             />
             <Route exact path="/progreso" render={still(() => gated('Progreso, metas y personalización', <Progreso snapshot={snapshot} onAddWeight={actions.addWeight} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onUpdateProfile={actions.updateProfile} health={actions.health} cloud={actions.cloud} onRequestMagicLink={actions.requestMagicLink} onSyncCloud={actions.syncCloud} onSignOutCloud={actions.signOutCloud} />))} />
             <Route exact path="/cuenta" render={still(() => <Cuenta snapshot={snapshot} username={social.overview?.me?.username} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />)} />
@@ -478,6 +494,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/tienda/guardados" render={still(() => <SavedProductsPage social={social} />)} />
             <Route exact path="/social/tienda/anuncios" render={still(() => <AdsPage social={social} />)} />
             <Route exact path="/aprende/:id" render={() => <LessonPage lessons={snapshot.lessons} onSave={actions.saveLesson} />} />
+            {RUN_PAGES.map((name) => <Route exact key={name || 'vitarun'} path={name ? `/vitarun/${name.replace(':id', ':id([0-9a-f-]{36})')}` : '/vitarun'} render={name.includes(':') ? () => <RunPage name={name} app={runApp} /> : still(() => <RunPage name={name} app={runApp} />)} />)}
             <Route exact path="/vitasoul" render={still(() => <SoulHome userId={actions.cloud.userId} />)} />
             <Route exact path="/vitasoul/ajustes" render={still(() => <SoulSettings userId={actions.cloud.userId} />)} />
             <Route exact path="/vitasoul/respirar" render={still(() => <BreathePage userId={actions.cloud.userId} />)} />
@@ -574,6 +591,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         <div className="side-brand"><BrandMark compact /></div>
         <nav className="side-account" aria-label={english ? 'Account' : 'Cuenta'}><Link to="/cuenta">{social.overview?.me ? <Avatar person={social.overview.me} size={36} /> : <span className="avatar-link">{snapshot.profile.preferredName.charAt(0)}</span>}<span><strong translate="no">{snapshot.profile.preferredName}</strong><small>{english ? 'Account and settings' : 'Cuenta y ajustes'}</small></span></Link></nav>
         <MiniPlayer />
+        {runs && <React.Suspense fallback={null}><RunHost userId={actions.cloud.userId} weightKg={weightKg} onRuns={actions.syncRuns} onCoach={keepRunLines} /></React.Suspense>}
         <ActiveWorkoutBar profileCompletedAt={snapshot.profile.completedAt} />
         <SubscriptionModal isOpen={subscriptionOpen} onDismiss={() => setSubscriptionOpen(false)} entitlement={actions.billing.entitlement} offers={actions.billing.offers} configured={actions.billing.configured} loading={actions.billing.busy} statusMessage={actions.billing.message} native={actions.billing.native} onRefresh={actions.billing.refresh} onPurchase={actions.billing.purchase} onManage={actions.billing.manage} onRestore={actions.billing.restore} onLeavingForCheckout={actions.completePlanSelection} />
         {promoNotice && (
@@ -612,12 +630,12 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         <ShareHost social={social} premium={premium} />
         <GalleryHost />
         {tour.length > 0 && <Tour key={touring ? 'again' : 'first'} steps={tour} premium={premium} ready={ready && !subscriptionOpen} onDone={endTour} />}
-        <DailyPhrase ready={calm && !subscriptionOpen && !achievements.items.length && achievements.streakNotice === null} name={snapshot.profile.preferredName} />
+        <OffRun><DailyPhrase ready={calm && !subscriptionOpen && !achievements.items.length && achievements.streakNotice === null} name={snapshot.profile.preferredName} /></OffRun>
         {widgetsAvailable && <React.Suspense fallback={null}><LingoWidgetSync userId={actions.cloud.userId} ready={ready} /></React.Suspense>}
         <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />
         {celebration && <SubscriptionCelebration entitlement={celebration} isOpen onDismiss={() => setCelebration(null)} />}
-        {achievements.streakNotice !== null && <StreakNotice days={achievements.streakNotice} onDone={achievements.clearStreak} />}
-        {!tour.length && achievements.items.length > 0 && <Celebration items={achievements.items} onDone={achievements.clear} />}
+        <OffRun>{achievements.streakNotice !== null && <StreakNotice days={achievements.streakNotice} onDone={achievements.clearStreak} />}
+        {!tour.length && achievements.items.length > 0 && <Celebration items={achievements.items} onDone={achievements.clear} />}</OffRun>
       </IonReactRouter></UnitsProvider>
     </IonApp>
   );

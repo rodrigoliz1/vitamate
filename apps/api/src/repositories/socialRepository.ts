@@ -49,6 +49,10 @@ const ERRORS: Record<string, [status: number, message: string]> = {
   MEET_ADULTS: [403, 'Esta sección es sólo para mayores de 18 años.'],
   MEET_ZONE: [429, 'Ya cambiaste tu zona varias veces hoy. Mañana puedes volver a hacerlo.'],
   MEET_OFF: [409, 'Primero activa tu perfil para conocer gente.'],
+  RUN_GONE: [404, 'Esto ya no está disponible.'],
+  RUN_LIMIT: [409, 'Llegaste al límite. Borra algo que ya no uses o inténtalo mañana.'],
+  RUN_TWICE: [409, 'Ya contaste otra actividad a esa misma hora.'],
+  RUN_CLUB_ADMIN: [403, 'Sólo quien administra el club puede hacer esto.'],
   WORKOUT_NOT_FOUND: [404, 'Ese ejercicio ya no está disponible.'],
   PRIVATE_ADULTS: [403, 'Esta sección es sólo para mayores de 18 años.'],
   // Un solo mensaje para cualquier motivo: no se dice si es por edad, por decisión de la persona o por otra causa.

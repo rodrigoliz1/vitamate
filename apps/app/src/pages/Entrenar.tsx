@@ -1,4 +1,5 @@
 import { LearnDoor } from '../vitalearn/Door';
+import { RunDoor } from '../vitarun/Door';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
@@ -163,6 +164,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
             <h1>{plan?.name ?? 'Tu plan semanal'}</h1>
             <p>{plan?.note}</p>
           </section>
+          <RunDoor />
           <section className="training-location-card" aria-labelledby="training-location-title">
             <div>
               <p className="eyebrow">Decisión de hoy</p>

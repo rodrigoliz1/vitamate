@@ -1,9 +1,12 @@
 "NSCameraUsageDescription" = "VITAMATE usa la cámara para analizar alimentos, escanear códigos de barras, adjuntar imágenes a VITACOACH, crear stickers, transmitir en vivo y compartir fotos, videos y videollamadas con tus amigos.";
-"NSHealthShareUsageDescription" = "VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento. Si usas VITACYCLE y lo permites, también lee tu ciclo, temperatura basal, flujo y pruebas.";
-"NSHealthUpdateUsageDescription" = "Si lo activas en VITACYCLE, VITAMATE guarda en Salud el sangrado que tú registres. Nunca guarda estimaciones.";
-"NSLocationWhenInUseUsageDescription" = "Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás. En VITASOUL sirve para calcular horas de oración en tu iPhone, sin enviarla.";
+"NSHealthShareUsageDescription" = "VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento. En VITARUN puede traer tus entrenamientos y recorridos. Si usas VITACYCLE y lo permites, también lee tu ciclo, temperatura basal, flujo y pruebas.";
+"NSHealthUpdateUsageDescription" = "Si lo activas, VITAMATE guarda en Salud tus actividades de VITARUN con su recorrido y, en VITACYCLE, el sangrado que tú registres. Nunca guarda estimaciones.";
+"NSLocationWhenInUseUsageDescription" = "VITARUN usa tu ubicación para medir y dibujar tus actividades, también con la pantalla bloqueada, sólo desde que las inicias hasta que las terminas. En Conocer gente usa una zona aproximada, de unos 10 km. En VITASOUL calcula horas de oración en tu iPhone, sin enviarla.";
 "NSMicrophoneUsageDescription" = "VITAMATE usa el micrófono para tus llamadas con VITACOACH y con tus amigos, tus transmisiones en vivo, las notas de voz que mandas, los ejercicios de hablar de VitaLingo y el sonido de los videos que grabas.";
 "NSPhotoLibraryAddUsageDescription" = "VITAMATE guarda en tus Fotos las historias e imágenes que decidas conservar.";
 "NSPhotoLibraryUsageDescription" = "VITAMATE usa tus fotos para analizar alimentos y compartir las que elijas con VITACOACH o con tus amigos. Te muestra lo más reciente y tus álbumes para que elijas; nada sale de tu teléfono hasta que lo mandas.";
 "NSFaceIDUsageDescription" = "VITAMATE usa Face ID para abrir tu registro privado.";
 "NSSpeechRecognitionUsageDescription" = "En VitaLingo, tu iPhone escucha la frase que dices para marcar las palabras que pronunciaste bien. VITAMATE no guarda ni recibe ese audio.";
+"NSMotionUsageDescription" = "VITARUN usa el movimiento del iPhone para medir tu cadencia, los cambios de altura y la distancia en la caminadora.";
+"NSBluetoothAlwaysUsageDescription" = "VITARUN se conecta a tu banda de pulso o sensores deportivos durante una actividad.";
+"Actividad" = "VITARUN necesita tu ubicación exacta durante esta actividad para medir la distancia y dibujar el recorrido.";

@@ -119,16 +119,28 @@ export async function renderShareCard(source: ShareCard): Promise<HTMLCanvasElem
   return canvas;
 }
 
+/** Lo que la hoja de VITAMATE ofrece compartir: a la historia, a un chat o a otra app. */
+export interface ShareOffer { blob: Blob; text: string; elsewhere(): Promise<void> }
+export const SHARE_OFFER = 'vitamate:share-offer';
+
 export async function shareCard(source: ShareCard): Promise<void> {
   const card = localized(source);
-  const canvas = await renderShareCard(card);
-  const text = `${card.value} · ${card.title}`;
+  await shareImage(await renderShareCard(card), `${card.value} · ${card.title}`);
+}
+
+/** Pregunta primero si va a la historia o a alguien en VITAMATE; «Otra app» abre el menú del teléfono. */
+export async function shareImage(canvas: HTMLCanvasElement, text: string): Promise<void> {
+  const blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, 'image/png'); });
+  if (!blob) throw new Error('No pudimos preparar la imagen.');
+  const offer: ShareOffer = { blob, text, elsewhere: () => sendOut(canvas, blob, text) };
+  if (window.dispatchEvent(new CustomEvent(SHARE_OFFER, { detail: offer, cancelable: true }))) await offer.elsewhere();
+}
+
+async function sendOut(canvas: HTMLCanvasElement, blob: Blob, text: string): Promise<void> {
   if (Capacitor.isNativePlatform()) {
     await ShareSheet.shareImage({ base64: canvas.toDataURL('image/png').split(',')[1], text });
     return;
   }
-  const blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, 'image/png'); });
-  if (!blob) throw new Error('No pudimos preparar la imagen.');
   const file = new File([blob], 'vitamate.png', { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file], text }).catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) throw error; });

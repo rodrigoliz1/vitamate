@@ -134,10 +134,10 @@ async function handleDeepLink(urlString: string): Promise<void> {
     ? (url.host === 'auth' ? '/hoy' : `/${url.host}${url.pathname}`)
     : url.pathname;
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario', '/juegos', '/ajedrez', '/vitacoins', '/vitasoul', '/vitalingo', '/vitalearn']);
+  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario', '/juegos', '/ajedrez', '/vitacoins', '/vitasoul', '/vitalingo', '/vitalearn', '/vitarun']);
   if (path === '/social') captureInvite(url);
   const full = `${path}${path.startsWith('/social') && !url.searchParams.has('sesion') ? url.search : ''}`;
-  const destination = isSocialPath(full) ? full : allowed.has(path) || isSocialPath(path) || /^\/(?:social\/u|aprende|habitos\/dejar|social\/tienda\/(?:p|t))\/[\w.-]+$/.test(path) ? path : '/hoy';
+  const destination = isSocialPath(full) ? full : allowed.has(path) || isSocialPath(path) || /^\/vitarun\/(?:en-vivo|iniciar|(?:actividad|rutas|segmentos|clubes|live)\/[0-9a-f-]{36})$/.test(path) || /^\/(?:social\/u|aprende|habitos\/dejar|social\/tienda\/(?:p|t))\/[\w.-]+$/.test(path) ? path : '/hoy';
   // Al volver de pagar, la hoja que inició el pago sigue ahí.
   const paying = url.searchParams.has('checkout') || url.searchParams.has('sesion');
   (paying ? openPath : visit)(`${destination}${destination.includes('?') ? '' : paying ? url.search : ''}`);

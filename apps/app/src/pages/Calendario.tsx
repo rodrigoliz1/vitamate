@@ -1,5 +1,7 @@
 import { errorText } from '../services/errorText';
 import { LearnDoor } from '../vitalearn/Door';
+import { RunAheadList, useRunAhead } from '../vitarun/ahead';
+import '../vitarun/door.css';
 import { learnDays } from '../vitalearn/days';
 import { useEffect, useMemo, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, IonSpinner, useIonViewDidEnter } from '@ionic/react';
@@ -62,6 +64,8 @@ export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddAct
   }, [location.pathname, location.search, router, log.adult]);
 
   const flames = log.adult && log.settings.on && log.settings.flame;
+  const ahead = useRunAhead(userId, today);
+  const planned = useMemo(() => new Set(ahead.map(({ day: key }) => key)), [ahead]);
   const studied = [...learnDays(userId)].filter((day) => day.startsWith(month)).length;
   const days = useMemo(() => calendarDays({ ...history, intimacy: flames ? log.entries : [] }), [history, flames, log.entries]);
   // De lo más nuevo a lo más viejo: al menos un año, o desde el primer registro.
@@ -91,11 +95,12 @@ export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddAct
     <div className="segmented" role="group" aria-label="Vista del calendario">{(['month', 'year'] as const).map((item) => <button type="button" key={item} className={view === item ? 'is-active' : ''} aria-pressed={view === item} onClick={() => change(item)}>{item === 'month' ? 'Mes' : 'Año'}</button>)}</div>
     <section className="calendar-card">
       <header><button type="button" aria-label={view === 'month' ? 'Mes anterior' : 'Año anterior'} disabled={index >= pages.length - 1} onClick={() => setMonth(view === 'month' ? months[index + 1] : lastOf(months, years[index + 1]))}><IonIcon icon={chevronBack} /></button><h2 aria-live="polite">{title}</h2><button type="button" aria-label={view === 'month' ? 'Mes siguiente' : 'Año siguiente'} disabled={index === 0} onClick={() => setMonth(view === 'month' ? months[index - 1] : lastOf(months, years[index - 1]))}><IonIcon icon={chevronForward} /></button></header>
-      <Pager key={view} index={index} count={pages.length} onIndex={(next) => setMonth(view === 'month' ? months[next] : lastOf(months, years[next]))}>{(page) => view === 'month' ? <Month month={months[page]} days={days} period={period} assumed={(key) => foodDay(history, key) === 'assumed'} today={today} onDay={(key) => { workoutHaptics.tap(); setDay(key); }} /> : <Year year={years[page]} days={days} today={today} onMonth={(key) => { if (months.includes(key)) { setMonth(key); change('month'); } }} />}</Pager>
+      <Pager key={view} index={index} count={pages.length} onIndex={(next) => setMonth(view === 'month' ? months[next] : lastOf(months, years[next]))}>{(page) => view === 'month' ? <Month planned={planned} month={months[page]} days={days} period={period} assumed={(key) => foodDay(history, key) === 'assumed'} today={today} onDay={(key) => { workoutHaptics.tap(); setDay(key); }} /> : <Year year={years[page]} days={days} today={today} onMonth={(key) => { if (months.includes(key)) { setMonth(key); change('month'); } }} />}</Pager>
       <ul className="calendar-legend"><li><i className="mark is-workout" />Ejercicio</li><li><i className="mark is-food" />Plan cumplido</li><li><i className="mark is-both" />Los dos</li><li><i className="mark is-assumed" />Dado por cumplido</li>{flames && <li><i className="mark is-flame" />Íntimo</li>}{showsCycle && <li><i className="mark is-period" />Periodo</li>}{showsCycle && view === 'month' && cycle.view.forecasts[0]?.from.startsWith(month) && <li><i className="mark is-period is-guess" />Periodo estimado</li>}</ul>
     </section>
     <CycleCard cycle={cycle} locked={cycleLocked} hidden={Boolean(snapshot.preferences.hideCycle)} onHide={() => { onHideCycle(); say('Listo. Puedes activarlo después desde Ajustes.'); }} />
     <dl className="calendar-totals"><div><dt>Días completos</dt><dd>{totals.both}</dd></div><div><dt>Con ejercicio</dt><dd>{totals.workout}</dd></div><div><dt>Plan cumplido</dt><dd>{totals.food}</dd></div>{flames && <div><dt>Íntimos</dt><dd>{totals.intimacy}</dd></div>}</dl>
+    <RunAheadList items={ahead} />
     {studied > 0 && <LearnDoor title="Días de estudio" detail={t`${studied} este mes en VITALEARN`} />}
     <p className="social-note">Un día cuenta en tu plan cuando registras tus comidas y quedas cerca de tus calorías y proteína.</p>
     {log.adult && <Photos photos={photos.data} error={photos.error} onRetry={() => void photos.refresh()} onAdd={() => setAdding({ kind: 'photo' })} onDay={setDay} />}
@@ -113,7 +118,7 @@ const later = (run: () => void) => window.setTimeout(run, 320);
 /** El mes más reciente de ese año. */
 const lastOf = (months: string[], year: string) => months.find((key) => key.startsWith(year)) ?? months[0];
 
-function Month({ month, days, period, assumed, today, onDay }: { month: string; days: Days; period(key: string): PeriodGuess; assumed(key: string): boolean; today: string; onDay(key: string): void }) {
+function Month({ planned, month, days, period, assumed, today, onDay }: { planned: ReadonlySet<string>; month: string; days: Days; period(key: string): PeriodGuess; assumed(key: string): boolean; today: string; onDay(key: string): void }) {
   const [year, number] = month.split('-').map(Number);
   return <div className="month-grid">{weekLetters().map((letter, index) => <b key={index} aria-hidden="true">{letter}</b>)}
     {monthGrid(year, number - 1).map((key, index) => {
@@ -122,8 +127,8 @@ function Month({ month, days, period, assumed, today, onDay }: { month: string; 
       const mark = item?.mark ?? 'none';
       const guess = !item?.food && assumed(key);
       const flow = period(key);
-      return <button type="button" key={key} className={`is-${mark}${key === today ? ' is-today' : ''}`} disabled={!isPastDay(key)} aria-current={key === today ? 'date' : undefined} aria-label={[longDay(key), item ? translate(MARKS[mark]) : '', guess ? translate('Comidas sin registrar, día dado por cumplido') : '', item?.intimacy ? translate('Registro íntimo') : '', flow ? translate(flow === 'sure' ? 'Periodo' : 'Periodo estimado') : ''].filter(Boolean).join('. ')} onClick={() => onDay(key)}>
-        <time translate="no">{Number(key.slice(8))}</time>{(mark === 'workout' || mark === 'food') && <i className={`mark is-${mark}`} />}{guess && mark === 'none' && <i className="mark is-assumed" />}{Boolean(item?.intimacy) && <i className="mark is-flame" />}{flow && <i className={`mark is-period${flow === 'sure' ? '' : ' is-guess'}`} />}</button>;
+      return <button type="button" key={key} className={`is-${mark}${key === today ? ' is-today' : ''}`} disabled={!isPastDay(key)} aria-current={key === today ? 'date' : undefined} aria-label={[longDay(key), item ? translate(MARKS[mark]) : '', guess ? translate('Comidas sin registrar, día dado por cumplido') : '', item?.intimacy ? translate('Registro íntimo') : '', planned.has(key) ? translate('Salida planeada') : '', flow ? translate(flow === 'sure' ? 'Periodo' : 'Periodo estimado') : ''].filter(Boolean).join('. ')} onClick={() => onDay(key)}>
+        <time translate="no">{Number(key.slice(8))}</time>{(mark === 'workout' || mark === 'food') && <i className={`mark is-${mark}`} />}{guess && mark === 'none' && <i className="mark is-assumed" />}{Boolean(item?.intimacy) && <i className="mark is-flame" />}{planned.has(key) && <i className="mark is-plan" />}{flow && <i className={`mark is-period${flow === 'sure' ? '' : ' is-guess'}`} />}</button>;
     })}</div>;
 }
 
@@ -152,7 +157,7 @@ function DayDetail({ day, snapshot, mark, log, locked, photos, onUnlock, onZoom,
     {mark !== 'none' && <p className={`day-mark is-${mark}`}><i className={`mark is-${mark}`} />{MARKS[mark]}</p>}
     {empty && <p>No hay nada registrado este día. Si hiciste algo, todavía puedes agregarlo.</p>}
     {food === 'assumed' && <p className="social-note">No anotaste comidas, así que tu plan se da por cumplido. No suma a tu racha ni a tus totales.</p>}
-    {detail.sessions.map((session) => <article key={session.id}><i><IonIcon icon={sportArt(session.sport ?? 'gym')} /></i><span><strong>{session.workoutTitle}</strong><small>{t`${session.durationMinutes} min`}{session.caloriesBurned ? t` · ${number(session.caloriesBurned)} kcal` : ''}</small>{session.shared && <small translate="no">{sharedLine(session)}</small>}</span></article>)}
+    {detail.sessions.map((session) => <article key={session.id}><i><IonIcon icon={sportArt(session.sport ?? 'gym')} /></i><span><strong>{session.workoutDayId === 'vitarun' ? <Link to={`/vitarun/actividad/${session.id}`} onClick={onClose}>{session.workoutTitle}</Link> : session.workoutTitle}</strong><small>{t`${session.durationMinutes} min`}{session.caloriesBurned ? t` · ${number(session.caloriesBurned)} kcal` : ''}</small>{session.shared && <small translate="no">{sharedLine(session)}</small>}</span></article>)}
     {detail.meals > 0 && <article><i className="is-food"><IonIcon icon={restaurantOutline} /></i><span><strong>{target ? t`${number(Math.round(detail.nutrition.calories))} de ${number(target)} kcal` : t`${number(Math.round(detail.nutrition.calories))} kcal`}</strong><small>{detail.meals === 1 ? t`1 comida · ${Math.round(detail.nutrition.proteinG)} g de proteína` : t`${detail.meals} comidas · ${Math.round(detail.nutrition.proteinG)} g de proteína`}</small></span></article>}
     {detail.sleepMinutes !== null && <article><i><IonIcon icon={bedOutline} /></i><span><strong>{t`${Math.floor(detail.sleepMinutes / 60)} h ${detail.sleepMinutes % 60} min`}</strong><small>Sueño</small></span></article>}
     {detail.weightKg !== null && <article><i><IonIcon icon={scaleOutline} /></i><span><strong>{formatWeight(detail.weightKg, units.weight)}</strong><small>Peso</small></span></article>}

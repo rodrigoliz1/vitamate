@@ -7,7 +7,7 @@ extension Color {
     static let peach = Color(red: 1, green: 0.71, blue: 0.44)
 }
 
-enum Place: Hashable { case eat, food(WatchDay.Food), breathe, train }
+enum Place: Hashable { case eat, food(WatchDay.Food), breathe, train, run }
 
 struct HomeView: View {
     @EnvironmentObject private var model: WatchModel
@@ -21,6 +21,9 @@ struct HomeView: View {
                     if model.state.day == nil { Welcome() } else { Today() }
                     if let workout = model.state.workout { WorkoutCard(workout: workout) { path = [.train] } }
                     if model.state.day != nil { Door(title: model.text("Comer", "Eat"), detail: nextMeal, icon: "fork.knife", color: .lime) { path = [.eat] } }
+                    #if os(watchOS)
+                    RunDoor { path = [.run] }
+                    #endif
                     Door(title: model.text("Respirar", "Breathe"), detail: model.text("1, 3 o 5 minutos", "1, 3 or 5 minutes"), icon: "wind", color: .mint) { path = [.breathe] }
                     if model.state.workout == nil, let next = model.state.day?.training?.next { Door(title: next, detail: model.state.day?.training?.nextDetail ?? "", icon: "dumbbell.fill", color: .peach) { path = [.train] } }
                 }.padding(.horizontal, 2)
@@ -32,12 +35,18 @@ struct HomeView: View {
                 case .food(let food): FoodView(food: food) { path = [] }
                 case .breathe: BreatheView()
                 case .train: TrainView()
+                case .run:
+                    #if os(watchOS)
+                    RunView()
+                    #else
+                    EmptyView()
+                    #endif
                 }
             }
         }
         .tint(.lime)
         .onOpenURL { url in
-            switch url.host { case "eat": path = model.state.day == nil ? [] : [.eat]; case "breathe": path = [.breathe]; case "train": path = [.train]; default: path = [] }
+            switch url.host { case "eat": path = model.state.day == nil ? [] : [.eat]; case "breathe": path = [.breathe]; case "train": path = [.train]; case "run": path = [.run]; default: path = [] }
         }
         .onChange(of: phase) { _, now in if now == .active { model.refresh() } }
         .alert(model.text("Tu iPhone no respondió", "Your iPhone did not answer"), isPresented: $model.problem) {} message: { Text(model.text("Acércalo y marca la serie otra vez.", "Bring it closer and mark the set again.")) }
@@ -89,6 +98,19 @@ private struct Today: View {
         }
     }
 }
+
+#if os(watchOS)
+private struct RunDoor: View {
+    @EnvironmentObject private var model: WatchModel
+    @ObservedObject private var run = RunWatch.shared
+    let open: () -> Void
+    private var live: Bool { run.mode != .idle || run.phone != nil }
+    var body: some View {
+        Door(title: live ? model.text("Actividad en curso", "Activity in progress") : model.text("Correr", "Run"), detail: live ? "VITARUN" : model.text("Con o sin tu iPhone", "With or without your iPhone"), icon: "figure.run", color: .lime, action: open)
+            .onChange(of: live) { _, now in if now { open() } }
+    }
+}
+#endif
 
 private struct Door: View {
     let title: String, detail: String, icon: String, color: Color

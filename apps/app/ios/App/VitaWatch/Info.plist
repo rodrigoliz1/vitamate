@@ -31,6 +31,16 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>VITARUN lee tu pulso, distancia y energía durante la actividad.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>VITARUN guarda en Salud las actividades que grabas con el reloj, con su recorrido.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>VITARUN usa la ubicación del reloj para medir y dibujar tu actividad, sólo desde que la inicias hasta que la terminas.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -40,6 +50,7 @@
 	<true/>
 	<key>WKBackgroundModes</key>
 	<array>
+		<string>workout-processing</string>
 		<string>mindfulness</string>
 	</array>
 	<key>WKCompanionAppBundleIdentifier</key>

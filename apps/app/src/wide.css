@@ -3,7 +3,7 @@
 
 @media (min-width: 1024px) {
   :root { --side: 244px; --tab-h: 0px; --gutter: 32px; }
-  :root.has-active-workout { --session-h: 0px; }
+  :root:is(.has-active-workout, .has-active-run), :root.has-active-workout.has-active-run { --session-h: 0px; }
   ion-tabs ion-router-outlet { left: var(--side); }
 
   .app-tab-bar { top: 0; right: auto; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; width: calc(var(--side) - 28.5px); height: 100%; max-height: none; padding: 104px 14px 24px; border-top: 0; border-right: .5px solid var(--vita-line); background: var(--vita-cream); -webkit-backdrop-filter: none; backdrop-filter: none; contain: none; }
@@ -35,6 +35,7 @@
 
   /* En la barra lateral no tapa ni el chat ni las publicaciones. */
   .active-workout-bar { right: auto; bottom: 88px; left: 14px; width: calc(var(--side) - 28px); margin: 0; }
+  .has-active-workout .active-workout-bar.is-run { bottom: 154px; }
   .active-workout-bar > ion-icon { display: none; }
   .active-workout-bar__text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* La conversación se lee en columna, no de orilla a orilla. */

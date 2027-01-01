@@ -11,6 +11,7 @@ struct WorkoutWidgetBundle: WidgetBundle {
         TrainingWidget()
         LingoWidget()
         WorkoutLiveActivity()
+        RunLiveActivity()
     }
 }
 

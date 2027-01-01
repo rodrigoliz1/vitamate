@@ -8,6 +8,7 @@ import { allowPersistentRequest } from '../services/rateLimit.js';
 import { confirmSealed, confirmVideo, fileLink, readFile, removePhotos, storePhoto, sealedTicket, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
 import { searchSongs } from '../services/songSearch.js';
 import { phoneNotice, pushPending } from '../services/socialNotices.js';
+import { assertRunCard, runCardSchema } from '../services/runShare.js';
 import { assertSellable } from './shop.js';
 import { id, socialMember, today, tooMany } from './social.js';
 
@@ -22,6 +23,7 @@ export const cardSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('week'), sessions: small(50), target: z.number().int().min(1).max(7) }),
   z.object({ kind: z.literal('workout'), title: z.string().trim().min(1).max(80), minutes: small(1_440), exercises: small(60) }),
   z.object({ kind: z.literal('trophy'), title: z.string().trim().min(1).max(80), detail: z.string().trim().max(120), icon: z.string().regex(/^[a-z_-]{1,30}$/i), tier: small(12) }),
+  runCardSchema,
 ]);
 
 const near = (limit: number) => z.number().finite().min(-limit).max(limit);
@@ -193,6 +195,7 @@ export async function networkRoutes(app: FastifyInstance) {
       .refine(({ video, photos, videoSeconds }) => !video || (photos.length === 1 && videoSeconds))
       .refine(({ people, photos }) => people.every(({ slot }) => slot < photos.length))
       .refine(({ products, video }) => !products.length || video).parse(request.body);
+    post.card = assertRunCard(user, post.card);
     // Lo que promociona un producto sigue las mismas reglas que la tienda.
     if (post.products.length) assertSellable(post.body);
     if (post.video) await confirmVideo(post.video);
@@ -598,7 +601,7 @@ export async function networkRoutes(app: FastifyInstance) {
 
   app.post('/v1/social/reports', async (request) => {
     const user = await socialMember(request, 'report', 20);
-    const { type, id: content, reason, evidence } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person', 'moment', 'live']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']),
+    const { type, id: content, reason, evidence } = z.object({ type: z.enum(['post', 'comment', 'story', 'message', 'person', 'moment', 'live', 'run_segment', 'run_effort', 'run_club', 'run_event', 'run_note']), id, reason: z.enum(['harassment', 'spam', 'sexual', 'violence', 'self_harm', 'other']),
       evidence: z.object({ text: text(2_000).default(''), photos: z.array(own(user)).max(10).default([]) }).nullable().default(null) }).parse(request.body);
     await network.report(user, type, content, reason, type === 'message' ? evidence : null);
     return { reported: true };

@@ -1,0 +1,7 @@
+.post-achievement.post-run { align-items: stretch; flex-direction: column; gap: 12px; background: linear-gradient(150deg, #2b3325, #15181a); }
+.post-run svg { width: 100%; max-height: 220px; }
+.post-run polyline { fill: none; stroke: #c6e372; stroke-linecap: round; stroke-linejoin: round; stroke-width: 4; }
+.post-run-numbers { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; }
+.post-run-numbers b { font-size: 1.0625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.post-achievement.post-run.is-small { align-items: center; flex-direction: row; }
+.post-run.is-small svg { width: 48px; height: 48px; flex: 0 0 auto; }

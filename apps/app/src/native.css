@@ -29,7 +29,9 @@
   --vita-line: rgba(255, 255, 255, .1);
   --vita-shadow: none;
 }
-html.has-active-workout { --session-h: 64px; }
+html:is(.has-active-workout, .has-active-run) { --session-h: 64px; }
+/* Entrenamiento y salida a la vez: la de VITARUN queda encima de la otra. */
+html.has-active-workout.has-active-run { --session-h: 128px; }
 /* Con el teclado abierto no hay indicador de inicio ni barra que respetar. */
 html.native-keyboard-open, html.vitacoach-keyboard-open { --safe-bottom: 0px; --tab-h: 0px; --session-h: 0px; }
 
@@ -81,6 +83,7 @@ body { line-height: 1.45; letter-spacing: 0; }
 .app-tab-bar ion-tab-button:active ion-icon { transform: scale(.9); }
 
 .active-workout-bar { position: absolute; z-index: 31; right: 10px; bottom: calc(var(--tab-h) + var(--safe-bottom) + 6px); left: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 11px; max-width: 700px; height: 54px; margin: auto; padding: 0 14px 0 9px; border: 0; border-radius: 17px; color: white; background: var(--hero); box-shadow: 0 8px 26px rgba(16, 18, 20, .26); text-align: left; animation: rise 260ms cubic-bezier(.23, 1, .32, 1); }
+.has-active-workout .active-workout-bar.is-run { bottom: calc(var(--tab-h) + var(--safe-bottom) + 70px); }
 .active-workout-bar__icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: #c6e372; background: rgba(255, 255, 255, .12); font-size: 1.15rem; }
 .active-workout-bar__text { display: grid; line-height: 1.25; }
 .active-workout-bar__text strong { overflow: hidden; font-size: .9375rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

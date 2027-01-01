@@ -3,7 +3,7 @@ import { forgetDrafts } from '../social/drafts';
 import { keepLocal } from '../services/keep';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, localDateKey, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, mergeRuns, type RunForHistory, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, localDateKey, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type LessonState, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, keepBase, reconcileCloudSnapshot, syncHistory } from '../services/cloudRepository';
@@ -83,8 +83,8 @@ function withWeights(current: VitamateSnapshot, entries: WeightEntry[]): Vitamat
   return { ...current, weightEntries, profile, nutritionTarget: calculateNutritionTarget(profile) };
 }
 
-type FromHealth = { id?: string; source?: string; externalId?: string; healthId?: string };
-const healthIdOf = (entry?: FromHealth) => entry?.externalId ?? entry?.healthId ?? (entry?.source === 'apple_health' ? entry.id : undefined);
+type FromHealth = { workoutDayId?: string; id?: string; source?: string; externalId?: string; healthId?: string };
+const healthIdOf = (entry?: FromHealth) => entry?.workoutDayId === 'vitarun' ? entry.id : entry?.externalId ?? entry?.healthId ?? (entry?.source === 'apple_health' ? entry.id : undefined);
 /** Lo que se borra aquí no debe volver con la siguiente lectura de Apple Health. */
 function hide(current: VitamateSnapshot, entry?: FromHealth): string[] | undefined {
   const id = healthIdOf(entry);
@@ -520,6 +520,15 @@ export function useVitamate() {
     },
     [update],
   );
+
+  /** Las actividades de VITARUN aparecen en Entrenar. Sólo desde que usa VITAMATE, igual que lo de Apple Health. */
+  const syncRuns = useCallback((runs: RunForHistory[], gone: ReadonlySet<string>) => {
+    update((current) => {
+      if (!current.profile) return current;
+      const since = new Date(current.profile.completedAt).setHours(0, 0, 0, 0), workoutSessions = mergeRuns(current.workoutSessions, runs.filter(({ at }) => Date.parse(at) >= since), gone, new Set(current.hiddenHealthIds));
+      return workoutSessions === current.workoutSessions ? current : { ...current, workoutSessions };
+    });
+  }, [update]);
 
   const deleteWorkoutSession = useCallback(
     (id: string) => {
@@ -1409,6 +1418,7 @@ export function useVitamate() {
     completeGuidedWorkout,
     addManualWorkout,
     updateWorkoutSession,
+    syncRuns,
     deleteWorkoutSession,
     addWeight,
     saveLesson,

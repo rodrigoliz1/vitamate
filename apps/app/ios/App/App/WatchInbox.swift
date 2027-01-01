@@ -32,6 +32,7 @@ final class WatchInbox: NSObject, WCSessionDelegate {
         var value: [String: Any] = ["at": Date().timeIntervalSince1970]
         guard let day = defaults.string(forKey: Self.dayKey) else { return value }
         value["day"] = day
+        if let run = glance { value["run"] = RunEngine.json(run) }
         if let workout = WorkoutRemote.current, let data = try? JSONEncoder().encode(workout) { value["workout"] = data }
         return value
     }
@@ -47,6 +48,65 @@ final class WatchInbox: NSObject, WCSessionDelegate {
     }
 
     @objc private func workoutChanged() { push(complication: false) }
+
+    // MARK: VITARUN
+
+    static let runs = Notification.Name("vitamate.watch.runs")
+    /// La actividad del iPhone, sin ubicación.
+    private var glance: [String: Any]?
+    private var sent = Date.distantPast
+    private var beat: (value: Double, at: Date)?
+    /// El reloj está grabando por su cuenta: el iPhone no abre otra actividad encima.
+    private var watchRun: Date?
+
+    /// Pulso que manda el reloj durante una actividad del iPhone.
+    var heart: Double? { beat.flatMap { Date().timeIntervalSince($0.at) < 15 ? $0.value : nil } }
+    var recording: Bool { watchRun.map { Date().timeIntervalSince($0) < 60 } ?? false }
+    var runState: [String: Any] {
+        let session = WCSession.default, ready = WCSession.isSupported() && session.activationState == .activated
+        return ["paired": ready && session.isPaired, "installed": ready && session.isWatchAppInstalled, "near": ready && session.isReachable, "recording": recording, "hr": heart ?? 0]
+    }
+
+    /// Con el reloj a la vista se le cuenta cada dos segundos; si no, sólo cuando cambia de estado.
+    func publish(run: [String: Any]?) {
+        let changed = (run?["phase"] as? String) != (glance?["phase"] as? String)
+        glance = run
+        if run == nil { beat = nil }
+        if changed { push(complication: false) }
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isReachable, changed || Date().timeIntervalSince(sent) >= 2 else { return }
+        sent = Date()
+        WCSession.default.sendMessage(["run": run.map(RunEngine.json) ?? ""], replyHandler: nil, errorHandler: { _ in })
+    }
+
+    private func hear(_ kind: String, _ message: [String: Any]) -> [String: Any] {
+        switch kind {
+        case "run-beat": if let value = message["hr"] as? Double, (25...240).contains(value) { beat = (value, Date()) }
+        case "run-press": if let action = message["action"] as? String, action != "end" || message["sure"] as? Bool == true { RunRecorder.shared.press(action) }
+        case "run-recording": watchRun = message["on"] as? Bool == true ? Date() : nil
+        default: break
+        }
+        return ["run": glance.map(RunEngine.json) ?? ""]
+    }
+
+    private static let runFolder: URL = {
+        var folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("vitarun/reloj", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        var values = URLResourceValues(); values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        return folder
+    }()
+    /// Actividades grabadas en el reloj que la app todavía no guarda.
+    var waitingRuns: [String] { (try? FileManager.default.contentsOfDirectory(at: Self.runFolder, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "json" }.compactMap { try? String(contentsOf: $0, encoding: .utf8) } ?? [] }
+    func forgetRun(_ id: String) { guard !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return }; try? FileManager.default.removeItem(at: Self.runFolder.appendingPathComponent("\(id).json")) }
+
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let id = file.metadata?["run"] as? String, UUID(uuidString: id) != nil else { return }
+        let place = Self.runFolder.appendingPathComponent("\(id).json")
+        try? FileManager.default.removeItem(at: place)
+        try? FileManager.default.moveItem(at: file.fileURL, to: place)
+        DispatchQueue.main.async { self.watchRun = nil; NotificationCenter.default.post(name: Self.runs, object: nil) }
+    }
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { if let kind = message["kind"] as? String, kind.hasPrefix("run") { DispatchQueue.main.async { _ = self.hear(kind, message) } } }
 
     // MARK: Del reloj al iPhone
 
@@ -81,6 +141,10 @@ final class WatchInbox: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        if let kind = message["kind"] as? String, kind.hasPrefix("run") {
+            DispatchQueue.main.async { replyHandler(self.hear(kind, message)) }
+            return
+        }
         guard message["kind"] as? String == "set" else {
             keep(message)
             return replyHandler(context)

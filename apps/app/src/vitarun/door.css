@@ -1,0 +1,15 @@
+.vr-door { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; padding: 14px 16px; border-radius: 20px; color: #fff; background: linear-gradient(120deg, #2c3626, #171a1c); text-decoration: none; transition: transform 160ms ease-out; }
+.vr-door:active { transform: scale(.985); }
+.vr-door > i { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: 13px; color: #101214; background: #c6e372; font-size: 1.375rem; }
+.vr-door > span { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.vr-door strong { font-size: 1.0625rem; letter-spacing: .01em; }
+.vr-door small { color: rgba(255, 255, 255, .76); font-size: .875rem; }
+.vr-door > ion-icon { flex: 0 0 auto; opacity: .6; }
+.vr-ahead { display: grid; gap: 8px; margin: 0 0 18px; }
+.vr-ahead h2 { margin: 0 0 2px; }
+.vr-ahead a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--card-line); border-radius: 16px; color: inherit; background: var(--card); text-decoration: none; }
+.vr-ahead a > ion-icon:first-child { color: var(--accent-text); font-size: 1.25rem; }
+.vr-ahead a > ion-icon:last-child { opacity: .45; }
+.vr-ahead span { display: grid; min-width: 0; flex: 1; }
+.vr-ahead small { color: var(--vita-muted); }
+.month-grid .mark.is-plan { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border: 2px solid var(--accent-text); border-radius: 50%; background: none; }

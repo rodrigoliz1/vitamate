@@ -1,6 +1,6 @@
 import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { build, defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
@@ -12,6 +12,7 @@ export default defineConfig({
       '@vitamate/domain/learn-content': fileURLToPath(new URL('../../packages/domain/src/learn/content/index.ts', import.meta.url)),
       '@vitamate/domain/lingo': fileURLToPath(new URL('../../packages/domain/src/lingo/index.ts', import.meta.url)),
       '@vitamate/domain/soul': fileURLToPath(new URL('../../packages/domain/src/soul/index.ts', import.meta.url)),
+      '@vitamate/domain/run': fileURLToPath(new URL('../../packages/domain/src/run/index.ts', import.meta.url)),
       '@vitamate/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
     },
   },
@@ -27,6 +28,16 @@ export default defineConfig({
           include: [...(config.optimizeDeps?.include ?? []).filter((name) => !name.startsWith('@vitamate/i18n')), 'react/jsx-dev-runtime'],
           exclude: [...(config.optimizeDeps?.exclude ?? []), '@vitamate/i18n/jsx-runtime', '@vitamate/i18n/jsx-dev-runtime'],
         };
+      },
+    },
+    {
+      // El motor de VITARUN, aparte: el iPhone lo corre fuera de la página para seguir con la pantalla bloqueada.
+      name: 'vitamate-run-engine',
+      apply: 'build',
+      async generateBundle() {
+        const result = await build({ configFile: false, logLevel: 'error', build: { write: false, minify: true, target: 'es2020', lib: { entry: fileURLToPath(new URL('../../packages/domain/src/run/native.ts', import.meta.url)), formats: ['iife'], name: 'VitaRunBundle' } } });
+        const [{ output }] = Array.isArray(result) ? result : [result as { output: Array<{ type: string; code?: string }> }];
+        this.emitFile({ type: 'asset', fileName: 'run-engine.js', source: (output.find(({ type }) => type === 'chunk') as { code: string }).code });
       },
     },
     VitePWA({
@@ -53,6 +64,8 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
+        // Sólo lo usa la app de iPhone.
+        globIgnores: ['**/run-engine.js'],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
       },
     }),

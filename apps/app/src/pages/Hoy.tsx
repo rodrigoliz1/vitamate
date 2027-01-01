@@ -12,6 +12,7 @@ import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { TodayLesson } from '../learn/Learn';
 import { LearnDoor } from '../vitalearn/Door';
 import { LingoDoor } from '../vitalingo/Door';
+import { RunDoor } from '../vitarun/Door';
 import { SoulDoor } from '../soul/Door';
 import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
 import { MealCheck } from '../components/MealCheck';
@@ -76,6 +77,7 @@ const Hoy = ({ snapshot, water, isPremium, health, care, onSavePreferences }: { 
       </div>
       <PillDoor snapshot={snapshot} logDose={water.logDose} onOpen={() => router.push('/pastillero')} />
       <WaterCard snapshot={snapshot} actions={water} />
+      <RunDoor />
       <SoulDoor />
       <LingoDoor />
       <LearnDoor />

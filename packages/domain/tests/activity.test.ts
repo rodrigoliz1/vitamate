@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildWeeklyWorkoutBalance, isTrainingSession, mergeHealthWorkouts, movementAllowance, sessionsThisWeek, type HealthWorkout, type NutritionTarget, type UserProfile, type WorkoutSession } from '../src/index';
+import { buildWeeklyWorkoutBalance, isTrainingSession, mergeHealthWorkouts, mergeRuns, movementAllowance, sessionsThisWeek, type HealthWorkout, type RunForHistory, type NutritionTarget, type UserProfile, type WorkoutSession } from '../src/index';
 
 const NOW = new Date(2026, 11, 30, 20, 0);
-const at = (hour: number, minute = 0) => new Date(2026, 11, 30, hour, minute).toISOString();
+const at = (hour: number, minute = 0) => new Date(2026, 11, 30, Math.trunc(hour), minute + (hour % 1) * 60).toISOString();
 const workout = (id: string, from: number, to: number, extra: Partial<HealthWorkout> = {}): HealthWorkout => ({ id, title: 'Carrera', activityType: 'cardio', startedAt: at(from), endedAt: at(to), durationMinutes: (to - from) * 60, caloriesBurned: 500, ...extra });
 const guided: WorkoutSession = { id: 'guided', workoutDayId: 'a', workoutTitle: 'Pierna', startedAt: at(18), completedAt: at(19), durationMinutes: 60, perceivedEffort: 7, source: 'guided', caloriesBurned: 350 };
 const profile = { biologicalSexForCalculation: 'male', weightKg: 80, heightCm: 176, dateOfBirth: '1996-03-10', activityLevel: 'moderate', weeklyTrainingDays: 4, trainingMinutes: 60, safetyFlags: [] } as never as UserProfile;
@@ -45,4 +45,28 @@ test('solo da margen de comida por el movimiento que el plan no contemplaba', ()
   assert.ok(extra >= 200 && extra <= 300, String(extra));
   assert.equal(movementAllowance(profile, target, 5000), 500);
   assert.equal(movementAllowance({ ...profile, safetyFlags: ['eating_disorder'] } as never, target, 1200), 0);
+});
+
+const run = (id: string, hour: number, extra: Partial<RunForHistory> = {}): RunForHistory => ({ id, at: at(hour), title: 'Carrera de la tarde', sport: 'run', seconds: 1_800, elapsed: 1_900, kcal: 300, ...extra });
+const none = new Set<string>();
+test('una salida de VITARUN entra una vez al historial y se actualiza sin repetirse', () => {
+  const once = mergeRuns([], [run('r1', 17)], none, none);
+  assert.equal(once.length, 1); assert.equal(once[0].durationMinutes, 30); assert.equal(once[0].caloriesBurned, 300);
+  assert.equal(mergeRuns(once, [run('r1', 17)], none, none), once);
+  const edited = mergeRuns(once, [run('r1', 17, { title: 'Fácil', effort: 3 })], none, none);
+  assert.equal(edited.length, 1); assert.equal(edited[0].workoutTitle, 'Fácil'); assert.equal(edited[0].perceivedEffort, 3);
+});
+test('la misma salida vista por Salud no se cuenta dos veces, llegue antes o después', () => {
+  const health = mergeHealthWorkouts([], [workout('h1', 17, 17.5)]);
+  const joined = mergeRuns(health, [run('r1', 17)], none, none);
+  assert.equal(joined.length, 1); assert.equal(joined[0].id, 'r1'); assert.equal(joined[0].caloriesBurned, 500);
+  assert.equal(mergeHealthWorkouts(joined, [workout('h1', 17, 17.5)]).length, 1);
+  assert.equal(mergeHealthWorkouts(mergeRuns([], [run('r1', 17)], none, none), [workout('h1', 17, 17.5)]).length, 1);
+});
+test('lo eliminado, lo oculto y lo de menos de un minuto no queda en el historial', () => {
+  const once = mergeRuns([guided], [run('r1', 7)], none, none);
+  assert.equal(once.length, 2);
+  assert.deepEqual(mergeRuns(once, [], new Set(['r1']), none).map(({ id }) => id), ['guided']);
+  assert.equal(mergeRuns([], [run('r1', 7)], none, new Set(['r1'])).length, 0);
+  assert.equal(mergeRuns([], [run('r1', 7, { seconds: 40 })], none, none).length, 0);
 });

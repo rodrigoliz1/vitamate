@@ -51,6 +51,10 @@ final class WatchModel: NSObject, ObservableObject {
         state.day = (context["day"] as? String).flatMap { try? decoder.decode(WatchDay.self, from: Data($0.utf8)) }
         state.workout = (context["workout"] as? Data).flatMap { try? decoder.decode(WatchWorkout.self, from: $0) }
         state.settle()
+        #if os(watchOS)
+        RunWatch.shared.take(phone: context["run"] as? String)
+        RunWatch.deliver()
+        #endif
         WatchState.write(state.day, "watch.day")
         WatchState.write(state.workout, "watch.workout")
         savePending()
@@ -114,6 +118,10 @@ extension WatchModel: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) { Task { @MainActor in self.refresh() } }
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { Task { @MainActor in self.take(context) } }
     nonisolated func session(_ session: WCSession, didReceiveUserInfo info: [String: Any] = [:]) { Task { @MainActor in self.take(info) } }
+    #if os(watchOS)
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { if let run = message["run"] as? String { Task { @MainActor in RunWatch.shared.take(phone: run) } } }
+    nonisolated func session(_ session: WCSession, didFinish transfer: WCSessionFileTransfer, error: Error?) { if error == nil { try? FileManager.default.removeItem(at: transfer.file.fileURL) } }
+    #endif
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) { if session.isReachable { Task { @MainActor in self.refresh() } } }
     #if os(iOS)
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}

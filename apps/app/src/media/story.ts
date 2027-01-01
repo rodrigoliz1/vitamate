@@ -1,4 +1,6 @@
 import { t, translate, uiLocale, weeklyRatio, type Placement, type SocialCard, type SocialPerson, type SocialPost, type StoryMedia, type SocialStory, type StorySticker } from '@vitamate/domain';
+import { drawBox, unpackLine } from '@vitamate/domain/run';
+import { clock, runFormat } from '../vitarun/format';
 import { flameSvg, medalSvg } from '../components/medalArt';
 import { isPlain, paintLook, PLAIN, type FilterId, type Look } from './look';
 
@@ -146,6 +148,7 @@ const art = new Map<string, HTMLImageElement>();
 export async function loadCardArt(card: SocialCard): Promise<void> {
   const key = JSON.stringify(card);
   if (art.has(key)) return;
+  if (card.kind === 'run') return;
   const svg = card.kind === 'streak' ? flameSvg(true, 320) : card.kind === 'trophy' ? medalSvg(card.icon, card.tier, 320) : medalSvg('sessions', 3, 320);
   const image = new Image();
   await new Promise<void>((resolve) => { image.onload = () => resolve(); image.onerror = () => resolve(); image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; });
@@ -155,6 +158,7 @@ function cardWords(card: SocialCard): [string, string] {
   if (card.kind === 'streak') return [card.days === 1 ? '1 día' : t`${card.days} días`, 'de racha'];
   if (card.kind === 'week') return [card.sessions >= card.target ? '¡Semana cumplida!' : t`${card.sessions} de ${card.target} entrenamientos`, 'Mi semana'];
   if (card.kind === 'workout') return [card.title, card.exercises ? t`${card.minutes} min · ${card.exercises} ejercicios` : `${card.minutes} min`];
+  if (card.kind === 'run') return [card.title, `${runFormat(uiLocale() === 'en-US').far(card.meters)} · ${clock(card.seconds)}`];
   return [card.title, card.kind === 'guide' ? card.eyebrow : card.detail];
 }
 function paintCard(card: SocialCard, look: number, density: number): Painted {
@@ -180,6 +184,9 @@ function paintCard(card: SocialCard, look: number, density: number): Painted {
     context.beginPath(); context.arc(122, 118, 68, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, weeklyRatio({ sessions: card.sessions, weeklyTarget: card.target }))); context.stroke();
     context.fillStyle = ink; context.textAlign = 'center'; context.textBaseline = 'middle'; context.font = `800 44px ${SANS}`;
     context.fillText(`${card.sessions}/${card.target}`, 122, 121);
+  } else if (card.kind === 'run') {
+    context.lineWidth = 9; context.lineCap = 'round'; context.lineJoin = 'round'; context.strokeStyle = look % 3 === 2 ? '#101214' : '#afd83a';
+    for (const line of drawBox(card.lines.map(unpackLine), 176, 176, 8)) { context.beginPath(); line.forEach(([x, y], index) => index ? context.lineTo(34 + x, 30 + y) : context.moveTo(34 + x, 30 + y)); context.stroke(); }
   } else { const image = art.get(JSON.stringify(card)); if (image?.naturalWidth) context.drawImage(image, 34, 30, 176, 176); }
   context.textAlign = 'left';
   context.textBaseline = 'alphabetic';

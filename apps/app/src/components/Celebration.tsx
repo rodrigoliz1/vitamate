@@ -83,6 +83,11 @@ export function Celebration({ items, onDone, sound = true }: { items: Celebratio
     return () => window.clearTimeout(timer);
   }, [item.id]);
 
+  // Si lo compartido lleva a otra pantalla, el festejo no debe taparla.
+  const leave = useRef(onDone);
+  leave.current = onDone;
+  useEffect(() => { const go = () => leave.current(); window.addEventListener('vitamate:share-leave', go); return () => window.removeEventListener('vitamate:share-leave', go); }, []);
+
   // Fondo siempre oscuro: la hora y la batería deben verse claras.
   useEffect(() => {
     setNativeTheme('dark');

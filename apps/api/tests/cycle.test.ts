@@ -44,3 +44,17 @@ test('sólo entran registros reconocidos', () => {
   assert.equal(push([]).success, false);
   assert.equal(push(Array(201).fill(record)).success, false);
 });
+
+test('al cambiar la llave, lo guardado se vuelve a cifrar y sólo abre con la nueva', async () => {
+  const { resealRecord } = await import('../src/services/healthVault.js');
+  const before = vaultKeys(Buffer.alloc(32, 3).toString('base64'))!, after = vaultKeys(Buffer.alloc(32, 4).toString('base64'))!;
+  const record = { kind: 'day', key: '2027-01-01', at: '2027-01-01T10:00:00.000Z', value: { flow: 'light' } };
+  const old = sealRecord(before, 'ana', record);
+  const moved = resealRecord(before, after, 'ana', old)!;
+  assert.equal(moved.old, old.id);
+  assert.notEqual(moved.id, old.id);
+  assert.deepEqual(openRecord(after, 'ana', moved.id, moved.payload), record);
+  assert.throws(() => openRecord(before, 'ana', moved.id, moved.payload));
+  assert.equal(resealRecord(before, after, 'ana', moved), null, 'lo ya cambiado no se toca');
+  assert.notEqual(before.mark, after.mark);
+});

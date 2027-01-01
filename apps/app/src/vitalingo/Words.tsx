@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IonIcon, IonModal } from '@ionic/react';
 import { volumeHigh } from 'ionicons/icons';
 import { uiLanguage } from '@vitamate/domain';
-import { courseLangs, lingoMeaning, lingoPieces, lingoReading, loadLingoGlossary, type LingoCourseId, type LingoGlossary, type LingoMeaning } from '@vitamate/domain/lingo';
+import { courseLangs, lingoMeaning, lingoPieces, lingoSound, loadLingoGlossary, type LingoCourseId, type LingoGlossary, type LingoMeaning } from '@vitamate/domain/lingo';
 import { SheetFrame } from '../social/ui';
 import { say } from './audio';
 
@@ -28,7 +28,11 @@ export function Words({ text, tokens, course, glossary, hits, closed = false }: 
   const [verb, setVerb] = useState<LingoMeaning | null>(null);
   const box = useRef<HTMLSpanElement>(null), card = useRef<HTMLSpanElement>(null);
   const pieces = lingoPieces(text, tokens);
-  const found = open >= 0 && glossary ? lingoMeaning(course, glossary, pieces.find((piece) => piece.word === open)?.text ?? '', uiLanguage()) : [];
+  const word = open >= 0 ? pieces.find((piece) => piece.word === open)?.text ?? '' : '', reader = uiLanguage();
+  const sound = word && lingoSound(to, word, reader);
+  // Toda la frase sólo cuando hay más de una palabra.
+  const whole = word && pieces.filter((piece) => piece.word >= 0).length > 1 ? lingoSound(to, text, reader) ?? pieces.filter((piece) => piece.word >= 0).map((piece) => lingoSound(to, piece.text, reader) ?? piece.text).join(' ') : '';
+  const found = open >= 0 && !closed && glossary ? lingoMeaning(course, glossary, word, reader) : [];
   // El globo queda debajo de su palabra, sin salirse por los lados.
   useLayoutEffect(() => {
     const word = box.current?.querySelector<HTMLElement>(`[data-word="${open}"]`), bubble = card.current;
@@ -46,11 +50,14 @@ export function Words({ text, tokens, course, glossary, hits, closed = false }: 
   useEffect(() => setOpen(-1), [text, closed]);
   return <span className="lg-words-line" ref={box} translate="no" lang={to}>
     {pieces.map((piece, index) => piece.word < 0 ? <Fragment key={index}>{piece.text}</Fragment>
-      : <button type="button" key={index} data-word={piece.word} className={hits?.[piece.word] ? 'is-heard' : ''} aria-expanded={closed ? undefined : open === piece.word} onClick={() => { say(piece.text, to); if (!closed) setOpen(open === piece.word ? -1 : piece.word); }}>{piece.text}</button>)}
-    {open >= 0 && found.length > 0 && <span className="lg-mean" ref={card} role="status">{found.map((item) => <span key={item.word}>
-      {(found.length > 1 || lingoReading(to, item.word)) && <small>{lingoReading(to, item.word) ?? item.word}</small>}<strong>{item.meaning}</strong>
-      {item.verb && <button type="button" onClick={() => setVerb(item)}><span translate="yes">Conjugar</span></button>}
-    </span>)}</span>}
+      : <button type="button" key={index} data-word={piece.word} className={hits?.[piece.word] ? 'is-heard' : ''} aria-expanded={open === piece.word} onClick={() => { say(piece.text, to); setOpen(open === piece.word ? -1 : piece.word); }}>{piece.text}</button>)}
+    {open >= 0 && (sound || found.length > 0) && <span className="lg-mean" ref={card} role="status">
+      {sound && <span className="lg-sounds"><small translate="yes">Suena así</small><em>{sound}</em></span>}
+      {found.map((item) => <span key={item.word}>{found.length > 1 && <small>{item.word}</small>}<strong>{item.meaning}</strong>
+        {item.verb && <button type="button" onClick={() => setVerb(item)}><span translate="yes">Conjugar</span></button>}
+      </span>)}
+      {whole && <span className="lg-whole"><small translate="yes">Toda la frase</small><em>{whole}</em><button type="button" aria-label="Escuchar toda la frase" onClick={() => say(text, to)}><IonIcon icon={volumeHigh} /></button></span>}
+    </span>}
     {verb && <Conjugation meaning={verb} course={course} onClose={() => setVerb(null)} />}
   </span>;
 }

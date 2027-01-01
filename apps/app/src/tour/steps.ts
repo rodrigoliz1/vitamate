@@ -48,6 +48,7 @@ export const TOUR: TourStep[] = [
   { id: 'habits', path: '/habitos', target: '.slide-tabs', since: 1, title: 'Hábitos', text: 'Forma un hábito paso a paso o lleva, en privado, la cuenta de algo que quieres dejar.' },
   { id: 'reminders', path: '/recordatorios', target: '.reminder-presets', since: 1, title: 'Recordatorios', text: 'Agua, medicamentos, comidas o lo que necesites, a la hora que tú digas.' },
   { id: 'pills', path: '/recordatorios', target: '.reminder-presets button:nth-child(2)', covers: ['/pastillero'], since: 5, title: 'Agua y pastillero', text: 'Suma cada vaso de agua y anota qué tomas y a qué hora. Contesta desde el aviso: «Ya me las tomé» o «Recuérdame más tarde».' },
+  { id: 'run', path: '/hoy', target: '.vr-door', covers: ['/vitarun'], since: 6, title: 'VITARUN', text: 'Graba tus corridas, caminatas y rodadas con GPS, mira tu mapa y tus tiempos, y arma planes. Todo es privado hasta que tú lo compartas.' },
   { id: 'calendar', path: '/calendario', target: '.calendar-card', since: 1, title: 'Tu calendario', text: 'Tus días cumplidos, tus fotos de avance y VITACYCLE, el registro privado y opcional del ciclo.' },
   { id: 'progress', path: '/progreso', target: '.stats-grid', locked: { path: '/hoy', target: tab('progreso') }, since: 1, title: 'Tu progreso', text: 'Con Premium ves cómo cambian tu peso, tu sueño y tu actividad, y ajustas tu plan.' },
   { id: 'account', path: '/cuenta', target: '.account-hero', since: 1, title: 'Tu cuenta', text: 'Tus datos, tu plan y todo lo relacionado con tu cuenta.' },
