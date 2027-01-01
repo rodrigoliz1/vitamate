@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState, type FormEvent } from 'react';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { chevronForward, copyOutline, keyOutline, lockClosed, lockClosedOutline, shieldCheckmarkOutline, warningOutline } from 'ionicons/icons';
@@ -7,7 +8,7 @@ import { SheetFrame } from '../social/ui';
 import { isCode, safetyCode, showCode } from './crypto';
 import { chatKeys, enterCode, markSaved, myIdentity, peerState, readySeal, settlePeer, startOver, useSeal } from './keys';
 
-const problem = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
+const problem = (reason: unknown) => errorText(reason, 'No se pudo. Inténtalo de nuevo.');
 
 /** Al principio de cada conversación. */
 export function SealNote({ onOpen }: { onOpen(): void }) {

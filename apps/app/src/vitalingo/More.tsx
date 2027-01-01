@@ -6,6 +6,7 @@ import { t, uiLanguage } from '@vitamate/domain';
 import { courseLangs, LINGO_QUESTS, LINGO_RULES, lingoDayShift, lingoReading, lingoUnits, lingoWeek } from '@vitamate/domain/lingo';
 import { AwardGrid } from './Awards';
 import { canListen, say } from './audio';
+import { useVoices } from './useVoices';
 import { Link } from 'react-router-dom';
 import { Counters, langName, Shell, unitTitle, type LingoProps } from './Home';
 import { lingoActions, lingoApi, useLingo, type BoardRow } from './store';
@@ -19,6 +20,7 @@ export function LingoGuide({ userId }: LingoProps) {
   const { unit } = useParams<{ unit: string }>();
   const found = lingoUnits(profile.course).find((item) => item.id === unit);
   const { to } = courseLangs(profile.course);
+  useVoices(to, found ? [...found.words, ...found.phrases].map((item) => item.to[0]) : []);
   if (!found) return <Shell title="Guía"><p>No encontramos esta unidad.</p></Shell>;
   return <Shell title="Guía">
     <h2 translate="no">{found.icon} {unitTitle(found.title)}</h2>
@@ -98,6 +100,7 @@ export function LingoWords({ userId }: LingoProps) {
   const all = lingoUnits(profile.course).flatMap((unit) => unit.words);
   const mine = all.filter((item) => known?.has(item.id));
   const found = mine.filter((item) => `${item.to[0]} ${item.from[0]}`.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => known!.get(a.id)!.level - known!.get(b.id)!.level);
+  useVoices(to, found.slice(0, 60).map((item) => item.to[0]));
   return <Shell title="Mis palabras">
     <div className="lg-stats"><span><b>{mine.length}</b><small>estudiadas</small></span><span><b>{mine.filter((item) => known!.get(item.id)!.level >= 3).length}</b><small>dominadas</small></span><span><b>{all.length}</b><small>en el curso</small></span></div>
     <input className="lg-search" type="search" value={query} placeholder="Buscar palabra" aria-label="Buscar palabra" onChange={(event) => setQuery(event.target.value)} />

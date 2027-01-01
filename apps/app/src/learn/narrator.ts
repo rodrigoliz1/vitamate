@@ -8,7 +8,7 @@ interface NarratorPlugin {
   play(options: { parts: string[]; from: number; speed: number; language: string; title: string }): Promise<void>;
   pause(): Promise<void>; resume(): Promise<void>; stop(): Promise<void>;
   seek(options: { index: number }): Promise<void>; speed(options: { value: number }): Promise<void>;
-  warm(options: { language: string }): Promise<void>; say(options: { text: string; language: string; slow: boolean }): Promise<void>; hush(): Promise<void>;
+  warm(options: { language: string; texts: string[]; slow: string[]; hold: boolean }): Promise<void>; release(options: { now: boolean }): Promise<void>; say(options: { text: string; language: string; slow: boolean }): Promise<void>; hush(): Promise<void>;
   addListener(event: 'narrator', listener: (update: Update) => void): Promise<PluginListenerHandle>;
 }
 const Native = registerPlugin<NarratorPlugin>('Narrator');
@@ -71,9 +71,37 @@ export function useNarrator(): Update {
   return value;
 }
 
-/** Frases sueltas de VitaLingo: en el iPhone van por un carril propio, sin preparar la pantalla bloqueada cada vez. */
+// En la web, la voz guardada en el equipo contesta antes que la que viene de internet.
+const webVoices = new Map<string, SpeechSynthesisVoice | null>();
+function webVoice(wanted: string): SpeechSynthesisVoice | null {
+  const known = webVoices.get(wanted);
+  if (known) return known;
+  const all = window.speechSynthesis.getVoices(), code = (voice: SpeechSynthesisVoice) => voice.lang.replace('_', '-');
+  const same = all.filter((voice) => code(voice) === wanted), near = all.filter((voice) => code(voice).startsWith(wanted.slice(0, 2)) && code(voice) !== 'zh-HK');
+  const found = same.find(({ localService }) => localService) ?? near.find(({ localService }) => localService) ?? same[0] ?? near[0] ?? null;
+  if (found) webVoices.set(wanted, found);
+  return found;
+}
+
+/** En una llamada el audio es de quienes hablan. */
+let lent = false;
+
+/** Frases sueltas de VitaLingo. En el iPhone ya están convertidas en sonido cuando se tocan. */
 export const quickVoice = {
-  warm(voice: string): void { if (native) void Native.warm({ language: voice }).catch(() => undefined); },
-  say(text: string, voice: string, slow: boolean): void { if (native) void Native.say({ text, language: voice, slow }).catch(() => undefined); else void narrator.play([text], 0, 'VitaLingo', slow ? 0.5 : 1, voice); },
-  hush(): void { if (native) void Native.hush().catch(() => undefined); else narrator.stop(); },
+  /** Prepara lo que se va a oír. Con `hold` el audio se queda abierto hasta `release`. */
+  warm(voice: string, texts: string[] = [], slow: string[] = [], hold = false): void { if (native) void Native.warm({ language: voice, texts, slow, hold: hold && !lent }).catch(() => undefined); else if (canNarrate) webVoice(voice); },
+  lend(on: boolean): void { lent = on; if (on) { quickVoice.hush(); quickVoice.release(true); } },
+  say(text: string, voice: string, slow: boolean): void {
+    if (lent) return;
+    if (native) { void Native.say({ text, language: voice, slow }).catch(() => undefined); return; }
+    if (now.state === 'playing' || now.state === 'paused') narrator.stop();
+    const speech = window.speechSynthesis, utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = voice; utterance.voice = webVoice(voice); utterance.rate = slow ? .5 : 1;
+    // Cancelar sin que haya nada sonando retrasa la siguiente frase en Chrome.
+    if (speech.speaking || speech.pending) speech.cancel();
+    speech.resume();
+    speech.speak(utterance);
+  },
+  hush(): void { if (native) void Native.hush().catch(() => undefined); else if (canNarrate) { narrator.stop(); window.speechSynthesis.cancel(); } },
+  release(now = false): void { if (native) void Native.release({ now }).catch(() => undefined); },
 };

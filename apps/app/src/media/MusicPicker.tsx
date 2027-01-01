@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useRef, useState } from 'react';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { checkmarkOutline, chevronBack, musicalNote, pause, play, searchOutline } from 'ionicons/icons';
@@ -94,7 +95,7 @@ function Songs({ value, onPick }: { value: PostMusic | null; onPick(music: PostM
   useEffect(() => {
     if (query.length < 2) { setFound(null); return undefined; }
     let live = true;
-    const timer = window.setTimeout(() => { networkApi.songs(query).then((songs) => { if (live) setFound({ query, songs }); }, (reason: Error) => { if (live) setFound({ query, songs: [], error: reason.message }); }); }, 550);
+    const timer = window.setTimeout(() => { networkApi.songs(query).then((songs) => { if (live) setFound({ query, songs }); }, (reason: Error) => { if (live) setFound({ query, songs: [], error: errorText(reason) }); }); }, 550);
     return () => { live = false; window.clearTimeout(timer); };
   }, [query]);
   const choose = (song: SongResult) => { workoutHaptics.set(); onPick({ kind: 'song', ...song }); };

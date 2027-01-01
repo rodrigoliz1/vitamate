@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { t, weekdayLetter } from '@vitamate/domain';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Capacitor } from '@capacitor/core';
@@ -65,7 +66,7 @@ const Recordatorios = ({ snapshot, onSave, onDelete, onComplete, onEnableNotific
   const enable = async () => {
     setPermissionBusy(true);
     try { await onEnableNotifications(); setMessage('Notificaciones activadas. VITAMATE respetará los horarios que elegiste.'); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'No pudimos activar las notificaciones.'); }
+    catch (error) { setMessage(errorText(error, 'No pudimos activar las notificaciones.')); }
     finally { setPermissionBusy(false); }
   };
 

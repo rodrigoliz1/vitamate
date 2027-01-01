@@ -274,7 +274,7 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const canFade = Boolean((chat ? chat.open : known) && !isGroup);
   /** Entrar y salir es sólo de quien lo hace, y no borra nada. */
   const fade = () => { workoutHaptics.done(); setReply(null); if (editing) { setEditing(null); clearField(false); } read.current = ''; setTemporary(!temporary); if (temporary && asked) router.push(`/social/mensajes/${id}`, 'none', 'replace'); };
-  const pull = usePullToToggle(list, canFade && !voice.recording, fade, temporary);
+  const pull = usePullToToggle(list, canFade && !voice.recording, fade);
   const wipe = async () => {
     const before = chat?.messages ?? [];
     dropOutgoing(me, id, pending.map(({ message }) => message.id));
@@ -341,7 +341,6 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
       })}
       {typing && <div className="bubble-row"><div className="bubble typing" aria-label="Escribiendo…"><i /><i /><i /></div></div>}
     </div></div>
-    {canFade && !temporary && Boolean(chat?.fleeting?.total) && <button type="button" className={`chat-fading${chat?.fleeting?.unread ? ' is-new' : ''}`} onClick={fade}><IonIcon icon={hourglassOutline} />{chat?.fleeting?.unread ? chat.fleeting.unread === 1 ? '1 mensaje temporal nuevo' : t`${chat.fleeting.unread} mensajes temporales nuevos` : 'Abrir chat temporal'}</button>}
     {wiping}
     {pull.element(temporary)}
     {away && <button type="button" className="chat-down" aria-label="Ir al último mensaje" onClick={() => bottom()}><IonIcon icon={arrowUp} /></button>}

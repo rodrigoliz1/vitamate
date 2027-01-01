@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { keepLocal } from '../services/keep';
 import { t } from '@vitamate/domain';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -103,17 +104,17 @@ export function AuthGate({
       keepLocal(verificationTypeStorageKey(email), response.verificationType);
       startCooldown('signup');
       transitionTo('verify');
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible crear tu cuenta.'); }
+    } catch (reason) { setError(errorText(reason, 'No fue posible crear tu cuenta.')); }
   };
 
   const submitLogin = async (event: FormEvent) => {
     event.preventDefault(); resetError();
-    try { await onSignIn(email.trim(), password); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible iniciar sesión.'); }
+    try { await onSignIn(email.trim(), password); } catch (reason) { setError(errorText(reason, 'No fue posible iniciar sesión.')); }
   };
 
   const submitVerification = async (event: FormEvent) => {
     event.preventDefault(); resetError();
-    try { await onVerify(email.trim(), otp.trim(), verificationType); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible verificar el código.'); }
+    try { await onVerify(email.trim(), otp.trim(), verificationType); } catch (reason) { setError(errorText(reason, 'No fue posible verificar el código.')); }
   };
 
   const submitRecoveryRequest = async (event: FormEvent) => {
@@ -123,13 +124,13 @@ export function AuthGate({
       setOtp('');
       startCooldown('recovery');
       transitionTo('recover');
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible solicitar el código.'); }
+    } catch (reason) { setError(errorText(reason, 'No fue posible solicitar el código.')); }
   };
 
   const submitPasswordReset = async (event: FormEvent) => {
     event.preventDefault(); resetError();
     if (password !== passwordConfirmation) return setError('Las contraseñas no coinciden.');
-    try { await onResetPassword(email.trim(), otp.trim(), password); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible cambiar tu contraseña.'); }
+    try { await onResetPassword(email.trim(), otp.trim(), password); } catch (reason) { setError(errorText(reason, 'No fue posible cambiar tu contraseña.')); }
   };
 
   const resendCode = async () => {
@@ -143,7 +144,7 @@ export function AuthGate({
       keepLocal(verificationTypeStorageKey(email), response.verificationType);
       setOtp('');
       startCooldown(view === 'verify' ? 'signup' : 'recovery');
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible generar un código nuevo.'); }
+    } catch (reason) { setError(errorText(reason, 'No fue posible generar un código nuevo.')); }
   };
 
   const resetSensitiveFields = () => {

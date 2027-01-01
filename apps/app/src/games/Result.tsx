@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState } from 'react';
 import { IonSpinner } from '@ionic/react';
 import { GAME_NAMES, gameLevel, gameTrophies, isTableGame, localDateKey, rankOf, t, type DailyRow, type GameId, type GameOutcome, type GameStats, type Puzzle, type Skill } from '@vitamate/domain';
@@ -38,6 +39,6 @@ export function ResultSheet({ game, outcome, reason, text, points, seconds, dail
     {fresh.map((trophy) => <div key={trophy.id} className="result-trophy"><GameMedal trophy={trophy} size={56} /><span><small>Nuevo reconocimiento</small><strong>{trophy.name}</strong><em>{trophy.text}</em></span></div>)}
     {rows && rows.length > 0 && <DailyTable rows={rows} />}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <footer>{onReview && <button type="button" className="pill-button is-primary" onClick={onReview}>Repasar la partida</button>}{onAgain && <button type="button" className={`pill-button${onReview ? '' : ' is-primary'}`} disabled={busy || points === null} onClick={() => { setBusy(true); setError(''); void onAgain().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : outcome === 'win' || isTableGame(game) ? 'Otra' : puzzle ? 'Otro' : 'Revancha'}</button>}<button type="button" className="pill-button" onClick={onClose}>Terminar</button></footer>
+    <footer>{onReview && <button type="button" className="pill-button is-primary" onClick={onReview}>Repasar la partida</button>}{onAgain && <button type="button" className={`pill-button${onReview ? '' : ' is-primary'}`} disabled={busy || points === null} onClick={() => { setBusy(true); setError(''); void onAgain().catch((reason: Error) => setError(errorText(reason))).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : outcome === 'win' || isTableGame(game) ? 'Otra' : puzzle ? 'Otro' : 'Revancha'}</button>}<button type="button" className="pill-button" onClick={onClose}>Terminar</button></footer>
   </div></div>;
 }

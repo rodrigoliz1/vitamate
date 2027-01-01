@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
 import { addOutline, chevronBack, chevronForward, chevronUp, closeOutline, downloadOutline, ellipsisHorizontal, eyeOutline, heart, heartOutline, send, volumeHigh, volumeMute } from 'ionicons/icons';
@@ -230,7 +231,7 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
     const body = text.trim();
     if (body) void submit(async () => {
       try { await sendSealed(group.person.id, { id: crypto.randomUUID(), body, replyTo: null, ref: { type: 'story', id: story.id } }); setText(''); setNote('Mensaje enviado'); }
-      catch (reason) { setNote(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); }
+      catch (reason) { setNote(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); }
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
   };
@@ -243,14 +244,14 @@ export function StoryViewer({ groups: current, start, storyId, myId, kept, highl
         : await savePhoto(await publishedPhoto(story));
       workoutHaptics.done();
       setNote(text);
-    } catch (reason) { setNote(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } finally { setSaving(false); }
+    } catch (reason) { setNote(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); } finally { setSaving(false); }
   };
-  const remove = () => void submit(async () => { try { await networkApi.deleteStory(story.id); onChanged(); onClose(); } catch (reason) { setNote(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } });
-  const archive = (on: boolean) => void submit(async () => { try { await networkApi.archiveStory(story.id, on); onChanged(); onClose(); } catch (reason) { setNote(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } });
+  const remove = () => void submit(async () => { try { await networkApi.deleteStory(story.id); onChanged(); onClose(); } catch (reason) { setNote(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); } });
+  const archive = (on: boolean) => void submit(async () => { try { await networkApi.archiveStory(story.id, on); onChanged(); onClose(); } catch (reason) { setNote(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); } });
   const known = results[story.id] ?? story.results ?? {};
   const answer = (sticker: number, choice: { choice?: number; body?: string }) => {
     workoutHaptics.tap();
-    void networkApi.answerStory(story.id, group.person.id, { sticker, ...choice }).then((next) => setResults((all) => ({ ...all, [story.id]: next })), (reason: Error) => setNote(reason.message));
+    void networkApi.answerStory(story.id, group.person.id, { sticker, ...choice }).then((next) => setResults((all) => ({ ...all, [story.id]: next })), (reason: Error) => setNote(errorText(reason)));
   };
   const person = (id: string) => { onClose(); window.setTimeout(() => router.push(`/social/persona/${id}`), 260); };
   const ms = (story.media?.video ? (story.media.duration ?? 15) * 1_000 : song ? song.seconds * 1_000 : STORY_MS * (reducedMotion() ? 2 : 1));

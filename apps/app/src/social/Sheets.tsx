@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState, type FormEvent } from 'react';
 import { IonButton, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
 import { barbell, flame, moon, ribbon, thumbsUp, trophy } from 'ionicons/icons';
@@ -14,7 +15,7 @@ import { uploadPhoto } from './data';
 import { Avatar, burst, centerOf, Name, SheetFrame, useSubmit, Verified } from './ui';
 
 export type Me = NonNullable<SocialOverview['me']>;
-export const errorText = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
+export { errorText };
 
 export const CHEER_ART: Record<CheerKind, { icon: string; tone: string }> = {
   great: { icon: thumbsUp, tone: '#45729c' }, streak: { icon: flame, tone: '#d9702f' }, train: { icon: barbell, tone: '#5a7a16' },
@@ -47,7 +48,7 @@ export function RequestSheet({ person, onAccept, onReject, onBlocked, onClose }:
   const { busy, error, submit } = useSubmit();
   useEffect(() => {
     let active = true;
-    socialApi.requestCard(person.id).then((next) => { if (active) setCard(next); }, (reason: unknown) => { if (active) setFailed(reason instanceof Error ? reason.message : 'No pudimos cargar más datos.'); });
+    socialApi.requestCard(person.id).then((next) => { if (active) setCard(next); }, (reason: unknown) => { if (active) setFailed(errorText(reason, 'No pudimos cargar más datos.')); });
     return () => { active = false; };
   }, [person.id]);
   if (blocking) return <BlockSheet person={person} onBlocked={onBlocked} onClose={onClose} onBack={() => setBlocking(false)} />;

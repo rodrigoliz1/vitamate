@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localDateKey, socialActivity, type SocialCounts, type SocialOverview } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -48,7 +49,7 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
       if (next.me || chosen) clearPendingUsername();
       if (current()) { setState({ owner: userId, overview: next }); setError(''); }
     } catch (reason) {
-      if (current()) setError(reason instanceof Error ? reason.message : 'No pudimos cargar a tus amigos.');
+      if (current()) setError(errorText(reason, 'No pudimos cargar a tus amigos.'));
     } finally {
       if (current()) setLoading(false);
     }
@@ -118,7 +119,7 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
       } catch (reason) {
         // Sin conexión se conserva y se reintenta al volver; un rechazo del servidor es definitivo.
         const status = (reason as { status?: number }).status;
-        if (status && status < 500 && status !== 429) finish({ username, status: 'error', message: reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.' });
+        if (status && status < 500 && status !== 429) finish({ username, status: 'error', message: errorText(reason, 'No se pudo. Inténtalo de nuevo.') });
       } finally { inviting.current = false; }
     })();
   }, [myUsername, inviteTurn, overview, run]);

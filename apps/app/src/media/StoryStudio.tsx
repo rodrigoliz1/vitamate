@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
@@ -24,7 +25,7 @@ type Media = { kind: 'photo'; full: HTMLCanvasElement; small: HTMLCanvasElement 
 type Mode = 'move' | 'text' | 'draw' | 'filter' | 'trim';
 const HOME: Placement = { x: .5, y: .5, scale: 1, rotation: 0 };
 export const NEW_TEXT: TextStyle = { text: '', font: 'clasica', color: '#ffffff', back: 'none', align: 'center', size: 88 };
-const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
+const errorOf = (reason: unknown) => errorText(reason, 'No se pudo. Inténtalo de nuevo.');
 
 /** Con qué se abre el editor: lo que se tomó, un texto, una publicación o un borrador. */
 export type StoryStart = { kind: 'photo'; photo: HTMLCanvasElement } | { kind: 'video'; source: Pick<VideoClip, 'url' | 'path' | 'file' | 'flip' | 'zoom'> } | { kind: 'text' } | { kind: 'post'; post: SocialPost } | { kind: 'draft'; id: string; data: StoryDraft };

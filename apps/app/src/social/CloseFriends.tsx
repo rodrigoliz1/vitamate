@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState } from 'react';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { checkmarkCircle, ellipseOutline, star } from 'ionicons/icons';
@@ -17,7 +18,7 @@ export function CloseFriends({ action = 'Guardar', onSaved, onClose }: { action?
   const { busy, error, setError, submit } = useSubmit();
   useEffect(() => {
     let live = true;
-    Promise.all([socialApi.overview(), networkApi.closeFriends()]).then(([overview, ids]) => { if (live) { setChosen(ids); setFriends(overview.friends); } }, (reason: Error) => { if (live) { setFriends([]); setError(reason.message); } });
+    Promise.all([socialApi.overview(), networkApi.closeFriends()]).then(([overview, ids]) => { if (live) { setChosen(ids); setFriends(overview.friends); } }, (reason: Error) => { if (live) { setFriends([]); setError(errorText(reason)); } });
     return () => { live = false; };
   }, [setError]);
   const flip = (id: string) => { workoutHaptics.tap(); setChosen((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]); };

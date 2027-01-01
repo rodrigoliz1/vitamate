@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useState } from 'react';
 import { PhotoSourceSheet } from '../social/ui';
 import type { NativePhotoSource } from '../services/nativeCamera';
@@ -18,7 +19,7 @@ export function PhotoFlow({ open, onClose, limit = 1, mode, action, editing, onE
     try {
       const sources = (await pickMedia({ source, limit })).map(({ url }) => url);
       if (sources.length) setStart(extend ? extend(sources) : { sources });
-    } catch (reason) { onError(reason instanceof Error ? reason.message : 'No pudimos abrir la fotografía seleccionada.'); }
+    } catch (reason) { onError(errorText(reason, 'No pudimos abrir la fotografía seleccionada.')); }
   };
   const end = () => { setStart(null); onEditingEnd?.(); };
   return <><PhotoSourceSheet isOpen={open} onClose={onClose} onPick={(source) => void pick(source)} />

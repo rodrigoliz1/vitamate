@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useSyncExternalStore } from 'react';
 import { LIVE_DIRECT_LIMIT, liveQuality, type LiveCard, type LiveComment, type LiveSummary, type ShopCard, type SocialAudience } from '@vitamate/domain';
 import { listenLive } from '../services/live';
@@ -287,7 +288,7 @@ export async function watchRoom(id: string, room: LiveCard | null, say: (text: s
     if (now !== turn) return;
     if (code(reason) === 'LIVE_OVER' || code(reason) === 'LIVE_NOT_FOUND') { over('La transmisión terminó'); return; }
     release(); set(null);
-    say(reason instanceof Error ? reason.message : 'No pudimos abrir la transmisión.');
+    say(errorText(reason, 'No pudimos abrir la transmisión.'));
   }
 }
 

@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useMemo, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
@@ -56,7 +57,7 @@ const Progreso = ({ snapshot, onAddWeight, onAddSleep, onDeleteSleep, onUpdatePr
     event.preventDefault();
     if (!/^\S+@\S+\.\S+$/.test(email)) return setMessage('Ingresa un correo válido.');
     try { await onRequestMagicLink(email.trim()); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'No pudimos enviar el enlace.'); }
+    catch (error) { setMessage(errorText(error, 'No pudimos enviar el enlace.')); }
   };
   const submitSleep = (event: FormEvent) => {
     event.preventDefault();
@@ -69,7 +70,7 @@ const Progreso = ({ snapshot, onAddWeight, onAddSleep, onDeleteSleep, onUpdatePr
   };
   const runCloud = async (action: () => Promise<unknown>) => {
     try { await action(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'No pudimos completar la sincronización.'); }
+    catch (error) { setMessage(errorText(error, 'No pudimos completar la sincronización.')); }
   };
 
   return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell">

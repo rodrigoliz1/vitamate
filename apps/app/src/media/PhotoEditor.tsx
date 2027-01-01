@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { closeOutline, colorFilterOutline, contrastOutline, copyOutline, cropOutline, ellipseOutline, flashOutline, invertModeOutline, moonOutline, optionsOutline, partlySunnyOutline, refreshOutline, returnUpBackOutline, sunnyOutline, swapHorizontalOutline, thermometerOutline, triangleOutline } from 'ionicons/icons';
@@ -112,7 +113,7 @@ function Editor({ start, mode, action, onDone, onClose }: { start: EditorStart; 
     let live = true;
     const known = start.shots ?? [];
     Promise.all(start.sources.map(async (url, position): Promise<Shot> => { const key = Math.max(-1, ...known.map((item) => item.key)) + 1 + position; const full = await readPhoto(url); return { key, full, small: shrink(full, full.width, full.height, PREVIEW), view: START, quarter: 0, angle: 0, flip: false, look: PLAIN }; }))
-      .then((next) => { if (live) setShots([...known, ...next]); }, (reason: Error) => { if (live) setError(reason.message); });
+      .then((next) => { if (live) setShots([...known, ...next]); }, (reason: Error) => { if (live) setError(errorText(reason)); });
     return () => { live = false; };
   }, [start]);
   useLayoutEffect(() => {
@@ -164,7 +165,7 @@ function Editor({ start, mode, action, onDone, onClose }: { start: EditorStart; 
     setError('');
     // Un cuadro para que se vea el indicador antes de la cuenta pesada.
     await new Promise((resolve) => { window.setTimeout(resolve, 30); });
-    try { await onDone({ photos: shots.map((item) => render(item, ratio, mode)), ratio, shots }); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos preparar la fotografía.'); setBusy(false); }
+    try { await onDone({ photos: shots.map((item) => render(item, ratio, mode)), ratio, shots }); } catch (reason) { setError(errorText(reason, 'No pudimos preparar la fotografía.')); setBusy(false); }
   };
   const look = shot?.look ?? PLAIN;
   const comparing = touching && !cropping;

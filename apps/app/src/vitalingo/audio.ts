@@ -1,6 +1,6 @@
 /** La voz del teléfono dice las frases, y el propio teléfono escucha las que dice la persona. */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import { LINGO_LANGS, type LingoLang } from '@vitamate/domain/lingo';
+import { LINGO_LANGS, lingoItem, lingoPieces, lingoTokens, type LingoCourseId, type LingoExercise, type LingoLang } from '@vitamate/domain/lingo';
 import { canNarrate, quickVoice } from '../learn/narrator';
 import { control, playing } from '../soul/playing';
 
@@ -9,8 +9,25 @@ export const canSay = canNarrate;
 let listening = false;
 export function say(text: string, lang: LingoLang, slow = false): void { if (canNarrate && !listening) quickVoice.say(text, LINGO_LANGS[lang].voice, slow); }
 export const hush = () => quickVoice.hush();
-/** Deja lista la voz al abrir una lección, para que la primera palabra no espere. */
-export const warm = (lang: LingoLang) => { if (!listening) quickVoice.warm(LINGO_LANGS[lang].voice); };
+/** Convierte en sonido lo que se va a oír, antes de que lo toquen. `hold` deja el audio abierto: se cierra con `release`. */
+export const warm = (lang: LingoLang, texts: string[] = [], slow: string[] = [], hold = false) => { if (canNarrate) quickVoice.warm(LINGO_LANGS[lang].voice, unique(texts), unique(slow), hold); };
+export const release = () => quickVoice.release();
+const unique = (texts: string[]) => [...new Set(texts.filter(Boolean))].slice(0, 160);
+
+/** Cada palabra tal como se toca en pantalla. */
+export const wordsOf = (text: string, tokens = lingoTokens(text)) => lingoPieces(text, tokens).filter(({ word }) => word >= 0).map((piece) => piece.text);
+
+/** Todo lo que un ejercicio puede decir, de lo más a lo menos probable. */
+export function lessonVoices(course: LingoCourseId, exercises: LingoExercise[]): { texts: string[]; slow: string[] } {
+  const first: string[] = [], later: string[] = [], slow: string[] = [];
+  for (const exercise of exercises) {
+    if ('say' in exercise && exercise.say) { first.push(exercise.say); slow.push(exercise.say); later.push(...wordsOf(exercise.say, lingoItem(course, exercise.item)?.cut.to)); }
+    if (exercise.type === 'picture' || exercise.type === 'blank') first.push(...exercise.options);
+    if (exercise.type === 'match') first.push(...exercise.right);
+    if ((exercise.type === 'bank' || exercise.type === 'listen') && exercise.toTarget) first.push(...exercise.chips);
+  }
+  return { texts: [...first, ...later], slow };
+}
 
 interface SpeechUpdate { text?: string; final?: boolean; level?: number; ended?: boolean }
 const Speech = registerPlugin<{

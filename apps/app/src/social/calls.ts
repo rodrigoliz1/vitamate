@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useSyncExternalStore } from 'react';
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { callerName, uiLocale, type CallState, type SocialCall, type SocialPerson } from '@vitamate/domain';
@@ -5,6 +6,7 @@ import { networkApi } from '../services/network';
 import { isNativeIos } from '../services/nativePlatform';
 import { workoutHaptics } from '../services/workoutActivity';
 import { ring } from './ring';
+import { quickVoice } from '../learn/narrator';
 
 /** Llamadas y videollamadas entre dos personas. La voz y el video van directo de un teléfono al otro,
  * cifrados; el servidor sólo ayuda a que se encuentren. */
@@ -23,7 +25,11 @@ const Aid = registerPlugin<{
 let view: CallView | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
-const set = (next: CallView | null) => { view = next; listeners.forEach((listener) => listener()); };
+const set = (next: CallView | null) => {
+  const before = inCall();
+  view = next;
+  if (inCall() !== before) quickVoice.lend(!before);
+  listeners.forEach((listener) => listener()); };
 const patch = (changes: Partial<CallView>) => { if (view) set({ ...view, ...changes }); };
 /** Mientras se está al aire no entran llamadas: el micrófono ya está ocupado. */
 let held = false;
@@ -220,7 +226,7 @@ export async function placeCall(person: SocialPerson, video: boolean, say: (text
     release();
     set(null);
     void networkApi.endCall(id).catch(() => undefined);
-    say(reason instanceof Error ? reason.message : 'No pudimos llamar. Inténtalo de nuevo.');
+    say(errorText(reason, 'No pudimos llamar. Inténtalo de nuevo.'));
   }
 }
 
@@ -303,7 +309,7 @@ export async function answer(video: boolean): Promise<void> {
   } catch (reason) {
     if (mine !== turn || !view) return;
     if ((reason as { status?: number }).status !== 410) void networkApi.answerCall(view.call.id, false).catch(() => undefined);
-    over(reason instanceof Error ? reason.message : 'No pudimos contestar.');
+    over(errorText(reason, 'No pudimos contestar.'));
   }
 }
 export function decline(): void {

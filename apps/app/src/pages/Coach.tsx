@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { Fragment, type ChangeEvent, type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonFooter, IonIcon, IonModal, IonPage, IonSpinner, useIonViewDidEnter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation } from 'react-router-dom';
@@ -119,7 +120,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
   /** Abierta con lo que ya se eligió; vacía, con la cámara. */
   const [camera, setCamera] = useState<Picked[] | null>(null);
   const openCamera = (items: Picked[] = []) => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setCamera(items); };
-  const choosePhotos = async () => { try { const items = await pickMedia({ limit: COACH_PHOTOS }); if (items.length) openCamera(items); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir esa foto. Prueba con otra.'); } };
+  const choosePhotos = async () => { try { const items = await pickMedia({ limit: COACH_PHOTOS }); if (items.length) openCamera(items); } catch (reason) { setError(errorText(reason, 'No pudimos abrir esa foto. Prueba con otra.')); } };
   const [viewing, setViewing] = useState<{ list: string[]; index: number } | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [voice, setVoice] = useCoachLook();
@@ -464,7 +465,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
         const label = `${reminder.title} · ${reminder.times.join(', ')} · ${weekdaysText(reminder.weekdays)}`;
         const result = finish(previous ? 'Recordatorio actualizado' : 'Recordatorio creado', label, () => (previous ? onRestoreEntry({ list: 'reminders', item: previous }) : onDeleteReminder(id)));
         // El estado se guarda en el siguiente render; el permiso se pide después.
-        window.setTimeout(() => { void onEnableNotifications().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Activa las notificaciones para recibir este recordatorio.')); }, 400);
+        window.setTimeout(() => { void onEnableNotifications().catch((reason: unknown) => setError(errorText(reason, 'Activa las notificaciones para recibir este recordatorio.'))); }, 400);
         return result;
       }
       case 'add_goal': {
@@ -520,7 +521,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
     const actions = reply.actions?.length ? reply.actions : reply.action ? [reply.action] : [];
     const problems: string[] = [];
     for (const action of actions) {
-      try { await stageCoachAction(action, sourceMessageId, source, preview); } catch (reason) { problems.push(translate(reason instanceof Error ? reason.message : 'No se pudo aplicar ese cambio.')); }
+      try { await stageCoachAction(action, sourceMessageId, source, preview); } catch (reason) { problems.push(translate(errorText(reason, 'No se pudo aplicar ese cambio.'))); }
     }
     if (problems.length) setError([...new Set(problems)].join(' '));
   };
@@ -540,7 +541,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       });
       setPendingRecord({ ...target, meal: { ...result.meal, mealType: target.meal.mealType, occurredAt: target.meal.occurredAt }, sourceChecked: true });
     } catch (unknownError) {
-      setError(unknownError instanceof Error ? unknownError.message : 'No pudimos recalcular. Puedes corregir los valores a mano.');
+      setError(errorText(unknownError, 'No pudimos recalcular. Puedes corregir los valores a mano.'));
     } finally {
       setBusy(false);
     }
@@ -584,7 +585,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       if (!temporary) onApplyMemoryUpdates(reply.memoryUpdates ?? []);
       return reply.response;
     } catch (unknownError) {
-      setError(unknownError instanceof Error ? unknownError.message : english ? 'Could not contact VITACOACH.' : 'No fue posible contactar a VITACOACH.');
+      setError(errorText(unknownError, english ? 'Could not contact VITACOACH.' : 'No fue posible contactar a VITACOACH.'));
       return null;
     } finally {
       setBusy(false);
@@ -623,7 +624,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       await ask(text, { voice: note });
     } catch (reason) {
       setHearing({ recording, state: 'failed' });
-      setError(reason instanceof Error ? reason.message : 'No pudimos escuchar tu nota de voz. Inténtalo de nuevo o escríbela.');
+      setError(errorText(reason, 'No pudimos escuchar tu nota de voz. Inténtalo de nuevo o escríbela.'));
     }
   };
   const note = useVoiceNote({ limit: COACH_VOICE_SECONDS, onDone: (recording) => void sendVoice(recording), onError: setError });
@@ -648,7 +649,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       if (!temporary) onApplyMemoryUpdates(reply.memoryUpdates ?? []);
     } catch (reason) {
       setStuck({ message, photos });
-      setError(reason instanceof Error ? reason.message : 'No pudimos mandar la foto.');
+      setError(errorText(reason, 'No pudimos mandar la foto.'));
     } finally {
       setBusy(false);
     }
@@ -685,7 +686,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       );
       setPendingRecord(null);
     } catch (unknownError) {
-      setError(unknownError instanceof Error ? unknownError.message : 'No se pudo registrar. Tus cambios siguen disponibles para reintentar.');
+      setError(errorText(unknownError, 'No se pudo registrar. Tus cambios siguen disponibles para reintentar.'));
     } finally {
       setBusy(false);
     }

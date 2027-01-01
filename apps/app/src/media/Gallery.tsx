@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { chevronDown, closeOutline, imagesOutline } from 'ionicons/icons';
@@ -119,7 +120,7 @@ function Gallery({ videos, limit, onClose }: GalleryRequest & { onClose(items: P
       const ready: Picked[] = [];
       for (let at = 0; at < items.length; at += 3) ready.push(...await Promise.all(items.slice(at, at + 3).map(takeItem)));
       if (alive.current) onClose(ready);
-    } catch (reason) { if (alive.current) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir esa foto. Prueba con otra.'); setBusy(false); } }
+    } catch (reason) { if (alive.current) { setError(errorText(reason, 'No pudimos abrir esa foto. Prueba con otra.')); setBusy(false); } }
   };
   const choose = (item: ShelfItem) => {
     if (busy) return;

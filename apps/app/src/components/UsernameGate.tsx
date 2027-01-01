@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState, type FormEvent } from 'react';
 import { IonButton, IonModal, IonSpinner } from '@ionic/react';
 import { isUsername, normalizeUsername } from '@vitamate/domain';
@@ -36,7 +37,7 @@ export function UsernameForm({ title, initial, current, children, onSave }: { ti
     if (busy || !canUseUsername(status)) return;
     setBusy(true);
     setError('');
-    try { await onSave(username); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos guardarlo. Inténtalo de nuevo.'); } finally { setBusy(false); }
+    try { await onSave(username); } catch (reason) { setError(errorText(reason, 'No pudimos guardarlo. Inténtalo de nuevo.')); } finally { setBusy(false); }
   };
   return <form className="modal-card social-form" onSubmit={submit}>
     <header><div><h2>{title}</h2></div></header>

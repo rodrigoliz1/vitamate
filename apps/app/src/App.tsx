@@ -1,3 +1,4 @@
+import { errorText } from './services/errorText';
 import { keepLocal } from './services/keep';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route } from 'react-router-dom';
@@ -586,7 +587,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
                 setPromoPresentation(null);
                 setCelebration(entitlement);
               } catch (error) {
-                setPromoError(error instanceof Error ? error.message : 'No fue posible activar tu regalo Premium.');
+                setPromoError(errorText(error, 'No fue posible activar tu regalo Premium.'));
               }
             }}
             onSubscribe={() => { setPromoNotice(null); setPromoPresentation(null); setSubscriptionOpen(true); }}

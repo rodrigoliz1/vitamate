@@ -104,7 +104,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
       if (!track) { say('Esa pista ya no está disponible. Elige otra.'); return; }
       setMusic(clipOf(track, story ? STORY_MUSIC_SECONDS : POST_MUSIC_SECONDS, Number(asked.get('desde')) || 0));
       if (story) setCreating('story'); else setComposing(true);
-    }, (reason: Error) => say(reason.message));
+    }, (reason: Error) => say(errorText(reason)));
   }, [visible, location.pathname, location.search, router, say]);
   // Desde un hashtag se abre el redactor con él ya puesto.
   useEffect(() => {
@@ -118,7 +118,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     const id = location.pathname === '/social' ? new URLSearchParams(location.search).get('contar') : null;
     if (!visible || !id) return;
     router.push('/social', 'none', 'replace');
-    void networkApi.post(id).then((post) => { setTelling(post); setCreating('story'); }, (reason: Error) => say(reason.message));
+    void networkApi.post(id).then((post) => { setTelling(post); setCreating('story'); }, (reason: Error) => say(errorText(reason)));
   }, [visible, location.pathname, location.search, router, say]);
   useEffect(() => {
     if (!visible) return undefined;
@@ -144,7 +144,7 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     const photos = items.filter(({ kind }) => kind === 'photo').slice(0, 4);
     const compose = (next: ComposeStart) => { setStart(next); setComposing(true); };
     if (photos.length) compose({ reel: false, sources: photos.map(({ url }) => url) });
-    else void readClip(items[0]).then((clip) => compose({ reel: asked === 'reel', clip }), (reason: Error) => say(reason.message));
+    else void readClip(items[0]).then((clip) => compose({ reel: asked === 'reel', clip }), (reason: Error) => say(errorText(reason)));
   }, [visible, me, location.pathname, location.search, router, say]);
 
   return <IonPage className="app-page"><IonContent fullscreen>

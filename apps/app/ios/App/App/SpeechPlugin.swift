@@ -44,7 +44,7 @@ final class SpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         request.contextualStrings = [phrase]
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
         do {
-            NarratorPlugin.open = false
+            PhraseVoice.shared?.yield()
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
             try session.setActive(true)
@@ -60,6 +60,8 @@ final class SpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             try engine.start()
         } catch {
             close()
+            // Si falló antes de abrir, cerrar no alcanza a devolver el audio.
+            _ = PhraseVoice.shared?.takeBack()
             return call.reject("No pudimos abrir el micrófono.", "MIC")
         }
         self.request = request
@@ -96,6 +98,8 @@ final class SpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         task = nil
         recognizer = nil
         let session = AVAudioSession.sharedInstance()
+        // Dentro de una lección la voz se queda con el audio: la respuesta se oye sin esperar.
+        if PhraseVoice.shared?.takeBack() == true { return }
         // Con un ambiente en pausa, el audio se queda abierto para que pueda seguir.
         if SoulSoundPlugin.current == nil { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
         try? session.setCategory(.playback, mode: .default)

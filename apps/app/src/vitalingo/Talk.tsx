@@ -5,7 +5,8 @@ import { mic, volumeHigh } from 'ionicons/icons';
 import { t, uiLanguage } from '@vitamate/domain';
 import { courseLangs, LINGO_SCENES, lingoHear, lingoReading, lingoScene, lingoStories, lingoStory, type LingoCourseId, type LingoLine } from '@vitamate/domain/lingo';
 import { feedback } from '../vitalearn/feedback';
-import { canListen, hush, listen, say, warm } from './audio';
+import { canListen, hush, listen, say, wordsOf } from './audio';
+import { useVoices } from './useVoices';
 import { Shell, type LingoProps } from './Home';
 import { Pico } from './Pico';
 import { lingoActions, useLingo } from './store';
@@ -31,11 +32,13 @@ export function LingoTalk({ userId }: LingoProps) {
   const stop = useRef<(() => void) | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const quiet = () => { stop.current?.(); stop.current = null; setLive(false); };
-  useIonViewWillLeave(() => { quiet(); hush(); });
+  useIonViewWillLeave(quiet);
   useEffect(() => () => stop.current?.(), []);
-  useEffect(() => { setScene(null); warm(to); }, [course]);
+  useEffect(() => setScene(null), [course]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [said.length, scene]);
   const turn = turns[said.length];
+  const coming = turns.slice(said.length);
+  useVoices(to, [...coming.slice(0, 2).flatMap((item) => [item.pico.text, ...item.options.map((option) => option.text)]), ...coming.slice(2).map((item) => item.pico.text)]);
   useEffect(() => { if (!turn) return undefined; const timer = window.setTimeout(() => say(turn.pico.text, to), said.length ? 900 : 250); return () => window.clearTimeout(timer); }, [turn]);
 
   const begin = (id: string) => { tally.current = { mistakes: 0, from: Date.now() }; setSaid([]); setMiss([]); setNote(''); setShown(-1); setScene({ id, seed: seed() }); };
@@ -102,8 +105,9 @@ export function LingoStories({ userId }: LingoProps) {
   const [shown, setShown] = useState<number[]>([]);
   const [given, setGiven] = useState<number[]>([]);
   const started = useRef(0);
-  useEffect(() => { setPicked(null); warm(to); }, [course]);
-  useIonViewWillLeave(() => hush());
+  useEffect(() => setPicked(null), [course]);
+  const lines = story ? story.lines.map((line) => line.text) : [];
+  useVoices(to, story ? [...lines, lines.join(' '), ...story.lines.flatMap((line) => wordsOf(line.text, line.words))] : []);
   const open = (id: string) => { hush(); setShown([]); setGiven([]); started.current = Date.now(); setPicked({ id, seed: seed() }); };
   const answer = (question: number, option: number) => {
     if (!story || given[question] !== undefined) return;

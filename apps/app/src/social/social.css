@@ -549,17 +549,11 @@ html.tabs-hidden .app-tab-bar { display: none; }
 .photo-viewer .post-step { opacity: 1; }
 
 /* ---------- Chat temporal ---------- */
-.chat-page.is-temporary { color-scheme: dark; --vita-cream: #0b0c0e; --vita-ink: #f4f6f1; --vita-muted: #a5aba8; --vita-line: rgba(255, 255, 255, .12); --card: #1d2023; --card-line: rgba(255, 255, 255, .1); --fill: rgba(255, 255, 255, .08); --fill-strong: rgba(255, 255, 255, .15); --accent-text: #c6e372; --bar: rgba(11, 12, 14, .9); --ion-background-color: #0b0c0e; color: var(--vita-ink); background: var(--vita-cream); }
+.chat-page.is-temporary { color-scheme: dark; --vita-surface-soft: #1d2023; --vita-cream: #0b0c0e; --vita-ink: #f4f6f1; --vita-muted: #a5aba8; --vita-line: rgba(255, 255, 255, .12); --card: #1d2023; --card-line: rgba(255, 255, 255, .1); --fill: rgba(255, 255, 255, .08); --fill-strong: rgba(255, 255, 255, .15); --accent-text: #c6e372; --bar: rgba(11, 12, 14, .9); --ion-background-color: #0b0c0e; color: var(--vita-ink); background: var(--vita-cream); }
 .chat-page.is-temporary ion-content { --background: #0b0c0e; --color: #f4f6f1; }
 .chat-page.is-temporary .chat-shell { color: var(--vita-ink); }
 .bubble.is-fleeting { border: 1px dashed color-mix(in srgb, currentColor 38%, transparent); }
-.chat-fading { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 6px 16px; color: var(--vita-muted); font-size: .8125rem; line-height: 1.3; text-align: center; animation: fade-up 220ms var(--glide); }
-button.chat-fading { align-self: center; min-height: 40px; margin: 4px 0 8px; padding: 0 16px; border: 1px dashed color-mix(in srgb, currentColor 45%, transparent); border-radius: 20px; background: none; font-size: .875rem; font-weight: 600; transition: transform var(--press); }
-button.chat-fading:active { transform: scale(.96); }
-button.chat-fading.is-new { border-style: solid; border-color: transparent; color: var(--on-action); background: var(--vita-action); }
-.chat-fading ion-icon { flex: 0 0 auto; font-size: 1rem; }
 .chat-pull { position: absolute; z-index: 4; right: 0; bottom: calc(var(--safe-bottom) + var(--session-h) + 70px); left: 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; opacity: calc(.25 + var(--pull) * .75); transform: translateY(calc((1 - var(--pull)) * 18px)); }
-.chat-pull.is-start { top: calc(var(--safe-top) + 64px); bottom: auto; transform: translateY(calc((1 - var(--pull)) * -18px)); }
 .chat-pull > span { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--accent-text); background: var(--card); box-shadow: 0 4px 16px rgba(0, 0, 0, .18); font-size: 1.25rem; transition: transform 200ms var(--spring); }
 .chat-pull.is-ready > span { transform: scale(1.14); }
 .chat-pull svg { position: absolute; inset: 0; transform: rotate(-90deg); }
@@ -582,7 +576,7 @@ button.chat-fading.is-new { border-style: solid; border-color: transparent; colo
 .chat-wipe > span { position: relative; display: grid; place-items: center; width: 132px; height: 132px; animation: wipe-pulse .85s ease-in-out infinite; }
 .chat-wipe svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .chat-wipe circle { fill: rgba(0, 0, 0, .22); stroke: rgba(255, 255, 255, .25); stroke-width: 6; }
-.chat-wipe circle + circle { fill: none; stroke: white; stroke-linecap: round; animation: wipe-ring 3500ms linear both; }
+.chat-wipe circle + circle { fill: none; stroke: white; stroke-linecap: round; animation: wipe-ring 4550ms linear both; }
 @keyframes wipe-ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .chat-wipe b { position: relative; font-size: 3.5rem; font-variant-numeric: tabular-nums; line-height: 1; }
 .chat-wipe strong { position: relative; margin-top: 8px; font-size: 1.125rem; }
@@ -893,3 +887,8 @@ button.settings-group.group-action { margin-bottom: 14px; padding: 0 16px; backg
 
 .chat-draft { color: var(--danger-text, #b8432f); font-style: normal; }
 .slide-tabs.is-many button { gap: 4px; padding: 0 2px; font-size: .8125rem; }
+/* Siempre se puede jalar, aunque quepan todos los mensajes: así el teclado baja con el dedo. */
+.chat-scroll { position: relative; }
+.capacitor-native .chat-scroll::after, .capacitor-native .coach-page .coach-conversation::after { position: absolute; bottom: 0; left: 0; width: 1px; height: calc(100% + 1px); content: ''; pointer-events: none; }
+.capacitor-native .coach-page .coach-conversation { position: relative; }
+.capacitor-native .coach-page .coach-conversation::after { top: 0; bottom: auto; }

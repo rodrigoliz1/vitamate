@@ -1,6 +1,6 @@
 import { isSocialPath } from '@vitamate/domain';
 import { App as CapacitorApp } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Keyboard, KeyboardStyle } from '@capacitor/keyboard';
 import { Network } from '@capacitor/network';
 import { SplashScreen } from '@capacitor/splash-screen';
@@ -15,8 +15,7 @@ export const isNativeIos = Capacitor.isNativePlatform() && Capacitor.getPlatform
 function clearNativeViewportState(): void {
   const activeElement = document.activeElement;
   if (activeElement instanceof HTMLElement) activeElement.blur();
-  document.documentElement.classList.remove('native-keyboard-open');
-  document.documentElement.style.removeProperty('--native-keyboard-height');
+  closeKeyboardSpace();
   window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
 }
 
@@ -69,7 +68,40 @@ export async function hideNativeSplash(): Promise<void> {
 
 /** La barra ^ v ✓ tapa el chat; en formularios numéricos sí hace falta su botón Listo. */
 export function setKeyboardAccessory(visible: boolean): void {
-  if (isNativeIos) void Keyboard.setAccessoryBarVisible({ isVisible: visible }).catch(() => undefined);
+  if (!isNativeIos) return;
+  void Keyboard.setAccessoryBarVisible({ isVisible: visible }).catch(() => undefined);
+  // En los mismos chats, el teclado baja pegado al dedo.
+  void KeyboardFollow.set({ on: !visible }).catch(() => undefined);
+}
+const KeyboardFollow = registerPlugin<{ set(options: { on: boolean }): Promise<void> }>('KeyboardFollow');
+
+/** Lo que el campo ya queda separado de la orilla sin teclado: la barra de pestañas y el borde seguro. */
+let floor = 0;
+let following = false;
+/** Ya lo soltaron: termina de cerrarse con la misma curva que el teclado. */
+let landing = false;
+const appBox = () => document.querySelector<HTMLElement>('ion-app');
+function closeKeyboardSpace(): void {
+  const box = appBox(), still = following || landing;
+  following = false; landing = false;
+  // Lo que bajó con el dedo ya está en su lugar: cerrar no se anima otra vez.
+  if (still) box?.style.setProperty('transition', 'none');
+  document.documentElement.classList.remove('native-keyboard-open');
+  document.documentElement.style.removeProperty('--native-keyboard-height');
+  box?.style.removeProperty('height');
+  if (still) void box?.offsetHeight;
+  box?.style.removeProperty('transition');
+}
+/** iOS avisa en cada cuadro cuánto mide el teclado mientras el dedo lo baja. Negativo: volvió a subir completo. */
+function followKeyboard(event: Event): void {
+  if (landing) return;
+  const height = (event as CustomEvent<number>).detail;
+  if (height < 0) { following = false; appBox()?.style.removeProperty('height'); appBox()?.style.removeProperty('transition'); return; }
+  following = true;
+  if (height <= floor) { closeKeyboardSpace(); following = height > 0; return; }
+  document.documentElement.classList.add('native-keyboard-open');
+  appBox()?.style.setProperty('transition', 'none');
+  appBox()?.style.setProperty('height', `calc(100% - ${height}px)`);
 }
 
 /** Al abrir el teclado, iOS puede recorrer por dentro una pantalla que no se desliza y dejarla corrida. Se regresa a su sitio. */
@@ -130,9 +162,22 @@ export async function initializeNativePlatform(): Promise<void> {
   if (status) updateNetwork(status.connected);
   await Network.addListener('networkStatusChange', ({ connected }) => updateNetwork(connected));
   let settled = 0;
+  window.addEventListener('keyboardFollow', followKeyboard);
   await Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => {
-    document.documentElement.classList.add('native-keyboard-open');
-    document.documentElement.style.setProperty('--native-keyboard-height', `${keyboardHeight}px`);
+    const root = document.documentElement, field = document.activeElement;
+    const before = !root.classList.contains('native-keyboard-open') && field instanceof HTMLElement ? field.getBoundingClientRect().bottom : null;
+    const box = appBox();
+    following = false; landing = false;
+    box?.style.removeProperty('height');
+    root.classList.add('native-keyboard-open');
+    // Se mide sin animación dónde queda el campo arriba y luego se deja subir como siempre.
+    if (before !== null && field instanceof HTMLElement) {
+      box?.style.setProperty('transition', 'none');
+      const open = field.getBoundingClientRect().bottom;
+      floor = Math.max(0, Math.min(160, open - before));
+    }
+    box?.style.removeProperty('transition');
+    root.style.setProperty('--native-keyboard-height', `${keyboardHeight}px`);
     window.dispatchEvent(new CustomEvent('vitamate:keyboard'));
     // Cuando la pantalla ya tiene su nueva altura, el campo se acomoda.
     window.clearTimeout(settled);
@@ -144,8 +189,12 @@ export async function initializeNativePlatform(): Promise<void> {
   });
   await Keyboard.addListener('keyboardWillHide', () => {
     window.clearTimeout(settled);
-    document.documentElement.classList.remove('native-keyboard-open');
-    document.documentElement.style.removeProperty('--native-keyboard-height');
+    if (!following || !document.documentElement.classList.contains('native-keyboard-open')) { closeKeyboardSpace(); return; }
+    landing = true;
+    const box = appBox();
+    box?.style.setProperty('transition', 'height 250ms cubic-bezier(.38,.7,.125,1)');
+    box?.style.setProperty('height', `calc(100% - ${floor}px)`);
+    settled = window.setTimeout(closeKeyboardSpace, 260);
   });
   await CapacitorApp.addListener('appUrlOpen', ({ url }) => { void handleDeepLink(url); });
   const launchUrl = await CapacitorApp.getLaunchUrl();

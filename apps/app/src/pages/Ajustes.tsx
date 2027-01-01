@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
@@ -59,7 +60,7 @@ const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLangu
 
   const enable = async () => {
     try { await onEnableNotifications(); setMessage(''); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'No pudimos activar los avisos.'); }
+    catch (error) { setMessage(errorText(error, 'No pudimos activar los avisos.')); }
     setPermission(await notificationPermission().catch(() => 'denied' as const));
   };
   const setUnit = <K extends keyof MeasurementUnits>(key: K, value: MeasurementUnits[K]) => onSaveMeasurement({ ...units, [key]: value });

@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { networkApi } from '../services/network';
 import { forgetSealed } from '../seal/chats';
@@ -28,7 +29,7 @@ export function useRemote<T>(key: string, load: () => Promise<T>, join?: (known:
       cache.set(key, data);
       setState({ key, data, error: '' });
     } catch (reason) {
-      if (mine === turn.current) setState((current) => ({ key, data: current.key === key ? current.data : null, error: reason instanceof Error ? reason.message : 'No pudimos cargar esto. Inténtalo de nuevo.' }));
+      if (mine === turn.current) setState((current) => ({ key, data: current.key === key ? current.data : null, error: errorText(reason, 'No pudimos cargar esto. Inténtalo de nuevo.') }));
     }
   }, [key]);
   useEffect(() => { void refresh(); return () => { turn.current += 1; }; }, [refresh]);

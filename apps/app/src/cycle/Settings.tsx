@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, useIonRouter } from '@ionic/react';
 import { addOutline, chevronForward, closeOutline } from 'ionicons/icons';
@@ -32,7 +33,7 @@ export function CycleSettingsPage({ cycle, snapshot, onFlag }: { cycle: CycleAcc
   useEffect(() => { void canLock().then(setLockable); }, []);
   useShield(Boolean(settings?.shield));
   useEffect(() => { if (locked) setSheet(null); }, [locked]);
-  const fail = (reason: unknown) => say(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.');
+  const fail = (reason: unknown) => say(errorText(reason, 'No se pudo. Inténtalo de nuevo.'));
   const close = () => setSheet(null);
   // Sin nada activado, esta pantalla no tiene qué ajustar.
   useEffect(() => { if (cycle.loaded && !settings?.on && router.routeInfo?.pathname === '/calendario/ciclo/ajustes') goBack('/calendario/ciclo'); }, [cycle.loaded, settings?.on, router, goBack]);

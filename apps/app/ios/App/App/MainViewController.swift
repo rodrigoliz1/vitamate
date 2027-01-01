@@ -49,6 +49,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(CallAidPlugin())
         bridge?.registerPluginInstance(GameScreenPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())
+        bridge?.registerPluginInstance(KeyboardFollowPlugin())
 
         webView?.scrollView.delegate = self
 
@@ -79,5 +80,97 @@ extension MainViewController: UIScrollViewDelegate {
     /// Lo que hacía el delegado de Capacitor: la app no se amplía con dos dedos.
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
         scrollView.pinchGestureRecognizer?.isEnabled = false
+    }
+}
+
+/// En los chats el teclado baja pegado al dedo. iOS lo mueve; aquí se mide dónde va en cada cuadro
+/// para que el campo de texto baje junto con él.
+@objc(KeyboardFollowPlugin)
+final class KeyboardFollowPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "KeyboardFollowPlugin"
+    let jsName = "KeyboardFollow"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise)]
+
+    private let mark = UIView()
+    private var on = false
+    private var link: CADisplayLink?
+    private var full: CGFloat = 0
+    private var sent: CGFloat = -1
+    private var last: CGFloat = 0
+    private var moving = false
+    private var lists: [UIScrollView] = []
+
+    override func load() {
+        DispatchQueue.main.async {
+            guard let web = self.webView else { return }
+            self.mark.isUserInteractionEnabled = false
+            self.mark.translatesAutoresizingMaskIntoConstraints = false
+            web.addSubview(self.mark)
+            NSLayoutConstraint.activate([self.mark.topAnchor.constraint(equalTo: web.keyboardLayoutGuide.topAnchor), self.mark.leadingAnchor.constraint(equalTo: web.leadingAnchor), self.mark.widthAnchor.constraint(equalToConstant: 1), self.mark.heightAnchor.constraint(equalToConstant: 1)])
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(self.shown), name: UIResponder.keyboardDidShowNotification, object: nil)
+            center.addObserver(self, selector: #selector(self.hidden), name: UIResponder.keyboardDidHideNotification, object: nil)
+        }
+    }
+
+    @objc func set(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async { self.on = on; self.apply(); call.resolve() }
+    }
+
+    /// Cada lista que se desliza en la página es una vista propia de iOS.
+    private func apply() {
+        lists = []
+        func visit(_ view: UIView) {
+            if let list = view as? UIScrollView, list !== webView?.scrollView { lists.append(list) }
+            view.subviews.forEach(visit)
+        }
+        if let web = webView { visit(web) }
+        lists.forEach { $0.keyboardDismissMode = on ? .interactive : .none }
+    }
+
+    @objc private func shown() {
+        guard on else { return }
+        apply()
+        full = height()
+        last = full
+        moving = false
+        sent = -1
+        link?.invalidate()
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        if #available(iOS 15.0, *) { link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120) }
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func hidden() {
+        link?.invalidate()
+        link = nil
+        if moving { moving = false; send(0) }
+    }
+
+    private func height() -> CGFloat {
+        guard let web = webView else { return 0 }
+        return max(0, web.bounds.height - (mark.layer.presentation() ?? mark.layer).frame.minY)
+    }
+
+    @objc private func tick() {
+        let now = height()
+        let speed = now - last
+        last = now
+        if !moving {
+            guard now < full - 1, lists.contains(where: { $0.panGestureRecognizer.state == .changed }) else { return }
+            moving = true
+        }
+        // La página dibuja un poco después: se le manda hacia dónde va, no dónde estaba.
+        let ahead = min(full, max(0, now + speed * 1.5))
+        if abs(ahead - sent) >= 0.5 { send(ahead) }
+        // Lo soltaron a medias y volvió a subir.
+        if now >= full - 0.5, !lists.contains(where: { $0.panGestureRecognizer.state == .changed }) { moving = false; sent = -1; send(-1) }
+    }
+
+    private func send(_ height: CGFloat) {
+        sent = height
+        webView?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('keyboardFollow',{detail:\(Double(height))}))")
     }
 }

@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { IonActionSheet, IonIcon } from '@ionic/react';
 import { barbell, closeOutline, flame, happy, heart, thumbsUp } from 'ionicons/icons';
@@ -112,7 +113,7 @@ export function useSubmit() {
     if (busy) return;
     setBusy(true);
     setError('');
-    try { await action(); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } finally { setBusy(false); }
+    try { await action(); } catch (reason) { setError(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); } finally { setBusy(false); }
   };
   return { busy, error, setError, submit };
 }

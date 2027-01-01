@@ -7,6 +7,7 @@ import { courseLangs, LINGO_LANG_IDS, LINGO_LANGS, LINGO_LEVELS, lingoMistakes, 
 import { NavBar } from '../social/page';
 import { Pico } from './Pico';
 import { slideTo } from './slide';
+import { useVoices } from './useVoices';
 import { lingoActions, useLingo, type LingoState } from './store';
 import './vitalingo.css';
 
@@ -109,6 +110,9 @@ export function LingoHome({ userId, premium }: LingoProps) {
   // Sólo se dibuja el nivel en curso; los demás se abren al tocarlos.
   const [shown, setShown] = useState<string | null>(null);
   const level = shown ?? at;
+  // Las frases de la siguiente lección se preparan desde aquí, sin abrir el audio.
+  const coming = units.find((unit) => unit.id === next?.unit);
+  useVoices(courseLangs(profile.course).to, coming ? [...coming.words, ...coming.phrases].map((item) => item.to[0]) : [], [], false);
   const router = useIonRouter();
   // Al entrar se ve primero el inicio y el camino baja solo hasta la siguiente lección. Al volver de una, sigue desde donde estabas.
   const stop = useRef<() => void>(() => undefined);

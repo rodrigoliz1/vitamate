@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { LearnDoor } from '../vitalearn/Door';
 import { learnDays } from '../vitalearn/days';
 import { useEffect, useMemo, useState } from 'react';
@@ -160,7 +161,7 @@ function DayDetail({ day, snapshot, mark, log, locked, photos, onUnlock, onZoom,
     {error && <p className="form-error" role="alert">{error}</p>}
     {(food === 'assumed' || food === 'partial') && <Link className="pill-button is-wide" to={`/nutricion?dia=${day}`} onClick={onClose}><IonIcon icon={restaurantOutline} />{food === 'assumed' ? 'Registrar comidas' : 'Completar comidas'}</Link>}
     <div className="day-actions"><button type="button" className="pill-button is-primary" onClick={onActivity}><IonIcon icon={addOutline} />Actividad</button>{log.adult && <><button type="button" className="pill-button" onClick={onPhoto}><IonIcon icon={cameraOutline} />Foto</button><button type="button" className="pill-button" onClick={() => onIntimate()}><IonIcon icon={flame} />Íntimo</button></>}</div>
-    <IonAlert isOpen={removing !== null} onDidDismiss={() => setRemoving(null)} header={removing?.photo ? '¿Eliminar esta foto?' : '¿Eliminar este registro?'} message="No se puede recuperar." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Eliminar', role: 'destructive', handler: () => { if (removing?.entry) log.remove(removing.entry.id); else if (removing?.photo) void onDeletePhoto(removing.photo.id).catch((reason) => setError(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.')); } }]} />
+    <IonAlert isOpen={removing !== null} onDidDismiss={() => setRemoving(null)} header={removing?.photo ? '¿Eliminar esta foto?' : '¿Eliminar este registro?'} message="No se puede recuperar." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Eliminar', role: 'destructive', handler: () => { if (removing?.entry) log.remove(removing.entry.id); else if (removing?.photo) void onDeletePhoto(removing.photo.id).catch((reason) => setError(errorText(reason, 'No se pudo. Inténtalo de nuevo.'))); } }]} />
   </div></SheetFrame>;
 }
 
@@ -182,5 +183,5 @@ function AddPhoto({ open, day, taken, onClose, onSaved, onError }: { open: boole
   const [pick, setPick] = useState<{ pose: ProgressPose; day: string } | null>(null);
   const [source, setSource] = useState(false);
   return <><Sheet open={open} onClose={onClose}><SheetFrame title="Foto de progreso" onClose={onClose}><div className="day-detail"><p>{t`Para el ${longDay(day)}. ¿Desde dónde la vas a tomar?`}</p><div className="settings-group">{(Object.keys(POSES) as ProgressPose[]).map((pose) => <button type="button" className="settings-row social-row" key={pose} onClick={() => { setPick({ pose, day }); onClose(); later(() => setSource(true)); }}><span className="settings-label">{POSES[pose]}{taken.some((photo) => photo.day === day && photo.pose === pose) && <small>Reemplaza la que ya tienes de este día</small>}</span><IonIcon icon={chevronForward} /></button>)}</div><p className="social-note"><IonIcon icon={lockClosed} /> Sólo la ves tú. Puedes borrarla cuando quieras.</p></div></SheetFrame></Sheet>
-    <PhotoFlow open={source} onClose={() => setSource(false)} mode="free" action="Guardar" onError={onError} onDone={async ({ photos: [photo] }) => { if (!pick || !photo) return; try { onSaved(await progressApi.add(photo, pick.day, pick.pose)); } catch (reason) { onError(reason instanceof Error ? reason.message : 'No pudimos guardar la foto. Inténtalo de nuevo.'); throw reason; } }} /></>;
+    <PhotoFlow open={source} onClose={() => setSource(false)} mode="free" action="Guardar" onError={onError} onDone={async ({ photos: [photo] }) => { if (!pick || !photo) return; try { onSaved(await progressApi.add(photo, pick.day, pick.pose)); } catch (reason) { onError(errorText(reason, 'No pudimos guardar la foto. Inténtalo de nuevo.')); throw reason; } }} /></>;
 }

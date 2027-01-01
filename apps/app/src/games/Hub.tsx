@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { keepLocal } from '../services/keep';
 import { useEffect, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillEnter } from '@ionic/react';
@@ -59,7 +60,7 @@ function useDaily(social: SocialState, say: (text: string) => void) {
     const kept = readSolo(user, game, true);
     if (kept?.solo.daily === today) { router.push(`/juegos/${game}/jugar?reto=1`); return; }
     setBusy(true);
-    try { const save = await openSolo(user, { game, level: dailyLevel(today), seats: 1, goal: 0, daily: today, language: uiLanguage() }, 0); writeSolo(user, save); router.push(`/juegos/${game}/jugar?reto=1`); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo abrir el reto.'); } finally { setBusy(false); }
+    try { const save = await openSolo(user, { game, level: dailyLevel(today), seats: 1, goal: 0, daily: today, language: uiLanguage() }, 0); writeSolo(user, save); router.push(`/juegos/${game}/jugar?reto=1`); } catch (error) { say(errorText(error, 'No se pudo abrir el reto.')); } finally { setBusy(false); }
   } };
 }
 
@@ -109,7 +110,7 @@ function InviteSheet({ game, friends, onClose, onMade }: { game: BoardGame; frie
     {(game === 'domino' || game === 'cards') && <><h3>¿Hasta dónde?</h3><GoalPicker game={game} value={goal} onChange={setGoal} /></>}
     {chips && <><h3>Manos</h3><HandsPicker value={goal} onChange={setGoal} /></>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <button type="button" className="pill-button is-primary is-wide" disabled={!people.length || busy} onClick={() => { setBusy(true); setError(''); void gamesApi.invite({ id, game, people, bots: stake && !chips ? 0 : bots, level: 2, goal, stake }).then((match) => { if (stake) void syncCoins(true); onMade(match.id); }, (reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : stake ? t`Invitar y poner ${stake}` : 'Invitar'}</button>
+    <button type="button" className="pill-button is-primary is-wide" disabled={!people.length || busy} onClick={() => { setBusy(true); setError(''); void gamesApi.invite({ id, game, people, bots: stake && !chips ? 0 : bots, level: 2, goal, stake }).then((match) => { if (stake) void syncCoins(true); onMade(match.id); }, (reason: Error) => setError(errorText(reason))).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : stake ? t`Invitar y poner ${stake}` : 'Invitar'}</button>
   </SheetFrame>;
 }
 /** Juego simple, o con VITACOINS de entrada. `people` son quienes ponen: con ellas se arma el bote. */
@@ -162,7 +163,7 @@ export function GamePage({ social }: { social: SocialState }) {
     setBusy(true);
     try { keepLocal(`vitamate.games.level.${game}`, String(level));
       if (chips && stake) { const match = await gamesApi.invite({ id: crypto.randomUUID(), game, people: [], bots: game === 'poker' ? against : 0, level, goal, stake }); void syncCoins(true); void refresh(); router.push(`/juegos/partida/${match.id}`); return; }
-      await openSolo(user, { game, level, seats: puzzle || game === 'blackjack' ? 1 : SEATS[game as BoardGame].max > 2 ? against + 1 : 2, goal, daily: null, language: uiLanguage() }, puzzle ? 0 : SEATS[game as BoardGame].max === 2 ? Number(side) : 0, game === 'chess' && coach); router.push(`/juegos/${game}/jugar`); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo empezar.'); } finally { setBusy(false); }
+      await openSolo(user, { game, level, seats: puzzle || game === 'blackjack' ? 1 : SEATS[game as BoardGame].max > 2 ? against + 1 : 2, goal, daily: null, language: uiLanguage() }, puzzle ? 0 : SEATS[game as BoardGame].max === 2 ? Number(side) : 0, game === 'chess' && coach); router.push(`/juegos/${game}/jugar`); } catch (error) { say(errorText(error, 'No se pudo empezar.')); } finally { setBusy(false); }
   };
   const levels = <Segments<string> label="Dificultad" value={String(level)} onChange={(value) => setLevel(Number(value) as Skill)} options={([1, 2, 3] as const).map((value) => ({ value: String(value), label: SKILL_NAMES[value] }))} />;
   return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell game-page">

@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { LearnDoor } from '../vitalearn/Door';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
@@ -232,7 +233,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
       const missing = (error as { code?: string }).code === 'FOOD_NOT_FOUND';
       setScanIssue(missing
         ? { title: 'Este producto aún no está en la base', body: 'Copia una vez los datos de su etiqueta y quedará guardado para tus siguientes escaneos.', retry: false }
-        : { title: 'No pudimos consultar el producto', body: error instanceof Error ? error.message : 'Revisa tu conexión e inténtalo de nuevo.', retry: true });
+        : { title: 'No pudimos consultar el producto', body: errorText(error, 'Revisa tu conexión e inténtalo de nuevo.'), retry: true });
     } finally {
       setLoading(false);
     }
@@ -246,7 +247,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     try {
       setPhoto(await prepareFoodPhoto(file));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'No pudimos preparar la fotografía.');
+      setMessage(errorText(error, 'No pudimos preparar la fotografía.'));
     }
   };
 
@@ -255,7 +256,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
       const selected = await pickNativePhoto(source);
       if (selected) setPhoto(selected);
     } catch (error) {
-      if (!String(error).toLocaleLowerCase('es-MX').includes('cancel')) setMessage(error instanceof Error ? error.message : 'No pudimos abrir la fotografía.');
+      if (!String(error).toLocaleLowerCase('es-MX').includes('cancel')) setMessage(errorText(error, 'No pudimos abrir la fotografía.'));
     }
   };
 
@@ -272,7 +273,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
       });
       setMessage(databaseMatches.length ? t`Reconocimos tu foto y ${databaseMatches.length} alimento${databaseMatches.length === 1 ? '' : 's'} se contrastaron con bases nutricionales. Confirma las porciones antes de guardar.` : t`Estimación visual con ${Math.round(analysis.overallConfidence * 100)}% de confianza. No encontramos una coincidencia suficientemente segura en las bases; confirma antes de guardar.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'No pudimos analizar la imagen.');
+      setMessage(errorText(error, 'No pudimos analizar la imagen.'));
     } finally {
       setLoading(false);
     }

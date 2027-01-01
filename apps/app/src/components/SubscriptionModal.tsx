@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { COINS, t, uiLocale } from '@vitamate/domain';
 import { useState } from 'react';
 import { IonButton, IonIcon, IonModal, IonSpinner } from '@ionic/react';
@@ -30,23 +31,23 @@ export function SubscriptionModal({ isOpen, onDismiss, entitlement, offers, conf
   const start = async (interval: 'month' | 'year') => {
     setBusy(interval); setError('');
     try { onLeavingForCheckout?.(); const purchased = await onPurchase(interval); if (purchased) onDismiss(); else if (native) setBusy(null); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible abrir el pago.'); setBusy(null); }
+    catch (reason) { setError(errorText(reason, 'No fue posible abrir el pago.')); setBusy(null); }
   };
   const portal = async () => {
     setBusy('portal'); setError('');
     try { await onManage(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible abrir tu suscripción.'); setBusy(null); }
+    catch (reason) { setError(errorText(reason, 'No fue posible abrir tu suscripción.')); setBusy(null); }
   };
   const restore = async () => {
     setBusy('restore'); setError('');
     try { await onRestore(); onDismiss(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible restaurar tus compras.'); setBusy(null); }
+    catch (reason) { setError(errorText(reason, 'No fue posible restaurar tus compras.')); setBusy(null); }
   };
   const refresh = async () => {
     if (!onRefresh) return;
     setBusy('refresh'); setError('');
     try { await onRefresh(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible actualizar tu suscripción.'); }
+    catch (reason) { setError(errorText(reason, 'No fue posible actualizar tu suscripción.')); }
     finally { setBusy(null); }
   };
   return <IonModal isOpen={isOpen} onDidDismiss={onDismiss} className="subscription-modal"><div className="subscription-shell">

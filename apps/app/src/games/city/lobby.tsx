@@ -1,3 +1,4 @@
+import { errorText } from '../../services/errorText';
 import { keepLocal } from '../../services/keep';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { IonIcon, IonModal, IonSpinner, useIonRouter, useIonViewWillEnter } from '@ionic/react';
@@ -39,7 +40,7 @@ function CreateRoom({ friends, look, goal: first, onClose, onMade }: { friends: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [id] = useState(() => crypto.randomUUID());
-  const make = () => { setBusy(true); setError(''); void gamesApi.room({ id, goal, people, bots, look }).then((match) => onMade(match.id), (reason: Error) => setError(reason.message)).finally(() => setBusy(false)); };
+  const make = () => { setBusy(true); setError(''); void gamesApi.room({ id, goal, people, bots, look }).then((match) => onMade(match.id), (reason: Error) => setError(errorText(reason))).finally(() => setBusy(false)); };
   return <SheetFrame title="Crear sala" onClose={onClose}><ModePick value={goal} onChange={setGoal} />
     <h3>Invita a tus amistades</h3><FriendRows friends={friends} chosen={people} full={people.length + bots.length >= 3} onToggle={(person) => setPeople((now) => now.includes(person) ? now.filter((item) => item !== person) : [...now, person])} />
     <h3>Bots</h3><BotRows value={bots} room={3 - people.length} onChange={setBots} />
@@ -51,7 +52,7 @@ function JoinRoom({ onClose, onJoined }: { onClose(): void; onJoined(id: string)
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  return <SheetFrame title="Entrar con código" onClose={onClose}><form className="city-join" onSubmit={(event) => { event.preventDefault(); setBusy(true); setError(''); void gamesApi.join(code).then((match) => onJoined(match.id), (reason: Error) => setError(reason.message)).finally(() => setBusy(false)); }}>
+  return <SheetFrame title="Entrar con código" onClose={onClose}><form className="city-join" onSubmit={(event) => { event.preventDefault(); setBusy(true); setError(''); void gamesApi.join(code).then((match) => onJoined(match.id), (reason: Error) => setError(errorText(reason))).finally(() => setBusy(false)); }}>
     <label htmlFor="city-code">Código de seis letras y números</label><input id="city-code" value={code} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 6))} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="ABC234" />
     {error && <p className="form-error" role="alert">{error}</p>}<button type="submit" className="pill-button is-primary is-wide" disabled={busy || code.length !== 6}>{busy ? <IonSpinner /> : 'Entrar'}</button></form></SheetFrame>;
 }
@@ -77,7 +78,7 @@ export function CityMenu({ user, friends, matches, say }: { user: string; friend
   useEffect(() => { setOpen(readSolo(user, 'city')); }, [user]);
   const mode = (next: Mode) => { setGoal(next); keepLocal('vitamate.city.mode', String(next)); };
   const go = (id: string) => { setSheet(null); router.push(`/juegos/partida/${id}`); };
-  const start = async () => { setBusy(true); try { keepLocal('vitamate.games.level.city', String(level)); await openSolo(user, { game: 'city', level, seats: rivals + 1, goal, daily: null, language: uiLanguage() }, 0); router.push('/juegos/city/jugar'); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo empezar.'); } finally { setBusy(false); } };
+  const start = async () => { setBusy(true); try { keepLocal('vitamate.games.level.city', String(level)); await openSolo(user, { game: 'city', level, seats: rivals + 1, goal, daily: null, language: uiLanguage() }, 0); router.push('/juegos/city/jugar'); } catch (error) { say(errorText(error, 'No se pudo empezar.')); } finally { setBusy(false); } };
   return <>
     {open && <button type="button" className="resume-row" onClick={() => router.push('/juegos/city/jugar')}><IonIcon icon={playSharp} aria-hidden="true" /><span><strong>Sigue tu partida</strong><small>{CITY_MODES[open.solo.goal as Mode] ?? 'Express'} · {SKILL_NAMES[open.solo.level]}</small></span><IonIcon icon={chevronForward} aria-hidden="true" /></button>}
     {matches}

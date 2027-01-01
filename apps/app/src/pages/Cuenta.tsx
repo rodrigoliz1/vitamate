@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { t, uiLocale } from '@vitamate/domain';
 import { useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
@@ -150,7 +151,7 @@ const Cuenta = ({ snapshot, username, cloudEmail, entitlement, voiceBalance, voi
           </Link>
           <button className="account-signout-link" type="button" disabled={signOutBusy} onClick={async () => {
             setSignOutBusy(true);
-            try { await onSignOut(); } catch (reason) { setSignOutError(reason instanceof Error ? reason.message : 'No se pudo cerrar la sesión. Inténtalo de nuevo.'); } finally { setSignOutBusy(false); }
+            try { await onSignOut(); } catch (reason) { setSignOutError(errorText(reason, 'No se pudo cerrar la sesión. Inténtalo de nuevo.')); } finally { setSignOutBusy(false); }
           }}>
             <IonIcon icon={logOutOutline} />
             <span><strong>{signOutBusy ? 'Cerrando sesión…' : 'Cerrar sesión'}</strong><small>Puedes volver a entrar con tu correo cuando quieras.</small></span>
@@ -204,7 +205,7 @@ const Cuenta = ({ snapshot, username, cloudEmail, entitlement, voiceBalance, voi
                 await onDeleteAccount();
                 setDeleteOpen(false);
               } catch (error) {
-                setDeleteError(error instanceof Error ? error.message : 'No fue posible eliminar la cuenta.');
+                setDeleteError(errorText(error, 'No fue posible eliminar la cuenta.'));
               } finally {
                 setDeleteBusy(false);
               }

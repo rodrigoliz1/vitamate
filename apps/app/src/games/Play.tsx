@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonModal, IonPage, useIonRouter, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { useLocation, useParams } from 'react-router-dom';
@@ -200,7 +201,7 @@ function BotGame({ game, me, user, save, before, onAgain, onBack, onCounted }: S
     const shown: Finished = { solo: null, outcome, reason: end ? reasonFor(end, seat) : 'resigned', text: end && outcome === 'loss' && solo.seats > 2 && !isTableGame(game) ? seated(game, players, seat).find((player) => player.seat === end.winners[0])?.name ?? '' : '', points: save.local ? 0 : null };
     setFinished(shown);
     if (save.local) return;
-    try { const done = await sendResult(user, { id: solo.id, seat, moves: moves.current, resigned: !end, helped: Boolean(save.coach) }); setFinished({ ...shown, solo: done, points: done.points }); onCounted(); } catch (error) { setFinished({ ...shown, points: 0 }); say(canRetry(error) ? LATER : error instanceof Error ? error.message : 'No se pudo guardar el resultado.'); }
+    try { const done = await sendResult(user, { id: solo.id, seat, moves: moves.current, resigned: !end, helped: Boolean(save.coach) }); setFinished({ ...shown, solo: done, points: done.points }); onCounted(); } catch (error) { setFinished({ ...shown, points: 0 }); say(canRetry(error) ? LATER : errorText(error, 'No se pudo guardar el resultado.')); }
     // los jugadores no cambian durante la partida
   }, [seat, user, game, save.local, save.coach, solo.id, solo.seats, onCounted, say]);
   const play = useCallback((who: number, move: AnyMove) => {
@@ -283,7 +284,7 @@ function PuzzleGame({ user, save, before, onAgain, onBack, onCounted }: SessionP
     const local: Finished = { solo: { ...solo, seconds, hints }, outcome, reason: '', text: '', points: save.local ? 0 : null };
     setFinished(local);
     if (save.local) { dropSolo(user, solo.game); return; }
-    try { const done = await sendResult(user, { id: solo.id, answer, hints }); setFinished({ ...local, solo: done, points: done.points }); if (solo.daily) writeSolo(user, { ...save, solo: done, puzzle: puzzle.current }); else dropSolo(user, solo.game); onCounted(); } catch (error) { setFinished({ ...local, points: 0 }); if (!canRetry(error)) dropSolo(user, solo.game, Boolean(solo.daily)); say(canRetry(error) ? LATER : error instanceof Error ? error.message : 'No se pudo guardar el resultado.'); }
+    try { const done = await sendResult(user, { id: solo.id, answer, hints }); setFinished({ ...local, solo: done, points: done.points }); if (solo.daily) writeSolo(user, { ...save, solo: done, puzzle: puzzle.current }); else dropSolo(user, solo.game); onCounted(); } catch (error) { setFinished({ ...local, points: 0 }); if (!canRetry(error)) dropSolo(user, solo.game, Boolean(solo.daily)); say(canRetry(error) ? LATER : errorText(error, 'No se pudo guardar el resultado.')); }
   };
   const Board = solo.game === 'sudoku' ? SudokuBoard : CrosswordBoard;
   return <IonPage className={`app-page game-screen is-${solo.game}`}><IonContent fullscreen><main className="page-shell game-page is-playing">
@@ -328,7 +329,7 @@ export function MatchPage({ social }: { social: SocialState }) {
     setMatch(next);
     setError('');
   }, []);
-  const load = useCallback(async () => { try { accept(await gamesApi.match(id)); } catch (reason) { if (!shown.current) setError(reason instanceof Error ? reason.message : 'No pudimos cargar la partida.'); } }, [accept, id]);
+  const load = useCallback(async () => { try { accept(await gamesApi.match(id)); } catch (reason) { if (!shown.current) setError(errorText(reason, 'No pudimos cargar la partida.')); } }, [accept, id]);
   const { status, turn, mine } = match ?? {};
   const live = status === 'waiting' || status === 'playing';
   const quick = status === 'playing' && (turn !== mine || match?.game === 'cards');
@@ -358,7 +359,7 @@ export function MatchPage({ social }: { social: SocialState }) {
   const closing = useClosing(match?.game ?? 'chess', match?.state ?? null);
   const playing = status === 'playing' && Boolean(match?.state);
   const lock = useGameLock(playing, staged, Boolean(match) && FITTED.includes(match!.game));
-  const send = async (action: () => Promise<GameMatch>) => { if (sending) return; setSending(true); try { accept(await action()); } catch (reason) { holding.current = false; say(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); shown.current = null; await load(); } finally { setSending(false); } };
+  const send = async (action: () => Promise<GameMatch>) => { if (sending) return; setSending(true); try { accept(await action()); } catch (reason) { holding.current = false; say(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); shown.current = null; await load(); } finally { setSending(false); } };
   const move = (chosen: AnyMove) => {
     if (!match?.state || match.mine === null) return;
     // En los tableros abiertos la jugada se ve de inmediato y el servidor la confirma después.
@@ -402,7 +403,7 @@ export function MatchPage({ social }: { social: SocialState }) {
       router.push(`/juegos/partida/${next.id}`, 'forward', 'replace');
     }} />;
   if (status === 'playing' && me?.status === 'left') { const idle = match.state && (idleTimes(match.state, me.seat) >= IDLE_LIMIT || (game === 'city' && (match.state as CityState).out[me.seat] === 'idle')); return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell game-page"><NavBar title={GAME_NAMES[game]} back="/juegos" /><section className="empty-state"><h2>{idle ? 'Saliste por inactividad' : 'Ya no estás en esta partida'}</h2><p>{idle ? 'Tu turno se jugó en automático tres veces seguidas. La partida sigue con los demás.' : 'La partida sigue con los demás.'}</p><button type="button" className="pill-button is-primary" onClick={() => goBack(`/juegos/${game}`)}>Jugar otra</button></section></main></IonContent></IonPage>; }
-  const leave = () => { void gamesApi.leave(id).then(() => { lock.free(); void refresh(); if (match.stake) void syncCoins(true); goBack('/juegos'); }, (reason: Error) => say(reason.message)); };
+  const leave = () => { void gamesApi.leave(id).then(() => { lock.free(); void refresh(); if (match.stake) void syncCoins(true); goBack('/juegos'); }, (reason: Error) => say(errorText(reason))); };
   const exit = () => { lock.free(); goBack('/juegos'); };
   const stay = isTimed(game) ? 'La partida sigue. Si no regresas a tiempo se juega en automático por ti, y a la tercera vez sales en definitiva.' : 'La partida sigue abierta. Te avisamos cuando te toque.';
   const [ask, loses] = status === 'waiting' ? game === 'city' ? ['¿Salir de la sala?', match.hosting ? 'La sala se cierra para todas las personas.' : ''] : ['¿Cancelar la invitación?', ''] : isTableGame(game) ? ['¿Levantarte de la mesa?', 'Te llevas tus fichas. Lo que ya apostaste en esta mano se queda en la mesa.'] : ['¿Dejar la partida?', match.stake ? 'Cuenta como derrota y pierdes las VITACOINS que apostaste.' : game === 'city' ? 'Cuenta como derrota, tus ciudades quedan libres y ya no podrás regresar.' : match.seats.length > 2 ? 'Cuenta como derrota y VITAMATE toma tu lugar.' : 'Cuenta como derrota.'];
@@ -413,10 +414,10 @@ export function MatchPage({ social }: { social: SocialState }) {
     {sheet}{toast}</StageScreen></IonPage>;
   return <IonPage className={`app-page game-screen is-${game}`}><IonContent fullscreen scrollY={!match.state || !FITTED.includes(game)}><main className="page-shell game-page is-playing">
     {playing ? <GameBar onExit={lock.ask} title={title}>{tools}</GameBar> : <NavBar back="/juegos" title={title}>{tools}</NavBar>}
-    {status === 'waiting' && game === 'city' ? <CityRoom match={match} players={players} friends={(social.overview?.friends ?? []).filter((friend) => !friend.official)} busy={sending} say={say} onChange={(change) => void send(() => gamesApi.change(id, change))} onStart={() => void send(() => gamesApi.begin(id))} onAnswer={(accept) => { if (accept) void send(() => gamesApi.answer(id, true)); else void gamesApi.answer(id, false).then(() => { void refresh(); goBack('/juegos'); }, (reason: Error) => say(reason.message)); }} />
+    {status === 'waiting' && game === 'city' ? <CityRoom match={match} players={players} friends={(social.overview?.friends ?? []).filter((friend) => !friend.official)} busy={sending} say={say} onChange={(change) => void send(() => gamesApi.change(id, change))} onStart={() => void send(() => gamesApi.begin(id))} onAnswer={(accept) => { if (accept) void send(() => gamesApi.answer(id, true)); else void gamesApi.answer(id, false).then(() => { void refresh(); goBack('/juegos'); }, (reason: Error) => say(errorText(reason))); }} />
       : status === 'waiting' ? <section className="match-lobby"><GameCover game={game} />{match.stake ? <p className="result-coins"><Coin />{t`Entrada: ${match.stake} VITACOINS`}</p> : null}{betting && <p className="game-note">{t`Quien gane se lleva el bote: ${pot} VITACOINS. Si empatan, cada quien recupera lo suyo.`}</p>}{stake > 0 && !tables && me?.status === 'invited' && <p className="game-note">No tienes activadas las apuestas con VITACOINS. Puedes pedir un juego simple.</p>}<h2>{me?.status === 'invited' ? t`${host?.name ?? ''} te invitó a jugar` : 'Esperando a que entren'}</h2>
       <ul>{match.seats.map((seat) => <li key={seat.seat}><Face player={players[match.seats.indexOf(seat)]} size={44} /><span><strong translate="no">{seat.seat === match.mine ? 'Tú' : players[match.seats.indexOf(seat)].name}</strong><small>{seat.bot ? 'Juega VITAMATE' : seat.status === 'joined' ? 'En la mesa' : seat.status === 'left' ? 'No puede' : 'Invitación enviada'}</small></span><i className={`is-${seat.status}`} /></li>)}</ul>
-      {me?.status === 'invited' ? <div className="lobby-actions"><button type="button" className="pill-button" disabled={sending} onClick={() => { void gamesApi.answer(id, false).then(() => { void refresh(); goBack('/juegos'); }, (reason: Error) => say(reason.message)); }}>Ahora no</button><button type="button" className="pill-button is-primary" disabled={sending || (stake > 0 && !tables)} onClick={() => void send(() => gamesApi.answer(id, true)).then(() => { if (match.stake) void syncCoins(true); })}>{stake ? t`Poner ${stake} y jugar` : 'Jugar'}</button></div>
+      {me?.status === 'invited' ? <div className="lobby-actions"><button type="button" className="pill-button" disabled={sending} onClick={() => { void gamesApi.answer(id, false).then(() => { void refresh(); goBack('/juegos'); }, (reason: Error) => say(errorText(reason))); }}>Ahora no</button><button type="button" className="pill-button is-primary" disabled={sending || (stake > 0 && !tables)} onClick={() => void send(() => gamesApi.answer(id, true)).then(() => { if (match.stake) void syncCoins(true); })}>{stake ? t`Poner ${stake} y jugar` : 'Jugar'}</button></div>
         : match.hosting && match.seats.filter((seat) => seat.status === 'joined').length >= 2 ? <button type="button" className="pill-button is-primary" disabled={sending} onClick={() => void send(() => gamesApi.begin(id))}>Empezar sin esperar</button> : <p>Empieza sola cuando todas las personas contesten. Puedes salir: te avisamos.</p>}</section>
       : status === 'cancelled' || !match.state ? <section className="empty-state"><h2>Esta partida se canceló</h2><p>Puedes empezar otra cuando quieras.</p><button type="button" className="pill-button is-primary" onClick={() => goBack(`/juegos/${game}`)}>Jugar otra</button></section>
       : <><Table game={game} state={match.state} seat={match.mine ?? 0} active={status === 'playing' && match.turn === match.mine && !sending && !closing} players={players} clock={limit} onMove={move} />

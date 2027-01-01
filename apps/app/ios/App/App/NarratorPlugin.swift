@@ -1,6 +1,7 @@
 import AVFoundation
 import Capacitor
 import MediaPlayer
+import UIKit
 
 /// Lee una lección con la voz del iPhone. Sigue con la pantalla bloqueada y se controla desde ahí.
 @objc(NarratorPlugin)
@@ -16,7 +17,8 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "warm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "say", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "hush", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "hush", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "release", returnType: CAPPluginReturnPromise)
     ]
 
     /// Hay una lectura en curso o en pausa; los ambientes no le quitan el audio.
@@ -33,94 +35,26 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
     private var targets: [(MPRemoteCommand, Any)] = []
     private var interruption: NSObjectProtocol?
 
-    /// Las palabras sueltas de VitaLingo van por su propio carril: sin pantalla bloqueada y con la voz ya elegida.
-    private let quick = AVSpeechSynthesizer()
-    private let lane = DispatchQueue(label: "mx.vitamate.voice", qos: .userInteractive)
-    private var known: [String: AVSpeechSynthesisVoice] = [:]
-    private var idle: DispatchWorkItem?
-    private var watchers: [NSObjectProtocol] = []
-    /// El audio ya está abierto para la voz rápida. Lo cierra quien lo use para otra cosa.
-    static var open = false
+    /// Las frases de VitaLingo: se preparan antes de que las toquen y suenan desde la memoria.
+    private let phrases = PhraseVoice()
 
-    override public func load() {
-        synthesizer.delegate = self
-        let center = NotificationCenter.default
-        watchers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { _ in Self.open = false })
-        watchers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { _ in Self.open = false })
-        if #available(iOS 17.0, *) {
-            watchers.append(center.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
-                guard let self else { return }
-                self.lane.async { self.known = [:] }
-            })
-        }
-    }
+    override public func load() { synthesizer.delegate = self }
 
-    /// Carga la voz antes de la primera palabra, sin que se oiga nada.
+    /// Prepara frases sin que se oiga nada. Con `hold`, el audio queda abierto hasta `release`.
     @objc func warm(_ call: CAPPluginCall) {
-        let language = call.getString("language") ?? "es-MX"
-        lane.async {
-            let silent = AVSpeechUtterance(string: "a")
-            silent.voice = self.cached(language)
-            silent.volume = 0
-            silent.rate = AVSpeechUtteranceMaximumSpeechRate
-            if !self.quick.isSpeaking { self.prepare(); self.quick.speak(silent); self.rest() }
-            call.resolve()
-        }
+        phrases.prepare((call.getArray("texts") ?? []).compactMap { $0 as? String }, slow: (call.getArray("slow") ?? []).compactMap { $0 as? String }, language: call.getString("language") ?? "es-MX", hold: call.getBool("hold") ?? false)
+        call.resolve()
     }
 
     @objc func say(_ call: CAPPluginCall) {
         guard let text = call.getString("text"), !text.isEmpty else { return call.resolve() }
-        let language = call.getString("language") ?? "es-MX"
-        let slow = call.getBool("slow") ?? false
         if Self.speaking { DispatchQueue.main.sync { self.finish() } }
-        lane.async {
-            self.prepare()
-            if self.quick.isSpeaking { self.quick.stopSpeaking(at: .immediate) }
-            let utterance = AVSpeechUtterance(string: text)
-            utterance.voice = self.cached(language)
-            utterance.rate = slow ? 0.08 : AVSpeechUtteranceDefaultSpeechRate
-            self.quick.speak(utterance)
-            self.rest()
-            call.resolve()
-        }
+        phrases.say(text, language: call.getString("language") ?? "es-MX", slow: call.getBool("slow") ?? false)
+        call.resolve()
     }
 
-    @objc func hush(_ call: CAPPluginCall) {
-        lane.async {
-            if self.quick.isSpeaking { self.quick.stopSpeaking(at: .immediate) }
-            call.resolve()
-        }
-    }
-
-    private func prepare() {
-        idle?.cancel()
-        // Con un ambiente de VITASOUL encendido, el audio ya está abierto.
-        if Self.open || SoulSoundPlugin.current != nil { return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default)
-        if (try? session.setActive(true)) != nil { Self.open = true }
-    }
-
-    /// Tras un rato callada suelta el audio, para que siga la música de la persona.
-    private func rest() {
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, Self.open else { return }
-            if self.quick.isSpeaking { self.rest(); return }
-            Self.open = false
-            if Self.speaking || SoulSoundPlugin.current != nil || AVAudioSession.sharedInstance().category != .playback { return }
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }
-        idle = work
-        lane.asyncAfter(deadline: .now() + 12, execute: work)
-    }
-
-    /// Recorrer todas las voces instaladas tarda; se hace una vez por idioma.
-    private func cached(_ language: String) -> AVSpeechSynthesisVoice? {
-        if let voice = known[language] { return voice }
-        let voice = voice(for: language)
-        known[language] = voice
-        return voice
-    }
+    @objc func hush(_ call: CAPPluginCall) { phrases.hush(); call.resolve() }
+    @objc func release(_ call: CAPPluginCall) { phrases.release(now: call.getBool("now") ?? false); call.resolve() }
 
     @objc func play(_ call: CAPPluginCall) {
         let parts = (call.getArray("parts") ?? []).compactMap { $0 as? String }
@@ -135,7 +69,7 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
                 try session.setCategory(.playback, mode: .spokenAudio)
                 try session.setActive(true)
             } catch { call.reject("No pudimos reproducir el audio."); return }
-            Self.open = false
+            PhraseVoice.open = false
             self.parts = parts
             self.rate = speed
             self.language = language
@@ -162,7 +96,7 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
     }
     @objc func stop(_ call: CAPPluginCall) { DispatchQueue.main.async { self.finish(); call.resolve() } }
 
-    private func voice(for language: String) -> AVSpeechSynthesisVoice? {
+    static func voice(for language: String) -> AVSpeechSynthesisVoice? {
         let base = String(language.prefix(2))
         let options = AVSpeechSynthesisVoice.speechVoices().filter { option in
             // «zh» también trae cantonés, que no es lo que se está estudiando.
@@ -183,7 +117,7 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         guard next < parts.count else { finish(ended: true); return }
         index = max(0, next)
         let utterance = AVSpeechUtterance(string: parts[index])
-        utterance.voice = voice(for: language)
+        utterance.voice = Self.voice(for: language)
         // La escala de iOS no es proporcional: a 0.35 apenas se nota más lento. 0.08 alarga la frase unas 1.8 veces.
         utterance.rate = rate <= 0.5 ? 0.08 : min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * (0.55 + rate * 0.45))
         utterance.postUtteranceDelay = 0.28
@@ -264,5 +198,310 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         DispatchQueue.main.async { if utterance === self.current { self.speak(self.index + 1) } }
+    }
+}
+
+/// Dice palabras y frases sueltas al instante. La voz del iPhone se convierte en sonido antes de que haga falta,
+/// se guarda en la memoria y sale por un motor que ya está encendido: tocar sólo es reproducir.
+final class PhraseVoice {
+    private final class Clip {
+        var parts: [AVAudioPCMBuffer] = []
+        var done = false
+        /// Ya empezó a oírse algo: el silencio del principio no se guarda.
+        var started = false
+        var bytes = 0
+    }
+    private struct Job: Equatable { let text: String; let language: String; let slow: Bool; var key: String { "\(language)|\(slow)|\(text)" } }
+
+    /// El audio ya está abierto para las frases. Lo cierra quien lo use para otra cosa.
+    static var open = false
+    private(set) static weak var shared: PhraseVoice?
+    private static let limit = 48_000_000
+
+    private let lane = DispatchQueue(label: "mx.vitamate.voice", qos: .userInteractive)
+    private let engine = AVAudioEngine()
+    private let node = AVAudioPlayerNode()
+    private var format: AVAudioFormat?
+    private var clips: [String: Clip] = [:]
+    private var order: [String] = []
+    private var voices: [String: AVSpeechSynthesisVoice] = [:]
+    private var queue: [Job] = []
+    private var current: String?
+    private var held = false
+    private var away = false
+    /// El micrófono está usando el audio.
+    private var lent = false
+    private var blocked: Bool { away || lent }
+    private var idle: DispatchWorkItem?
+    private var watchers: [NSObjectProtocol] = []
+    /// Una voz prepara lo que viene y otra atiende lo que se acaba de tocar.
+    private let ahead = PhraseRenderer()
+    private let urgent = PhraseRenderer()
+    /// Respaldo, por si la voz no se deja convertir en sonido.
+    private let plain = AVSpeechSynthesizer()
+
+    init() {
+        Self.shared = self
+        engine.attach(node)
+        watch(AVAudioSession.interruptionNotification) { me, note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? 0
+            Self.open = false
+            if AVAudioSession.InterruptionType(rawValue: raw) == .ended, me.held { me.wake() }
+        }
+        watch(AVAudioSession.mediaServicesWereResetNotification) { me, _ in Self.open = false; me.format = nil; if me.held { me.wake() } }
+        // Conectar audífonos apaga el motor: se enciende de nuevo sin esperar al siguiente toque.
+        watch(.AVAudioEngineConfigurationChange, from: engine) { me, _ in me.format = nil; if me.held { me.wake() } }
+        watch(UIApplication.didEnterBackgroundNotification) { me, _ in me.away = true; me.current = nil; me.sleep() }
+        watch(UIApplication.willEnterForegroundNotification) { me, _ in me.away = false; if me.held { me.wake() } }
+        watch(UIApplication.didReceiveMemoryWarningNotification) { me, _ in me.forget() }
+        if #available(iOS 17.0, *) { watch(AVSpeechSynthesizer.availableVoicesDidChangeNotification) { me, _ in me.voices = [:]; me.forget() } }
+    }
+    deinit { watchers.forEach(NotificationCenter.default.removeObserver) }
+
+    private func watch(_ name: Notification.Name, from object: Any? = nil, _ action: @escaping (PhraseVoice, Notification) -> Void) {
+        watchers.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { [weak self] note in
+            guard let self else { return }
+            self.lane.async { action(self, note) }
+        })
+    }
+
+    // MARK: Lo que se pide
+
+    func prepare(_ texts: [String], slow: [String], language: String, hold: Bool) {
+        lane.async {
+            if hold { self.held = true; self.wake() }
+            var jobs = texts.map { Job(text: $0, language: language, slow: false) } + slow.map { Job(text: $0, language: language, slow: true) }
+            // Sin frases sólo se despierta la voz, que la primera vez tarda en cargar.
+            if jobs.isEmpty && self.voices[language] == nil { jobs = [Job(text: "a", language: language, slow: false)] }
+            guard !jobs.isEmpty else { return }
+            self.queue = jobs.filter { self.clips[$0.key] == nil }
+            self.next()
+        }
+    }
+
+    func say(_ text: String, language: String, slow: Bool) {
+        let job = Job(text: text, language: language, slow: slow)
+        lane.async {
+            guard !self.blocked else { return }
+            self.wake()
+            self.node.stop()
+            if self.plain.isSpeaking { self.plain.stopSpeaking(at: .immediate) }
+            self.current = job.key
+            self.rest()
+            if let clip = self.clips[job.key] {
+                if clip.done { self.order.removeAll { $0 == job.key }; self.order.append(job.key) }
+                clip.parts.forEach(self.play)
+                return
+            }
+            self.queue.removeAll { $0 == job }
+            self.render(job, with: self.urgent)
+        }
+    }
+
+    func hush() { lane.async { self.current = nil; self.node.stop(); if self.plain.isSpeaking { self.plain.stopSpeaking(at: .immediate) } } }
+
+    /// Se salió de la lección: la música de la persona vuelve a su volumen.
+    /// Con `now`, el audio se suelta en el momento: alguien va a hablar.
+    func release(now: Bool) { lane.async { self.held = false; self.queue = []; if now { self.idle?.cancel(); self.current = nil; self.sleep() } else { self.rest(after: 2) } } }
+
+    /// Alguien va a abrir el micrófono: el motor no puede seguir usando la salida.
+    func yield() { lane.sync { lent = true; current = nil; node.stop(); engine.stop(); Self.open = false } }
+    /// El micrófono ya se cerró. Devuelve si la voz se queda con el audio.
+    func takeBack() -> Bool { lane.sync { lent = false; if held && !blocked { wake(); return true }; return false } }
+
+    // MARK: Motor
+
+    private func wake() {
+        idle?.cancel()
+        guard !blocked else { return }
+        // Con un ambiente de VITASOUL encendido, el audio ya está abierto.
+        if !Self.open && SoulSoundPlugin.current == nil {
+            let session = AVAudioSession.sharedInstance()
+            // La música de otra app baja de volumen; no se corta.
+            try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+            if (try? session.setActive(true)) != nil { Self.open = true }
+        }
+        connect(format ?? AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1)!)
+    }
+
+    private func connect(_ wanted: AVAudioFormat) {
+        if format != wanted {
+            node.stop()
+            engine.connect(node, to: engine.mainMixerNode, format: wanted)
+            format = wanted
+        }
+        if !engine.isRunning { engine.prepare(); try? engine.start() }
+    }
+
+    private func sleep() {
+        node.stop()
+        engine.stop()
+        guard Self.open else { return }
+        Self.open = false
+        if NarratorPlugin.speaking || SoulSoundPlugin.current != nil || AVAudioSession.sharedInstance().category != .playback { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func rest(after seconds: Double = 12) {
+        idle?.cancel()
+        guard !held else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.held else { return }
+            self.current = nil
+            self.sleep()
+        }
+        idle = work
+        lane.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func play(_ part: AVAudioPCMBuffer) {
+        connect(part.format)
+        guard engine.isRunning else { return }
+        node.scheduleBuffer(part, completionHandler: nil)
+        if !node.isPlaying { node.play() }
+    }
+
+    // MARK: Preparación
+
+    /// Recorrer todas las voces instaladas tarda; se hace una vez por idioma.
+    private func voice(_ language: String) -> AVSpeechSynthesisVoice? {
+        if let known = voices[language] { return known }
+        let found = NarratorPlugin.voice(for: language)
+        voices[language] = found
+        return found
+    }
+
+    private func next() {
+        guard !ahead.busy, !away else { return }
+        while let job = queue.first {
+            queue.removeFirst()
+            if clips[job.key] == nil { render(job, with: ahead); return }
+        }
+    }
+
+    private func speech(_ job: Job) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: job.text)
+        utterance.voice = voice(job.language)
+        utterance.rate = job.slow ? 0.08 : AVSpeechUtteranceDefaultSpeechRate
+        return utterance
+    }
+
+    private func render(_ job: Job, with renderer: PhraseRenderer) {
+        let key = job.key
+        let clip = Clip()
+        clips[key] = clip
+        renderer.render(speech(job), patience: renderer === urgent ? 1.5 : 8, on: lane, part: { [weak self] buffer in
+            guard let self, self.clips[key] === clip, let sound = Self.clean(buffer, skip: !clip.started) else { return }
+            clip.started = true
+            clip.parts.append(sound)
+            clip.bytes += Int(sound.frameLength) * 4
+            if self.current == key { self.play(sound) }
+        }, end: { [weak self] whole in
+            guard let self else { return }
+            clip.done = true
+            if self.clips[key] === clip {
+                // Una frase a medias no se guarda.
+                if clip.parts.isEmpty || !whole {
+                    self.clips[key] = nil
+                    if clip.parts.isEmpty && self.current == key { self.plain.speak(self.speech(job)) }
+                } else { self.order.append(key); self.trim() }
+            }
+            if renderer === self.ahead { self.next() }
+        })
+    }
+
+    private func trim() {
+        var total = order.reduce(0) { $0 + (clips[$1]?.bytes ?? 0) }
+        while total > Self.limit, order.count > 1 {
+            let key = order.removeFirst()
+            total -= clips[key]?.bytes ?? 0
+            clips[key] = nil
+        }
+    }
+
+    private func forget() { for key in order where key != current { clips[key] = nil }; order.removeAll { clips[$0] == nil } }
+
+    /// Copia el sonido en un solo formato y, al principio, quita el silencio que la voz pone antes de hablar.
+    private static func clean(_ buffer: AVAudioPCMBuffer, skip: Bool) -> AVAudioPCMBuffer? {
+        let count = Int(buffer.frameLength)
+        guard count > 0, let format = AVAudioFormat(standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1) else { return nil }
+        let step = buffer.stride
+        let read: (Int) -> Float
+        if let data = buffer.floatChannelData?[0] { read = { data[$0 * step] } }
+        else if let data = buffer.int16ChannelData?[0] { read = { Float(data[$0 * step]) / 32_768 } }
+        else if let data = buffer.int32ChannelData?[0] { read = { Float(data[$0 * step]) / 2_147_483_648 } }
+        else { return nil }
+        var from = 0
+        if skip {
+            while from < count, abs(read(from)) < 0.003 { from += 1 }
+            if from == count { return nil }
+            from = max(0, from - Int(format.sampleRate * 0.006))
+        }
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count - from)), let to = out.floatChannelData?[0] else { return nil }
+        for index in from..<count { to[index - from] = read(index) }
+        out.frameLength = AVAudioFrameCount(count - from)
+        return out
+    }
+}
+
+/// Convierte una frase en sonido, de una en una.
+private final class PhraseRenderer: NSObject, AVSpeechSynthesizerDelegate {
+    private var synthesizer = AVSpeechSynthesizer()
+    private var lane: DispatchQueue?
+    private var turn = 0
+    private var parts = 0
+    private var utterance: AVSpeechUtterance?
+    private(set) var busy = false
+    private var finish: ((Bool) -> Void)?
+
+    /// Si llega otra frase, la anterior se deja a medias y cuenta como terminada.
+    func render(_ utterance: AVSpeechUtterance, patience: Double, on lane: DispatchQueue, part: @escaping (AVAudioPCMBuffer) -> Void, end: @escaping (Bool) -> Void) {
+        if busy { synthesizer.stopSpeaking(at: .immediate); renew(); close(false) }
+        turn += 1
+        parts = 0
+        busy = true
+        finish = end
+        self.lane = lane
+        self.utterance = utterance
+        let mine = turn
+        synthesizer.delegate = self
+        synthesizer.write(utterance) { [weak self] buffer in
+            guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+            lane.async {
+                guard let self, mine == self.turn, self.busy else { return }
+                // Según la voz, el final llega como un pedazo vacío o como un aviso aparte.
+                guard pcm.frameLength > 1 else { if self.parts > 0 { self.close(true) }; return }
+                self.parts += 1
+                part(pcm)
+            }
+        }
+        // Una voz que no contesta no puede dejar la lección muda.
+        watch(mine, seen: 0, after: patience)
+    }
+
+    /// Las voces entregan más rápido de lo que se oyen: si dejan de llegar pedazos, la frase ya está completa.
+    private func watch(_ mine: Int, seen: Int, after wait: Double) {
+        lane?.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, mine == self.turn, self.busy else { return }
+            if self.parts == 0 { self.renew(); self.close(false); return }
+            if self.parts == seen { self.renew(); self.close(true); return }
+            self.watch(mine, seen: self.parts, after: 1)
+        }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        // Detrás de los pedazos que ya están formados.
+        lane?.async { [weak self] in guard let self, self.utterance === utterance else { return }; self.close(self.parts > 0) }
+    }
+
+    private func renew() { synthesizer.delegate = nil; synthesizer = AVSpeechSynthesizer() }
+
+    private func close(_ whole: Bool) {
+        guard busy else { return }
+        busy = false
+        utterance = nil
+        let end = finish
+        finish = nil
+        end?(whole)
     }
 }

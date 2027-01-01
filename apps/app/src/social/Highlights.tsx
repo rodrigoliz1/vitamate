@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useState } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { addOutline, checkmarkCircle, ellipseOutline, imageOutline } from 'ionicons/icons';
@@ -28,7 +29,7 @@ export function HighlightRow({ person, mine, onMessage }: { person: SocialPerson
     <IonModal className="full-modal" isOpen={Boolean(open)} onDidDismiss={() => setOpen(null)}>{open && <StoryViewer kept highlight={{ title: open.title, onEdit: () => { const shown = open; setOpen(null); window.setTimeout(() => setEditing(shown), 320); } }} groups={[{ person: open.person, seen: true, stories: open.stories }]} start={0} storyId={open.stories[0]?.id} myId={mine ? person.id : ''} onClose={() => setOpen(null)} onChanged={() => void refresh()} />}</IonModal>
     <IonModal isOpen={Boolean(editing)} onDidDismiss={() => setEditing(null)}>{editing && <HighlightEditor me={person} current={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(text) => { setEditing(null); onMessage(text); void refresh(); }} />}</IonModal>
     <IonActionSheet isOpen={Boolean(menu)} header={menu?.title} onDidDismiss={() => setMenu(null)} buttons={[{ text: 'Editar destacada', handler: () => { if (menu) void edit(menu.id); } }, { text: 'Quitar del perfil', role: 'destructive', handler: () => { const item = menu; window.setTimeout(() => setAsking(item), 250); } }, { text: 'Cancelar', role: 'cancel' }]} />
-    <IonActionSheet isOpen={Boolean(asking)} header="¿Quitar esta destacada de tu perfil?" subHeader="Sus historias siguen en tu archivo." onDidDismiss={() => setAsking(null)} buttons={[{ text: 'Quitar', role: 'destructive', handler: () => { if (asking) void networkApi.deleteHighlight(asking.id).then(() => refresh(), (reason: Error) => onMessage(reason.message)); } }, { text: 'Cancelar', role: 'cancel' }]} />
+    <IonActionSheet isOpen={Boolean(asking)} header="¿Quitar esta destacada de tu perfil?" subHeader="Sus historias siguen en tu archivo." onDidDismiss={() => setAsking(null)} buttons={[{ text: 'Quitar', role: 'destructive', handler: () => { if (asking) void networkApi.deleteHighlight(asking.id).then(() => refresh(), (reason: Error) => onMessage(errorText(reason))); } }, { text: 'Cancelar', role: 'cancel' }]} />
   </section>;
 }
 
@@ -50,7 +51,7 @@ function HighlightEditor({ me, current, onClose, onSaved }: { me: SocialPerson; 
       const all = [...[...live].reverse(), ...kept, ...(current?.stories ?? [])];
       setStories(all.filter((story, index) => all.findIndex(({ id }) => id === story.id) === index).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
       setLast(kept.length === 60 ? kept[59].createdAt : null);
-    }, (reason: Error) => { if (active) setFailed(reason.message); });
+    }, (reason: Error) => { if (active) setFailed(errorText(reason)); });
     return () => { active = false; };
   }, [me.id, current]);
   const more = () => void submit(async () => { if (!last) return; const next = await networkApi.archive<KeptStory>('stories', last); setStories((all) => [...(all ?? []), ...next.filter(({ id }) => !all?.some((story) => story.id === id))]); setLast(next.length === 60 ? next[59].createdAt : null); });

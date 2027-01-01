@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useMemo, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { analyticsOutline, documentTextOutline } from 'ionicons/icons';
@@ -23,7 +24,7 @@ export function Analysis({ cycle, snapshot, onPeriod, onError }: { cycle: CycleA
   const moods = useMemo(() => topMarks(records, from, today, (mark) => categoryOf(mark) === 'mood').slice(0, 6), [records, from, today]);
   const repeats = useMemo(() => beforePeriod(records, view), [records, view]);
   const { stats } = view;
-  const share = () => void shareFile('vitacycle-resumen.txt', visitSummary(records, today, Number(span))).catch((reason: unknown) => onError(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'));
+  const share = () => void shareFile('vitacycle-resumen.txt', visitSummary(records, today, Number(span))).catch((reason: unknown) => onError(errorText(reason, 'No se pudo. Inténtalo de nuevo.')));
   if (!records.days.size) return <section className="empty-state"><IonIcon icon={analyticsOutline} /><h2>Aquí verás tus patrones</h2><p>Con unos días de registro aparecen tus síntomas y tu ánimo. Con dos periodos, la duración de tus ciclos.</p><button type="button" className="pill-button is-primary" onClick={() => onPeriod()}>Agregar un periodo</button></section>;
   return <>
     <Segments value={span} label="Periodo a revisar" options={[{ value: '3', label: '3 meses' }, { value: '6', label: '6 meses' }, { value: '12', label: '1 año' }]} onChange={(next) => { workoutHaptics.tap(); setSpan(next); }} />

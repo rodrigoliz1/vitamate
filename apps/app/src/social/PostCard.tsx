@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { IonActionSheet, IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
 import { addCircleOutline, addOutline, albumsOutline, bagHandleOutline, bookmark, bookmarkOutline, chatbubbleOutline, chevronBack, chevronForward, closeOutline, ellipsisHorizontal, filmOutline, heart, heartOutline, imagesOutline, linkOutline, lockClosed, musicalNotesOutline, optionsOutline, paperPlaneOutline, ribbonOutline, shareOutline, star, videocam, videocamOutline } from 'ionicons/icons';
@@ -94,15 +95,15 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
     saving.current = true;
     onChange({ ...post, liked: on, likes: Math.max(0, post.likes + (on ? 1 : -1)) });
     if (on) workoutHaptics.tap();
-    try { await networkApi.like(post, on); } catch (reason) { onChange(post); onMessage(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); } finally { saving.current = false; }
+    try { await networkApi.like(post, on); } catch (reason) { onChange(post); onMessage(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); } finally { saving.current = false; }
   };
   const keep = async () => {
     const on = !post.saved;
     onChange({ ...post, saved: on });
     workoutHaptics.tap();
-    try { await networkApi.savePost(post.id, on); if (on) onMessage('Guardada. Está en tu perfil.'); } catch (reason) { onChange(post); onMessage(reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.'); }
+    try { await networkApi.savePost(post.id, on); if (on) onMessage('Guardada. Está en tu perfil.'); } catch (reason) { onChange(post); onMessage(errorText(reason, 'No se pudo. Inténtalo de nuevo.')); }
   };
-  const archive = (on: boolean) => { void networkApi.archivePost(post.id, on).then(() => { onRemoved(post.id); onMessage(on ? 'Archivada. Sólo tú la ves, en tu archivo.' : 'Ya se ve otra vez en tu perfil.'); }, (reason: Error) => onMessage(reason.message)); };
+  const archive = (on: boolean) => { void networkApi.archivePost(post.id, on).then(() => { onRemoved(post.id); onMessage(on ? 'Archivada. Sólo tú la ves, en tu archivo.' : 'Ya se ve otra vez en tu perfil.'); }, (reason: Error) => onMessage(errorText(reason))); };
   const go = () => { if (!open) router.push(`/social/publicacion/${post.id}`); };
   return <article className="post">
     <header><button type="button" className="social-open" onClick={() => router.push(`/social/persona/${post.author.id}`)}><Avatar person={post.author} /><Name person={post.author}>{ago(post.createdAt)}{post.edited && <> · Editada</>}{post.audience !== 'followers' && post.audience !== 'everyone' && <> · <AudienceMark audience={post.audience} /></>}{promoText(post) && <> · <span>{promoText(post)}</span></>}</Name></button>
@@ -125,7 +126,7 @@ export function PostCard({ post, myId, open, onChange, onRemoved, onShare, onMes
         : [{ text: 'Reportar publicación', role: 'destructive', handler: () => { window.setTimeout(() => setReporting(true), 250); } }]),
       { text: 'Cancelar', role: 'cancel' },
     ]} />
-    <IonActionSheet isOpen={deleting} header="¿Eliminar para siempre?" subHeader="Se borran la foto, los comentarios y los me gusta. No se puede deshacer." onDidDismiss={() => setDeleting(false)} buttons={[{ text: 'Eliminar para siempre', role: 'destructive', handler: () => { void networkApi.deletePost(post.id).then(() => { onRemoved(post.id); onMessage('Publicación eliminada.'); }, (reason: Error) => onMessage(reason.message)); } }, ...(post.archived ? [] : [{ text: 'Mejor archivar', handler: () => archive(true) }]), { text: 'Cancelar', role: 'cancel' }]} />
+    <IonActionSheet isOpen={deleting} header="¿Eliminar para siempre?" subHeader="Se borran la foto, los comentarios y los me gusta. No se puede deshacer." onDidDismiss={() => setDeleting(false)} buttons={[{ text: 'Eliminar para siempre', role: 'destructive', handler: () => { void networkApi.deletePost(post.id).then(() => { onRemoved(post.id); onMessage('Publicación eliminada.'); }, (reason: Error) => onMessage(errorText(reason))); } }, ...(post.archived ? [] : [{ text: 'Mejor archivar', handler: () => archive(true) }]), { text: 'Cancelar', role: 'cancel' }]} />
     <EditPost post={post} open={editing} onClose={() => setEditing(false)} onSaved={(next) => { setEditing(false); onChange(next); onMessage('Cambios guardados.'); }} />
     <ReportSheet open={reporting} type="post" id={post.id} onClose={() => setReporting(false)} onDone={() => { setReporting(false); onRemoved(post.id); onMessage('Gracias por avisarnos. Ya no verás esto.'); }} />
   </article>;
@@ -182,7 +183,7 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
     try {
       const [item] = await pickMedia({ source: from, videos: 'only' });
       if (item) setClip(await readClip(item));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir ese video. Prueba con otro.'); } finally { setOpening(false); }
+    } catch (reason) { setError(errorText(reason, 'No pudimos abrir ese video. Prueba con otro.')); } finally { setOpening(false); }
   };
   const addLink = () => {
     const url = linking ? safeLink(linking.trim()) : null;
@@ -200,7 +201,7 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
     setPhotos(edited.photos.map((preview, index) => ({ id: mine * 10 + index, preview, shot: edited.shots[index] })));
     edited.photos.forEach((preview, index) => void uploadPhoto(preview).then(
       (path) => setPhotos((current) => current.map((photo) => photo.id === mine * 10 + index ? { ...photo, path } : photo)),
-      (reason: Error) => { if (turn.current !== mine) return; setPhotos((current) => current.filter((photo) => photo.id !== mine * 10 + index)); setError(reason.message); }));
+      (reason: Error) => { if (turn.current !== mine) return; setPhotos((current) => current.filter((photo) => photo.id !== mine * 10 + index)); setError(errorText(reason)); }));
   };
   // ---------- Borradores ----------
   const { drafts, refresh: reloadDrafts } = useDrafts(me.id, DRAFT_KINDS[reel ? 'reel' : 'post']);
@@ -220,7 +221,7 @@ export function PostComposer({ me, friends, isOpen: profileOpen, choices, initia
       setVideo({ ...data.video, video: '', poster: '' });
       const [path, poster] = await Promise.all([sendVideo(data.video.file), uploadPhoto(data.video.preview)]);
       setVideo((current) => current?.file === data.video?.file && current ? { ...current, video: path, poster } : current);
-    } catch (reason) { setVideo(null); setError(reason instanceof Error ? reason.message : 'No pudimos abrir este borrador.'); } finally { setOpening(false); }
+    } catch (reason) { setVideo(null); setError(errorText(reason, 'No pudimos abrir este borrador.')); } finally { setOpening(false); }
   };
   const filled = Boolean(body.trim() !== initialBody.trim() || photos.length || video || (card && card !== initialCard));
   const keep = () => void submit(async () => {

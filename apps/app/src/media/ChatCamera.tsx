@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
 import { addOutline, cameraReverseOutline, closeOutline, createOutline, cropOutline, cutOutline, downloadOutline, flash, flashOff, imagesOutline, playSharp, send, timeOutline, trashOutline, videocamOutline, volumeHighOutline, volumeMuteOutline } from 'ionicons/icons';
@@ -27,7 +28,7 @@ interface Shot { key: number; source: HTMLCanvasElement; small: HTMLCanvasElemen
 interface Target { name: string; canOnce: boolean; caption: string; stills?: number; items?: Picked[] }
 export const CHAT_PHOTOS = 10;
 const HOME: Placement = { x: .5, y: .5, scale: 1, rotation: 0 };
-const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
+const errorOf = (reason: unknown) => errorText(reason, 'No se pudo. Inténtalo de nuevo.');
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 let nextKey = 0;
 const shotOf = (source: HTMLCanvasElement): Shot => ({ key: nextKey += 1, source, small: shrink(source, source.width, source.height, 1_400), strokes: [], layers: [] });

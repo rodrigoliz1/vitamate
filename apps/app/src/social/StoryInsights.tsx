@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { IonIcon, IonSpinner, useIonRouter } from '@ionic/react';
 import { chatbubbleOutline, closeOutline, downloadOutline, eyeOutline, heart, heartOutline, trashOutline } from 'ionicons/icons';
@@ -24,7 +25,7 @@ export function StoryInsights({ stories, index, open, active, panel, saving, onI
     if (!active || !story) return undefined;
     let live = true;
     setFailed('');
-    void networkApi.storyViewers(story.id).then((next) => { if (live) setPeople((known) => ({ ...known, [story.id]: next })); }, (reason: Error) => { if (live) setFailed(reason.message); });
+    void networkApi.storyViewers(story.id).then((next) => { if (live) setPeople((known) => ({ ...known, [story.id]: next })); }, (reason: Error) => { if (live) setFailed(errorText(reason)); });
     return () => { live = false; };
   }, [active, story, turn]);
   useEffect(() => { if (!open) setTab('seen'); }, [open]);

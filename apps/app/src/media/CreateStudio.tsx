@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { IonIcon, IonSpinner } from '@ionic/react';
@@ -30,7 +31,7 @@ const INTRO: Record<CreateMode, { title: string; text: string }> = {
   reel: { title: 'Nuevo reel', text: 'Un video de hasta 3 minutos. Se ve mejor en vertical.' }, live: { title: 'En vivo', text: 'Transmite ahora a quienes te siguen.' }, moment: { title: 'Tu momento de hoy', text: 'Una foto con las dos cámaras, una vez al día.' },
 };
 const POST_RATIO = .8;
-const errorOf = (reason: unknown) => reason instanceof Error ? reason.message : 'No se pudo. Inténtalo de nuevo.';
+const errorOf = (reason: unknown) => errorText(reason, 'No se pudo. Inténtalo de nuevo.');
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const full = (size: Size): Box => ({ left: 0, top: 0, ...size });
 const centered = (ratio: number, size: Size): Box => { const box = fitFrame(ratio, size); return { left: (size.width - box.width) / 2, top: (size.height - box.height) / 2, ...box }; };

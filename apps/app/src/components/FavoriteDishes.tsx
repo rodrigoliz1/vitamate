@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { IonAlert, IonIcon, IonSpinner } from '@ionic/react';
 import { addOutline, arrowForward, cameraOutline, checkmarkCircle, chevronForward, closeCircle, heart, homeOutline, refreshOutline, storefrontOutline, warningOutline } from 'ionicons/icons';
@@ -58,7 +59,7 @@ function DishSheet({ dish, snapshot, plan, onSave, onClose, onDone }: { dish: Fa
     setProposal(again && proposal ? { ...next, original: proposal.original, conflicts: proposal.conflicts } : next);
     workoutHaptics.done();
   });
-  const attach = async () => { try { const [item] = await pickMedia({ source: 'photos' }); if (item) setPhoto((await fitPhotos([item.url]))[0]); } catch (reason) { setError(reason instanceof Error ? reason.message : 'No pudimos abrir esa foto. Prueba con otra.'); } };
+  const attach = async () => { try { const [item] = await pickMedia({ source: 'photos' }); if (item) setPhoto((await fitPhotos([item.url]))[0]); } catch (reason) { setError(errorText(reason, 'No pudimos abrir esa foto. Prueba con otra.')); } };
   const build = (weekday: number, kind: FavoriteDish['choice'], moment = mealType): FavoriteDish => ({ id: id.current, createdAt: dish?.createdAt ?? new Date().toISOString(), name: name.trim(), place: place.trim(), recipe: recipe.trim(), mealType: moment, weekday, choice: kind, original: proposal!.original, alternative: proposal!.alternative });
   const save = (next: FavoriteDish, text: string) => { onSave((dishes) => dishes.some((item) => item.id === next.id) ? dishes.map((item) => item.id === next.id ? next : item) : [...dishes, next]); workoutHaptics.done(); onDone(text); };
 

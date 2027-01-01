@@ -1,3 +1,4 @@
+import { errorText } from '../services/errorText';
 import { forgetDrafts } from '../social/drafts';
 import { keepLocal } from '../services/keep';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -237,7 +238,7 @@ export function useVitamate() {
     } catch (error) {
       if (currentUserId.current !== cloudUserId) return null;
       setBillingConfigured(null);
-      setBillingMessage(error instanceof Error ? error.message : 'No fue posible consultar tu suscripción.');
+      setBillingMessage(errorText(error, 'No fue posible consultar tu suscripción.'));
       return null;
     } finally {
       if (currentUserId.current === cloudUserId) setBillingBusy(false);
@@ -254,7 +255,7 @@ export function useVitamate() {
       setPromoTrial(result.promoTrial);
       return result.entitlement;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'No fue posible activar tu regalo Premium.';
+      const message = errorText(error, 'No fue posible activar tu regalo Premium.');
       setBillingMessage(message);
       throw error;
     } finally {
@@ -1145,7 +1146,7 @@ export function useVitamate() {
       setBilling(result.entitlement);
       return result;
     } catch (error) {
-      setBillingMessage(error instanceof Error ? error.message : 'No fue posible confirmar tu suscripción.');
+      setBillingMessage(errorText(error, 'No fue posible confirmar tu suscripción.'));
       throw error;
     } finally {
       setBillingBusy(false);
@@ -1160,7 +1161,7 @@ export function useVitamate() {
       setVoiceBalance(result.voiceBalance);
       return result;
     } catch (error) {
-      setBillingMessage(error instanceof Error ? error.message : 'No fue posible confirmar tus minutos.');
+      setBillingMessage(errorText(error, 'No fue posible confirmar tus minutos.'));
       throw error;
     } finally {
       setBillingBusy(false);
@@ -1178,7 +1179,7 @@ export function useVitamate() {
         return result;
       } catch (error) {
         if (isCancelled(error)) return null;
-        const message = error instanceof Error ? error.message : 'No fue posible comprar minutos.';
+        const message = errorText(error, 'No fue posible comprar minutos.');
         setBillingMessage(message);
         throw error;
       } finally {
@@ -1199,7 +1200,7 @@ export function useVitamate() {
         return result.entitlement ?? null;
       } catch (error) {
         if (isCancelled(error)) return null;
-        const message = error instanceof Error ? error.message : 'No fue posible completar la suscripción.';
+        const message = errorText(error, 'No fue posible completar la suscripción.');
         setBillingMessage(message);
         throw error;
       } finally {
@@ -1218,7 +1219,7 @@ export function useVitamate() {
       setBilling(result.entitlement);
       return result.entitlement;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'No fue posible restaurar tus compras.';
+      const message = errorText(error, 'No fue posible restaurar tus compras.');
       setBillingMessage(message);
       throw error;
     } finally {
@@ -1250,7 +1251,7 @@ export function useVitamate() {
       setHealthMessage('Apple Health está conectado. Tus pasos, actividades, calorías y sueño ya cuentan en VITAMATE.');
       return summary;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'No fue posible conectar Apple Health.';
+      const message = errorText(error, 'No fue posible conectar Apple Health.');
       setHealthMessage(message);
       throw error;
     } finally {
@@ -1266,7 +1267,7 @@ export function useVitamate() {
       importHealthSummary(summary);
       return summary;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'No fue posible actualizar Apple Health.';
+      const message = errorText(error, 'No fue posible actualizar Apple Health.');
       setHealthMessage(message);
       throw error;
     } finally {

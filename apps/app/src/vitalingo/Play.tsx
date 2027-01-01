@@ -10,7 +10,7 @@ import { useBack } from '../services/useBack';
 import { CountUp } from '../social/ui';
 import { feedback } from '../vitalearn/feedback';
 import { awardItem } from './Awards';
-import { canListen, canSay, hush, listen, say, warm } from './audio';
+import { canListen, canSay, hush, lessonVoices, listen, release, say, warm } from './audio';
 import { langName, markPlaced, nameOf, type LingoProps } from './Home';
 import { Pico } from './Pico';
 import { lingoActions, useLingo } from './store';
@@ -239,11 +239,13 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
   const [paid, setPaid] = useState(false);
   const fresh = () => ({ correct: 0, mistakes: 0, run: 0, best: 0, level: 0, inLevel: 0, missed: 0, half: false, cheered: 0, strong: new Set<string>(), weak: new Set<string>(), from: Date.now(), before: state.progress });
   const tally = useRef(fresh());
+  const prime = (list: LingoExercise[]) => { const { texts, slow } = lessonVoices(course, list); warm(courseLangs(course).to, texts, slow, true); };
   useEffect(() => {
-    setQueue(build().map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(false); setCheer(null); setScene('result');
+    const list = build();
+    setQueue(list.map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(false); setCheer(null); setScene('result');
     setPaid(kind !== 'legendario' && kind !== 'ubicacion');
     tally.current = fresh();
-    if (canSay) warm(courseLangs(course).to);
+    prime(list);
     return hush;
   }, [course, unit, node, kind, attempt]);
   // El reloj se detiene mientras la app está en segundo plano.
@@ -266,7 +268,10 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
     lingoActions.record({ course, kind: 'legend', unit, done: false, correct: tally.current.correct, mistakes: Math.min(40, tally.current.mistakes), strong: [], weak: [...tally.current.weak].slice(0, 30), seconds: Math.min(3_600, Math.round((Date.now() - tally.current.from) / 1_000)) });
     setPaid(false); setAttempt((now) => now + 1);
   };
-  useIonViewWillLeave(() => leaving.current());
+  // El audio queda abierto sólo mientras la lección está en pantalla.
+  useIonViewWillEnter(() => { if (queue && !result) prime(queue.slice(step).map((item) => item.exercise)); });
+  useIonViewWillLeave(() => { leaving.current(); hush(); release(); });
+  useEffect(() => release, []);
   const exercise = current?.exercise;
   useEffect(() => { if (paid && !cheer && exercise && (exercise.type === 'listen' || exercise.type === 'dictation' || exercise.type === 'meaning') && exercise.say) say(exercise.say, courseLangs(course).to); }, [current?.key, paid, Boolean(cheer)]);
   // El ánimo de Pico se quita solo; tocarlo también sigue.
