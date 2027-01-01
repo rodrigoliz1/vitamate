@@ -84,6 +84,7 @@ final class WorkoutActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 actionLabel: step["actionLabel"] as? String
             )
         })
+        WorkoutRemote.store(current: .init(id: id, title: session.title, exercise: exerciseName, detail: session.detail, number: session.exerciseNumber, total: session.exerciseTotal, timerStart: session.timerStart, paused: session.pausedAt != nil, restStart: session.restStart, restEnd: restEnd, action: session.pausedAt == nil ? session.actionLabel : nil, english: session.english))
         DispatchQueue.main.async {
             self.session = session
             // Al bloquear justo después de un cambio, la app ya puede estar atrás.

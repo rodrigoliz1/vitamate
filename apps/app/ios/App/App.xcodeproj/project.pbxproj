@@ -45,6 +45,19 @@
 		C33E00010000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C33E00020000000000000002 /* InfoPlist.strings */; };
 		A11E00010000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A11E00020000000000000002 /* PrivacyInfo.xcprivacy */; };
 		D55F00010000000000000001 /* vitamate-vita.caf in Resources */ = {isa = PBXBuildFile; fileRef = D55F00020000000000000002 /* vitamate-vita.caf */; };
+		B22E00000000000000F00015 /* WatchData.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00004 /* WatchData.swift */; };
+		B22E00000000000000F00016 /* Complications.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F0000D /* Complications.swift */; };
+		B22E00000000000000F00018 /* PrivacyInfo.xcprivacy */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00010 /* PrivacyInfo.xcprivacy */; };
+		B22E00000000000000F0001E /* WatchData.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00004 /* WatchData.swift */; };
+		B22E00000000000000F0001F /* WatchLink.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00005 /* WatchLink.swift */; };
+		B22E00000000000000F00020 /* WatchViews.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00006 /* WatchViews.swift */; };
+		B22E00000000000000F00021 /* BreatheView.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00007 /* BreatheView.swift */; };
+		B22E00000000000000F00022 /* VitaWatchApp.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00008 /* VitaWatchApp.swift */; };
+		B22E00000000000000F00024 /* Assets.xcassets */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00009 /* Assets.xcassets */; };
+		B22E00000000000000F00025 /* PrivacyInfo.xcprivacy */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F0000C /* PrivacyInfo.xcprivacy */; };
+		B22E00000000000000F00027 /* VitaWatchWidget.appex */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00012 /* VitaWatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B22E00000000000000F0002F /* VitaWatch.app */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00011 /* VitaWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B22E00000000000000F00003 /* WatchInbox.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00002 /* WatchInbox.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,6 +74,20 @@
 			remoteGlobalIDString = B22E00000000000000000508;
 			remoteInfo = ShareToVitamate;
 		};
+		B22E00000000000000F00029 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B22E00000000000000F0001D;
+			remoteInfo = VitaWatchWidget;
+		};
+		B22E00000000000000F0FFF1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B22E00000000000000F0002E;
+			remoteInfo = VitaWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -74,6 +101,28 @@
 				B22E00000000000000000506 /* ShareToVitamate.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B22E00000000000000F00028 /* Embed Watch Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B22E00000000000000F00027 /* VitaWatchWidget.appex */,
+			);
+			name = "Embed Watch Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B22E00000000000000F00030 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				B22E00000000000000F0002F /* VitaWatch.app */,
+			);
+			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -123,6 +172,22 @@
 		A11E00020000000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D55F00020000000000000002 /* vitamate-vita.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "vitamate-vita.caf"; sourceTree = "<group>"; };
 		A11E00030000000000000003 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		B22E00000000000000F00002 /* WatchInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchInbox.swift; sourceTree = "<group>"; };
+		B22E00000000000000F00004 /* WatchData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchData.swift; sourceTree = "<group>"; };
+		B22E00000000000000F00005 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		B22E00000000000000F00006 /* WatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchViews.swift; sourceTree = "<group>"; };
+		B22E00000000000000F00007 /* BreatheView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreatheView.swift; sourceTree = "<group>"; };
+		B22E00000000000000F00008 /* VitaWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VitaWatchApp.swift; sourceTree = "<group>"; };
+		B22E00000000000000F00009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B22E00000000000000F0000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B22E00000000000000F0000B /* VitaWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VitaWatch.entitlements; sourceTree = "<group>"; };
+		B22E00000000000000F0000C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B22E00000000000000F0000D /* Complications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Complications.swift; sourceTree = "<group>"; };
+		B22E00000000000000F0000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B22E00000000000000F0000F /* VitaWatchWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = VitaWatchWidget.entitlements; sourceTree = "<group>"; };
+		B22E00000000000000F00010 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B22E00000000000000F00011 /* VitaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = VitaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B22E00000000000000F00012 /* VitaWatchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = VitaWatchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -156,6 +221,8 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				B22E00000000000000000007 /* WorkoutWidget */,
+				B22E00000000000000F00013 /* VitaWatch */,
+				B22E00000000000000F00014 /* VitaWatchWidget */,
 				B22E00000000000000000507 /* ShareToVitamate */,
 				504EC3051FED79650016851F /* Products */,
 			);
@@ -164,6 +231,8 @@
 		504EC3051FED79650016851F /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				B22E00000000000000F00011 /* VitaWatch.app */,
+				B22E00000000000000F00012 /* VitaWatchWidget.appex */,
 				504EC3041FED79650016851F /* App.app */,
 				B22E00000000000000000006 /* WorkoutWidget.appex */,
 				B22E00000000000000000505 /* ShareToVitamate.appex */,
@@ -194,6 +263,7 @@
 				B22E00000000000000000042 /* SocialInboxPlugin.swift */,
 				B22E00000000000000000002 /* WorkoutActivityPlugin.swift */,
 				B22E00000000000000000003 /* MainViewController.swift */,
+				B22E00000000000000F00002 /* WatchInbox.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -230,6 +300,33 @@
 			path = ShareToVitamate;
 			sourceTree = "<group>";
 		};
+		B22E00000000000000F00013 /* VitaWatch */ = {
+			isa = PBXGroup;
+			children = (
+				B22E00000000000000F00004 /* WatchData.swift */,
+				B22E00000000000000F00005 /* WatchLink.swift */,
+				B22E00000000000000F00006 /* WatchViews.swift */,
+				B22E00000000000000F00007 /* BreatheView.swift */,
+				B22E00000000000000F00008 /* VitaWatchApp.swift */,
+				B22E00000000000000F00009 /* Assets.xcassets */,
+				B22E00000000000000F0000A /* Info.plist */,
+				B22E00000000000000F0000B /* VitaWatch.entitlements */,
+				B22E00000000000000F0000C /* PrivacyInfo.xcprivacy */,
+			);
+			path = VitaWatch;
+			sourceTree = "<group>";
+		};
+		B22E00000000000000F00014 /* VitaWatchWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B22E00000000000000F0000D /* Complications.swift */,
+				B22E00000000000000F0000E /* Info.plist */,
+				B22E00000000000000F0000F /* VitaWatchWidget.entitlements */,
+				B22E00000000000000F00010 /* PrivacyInfo.xcprivacy */,
+			);
+			path = VitaWatchWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -241,12 +338,14 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				B22E0000000000000000001F /* Embed Foundation Extensions */,
+				B22E00000000000000F00030 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				B22E00000000000000000020 /* PBXTargetDependency */,
 				B22E0000000000000000050B /* PBXTargetDependency */,
+				B22E00000000000000F00032 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -288,6 +387,40 @@
 			productReference = B22E00000000000000000505 /* ShareToVitamate.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		B22E00000000000000F0001D /* VitaWatchWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B22E00000000000000F0001C /* Build configuration list for PBXNativeTarget "VitaWatchWidget" */;
+			buildPhases = (
+				B22E00000000000000F00017 /* Sources */,
+				B22E00000000000000F00019 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VitaWatchWidget;
+			productName = VitaWatchWidget;
+			productReference = B22E00000000000000F00012 /* VitaWatchWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		B22E00000000000000F0002E /* VitaWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B22E00000000000000F0002D /* Build configuration list for PBXNativeTarget "VitaWatch" */;
+			buildPhases = (
+				B22E00000000000000F00023 /* Sources */,
+				B22E00000000000000F00026 /* Resources */,
+				B22E00000000000000F00028 /* Embed Watch Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B22E00000000000000F0002A /* PBXTargetDependency */,
+			);
+			name = VitaWatch;
+			productName = VitaWatch;
+			productReference = B22E00000000000000F00011 /* VitaWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -318,6 +451,14 @@
 						CreatedOnToolsVersion = 27.3;
 						ProvisioningStyle = Automatic;
 					};
+					B22E00000000000000F0002E = {
+						CreatedOnToolsVersion = 27.3;
+						ProvisioningStyle = Automatic;
+					};
+					B22E00000000000000F0001D = {
+						CreatedOnToolsVersion = 27.3;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
@@ -340,6 +481,8 @@
 				504EC3031FED79650016851F /* App */,
 				B22E00000000000000000028 /* WorkoutWidget */,
 				B22E00000000000000000508 /* ShareToVitamate */,
+				B22E00000000000000F0002E /* VitaWatch */,
+				B22E00000000000000F0001D /* VitaWatchWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -369,6 +512,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B22E00000000000000F00019 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B22E00000000000000F00018 /* PrivacyInfo.xcprivacy */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B22E00000000000000F00026 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B22E00000000000000F00024 /* Assets.xcassets */,
+				B22E00000000000000F00025 /* PrivacyInfo.xcprivacy */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -377,6 +537,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				B22E00000000000000F00003 /* WatchInbox.swift */,
 				B22E00000000000000000011 /* WorkoutAttributes.swift in Sources */,
 				B22E00000000000000000031 /* WorkoutRemote.swift in Sources */,
 				B22E00000000000000000033 /* ShareSheetPlugin.swift in Sources */,
@@ -417,6 +578,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B22E00000000000000F00017 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B22E00000000000000F00015 /* WatchData.swift */,
+				B22E00000000000000F00016 /* Complications.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B22E00000000000000F00023 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B22E00000000000000F0001E /* WatchData.swift */,
+				B22E00000000000000F0001F /* WatchLink.swift */,
+				B22E00000000000000F00020 /* WatchViews.swift */,
+				B22E00000000000000F00021 /* BreatheView.swift */,
+				B22E00000000000000F00022 /* VitaWatchApp.swift */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -428,6 +610,16 @@
 			isa = PBXTargetDependency;
 			target = B22E00000000000000000508 /* ShareToVitamate */;
 			targetProxy = B22E0000000000000000050C /* PBXContainerItemProxy */;
+		};
+		B22E00000000000000F0002A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B22E00000000000000F0001D /* VitaWatchWidget */;
+			targetProxy = B22E00000000000000F00029 /* PBXContainerItemProxy */;
+		};
+		B22E00000000000000F00032 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B22E00000000000000F0002E /* VitaWatch */;
+			targetProxy = B22E00000000000000F0FFF1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -578,7 +770,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -604,7 +796,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -627,7 +819,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -651,7 +843,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;
@@ -676,7 +868,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -700,7 +892,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;
@@ -716,6 +908,112 @@
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B22E00000000000000F0001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = VitaWatchWidget/VitaWatchWidget.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 43;
+				DEVELOPMENT_TEAM = L297395L2V;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VitaWatchWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = mx.vitamate.app.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		B22E00000000000000F0001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = VitaWatchWidget/VitaWatchWidget.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 43;
+				DEVELOPMENT_TEAM = L297395L2V;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VitaWatchWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = mx.vitamate.app.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		B22E00000000000000F0002B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = VitaWatch/VitaWatch.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 43;
+				DEVELOPMENT_TEAM = L297395L2V;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VitaWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = mx.vitamate.app.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		B22E00000000000000F0002C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = VitaWatch/VitaWatch.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 43;
+				DEVELOPMENT_TEAM = L297395L2V;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VitaWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = mx.vitamate.app.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = Release;
 		};
@@ -753,6 +1051,24 @@
 			buildConfigurations = (
 				B22E0000000000000000050D /* Debug */,
 				B22E0000000000000000050E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B22E00000000000000F0001C /* Build configuration list for PBXNativeTarget "VitaWatchWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B22E00000000000000F0001A /* Debug */,
+				B22E00000000000000F0001B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B22E00000000000000F0002D /* Build configuration list for PBXNativeTarget "VitaWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B22E00000000000000F0002B /* Debug */,
+				B22E00000000000000F0002C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

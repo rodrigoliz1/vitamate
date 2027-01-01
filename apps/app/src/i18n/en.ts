@@ -7181,4 +7181,6 @@ export const english: Dictionary = {
   'Correos de México': 'Correos de México',
   'Sube de un toque': 'Back to the top in one tap',
   'Toca otra vez la pestaña en la que estás y vuelves hasta arriba. Sirve en todas las secciones.': 'Tap the tab you are on again to go back to the top. It works in every section.',
+  'VITAMATE en tu Apple Watch': 'VITAMATE on your Apple Watch',
+  'Registra lo que comes seguido, respira y marca tus series desde la muñeca. También puedes poner tu día en la carátula.': 'Log what you often eat, breathe and mark your sets from your wrist. You can also add your day to the watch face.',
 };

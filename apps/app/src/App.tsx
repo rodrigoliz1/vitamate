@@ -32,8 +32,9 @@ import { Celebration } from './components/Celebration';
 import { Flame } from './components/Medal';
 import { UnitsProvider } from './state/units';
 import { Tour } from './tour/Tour';
-import { TOUR, tourSteps, TOUR_VERSION } from './tour/steps';
+import { TOUR, tourSteps, TOUR_VERSION, type TourStep } from './tour/steps';
 import { useAchievements } from './state/useAchievements';
+import { useWatch } from './state/useWatch';
 import { useWidgets } from './state/useWidgets';
 import { widgetsAvailable } from './services/widgets';
 import { useThemePreference } from './state/theme';
@@ -359,11 +360,13 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   const ready = Boolean(actions.cloud.email && actions.cloud.snapshotReady && snapshot.profile && snapshot.planSelectionCompleted && !celebration && !promoNotice && !social.needsUsername && splashGone);
   const [touring, setTouring] = useState(false);
   // Una cuenta nueva lo ve al entrar; las demás, sólo cuando se agrega algo.
-  const unseen = tourSteps(snapshot.preferences.tour);
-  const tour = touring ? TOUR : unseen;
+  const watch = useWatch(snapshot, actions.cloud.userId, Boolean(actions.cloud.snapshotReady && snapshot.profile), actions);
+  const forMe = ({ needsWatch }: TourStep) => !needsWatch || watch.paired;
+  const unseen = tourSteps(snapshot.preferences.tour).filter(forMe);
+  const tour = touring ? TOUR.filter(forMe) : unseen;
   const endTour = useCallback(() => { setTouring(false); savePreferences({ tour: TOUR_VERSION }); }, [savePreferences]);
   const calm = ready && !tour.length;
-  useWidgets(snapshot, actions.cloud.sessionReady, Boolean(actions.cloud.email && snapshot.profile), actions.health.summary?.activeCaloriesToday);
+  useWidgets(snapshot, actions.cloud.sessionReady, actions.cloud.userId && snapshot.profile ? { id: actions.cloud.userId, premium: actions.billing.isPremium, logged: watch.logged } : null, actions.health.summary?.activeCaloriesToday);
   const achievements = useAchievements(snapshot, calm, units, actions.recordAchievements);
   const log = usePrivate(snapshot, actions, Boolean(actions.cloud.userId && actions.cloud.snapshotReady && snapshot.profile));
   const cycle = useCycle(snapshot, actions.cloud.userId, Boolean(actions.cloud.userId && actions.cloud.snapshotReady && snapshot.profile));

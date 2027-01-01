@@ -31,7 +31,7 @@ check_signature() {
   rm -rf "$out/revision" && mkdir -p "$out/revision"
   unzip -qo "$out/listo/App.ipa" -d "$out/revision"
   app="$out/revision/Payload/App.app"
-  for part in "$app"/Frameworks/*.framework "$app"/PlugIns/*.appex "$app"; do
+  for part in "$app"/Frameworks/*.framework "$app"/PlugIns/*.appex "$app"/Watch/*.app/PlugIns/*.appex "$app"/Watch/*.app "$app"; do
     if ! result="$(codesign --verify --strict -vv "$part" 2>&1)" || ! echo "$result" | grep -q "satisfies its Designated Requirement"; then
       echo "Firma inválida en $(basename "$part"): Apple la rechazaría." >&2; echo "$result" >&2; return 1
     fi

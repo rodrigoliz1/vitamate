@@ -24,8 +24,9 @@ export function ActiveWorkoutBar({ profileCompletedAt }: { profileCompletedAt: s
     const resume = () => void applyRemoteSets(profileCompletedAt).finally(refresh);
     resume();
     window.addEventListener('vitamate:native-resume', resume);
+    window.addEventListener('vitamate:watch', resume);
     const unsubscribe = activeWorkoutRepository.subscribe(refresh);
-    return () => { window.removeEventListener('vitamate:native-resume', resume); unsubscribe(); };
+    return () => { window.removeEventListener('vitamate:native-resume', resume); window.removeEventListener('vitamate:watch', resume); unsubscribe(); };
   }, [profileCompletedAt]);
 
   const running = Boolean(workout?.runningSince);

@@ -49,6 +49,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(CallAidPlugin())
         bridge?.registerPluginInstance(GameScreenPlugin())
         bridge?.registerPluginInstance(WidgetBridgePlugin())
+        bridge?.registerPluginInstance(WatchBridgePlugin())
         bridge?.registerPluginInstance(KeyboardFollowPlugin())
 
         webView?.scrollView.delegate = self

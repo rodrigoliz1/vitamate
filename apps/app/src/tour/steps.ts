@@ -15,6 +15,8 @@ export interface TourStep {
   locked?: { path: string; target: string };
   /** Otras pantallas que este paso también explica. */
   covers?: string[];
+  /** Sólo para quien tiene un Apple Watch enlazado. */
+  needsWatch?: boolean;
   since: number;
 }
 
@@ -38,6 +40,7 @@ export const TOUR: TourStep[] = [
   { id: 'shop', path: '/social/tienda', target: '.shop-top', since: 1, title: 'VITASHOP', text: 'La tienda de la comunidad. Compra a otras personas o abre tu propia tienda.' },
   { id: 'games', path: '/juegos', target: '.game-grid', covers: ['/ajedrez'], since: 1, title: 'Juegos', text: 'Ajedrez, dominó, cartas, VITACITY y retos del día, contra VITAMATE o con tus amistades. También hay una escuela de ajedrez.' },
   { id: 'coins', path: '/vitacoins', target: '.coin-hero', since: 1, title: 'VITACOINS', text: 'Las ganas cuidándote. No se compran ni valen dinero: son tu marcador de constancia.' },
+  { id: 'watch', path: '/hoy', needsWatch: true, since: 4, title: 'VITAMATE en tu Apple Watch', text: 'Registra lo que comes seguido, respira y marca tus series desde la muñeca. También puedes poner tu día en la carátula.' },
   { id: 'soul', path: '/hoy', target: '.so-door', covers: ['/vitasoul'], since: 1, title: 'VITASOUL', text: 'Un espacio tranquilo para respirar, dormir con sonidos y escribir tu diario. Lo que escribes se queda cifrado en tu teléfono.' },
   { id: 'lingo', path: '/hoy', target: '.lg-door', covers: ['/vitalingo'], since: 1, title: 'VitaLingo', text: 'Aprende idiomas con lecciones cortas, pronunciación y repaso de tus errores.' },
   { id: 'learn', path: '/hoy', target: '.vl-door', covers: ['/vitalearn'], since: 1, title: 'VITALEARN', text: 'Cursos breves con ejercicios, tarjetas de repaso y certificados al terminar.' },

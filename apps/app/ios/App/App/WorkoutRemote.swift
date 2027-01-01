@@ -24,6 +24,27 @@ enum WorkoutRemote {
     static let restNotice = "vitamate.workout.rest"
     private static let stepsKey = "vitamate.workout.steps"
     private static let completedKey = "vitamate.workout.completed"
+    private static let lastKey = "vitamate.workout.last"
+    private static let currentKey = "vitamate.workout.current"
+    static let changed = Notification.Name("vitamate.workout.changed")
+
+    /// El entrenamiento abierto, para el Apple Watch. Contrato con `WatchWorkout`.
+    struct Current: Codable {
+        var id, title, exercise, detail: String
+        var number, total: Int
+        var timerStart: Date
+        var paused: Bool
+        var restStart, restEnd: Date?
+        var action: String?
+        var english: Bool
+    }
+
+    static var current: Current? { UserDefaults.standard.data(forKey: currentKey).flatMap { try? JSONDecoder().decode(Current.self, from: $0) } }
+
+    static func store(current: Current?) {
+        if let current, let data = try? JSONEncoder().encode(current) { UserDefaults.standard.set(data, forKey: currentKey) } else { UserDefaults.standard.removeObject(forKey: currentKey) }
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
 
     static func store(steps: [WorkoutStep]) {
         UserDefaults.standard.set(try? JSONEncoder().encode(steps), forKey: stepsKey)
@@ -32,6 +53,7 @@ enum WorkoutRemote {
     static func reset() {
         UserDefaults.standard.removeObject(forKey: stepsKey)
         UserDefaults.standard.removeObject(forKey: completedKey)
+        store(current: nil)
     }
 
     /// Entrega una sola vez las series marcadas fuera de la app, en milisegundos.
@@ -41,42 +63,53 @@ enum WorkoutRemote {
         return completed
     }
 
-    @available(iOS 16.2, *)
-    static func completeSet(sessionId: String) async {
+    /// La marcan la pantalla bloqueada, la Dynamic Island y el Apple Watch. Dice si contó.
+    @discardableResult
+    static func completeSet(sessionId: String, notice: Bool = true) async -> Bool {
         let defaults = UserDefaults.standard
-        guard let activity = Activity<WorkoutAttributes>.activities.first(where: { $0.attributes.sessionId == sessionId }),
+        guard var now = current, now.id == sessionId, !now.paused,
               let data = defaults.data(forKey: stepsKey),
-              var steps = try? JSONDecoder().decode([WorkoutStep].self, from: data), !steps.isEmpty else { return }
-        let now = Date()
-        var completed = defaults.array(forKey: completedKey) as? [Double] ?? []
+              var steps = try? JSONDecoder().decode([WorkoutStep].self, from: data), !steps.isEmpty else { return false }
+        let date = Date(), stamp = date.timeIntervalSince1970 * 1000
         // Un doble toque no puede contar dos series.
-        if let last = completed.last, now.timeIntervalSince1970 * 1000 - last < 3000 { return }
+        if stamp - defaults.double(forKey: lastKey) < 3000 { return false }
+        defaults.set(stamp, forKey: lastKey)
         let step = steps.removeFirst()
-        completed.append(now.timeIntervalSince1970 * 1000)
-        defaults.set(completed, forKey: completedKey)
+        defaults.set((defaults.array(forKey: completedKey) as? [Double] ?? []) + [stamp], forKey: completedKey)
         store(steps: steps)
 
-        var state = activity.content.state
-        let restEnd = step.restSeconds > 0 ? now.addingTimeInterval(step.restSeconds) : nil
-        state.exerciseName = step.exerciseName
-        state.detail = step.detail
-        state.exerciseNumber = step.exerciseNumber
-        state.actionLabel = step.actionLabel
-        state.restStart = restEnd == nil ? nil : now
-        state.restEnd = restEnd
-        await activity.update(ActivityContent(state: state, staleDate: restEnd ?? now.addingTimeInterval(3 * 60 * 60)))
+        let restEnd = step.restSeconds > 0 ? date.addingTimeInterval(step.restSeconds) : nil
+        now.exercise = step.exerciseName
+        now.detail = step.detail
+        now.number = step.exerciseNumber
+        now.action = step.actionLabel
+        now.restStart = restEnd == nil ? nil : date
+        now.restEnd = restEnd
+        store(current: now)
+
+        if #available(iOS 16.2, *), let activity = Activity<WorkoutAttributes>.activities.first(where: { $0.attributes.sessionId == sessionId }) {
+            var state = activity.content.state
+            state.exerciseName = now.exercise
+            state.detail = now.detail
+            state.exerciseNumber = now.number
+            state.actionLabel = now.action
+            state.restStart = now.restStart
+            state.restEnd = restEnd
+            await activity.update(ActivityContent(state: state, staleDate: restEnd ?? date.addingTimeInterval(3 * 60 * 60)))
+        }
 
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [restNotice])
-        guard step.restSeconds > 1 else { return }
+        guard notice, step.restSeconds > 1 else { return true }
         let content = UNMutableNotificationContent()
-        content.title = state.text("Descanso terminado", "Rest is over")
+        content.title = now.english ? "Rest is over" : "Descanso terminado"
         content.body = "\(step.exerciseName) · \(step.detail)"
         content.sound = .vitamate
         content.threadIdentifier = "vitamate.workout"
         content.userInfo = ["cap_extra": ["path": "/entrenar?sesion=1"]]
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: step.restSeconds, repeats: false)
         try? await center.add(UNNotificationRequest(identifier: restNotice, content: content, trigger: trigger))
+        return true
     }
 }
 
