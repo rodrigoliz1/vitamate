@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { HELP_LINES, helpRegion, localDateKey } from '@vitamate/domain';
-import { breathOf, EXAMEN, type SoulVault } from '@vitamate/domain/soul';
+import { breathOf, EXAMEN, isChurch, TRADITIONS, type SoulVault } from '@vitamate/domain/soul';
 import { useBack } from '../services/useBack';
 import { Breather } from './Breather';
 import { Sleep } from './Calm';
@@ -46,7 +46,7 @@ function Evening({ vault, step, setStep }: { vault: SoulVault; step: number; set
   return <Sleep vault={vault} />;
 }
 function Thanks({ vault, thanks, onChange }: { vault: SoulVault; thanks: string[]; onChange(value: string[]): void }): ReactNode {
-  return <div className="so-center">{vault.path !== 'secular' && <ol className="so-examen" translate="no" lang="es">{EXAMEN[vault.path].map(([title, about]) => <li key={title}><strong>{title}</strong><span>{about}</span></li>)}</ol>}
+  return <div className="so-center">{vault.path !== 'secular' && <ol className="so-examen" translate="no" lang="es">{(isChurch(vault.path) ? EXAMEN[vault.path] : TRADITIONS[vault.path].examen).map(([title, about]) => <li key={title}><strong>{title}</strong><span>{about}</span></li>)}</ol>}
     <h2>Tres cosas que agradeces</h2><p>Pueden ser pequeñas. Se guardan en tu diario.</p>{thanks.map((line, index) => <input key={index} value={line} maxLength={200} aria-label={`${index + 1}`} placeholder={`${index + 1}.`} onChange={(event) => onChange(thanks.map((old, at) => at === index ? event.target.value : old))} />)}</div>;
 }
 /** Sin alarma ni diagnóstico: sólo a quién llamar. */

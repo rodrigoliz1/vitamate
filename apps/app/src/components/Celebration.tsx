@@ -4,7 +4,7 @@ import { IonIcon } from '@ionic/react';
 import { shareOutline } from 'ionicons/icons';
 import { setNativeTheme } from '../services/nativePlatform';
 import { shareCard, type ShareCard } from '../services/share';
-import { workoutHaptics } from '../services/workoutActivity';
+import { feedback } from '../vitalearn/feedback';
 import { Flame, Medal } from './Medal';
 
 export interface CelebrationItem {
@@ -70,7 +70,7 @@ export function Confetti({ burst }: { burst: string }) {
   return <canvas ref={ref} className="celebrate-confetti" aria-hidden="true" />;
 }
 
-export function Celebration({ items, onDone }: { items: CelebrationItem[]; onDone(): void }) {
+export function Celebration({ items, onDone, sound = true }: { items: CelebrationItem[]; onDone(): void; sound?: boolean }) {
   const [index, setIndex] = useState(0);
   const [message, setMessage] = useState('');
   const next = useRef<HTMLButtonElement>(null);
@@ -78,7 +78,7 @@ export function Celebration({ items, onDone }: { items: CelebrationItem[]; onDon
   const last = index >= items.length - 1;
 
   useEffect(() => {
-    const timer = window.setTimeout(workoutHaptics.done, reducedMotion() ? 0 : 240);
+    const timer = window.setTimeout(() => feedback(item.art === 'flame' ? 'streak' : 'award', sound), reducedMotion() ? 0 : 240);
     next.current?.focus({ preventScroll: true });
     return () => window.clearTimeout(timer);
   }, [item.id]);

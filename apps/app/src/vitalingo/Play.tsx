@@ -2,10 +2,14 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { IonContent, IonIcon, IonPage, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { closeOutline, mic, stop, volumeHigh } from 'ionicons/icons';
 import { useHistory, useParams } from 'react-router-dom';
-import { t } from '@vitamate/domain';
-import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_RULES, lessonExercises, lingoDue, lingoMistakes, lingoProgress, lingoReading, lingoUnits, PLACEMENT_LEVELS, PLACEMENT_PASS, PLACEMENT_SIZE, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoLang, type LingoVerdict } from '@vitamate/domain/lingo';
+import { t, uiLanguage, weekdayLetter } from '@vitamate/domain';
+import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lessonExercises, lingoDayShift, lingoDue, lingoMistakes, lingoNewAwards, lingoProgress, lingoReading, lingoUnits, lingoWeek, PLACEMENT_LEVELS, PLACEMENT_PASS, PLACEMENT_SIZE, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoLang, type LingoVerdict } from '@vitamate/domain/lingo';
+import { Celebration, type CelebrationItem } from '../components/Celebration';
+import { Flame } from '../components/Medal';
 import { useBack } from '../services/useBack';
+import { CountUp } from '../social/ui';
 import { feedback } from '../vitalearn/feedback';
+import { awardItem } from './Awards';
 import { canRecord, canSay, hush, record, say } from './audio';
 import { langName, markPlaced, nameOf, type LingoProps } from './Home';
 import { Pico } from './Pico';
@@ -101,16 +105,21 @@ const ready = (exercise: LingoExercise, value: Answer | undefined) => {
 
 const Confetti = () => <div className="lg-confetti" aria-hidden="true">{Array.from({ length: 28 }, (_, index) => <i key={index} style={{ '--x': `${(index * 37) % 100}%`, '--d': `${(index % 7) * 90}ms`, '--c': ['#9ccc28', '#0d8f83', '#f4b73f', '#e0567a', '#6a4bd1'][index % 5] } as CSSProperties} />)}</div>;
 
-interface Result { done: boolean; dead: boolean; xp: number; gems: number; accuracy: number; combo: number; level?: string }
+interface Result { done: boolean; dead: boolean; xp: number; gems: number; accuracy: number; combo: number; level?: string; /** Días de racha, sólo en la primera sesión del día. */ streak: number; quests: string[]; awards: CelebrationItem[] }
+interface Cheer { title: string; text: string; run: number }
 
-export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
+/** Chispas que suben por los lados cuando la racha está encendida. */
+const Embers = ({ heat }: { heat: number }) => <div className="lg-embers" aria-hidden="true">{Array.from({ length: heat > 2 ? 18 : 10 }, (_, index) => <i key={index} style={{ '--x': `${index % 2 ? 100 - (index * 7) % 15 : (index * 7) % 15}%`, '--d': `${(index * 370) % 2_600}ms`, '--s': `${4 + index % 4 * 2}px` } as CSSProperties} />)}</div>;
+
+export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoProps & { kind: PlayKind }) {
   const state = useLingo(userId);
   const history = useHistory();
   const goBack = useBack();
   const { unit = '', node = '0' } = useParams<{ unit?: string; node?: string }>();
   const course = state.profile.course;
-  // Sólo las lecciones cuestan vidas: el repaso las devuelve y los exámenes tienen su propio límite.
-  const costs = kind === 'leccion';
+  // Sólo las lecciones cuestan vidas: el repaso las devuelve y los exámenes tienen su propio límite. Con Premium no se acaban.
+  const lesson = kind === 'leccion';
+  const costs = lesson && !premium;
   const review = kind === 'practica' || kind === 'errores';
   const [attempt, setAttempt] = useState(() => Math.floor(Math.random() * 1_000_000));
   const build = (): LingoExercise[] => {
@@ -126,12 +135,14 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
   const [verdict, setVerdict] = useState<LingoVerdict | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [combo, setCombo] = useState(0);
+  const [cheer, setCheer] = useState<Cheer | null>(null);
+  const [scene, setScene] = useState<'result' | 'streak' | 'awards'>('result');
   const [why, setWhy] = useState<'busy' | { acceptable: boolean; explanation: string; example: string } | 'failed' | null>(null);
   const [paid, setPaid] = useState(false);
-  const fresh = () => ({ correct: 0, mistakes: 0, run: 0, best: 0, level: 0, inLevel: 0, missed: 0, strong: new Set<string>(), weak: new Set<string>(), from: Date.now(), before: state.progress });
+  const fresh = () => ({ correct: 0, mistakes: 0, run: 0, best: 0, level: 0, inLevel: 0, missed: 0, half: false, cheered: 0, strong: new Set<string>(), weak: new Set<string>(), from: Date.now(), before: state.progress });
   const tally = useRef(fresh());
   useEffect(() => {
-    setQueue(build().map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(null);
+    setQueue(build().map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(null); setCheer(null); setScene('result');
     setPaid(kind !== 'legendario' && kind !== 'ubicacion');
     tally.current = fresh();
     return hush;
@@ -151,7 +162,9 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
   };
   useIonViewWillLeave(() => leaving.current());
   const exercise = current?.exercise;
-  useEffect(() => { if (paid && exercise && (exercise.type === 'listen' || exercise.type === 'dictation' || exercise.type === 'meaning') && exercise.say) say(exercise.say, courseLangs(course).to); }, [current?.key, paid]);
+  useEffect(() => { if (paid && !cheer && exercise && (exercise.type === 'listen' || exercise.type === 'dictation' || exercise.type === 'meaning') && exercise.say) say(exercise.say, courseLangs(course).to); }, [current?.key, paid, Boolean(cheer)]);
+  // El ánimo de Pico se quita solo; tocarlo también sigue.
+  useEffect(() => { if (!cheer) return undefined; feedback('cheer', state.profile.sound, cheer.run); const timer = window.setTimeout(() => setCheer(null), 2_700); return () => window.clearTimeout(timer); }, [cheer]);
   // El fallo que se está mirando ya se ve descontado; se guarda al continuar.
   const pending = costs && verdict === 'wrong' && exercise?.type !== 'speak' ? 1 : 0;
   const hearts = Math.max(0, state.progress.hearts - pending);
@@ -176,19 +189,30 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
     }
     // Se muestra lo que de verdad sumó, con los errores incluidos.
     const after = lingoProgress(events, state.today);
-    setResult({ done: passed || kind === 'ubicacion', dead: costs && !done, xp: after.xp - before.xp, gems: after.gems - before.gems, accuracy: Math.round(correct / Math.max(1, correct + mistakes) * 100), combo: best, level: level === undefined ? undefined : LINGO_LEVELS[level]?.id });
-    if (passed) feedback('done', state.profile.sound);
+    setResult({ done: passed || kind === 'ubicacion', dead: costs && !done, xp: after.xp - before.xp, gems: after.gems - before.gems, accuracy: Math.round(correct / Math.max(1, correct + mistakes) * 100), combo: best, level: level === undefined ? undefined : LINGO_LEVELS[level]?.id,
+      streak: !before.days.has(state.today) && after.days.has(state.today) ? after.streak : 0,
+      quests: LINGO_QUESTS.filter((quest) => quest.value(before.today) < quest.goal && quest.value(after.today) >= quest.goal).map((quest) => quest[uiLanguage()]),
+      awards: lingoNewAwards(before, after).map(awardItem) });
+    if (passed || kind === 'ubicacion') feedback('done', state.profile.sound);
   };
+  const leave = () => kind === 'ubicacion' ? history.replace('/vitalingo') : goBack('/vitalingo');
+  // Resultado, racha del día y medallas: cada festejo tiene su momento.
+  const next = () => {
+    if (scene === 'result' && result?.streak) { setScene('streak'); feedback('streak', state.profile.sound); }
+    else if (scene !== 'awards' && result?.awards.length) setScene('awards');
+    else leave();
+  };
+  const pick = (answer: Answer) => { feedback('tap', state.profile.sound && (exercise?.type === 'meaning' || exercise?.type === 'blank')); setValue(answer); };
   const check = () => {
     if (!exercise || value === undefined) return;
     const answer = (exercise.type === 'bank' || exercise.type === 'listen') && Array.isArray(value) ? value.map((chip) => exercise.chips[chip]).join(' ') : value;
-    const next = gradeLingo(exercise, answer);
-    setVerdict(next);
+    const grade = gradeLingo(exercise, answer);
+    setVerdict(grade);
     // El reconocimiento de voz puede fallar: hablar nunca cuesta una vida.
-    if (next === 'wrong' && exercise.type === 'speak') { feedback('wrong', state.profile.sound); return; }
-    if (next !== 'wrong') { tally.current.run += 1; tally.current.best = Math.max(tally.current.best, tally.current.run); setCombo(tally.current.run); }
+    if (grade === 'wrong' && exercise.type === 'speak') { feedback('wrong', state.profile.sound); return; }
+    if (grade !== 'wrong') { tally.current.run += 1; tally.current.best = Math.max(tally.current.best, tally.current.run); setCombo(tally.current.run); }
     else { tally.current.run = 0; setCombo(0); }
-    feedback(next === 'wrong' ? 'wrong' : 'right', state.profile.sound);
+    feedback(grade === 'wrong' ? 'wrong' : 'right', state.profile.sound, tally.current.run);
   };
   const advance = (skip = false) => {
     hush();
@@ -208,7 +232,7 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
     if (kind === 'saltar' && tally.current.mistakes > LINGO_RULES.jumpMistakes) { finish(false); return; }
     if (kind === 'legendario' && tally.current.mistakes > LINGO_RULES.legendMistakes) { finish(false); return; }
     if (wrong && costs && state.progress.hearts - 1 <= 0) { finish(false); return; }
-    const retry = wrong && (costs || review) && current && current.key < 100;
+    const retry = wrong && (lesson || review) && current && current.key < 100;
     let grown = retry ? [...queue!, { key: current!.key + 100, exercise: current!.exercise }] : queue!;
     if (step + 1 >= grown.length && kind === 'ubicacion') {
       // Cada nivel aprobado abre el siguiente; al primero que se resista, ahí se queda.
@@ -222,6 +246,14 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
     if (grown !== queue) setQueue(grown);
     if (step + 1 >= grown.length) { finish(true); return; }
     setStep(step + 1); setValue(undefined); setVerdict(null);
+    // Pico se asoma en cada cinco seguidas y, si todo va bien, a mitad de camino. Nunca dos veces juntas.
+    const { run, mistakes } = tally.current;
+    const done = step + 1, streak = counted && !wrong && run > 0 && run % 5 === 0;
+    const half = !streak && !tally.current.half && grown.length >= 8 && done >= grown.length / 2 && done - tally.current.cheered >= 3;
+    if (half) tally.current.half = true;
+    if (streak || half) tally.current.cheered = done;
+    if (streak) setCheer({ run, title: t`¡${run} seguidas!`, text: run >= 15 ? 'No hay quien te pare.' : run >= 10 ? '¡Estás en llamas!' : 'Esto se está poniendo caliente.' });
+    else if (half && done < grown.length - 2 && !wrong && !skip && mistakes <= 1 && kind !== 'ubicacion') setCheer({ run: 0, title: '¡Wuuu, vas increíble!', text: mistakes ? 'Ya llevas la mitad.' : 'Ya llevas la mitad y ni un solo error.' });
   };
   const explain = async () => {
     if (!exercise || !('type' in exercise) || exercise.type === 'match' || exercise.type === 'speak') return;
@@ -241,24 +273,34 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
   const wait = state.progress.nextHeartAt ? Math.max(1, Math.round((state.progress.nextHeartAt - Date.now()) / 60_000)) : 0;
   const refill = () => lingoActions.record({ course, kind: 'buy', item: 'hearts', done: false, correct: 0, mistakes: 0, strong: [], weak: [], seconds: 0 });
   const unlock = () => setPaid(true);
-  return <IonPage className="app-page">
+  const heat = result ? 0 : combo >= 10 ? 3 : combo >= 5 ? 2 : combo >= 3 ? 1 : 0;
+  const monday = lingoWeek(state.today);
+  return <IonPage className={`app-page lg-heat-${heat}`}>
     <IonContent fullscreen><main className="page-shell lg lg-play">
-      <header className="lg-top"><button type="button" className="lg-icon" aria-label="Salir" onClick={() => kind === 'ubicacion' ? history.replace('/vitalingo') : goBack('/vitalingo')}><IonIcon icon={closeOutline} /></button>
+      <header className="lg-top"><button type="button" className="lg-icon" aria-label="Salir" onClick={leave}><IonIcon icon={closeOutline} /></button>
         <i className="lg-bar" role="progressbar" aria-label="Avance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={total ? Math.round(step / total * 100) : 0}><b style={{ width: `${result ? 100 : total ? (step + (verdict ? 1 : 0)) / total * 100 : 0}%` }} /></i>
         {/* El hueco siempre está: la racha cambia de número sin mover nada. */}
         {!result && <span className={`lg-combo${combo ? '' : ' is-off'}`} role="status" aria-label={combo ? t`¡${combo} seguidas!` : undefined}><b key={combo} aria-hidden="true">🔥 {combo}</b></span>}
-        {costs && <span className="lg-hearts" aria-label={t`Vidas: ${hearts}`}>❤️ {hearts}</span>}
+        {lesson && <span className={`lg-hearts${verdict === 'wrong' && costs ? ' is-hit' : ''}`} aria-label={premium ? 'Vidas infinitas' : t`Vidas: ${hearts}`}>❤️ {premium ? '∞' : hearts}</span>}
         {(kind === 'saltar' || kind === 'legendario') && <span className="lg-hearts">🛡️ {Math.max(0, 3 - tally.current.mistakes - (verdict === 'wrong' ? 1 : 0))}</span>}</header>
-      {result ? <section className="lg-result">
+      {result && scene !== 'result' ? <section className="lg-result lg-streak">
+        <Flame lit size={170} />
+        <h1><CountUp value={result.streak} /></h1>
+        <p><strong>{result.streak === 1 ? '¡Empieza tu racha!' : 'días seguidos'}</strong></p>
+        <div className="lg-week">{Array.from({ length: 7 }, (_, index) => { const day = lingoDayShift(monday, index), on = state.progress.days.has(day); return <span key={day} className={`${on ? 'is-on' : ''}${day === state.today ? ' is-today' : ''}`}><small>{weekdayLetter((index + 1) % 7)}</small><i>{on ? '🔥' : ''}</i></span>; })}</div>
+        <p className="lg-muted">{result.streak === 1 ? 'Vuelve mañana y la hacemos crecer.' : 'Unos minutos mañana y sigue creciendo.'}</p>
+        <button type="button" className="lg-main" onClick={next}>Continuar</button>
+      </section> : result ? <section className="lg-result">
         {result.done && <Confetti />}
-        <Pico size={150} mood={result.done ? 'cheer' : 'sad'} />
+        <Pico size={160} mood={result.done ? 'cheer' : 'sad'} fire={result.done && result.combo >= LINGO_RULES.combo[1]} />
         <h1>{result.done ? kind === 'ubicacion' ? t`Tu nivel: ${result.level ?? 'A1'}` : kind === 'saltar' ? '¡Unidad superada!' : kind === 'legendario' ? '¡Unidad dorada!' : review ? '¡Buen repaso!' : '¡Lección completa!' : result.dead ? 'Te quedaste sin vidas' : 'Todavía no'}</h1>
-        {result.done ? <div className="lg-stats"><span><b>+{result.xp}</b><small>XP</small></span><span><b>{result.accuracy} %</b><small>precisión</small></span><span><b>+{Math.max(0, result.gems)}</b><small>gemas</small></span></div>
+        {result.done ? <div className="lg-stats is-won"><span><i aria-hidden="true">⚡</i><b>+<CountUp value={result.xp} /></b><small>XP</small></span><span><i aria-hidden="true">🎯</i><b><CountUp value={result.accuracy} suffix=" %" /></b><small>{result.accuracy === 100 ? '¡perfecta!' : 'precisión'}</small></span><span><i aria-hidden="true">💎</i><b>+<CountUp value={Math.max(0, result.gems)} /></b><small>gemas</small></span></div>
           : <p>{kind === 'saltar' || kind === 'legendario' ? 'El examen admite dos errores. Puedes intentarlo otra vez cuando quieras.' : 'Una práctica te devuelve una vida.'}</p>}
         {kind === 'ubicacion' && <p className="lg-muted">{result.level === 'A1' ? 'Empiezas desde el principio, con buenas bases.' : 'Ya abrimos las unidades de los niveles que dominas.'}</p>}
-        {result.done && result.combo >= LINGO_RULES.combo[1] && kind === 'leccion' && <p className="lg-muted">{t`${result.combo} seguidas: recuperaste una vida.`}</p>}
-        {result.done && review && <p className="lg-muted">Recuperaste una vida.</p>}
-        <button type="button" className="lg-main" onClick={() => kind === 'ubicacion' ? history.replace('/vitalingo') : goBack('/vitalingo')}>Continuar</button>
+        {result.quests.map((quest) => <p key={quest} className="lg-quest-won"><span aria-hidden="true">✅</span><span><strong>Misión cumplida</strong> <span translate="no">{quest}</span></span><b>+{LINGO_RULES.gems.quest} 💎</b></p>)}
+        {result.done && result.combo >= LINGO_RULES.combo[1] && costs && <p className="lg-muted">{t`${result.combo} seguidas: recuperaste una vida.`}</p>}
+        {result.done && review && !premium && <p className="lg-muted">Recuperaste una vida.</p>}
+        <button type="button" className="lg-main" onClick={next}>Continuar</button>
         {!result.done && kind === 'leccion' && <button type="button" className="lg-quiet" onClick={() => history.replace('/vitalingo/practica')}>Practicar</button>}
       </section> : blocked ? <section className="lg-result">
         <Pico size={130} mood="sad" />
@@ -266,6 +308,7 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
         <p>{t`La siguiente vida llega en ${Math.floor(wait / 60)} h ${wait % 60} min.`}</p>
         <button type="button" className="lg-main" onClick={() => history.replace('/vitalingo/practica')}>Practicar para ganar una</button>
         <button type="button" className="lg-quiet" disabled={state.progress.gems < LINGO_RULES.price.hearts} onClick={refill}>{t`Llenar vidas: 💎 ${LINGO_RULES.price.hearts}`}</button>
+        {onPremium && <button type="button" className="lg-quiet" onClick={onPremium}>Vidas infinitas con Premium</button>}
         <button type="button" className="lg-link" onClick={() => goBack('/vitalingo')}>Volver</button>
       </section> : empty ? <section className="lg-result">
         <Pico size={130} mood="idle" />
@@ -287,11 +330,14 @@ export function LingoPlay({ userId, kind }: LingoProps & { kind: PlayKind }) {
       </section> : exercise && current && <section className="lg-exercise" key={current.key}>
         {current.key >= 100 && current.key < 1_000 && <small className="lg-muted">Otra vez la que se te fue</small>}
         {kind === 'ubicacion' && <small className="lg-muted">{t`Probando el nivel ${LINGO_LEVELS[tally.current.level].id}`}</small>}
-        <Exercise exercise={exercise} course={course} value={value} checked={verdict !== null} onChange={setValue} onSkip={() => advance(true)} />
+        <Exercise exercise={exercise} course={course} value={value} checked={verdict !== null} onChange={pick} onSkip={() => advance(true)} />
       </section>}
     </main></IonContent>
+    {heat > 1 && <Embers heat={heat} />}
+    {cheer && <button type="button" className={`lg-cheer${cheer.run ? ' is-fire' : ''}`} onClick={() => setCheer(null)}><Pico size={210} mood="cheer" fire={cheer.run >= 5} /><span role="status"><strong>{cheer.title}</strong><span>{cheer.text}</span></span><small>Toca para seguir</small></button>}
+    {result && scene === 'awards' && <Celebration items={result.awards} sound={state.profile.sound} onDone={leave} />}
     {!result && !empty && !blocked && paid && exercise && <div className={`lg-foot${verdict ? verdict === 'wrong' ? ' is-wrong' : ' is-right' : ''}`} aria-live="polite">
-      {verdict && <div className="lg-verdict"><Pico size={52} mood={verdict === 'wrong' ? 'sad' : 'happy'} /><p><strong>{verdict === 'wrong' ? 'Casi' : verdict === 'accent' ? 'Bien, ojo con los acentos' : verdict === 'typo' ? 'Bien, se coló un dedazo' : '¡Muy bien!'}</strong>
+      {verdict && <div className="lg-verdict"><Pico size={56} mood={verdict === 'wrong' ? 'sad' : heat > 1 ? 'cheer' : 'happy'} fire={heat > 1} /><p><strong>{verdict === 'wrong' ? 'Casi' : verdict === 'accent' ? 'Bien, ojo con los acentos' : verdict === 'typo' ? 'Bien, se coló un dedazo' : heat > 2 ? '¡Imparable!' : heat > 1 ? '¡Qué racha!' : '¡Muy bien!'}</strong>
         {verdict !== 'right' && answerOf(exercise) && <span translate="no">{answerOf(exercise)}</span>}{verdict !== 'right' && <Reading lang={exercise.type === 'meaning' || ((exercise.type === 'bank' || exercise.type === 'write') && !exercise.toTarget) ? courseLangs(course).from : courseLangs(course).to} text={answerOf(exercise)} />}</p></div>}
       {verdict && why && <p className="lg-why" role="status">{why === 'busy' ? 'Pico lo está revisando…' : why === 'failed' ? 'Pico no puede responder ahora. Inténtalo en un momento.' : <><strong>{why.acceptable ? 'Tienes razón, tu respuesta también vale.' : ''}</strong> <span translate="no">{why.explanation} {why.example}</span></>}</p>}
       {verdict && verdict !== 'right' && !why && kind !== 'ubicacion' && exercise.type !== 'match' && exercise.type !== 'speak' && <button type="button" className="lg-link" onClick={() => void explain()}>Explícame por qué</button>}

@@ -1,7 +1,7 @@
 "NSCameraUsageDescription" = "VITAMATE usa la cámara para analizar alimentos, escanear códigos de barras, adjuntar imágenes a VITACOACH, crear stickers, transmitir en vivo y compartir fotos, videos y videollamadas con tus amigos.";
 "NSHealthShareUsageDescription" = "VITAMATE lee la actividad, frecuencia cardiaca y sueño que tú autorices para personalizar tus metas, recuperación, entrenamientos y seguimiento. Si usas VITACYCLE y lo permites, también lee tu ciclo, temperatura basal, flujo y pruebas.";
 "NSHealthUpdateUsageDescription" = "Si lo activas en VITACYCLE, VITAMATE guarda en Salud el sangrado que tú registres. Nunca guarda estimaciones.";
-"NSLocationWhenInUseUsageDescription" = "Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás.";
+"NSLocationWhenInUseUsageDescription" = "Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás. En VITASOUL sirve para calcular horas de oración en tu iPhone, sin enviarla.";
 "NSMicrophoneUsageDescription" = "VITAMATE usa el micrófono para tus llamadas con VITACOACH y con tus amigos, tus transmisiones en vivo, las notas de voz que mandas y el sonido de los videos que grabas.";
 "NSPhotoLibraryAddUsageDescription" = "VITAMATE guarda en tus Fotos las historias e imágenes que decidas conservar.";
 "NSPhotoLibraryUsageDescription" = "VITAMATE usa tus fotos para analizar alimentos y compartir las que elijas con VITACOACH o con tus amigos. Te muestra lo más reciente y tus álbumes para que elijas; nada sale de tu teléfono hasta que lo mandas.";

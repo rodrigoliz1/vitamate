@@ -3,13 +3,13 @@ import { IonContent, IonIcon, IonPage } from '@ionic/react';
 import { albums, barbell, bookOutline, chatbubbles, checkmark, chevronDown, library, lockClosed, mic, ribbon, star, storefront, trophy, chatbubbleEllipses, bandage } from 'ionicons/icons';
 import { Link, useHistory } from 'react-router-dom';
 import { t, uiLanguage } from '@vitamate/domain';
-import { courseLangs, LINGO_LANG_IDS, LINGO_LANGS, LINGO_LEVELS, lingoMistakes, LINGO_NODES, LINGO_RULES, lingoDue, lingoNext, lingoUnits, type LingoCourseId, type LingoLang, type LingoProfile } from '@vitamate/domain/lingo';
+import { courseLangs, LINGO_LANG_IDS, LINGO_LANGS, LINGO_LEVELS, lingoMistakes, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lingoDue, lingoNext, lingoUnits, type LingoCourseId, type LingoLang, type LingoProfile } from '@vitamate/domain/lingo';
 import { NavBar } from '../social/page';
 import { Pico } from './Pico';
 import { lingoActions, useLingo, type LingoState } from './store';
 import './vitalingo.css';
 
-export interface LingoProps { userId: string | null }
+export interface LingoProps { userId: string | null; /** Con Premium las vidas no se acaban. */ premium?: boolean; onPremium?(): void }
 export const nameOf = (course: LingoCourseId) => LINGO_LANGS[courseLangs(course).to][uiLanguage()];
 export const flagOf = (course: LingoCourseId) => LINGO_LANGS[courseLangs(course).to].flag;
 export const unitTitle = (title: [string, string]) => title[uiLanguage() === 'en' ? 1 : 0];
@@ -19,13 +19,13 @@ export function Shell({ title, back = '/vitalingo', actions, children }: { title
 }
 
 /** Racha, gemas y vidas, siempre a la vista. */
-export function Counters({ state }: { state: LingoState }) {
+export function Counters({ state, premium }: { state: LingoState; premium?: boolean }) {
   const { progress, profile, today } = state;
   return <div className="lg-counters">
     <Link to="/vitalingo/idiomas" aria-label={t`Idioma: ${nameOf(profile.course)}`}><span translate="no">{flagOf(profile.course)}</span></Link>
     <Link to="/vitalingo/perfil" className={progress.days.has(today) ? 'is-lit' : ''} aria-label={t`Racha: ${progress.streak}`}><span aria-hidden="true">🔥</span>{progress.streak}</Link>
     <Link to="/vitalingo/tienda" aria-label={t`Gemas: ${progress.gems}`}><span aria-hidden="true">💎</span>{progress.gems}</Link>
-    <Link to="/vitalingo/tienda" aria-label={t`Vidas: ${progress.hearts}`}><span aria-hidden="true">❤️</span>{progress.hearts}</Link>
+    <Link to="/vitalingo/tienda" aria-label={premium ? 'Vidas infinitas' : t`Vidas: ${progress.hearts}`}><span aria-hidden="true">❤️</span>{premium ? '∞' : progress.hearts}</Link>
   </div>;
 }
 
@@ -93,7 +93,7 @@ function Onboarding({ state }: { state: LingoState }) {
 const ICONS = [star, star, chatbubbleEllipses, mic, trophy];
 const BEND = [0, 46, 68, 46, 0, -46, -68, -46];
 
-export function LingoHome({ userId }: LingoProps) {
+export function LingoHome({ userId, premium }: LingoProps) {
   const state = useLingo(userId);
   const { progress, profile, today } = state;
   const [open, setOpen] = useState('');
@@ -113,9 +113,10 @@ export function LingoHome({ userId }: LingoProps) {
   if (!profile.onboarded) return <Shell title="VitaLingo" back="/hoy"><Onboarding state={state} /></Shell>;
   let position = 0;
   return <Shell title="VitaLingo" back="/hoy">
-    <Counters state={state} />
+    <Counters state={state} premium={premium} />
     {!isPlaced(state, profile.course) && <section className="lg-note"><strong translate="no">{flagOf(profile.course)} {nameOf(profile.course)}</strong><p>¿Ya sabes algo? Haz el examen y empieza en tu nivel.</p><Link className="lg-main" to="/vitalingo/ubicacion">Hacer mi examen de ubicación</Link><button type="button" className="lg-link" onClick={() => markPlaced(profile.placed, profile.course)}>Empiezo de cero</button></section>}
-    <div className="lg-goal"><span>{t`Meta de hoy: ${Math.min(progress.today.xp, profile.goal)} de ${profile.goal} XP`}</span><i><b style={{ width: `${Math.min(100, progress.today.xp / profile.goal * 100)}%` }} /></i></div>
+    <div className={`lg-goal${progress.today.xp >= profile.goal ? ' is-done' : ''}`}><span>{progress.today.xp >= profile.goal ? t`¡Meta de hoy cumplida! ${progress.today.xp} XP` : t`Meta de hoy: ${progress.today.xp} de ${profile.goal} XP`}</span><i><b style={{ width: `${Math.min(100, progress.today.xp / profile.goal * 100)}%` }} /></i></div>
+    <Link to="/vitalingo/perfil" className="lg-missions" aria-label="Misiones de hoy">{LINGO_QUESTS.map((quest, index) => { const value = Math.min(quest.goal, quest.value(progress.today)); return <span key={quest.id} className={value >= quest.goal ? 'is-done' : ''}><i aria-hidden="true">{value >= quest.goal ? '✅' : ['⚡', '📘', '🎯'][index]}</i><small translate="no">{quest[uiLanguage()]}</small><b>{value}/{quest.goal}</b></span>; })}</Link>
     <nav className="lg-tabs" aria-label="Secciones de VitaLingo">
       <Link to="/vitalingo/practica"><IonIcon icon={barbell} />Practicar{due > 0 && <b>{due}</b>}</Link>
       <Link to="/vitalingo/conversar"><IonIcon icon={chatbubbles} />Conversar</Link>
@@ -148,7 +149,7 @@ export function LingoHome({ userId }: LingoProps) {
                 <button type="button" ref={now ? current : undefined} className={finished ? 'is-done' : now ? 'is-now' : 'is-locked'} aria-expanded={open === key} aria-label={`${step[uiLanguage()]}${finished ? ', ' + t`terminada` : now ? '' : ', ' + t`bloqueada`}`} onClick={() => setOpen(open === key ? '' : key)}><IonIcon icon={finished ? checkmark : now ? ICONS[node] : lockClosed} /></button>
                 {open === key && <div className="lg-pop" style={{ marginLeft: -bend }}>
                   <strong translate="no">{step[uiLanguage()]}</strong>
-                  {finished || now ? <Link className="lg-main" to={`/vitalingo/leccion/${unit.id}/${node}`}>{progress.hearts === 0 ? 'Sin vidas: ver opciones' : finished ? t`Repetir: +${LINGO_RULES.xp.again} XP` : t`Empezar: +${LINGO_RULES.xp.lesson} XP`}</Link>
+                  {finished || now ? <Link className="lg-main" to={`/vitalingo/leccion/${unit.id}/${node}`}>{progress.hearts === 0 && !premium ? 'Sin vidas: ver opciones' : finished ? t`Repetir: +${LINGO_RULES.xp.again} XP` : t`Empezar: +${LINGO_RULES.xp.lesson} XP`}</Link>
                     : <><p>Termina el nivel anterior para abrir este.</p>{node === 0 && <Link className="lg-quiet" to={`/vitalingo/saltar/${unit.id}`}>¿Ya te la sabes? Salta la unidad</Link>}</>}
                 </div>}
               </li>;
@@ -160,6 +161,6 @@ export function LingoHome({ userId }: LingoProps) {
         })}
       </section>;
     })}
-    <div className="lg-hello"><Pico size={80} mood={next ? 'idle' : 'cheer'} /><p>{next ? 'Cada nivel te acerca a hablarlo de verdad. Conversa conmigo para soltarte.' : '¡Terminaste todo el recorrido!'}</p></div>
+    <div className="lg-hello"><Pico size={80} mood={!next || progress.today.xp >= profile.goal ? 'cheer' : progress.days.has(today) ? 'happy' : 'idle'} /><p>{next ? 'Cada nivel te acerca a hablarlo de verdad. Conversa conmigo para soltarte.' : '¡Terminaste todo el recorrido!'}</p></div>
   </Shell>;
 }

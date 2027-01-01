@@ -12,6 +12,11 @@ con nombre, mascota (Pico, un colibrí), dibujos y lecciones propios.
   dictado, completar y hablar (opcional). Combos a las 5 y 10 seguidas.
 - Vidas: 5; cada error cuesta una al momento (salir no la devuelve); una cada 4 h, al practicar,
   con 10 seguidas o comprando con gemas. Exámenes y repaso no cuestan vidas.
+  Con VITAMATE Premium son infinitas.
+- Racha encendida a las 3, 5 y 10 seguidas (color, chispas y Pico en llamas). Pico se asoma cada 5 seguidas y a mitad
+  de una lección que va bien. Al final: resultado, racha del día, misiones cumplidas y medallas, cada una con su sonido.
+  Todo el sonido se sintetiza (`vitalearn/feedback.ts`) y respeta el ajuste de sonido y «reducir movimiento».
+- 10 medallas con 52 niveles; cada nivel paga gemas una sola vez.
 - Gemas, doble XP 15 min, protector de racha, meta diaria, 3 misiones, logros, ligas y tabla entre amistades.
 - Cada curso nuevo ofrece examen de ubicación A1–C1 (cinco preguntas por nivel, se sube con cuatro; «no lo sé» vale),
   o empezar de cero. Se puede repetir desde Logros. Salto de unidad, nivel dorado (100 gemas, se paga al empezar),

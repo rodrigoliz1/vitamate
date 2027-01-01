@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BIBLE, BREATHS, breathAt, easter, EVANGELICAL_TEXTS, feasts, mixWav, MYSTERIES, mysteriesFor, PASSAGES, passageFor, PAUSES, readVault, REFLECTIONS, season, soundLoop, SOUNDS, upcomingFeasts } from '../src/soul/index';
+import { BIBLE, BREATHS, breathAt, easter, EVANGELICAL_TEXTS, faithFeasts, feasts, hebrewDate, mixWav, MYSTERIES, mysteriesFor, PASSAGES, passageFor, PAUSES, prayerTimes, qibla, readVault, REFLECTIONS, season, shabbat, soundLoop, SOUNDS, TRADITIONS, upcomingFaith, upcomingFeasts } from '../src/soul/index';
 
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
 test('la Pascua cae en las fechas conocidas', () => {
@@ -59,4 +59,37 @@ test('sin consentimiento no hay camino de fe', () => {
   assert.equal(readVault('{"path":"catolico"}').path, 'secular');
   assert.equal(readVault('{"path":"catolico","consentAt":"2027-01-01"}').path, 'catolico');
   assert.deepEqual(readVault(null).notes, []);
+});
+test('calendario hebreo: coincide con el del sistema durante diez años', () => {
+  const format = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  for (let time = Date.UTC(2025, 0, 1); time < Date.UTC(2035, 0, 1); time += 86_400_000) {
+    const mine = hebrewDate(iso(time)), parts = Object.fromEntries(format.formatToParts(time).map(({ type, value }) => [type, value]));
+    assert.deepEqual([mine.day, mine.year], [Number(parts.day), Number(parts.year)], iso(time));
+  }
+  const year = Object.fromEntries(faithFeasts(2027, 'judio').map((feast) => [feast.name, feast.day]));
+  assert.deepEqual([year['Purim'], year['Pésaj'], year['Shavuot'], year['Rosh Hashaná'], year['Yom Kipur'], year['Janucá']], ['2027-03-23', '2027-04-22', '2027-06-11', '2027-10-02', '2027-10-11', '2027-12-25']);
+});
+test('calendario islámico y tablas', () => {
+  const year = Object.fromEntries(faithFeasts(2027, 'islam').map((feast) => [feast.name, feast.day]));
+  assert.deepEqual([year['Empieza Ramadán'], year['Eid al-Fitr'], year['Eid al-Adha']], ['2027-02-08', '2027-03-09', '2027-05-16']);
+  for (const faith of ['judio', 'islam', 'budista', 'hindu'] as const) { const next = upcomingFaith('2026-12-31', faith); assert.ok(next.length === 5 && next.every((feast) => feast.day >= '2026-12-31'), faith); }
+});
+test('cada tradición trae textos completos y nunca mezcla traducción con palabras nuestras', () => {
+  for (const [id, faith] of Object.entries(TRADITIONS)) {
+    assert.ok(faith.readings.length >= 20 && faith.prayers.length >= 4 && faith.examen.length === 5 && faith.sources.length > 60, id);
+    assert.equal(new Set(faith.readings.map((item) => item.name)).size, faith.readings.length);
+    for (const item of faith.readings) assert.ok(item.name && Boolean(item.text) !== Boolean(item.sense) && (item.text || item.original) && item.reflection && item.question, item.name);
+    for (const item of faith.prayers) assert.ok(item.original && Boolean(item.text) !== Boolean(item.sense) && item.source, item.id);
+  }
+  assert.ok(TRADITIONS.islam.readings.every((item) => /^\d+\. /.test(item.text!)));
+  assert.deepEqual(TRADITIONS.islam.counts[0]!.rounds.map((round) => round.many), [33, 33, 34]);
+});
+test('horas de oración: al minuto con la referencia de aladhan.com', () => {
+  const clock = (place: { lat: number; lng: number }, method: 'mwl' | 'isna', timeZone: string) => prayerTimes('2027-01-01', place, method).map((time) => new Date(Math.round(time.at!.getTime() / 60_000) * 60_000).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }));
+  assert.deepEqual(clock({ lat: 19.43, lng: -99.13 }, 'mwl', 'America/Mexico_City'), ['05:52', '07:11', '12:40', '15:48', '18:10', '19:23']);
+  assert.deepEqual(clock({ lat: 40.42, lng: -3.7 }, 'isna', 'Europe/Madrid'), ['07:16', '08:38', '13:18', '15:41', '17:59', '19:20']);
+  assert.ok(Math.abs(qibla({ lat: 19.43, lng: -99.13 }) - 46.6025) < 0.001);
+  assert.equal(prayerTimes('2027-06-21', { lat: 69, lng: 18 })[0]!.at, null);
+  const { candles, ends } = shabbat('2027-01-02', { lat: 19.43, lng: -99.13 });
+  assert.equal(candles!.toISOString().slice(0, 10), '2027-01-01'); assert.ok(ends! > candles!);
 });

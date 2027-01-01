@@ -160,11 +160,13 @@ export function trophySeries(history: EngagementHistory, streak: Streak): Trophy
     { id: 'records', name: 'Récords', hint: 'Veces que superaste tu carga máxima', value: personalRecords(history.workoutSessions).length, tiers: [1, 5, 15, 30, 60], unit: 'récords' },
     { id: 'volume', name: 'Carga total', hint: 'Todo el peso que has movido', value: totalVolumeKg(history.workoutSessions), tiers: [1000, 5000, 20000, 50000, 100000, 250000], unit: 'kg' },
     ...(proteinTarget ? [{ id: 'protein', name: 'Proteína al día', hint: 'Días que llegaste a tu meta de proteína', value: proteinDays, tiers: [1, 7, 30, 90], unit: 'días' }] : []),
+    { id: 'sleep', name: 'Buen descanso', hint: 'Noches registradas', value: new Set(history.sleepEntries.filter((entry) => entry.source !== 'apple_health').map((entry) => localDateKey(new Date(entry.endedAt)))).size, tiers: [1, 7, 30, 90, 180, 365], unit: 'noches' },
+    { id: 'habits', name: 'Hábitos', hint: 'Veces que cumpliste un hábito', value: (history.habitLogs ?? []).filter(({ size }) => size !== 'rest').length, tiers: [1, 15, 50, 150, 400, 1000], unit: 'veces' },
     { id: 'comeback', name: 'De vuelta', hint: 'Volver después de una pausa también cuenta', value: streak.comebacks, tiers: [1, 3], unit: 'regresos' },
   ];
 }
 
-const SINGULAR: Record<string, string> = { días: 'día', sesiones: 'sesión', semanas: 'semana', comidas: 'comida', récords: 'récord', regresos: 'regreso' };
+const SINGULAR: Record<string, string> = { días: 'día', sesiones: 'sesión', semanas: 'semana', comidas: 'comida', noches: 'noche', veces: 'vez', récords: 'récord', regresos: 'regreso' };
 export const countLabel = (value: number, unit: string): string => value === 1 ? translate(`1 ${SINGULAR[unit] ?? unit}`) : `${value.toLocaleString(uiLocale())} ${translate(unit)}`;
 
 export function earnedTrophies(series: TrophySeries[]): Trophy[] {

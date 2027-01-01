@@ -127,6 +127,7 @@ const DiaryPage = later(() => import('./soul/Diary').then((x) => x.DiaryPage));
 const MorningPage = later(() => import('./soul/Moment').then((x) => x.MorningPage));
 const EveningPage = later(() => import('./soul/Moment').then((x) => x.EveningPage));
 const PathPage = later(() => import('./soul/Path').then((x) => x.PathPage));
+const CountPage = later(() => import('./soul/Path').then((x) => x.CountPage));
 const RosaryPage = later(() => import('./soul/Path').then((x) => x.RosaryPage));
 const ModerationPage = later(() => import('./social/Moderation').then((m) => m.ModerationPage));
 const ArchivePage = later(() => import('./social/Archive').then((m) => m.ArchivePage));
@@ -451,22 +452,23 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/vitasoul/manana" render={() => <MorningPage userId={actions.cloud.userId} />} />
             <Route exact path="/vitasoul/noche" render={() => <EveningPage userId={actions.cloud.userId} />} />
             <Route exact path="/vitasoul/camino" render={() => <PathPage userId={actions.cloud.userId} />} />
+            <Route exact path="/vitasoul/cuenta/:id" render={() => <CountPage userId={actions.cloud.userId} />} />
             <Route exact path="/vitasoul/rosario" render={() => <RosaryPage userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo" render={() => <LingoHome userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo/leccion/:unit/:node" render={() => <LingoPlay kind="leccion" userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo/saltar/:unit" render={() => <LingoPlay kind="saltar" userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo/practica" render={() => <LingoPlay kind="practica" userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo" render={() => <LingoHome userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
+            <Route exact path="/vitalingo/leccion/:unit/:node" render={() => <LingoPlay kind="leccion" userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
+            <Route exact path="/vitalingo/saltar/:unit" render={() => <LingoPlay kind="saltar" userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
+            <Route exact path="/vitalingo/practica" render={() => <LingoPlay kind="practica" userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
             <Route exact path="/vitalingo/guia/:unit" render={() => <LingoGuide userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/idiomas" render={() => <LingoLanguages userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/liga" render={() => <LingoLeague userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo/tienda" render={() => <LingoShop userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/tienda" render={() => <LingoShop userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
             <Route exact path="/vitalingo/perfil" render={() => <LingoProfilePage userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/palabras" render={() => <LingoWords userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/conversar" render={() => <LingoTalk userId={actions.cloud.userId} />} />
             <Route exact path="/vitalingo/historias" render={() => <LingoStories userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo/errores" render={() => <LingoPlay kind="errores" userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo/dorado/:unit" render={() => <LingoPlay kind="legendario" userId={actions.cloud.userId} />} />
-            <Route exact path="/vitalingo/ubicacion" render={() => <LingoPlay kind="ubicacion" userId={actions.cloud.userId} />} />
+            <Route exact path="/vitalingo/errores" render={() => <LingoPlay kind="errores" userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
+            <Route exact path="/vitalingo/dorado/:unit" render={() => <LingoPlay kind="legendario" userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
+            <Route exact path="/vitalingo/ubicacion" render={() => <LingoPlay kind="ubicacion" userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />} />
             <Route exact path="/vitalearn" render={() => <LearnHome userId={actions.cloud.userId} />} />
             <Route exact path="/vitalearn/academia/:id" render={() => <AcademyPage userId={actions.cloud.userId} />} />
             <Route exact path="/vitalearn/curso/:id" render={() => <CoursePage userId={actions.cloud.userId} />} />

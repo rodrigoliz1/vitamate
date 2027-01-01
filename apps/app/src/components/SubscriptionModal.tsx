@@ -1,7 +1,7 @@
-import { t, uiLocale } from '@vitamate/domain';
+import { COINS, t, uiLocale } from '@vitamate/domain';
 import { useState } from 'react';
 import { IonButton, IonIcon, IonModal, IonSpinner } from '@ionic/react';
-import { analyticsOutline, cameraOutline, chatbubblesOutline, checkmarkCircle, closeOutline, restaurantOutline, sparklesOutline } from 'ionicons/icons';
+import { analyticsOutline, cameraOutline, chatbubblesOutline, checkmarkCircle, closeOutline, giftOutline, heartOutline, restaurantOutline, sparklesOutline } from 'ionicons/icons';
 import type { BillingEntitlement, BillingOffer } from '../services/api';
 
 interface Props {
@@ -52,7 +52,7 @@ export function SubscriptionModal({ isOpen, onDismiss, entitlement, offers, conf
   return <IonModal isOpen={isOpen} onDidDismiss={onDismiss} className="subscription-modal"><div className="subscription-shell">
     <button className="subscription-close" aria-label="Cerrar" onClick={onDismiss}><IonIcon icon={closeOutline} /></button>
     <header><span><IonIcon icon={sparklesOutline} /></span><p className="eyebrow">VITAMATE Premium</p><h2>{premium ? 'Tu mejor versión está en marcha' : 'Todo tu plan. Un solo compañero.'}</h2><p>{premium ? subscriptionStatus(entitlement) : 'Elige el plan que mejor encaja contigo y convierte tus datos en un acompañamiento que aprende contigo.'}</p></header>
-    <div className="premium-benefits"><Benefit icon={chatbubblesOutline} text="VITACOACH por chat y llamada" /><Benefit icon={cameraOutline} text="Análisis de alimentos por fotografía" /><Benefit icon={analyticsOutline} text="Progreso, tendencias y personalización" /><Benefit icon={restaurantOutline} text="Plan alimenticio, súper y costos" /></div>
+    <div className="premium-benefits"><Benefit icon={chatbubblesOutline} text="VITACOACH por chat y llamada" /><Benefit icon={cameraOutline} text="Análisis de alimentos por fotografía" /><Benefit icon={analyticsOutline} text="Progreso, tendencias y personalización" /><Benefit icon={restaurantOutline} text="Plan alimenticio, súper y costos" /><Benefit icon={heartOutline} text="Vidas infinitas en VitaLingo" /><Benefit icon={giftOutline} text={t`${COINS.premium} VITACOINS de regalo cada día`} /></div>
     {premium ? <div className="current-plan-panel"><strong>{promotional ? 'Prueba Premium de regalo' : t`Plan Premium ${entitlement.billingInterval === 'year' ? 'anual' : 'mensual'}`}</strong><span>{promotional ? 'Acceso completo hasta' : entitlement.cancelAtPeriodEnd ? 'Termina' : 'Próxima renovación'}: {formatDate(entitlement.currentPeriodEnd)}</span>{promotional ? <small>Sin tarjeta, cargos ni renovación automática.</small> : <IonButton expand="block" className="primary-button" disabled={busy !== null} onClick={portal}>{busy === 'portal' ? <IonSpinner /> : webPurchase && native ? 'Plan adquirido en vitamate.mx' : t`Administrar en ${native || entitlement.source === 'apple' ? 'App Store' : 'Stripe'}`}</IonButton>}</div> : <div className="subscription-options">
       <PlanButton interval="year" label="Premium anual" badge="Mejor elección" offer={offers.find((item) => item.interval === 'year')} busy={busy} onClick={start} />
       <PlanButton interval="month" label="Premium mensual" offer={offers.find((item) => item.interval === 'month')} busy={busy} onClick={start} />

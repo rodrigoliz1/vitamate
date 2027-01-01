@@ -529,13 +529,13 @@ ion-button[fill='outline'], ion-button.button-outline { --border-color: transpar
 
 /* ---------- Acceso y cuestionario ---------- */
 .onboarding-shell { padding-top: calc(var(--safe-top) + 12px) !important; padding-bottom: calc(var(--safe-bottom) + 32px); }
-.auth-shell { min-height: 100%; padding: calc(var(--safe-top) + 20px) 0 calc(var(--safe-bottom) + 20px); }
-.capacitor-ios.native-keyboard-open .auth-shell { padding-top: calc(var(--safe-top) + 12px); }
+
+
 .auth-card, .onboarding-card { border: .5px solid var(--card-line); border-radius: 24px; box-shadow: var(--vita-shadow); }
 .auth-card { padding: 26px 20px; }
 .auth-card h1, .onboarding-card h1 { font-size: 1.875rem; font-weight: 700; letter-spacing: -.022em; line-height: 1.12; }
 .auth-card > small, .auth-forgot-password, .auth-resend { font-size: .875rem; }
-.native-welcome-shell { min-height: 100%; }
+
 .promo-trial-fineprint, .subscription-options > p, .free-plan-link, .subscription-plan em small { font-size: .8125rem; }
 :root[data-theme='dark'] .promo-trial-shell { background: var(--card); }
 
@@ -549,18 +549,17 @@ ion-button[fill='outline'], ion-button.button-outline { --border-color: transpar
 
 /* Fondos con brillo claro que en oscuro quedaban blancos. */
 .auth-page, .auth-page ion-content { --background: var(--vita-cream); }
-:root[data-theme='dark'] .native-welcome-page, :root[data-theme='dark'] .native-welcome-page ion-content { --background: var(--vita-cream); }
+
 :root[data-theme='dark'] :is(.subscription-shell, .celebration-shell) { background: var(--vita-surface); }
 .coach-food-confirmation .form-grid:not(.coach-record-macros) { grid-template-columns: minmax(0, 1fr); }
 input[type='checkbox'], input[type='range'] { accent-color: var(--vita-sage); }
 input[type='checkbox'] { width: 22px; height: 22px; }
 .form-grid { align-items: end; }
 
-/* Bienvenida: cabe completa sin tocar el indicador de inicio. */
-.native-welcome-shell { grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100%; min-height: 640px; padding-top: calc(var(--safe-top) + 8px); padding-bottom: calc(var(--safe-bottom) + 10px); }
-.native-welcome-shell h1 { font-size: 2.125rem; line-height: 1.08; letter-spacing: -.028em; text-wrap: balance; }
-.native-welcome-copy { padding-top: 22px; }
-.native-welcome-art { transform: scale(.86); transform-origin: 50% 0; }
+
+
+
+
 
 /* ---------- Ajustes ---------- */
 .settings-page > section { margin-bottom: 28px; }

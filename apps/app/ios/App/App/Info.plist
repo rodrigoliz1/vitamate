@@ -57,7 +57,7 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Si lo activas en VITACYCLE, VITAMATE guarda en Salud el sangrado que tú registres. Nunca guarda estimaciones.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás.</string>
+	<string>Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás. En VITASOUL sirve para calcular horas de oración en tu iPhone, sin enviarla.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>VITAMATE usa el micrófono para tus llamadas con VITACOACH y con tus amigos, tus transmisiones en vivo, las notas de voz que mandas y el sonido de los videos que grabas.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

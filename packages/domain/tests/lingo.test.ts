@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LINGO_COURSES, LINGO_NODES, gradeLingo, gradeSpeech, gradeText, jumpExercises, lessonExercises, lingoUnits, reviewExercises, legendExercises, placementExercises, lingoReading, type LingoExercise } from '../src/lingo/course.js';
-import { LINGO_RULES, lingoDayShift, lingoDue, lingoNext, lingoProgress, type LingoEvent } from '../src/lingo/progress.js';
+import { LINGO_RULES, lingoDayShift, lingoAchievements, lingoDue, lingoNewAwards, lingoNext, lingoProgress, type LingoEvent } from '../src/lingo/progress.js';
 
 const solve = (exercise: LingoExercise): number | string | number[] => {
   switch (exercise.type) {
@@ -76,7 +76,7 @@ test('XP, gemas, camino, racha y protector', () => {
   let state = lingoProgress(one, day, at(day));
   assert.equal(state.xp, 15);
   assert.equal(state.streak, 1);
-  assert.equal(state.gems, LINGO_RULES.gemsStart + 7 + 10);
+  assert.equal(state.gems, LINGO_RULES.gemsStart + 7 + 10 + LINGO_RULES.awardGems[0], 'lección, misión y medalla de lección perfecta');
   assert.deepEqual(lingoNext('es-en', state), { unit: 'saludos', node: 1 });
   state = lingoProgress([...one, ...one.map((e) => ({ ...e, id: e.id.replace('0000', '1111') }))], day, at(day));
   assert.equal(state.xp, 20, 'repetir un nivel vale menos');
@@ -84,7 +84,7 @@ test('XP, gemas, camino, racha y protector', () => {
   const gap = [event(day), event(lingoDayShift(day, 2), { node: 1 })];
   assert.equal(lingoProgress(gap, lingoDayShift(day, 2), at(lingoDayShift(day, 2))).streak, 1);
   const frozen = [event(day), event(day, { kind: 'buy', item: 'freeze', done: false }), event(lingoDayShift(day, 2), { node: 1 })];
-  // Con 117 gemas todavía no alcanza para el protector.
+  // Con 127 gemas todavía no alcanza para el protector.
   assert.equal(lingoProgress(frozen, lingoDayShift(day, 2), at(lingoDayShift(day, 2))).freezes, 0);
   const rich = [0, 1, 2, 3, 4].map((node) => event(day, { node }));
   const protectedRun = [...rich, event(day, { kind: 'buy', item: 'freeze', done: false }), event(lingoDayShift(day, 2), { unit: 'yo' })];
@@ -163,4 +163,21 @@ test('otros alfabetos: sin espacios, con lectura y aceptando letras latinas', ()
   assert.equal(gradeText('еще', ['ещё']), 'accent');
   assert.equal(gradeText('我喜欢夏大', ['我喜欢夏天。']), 'wrong');
   assert.ok(gradeSpeech('我喜欢夏天', ['我喜欢夏天。']) && !gradeSpeech('', ['我喜欢夏天。']));
+});
+
+test('las medallas pagan una sola vez y sólo se anuncia lo nuevo', () => {
+  const day = '2026-03-02';
+  const before = lingoProgress([event(day)], day, at(day));
+  const events = [event(day), event(day, { node: 1, combo: 10 })];
+  const after = lingoProgress(events, day, at(day));
+  const fresh = lingoNewAwards(before, after);
+  assert.deepEqual(fresh.map(({ id, level }) => [id, level]), [['combo', 2]]);
+  assert.deepEqual(lingoNewAwards(after, after), []);
+  // Repetir la misma seguidilla no vuelve a pagar: sólo cambia lo de la lección repetida.
+  const again = lingoProgress([...events, event(day, { node: 1, combo: 10 })], day, at(day));
+  assert.equal(again.gems, after.gems);
+  for (const award of lingoAchievements(after)) { assert.ok(award.steps.length <= 7); assert.ok(award.steps.every((step, index) => !index || step > award.steps[index - 1]!)); }
+  // Abrir niveles con el examen de ubicación no regala medallas de explorador.
+  const placed = lingoProgress([event(day, { kind: 'jump', unit: lingoUnits('es-en')[9]!.id, through: true })], day, at(day));
+  assert.equal(lingoAchievements(placed).find(({ id }) => id === 'units')!.level, 0);
 });

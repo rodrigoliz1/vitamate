@@ -3,7 +3,8 @@ import { IonIcon } from '@ionic/react';
 import { volumeHigh } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, uiLanguage } from '@vitamate/domain';
-import { courseLangs, LINGO_QUESTS, LINGO_RULES, lingoAchievements, lingoDayShift, lingoReading, lingoUnits, lingoWeek } from '@vitamate/domain/lingo';
+import { courseLangs, LINGO_QUESTS, LINGO_RULES, lingoDayShift, lingoReading, lingoUnits, lingoWeek } from '@vitamate/domain/lingo';
+import { AwardGrid } from './Awards';
 import { canRecord, say } from './audio';
 import { Link } from 'react-router-dom';
 import { Counters, langName, Shell, unitTitle, type LingoProps } from './Home';
@@ -49,15 +50,16 @@ export function LingoLeague({ userId }: LingoProps) {
   </Shell>;
 }
 
-export function LingoShop({ userId }: LingoProps) {
+export function LingoShop({ userId, premium, onPremium }: LingoProps) {
   const state = useLingo(userId);
   const { progress, profile } = state;
   const buy = (item: 'hearts' | 'freeze' | 'boost') => lingoActions.record({ course: profile.course, kind: 'buy', item, done: false, correct: 0, mistakes: 0, strong: [], weak: [], seconds: 0 });
   const wait = progress.nextHeartAt ? Math.max(1, Math.round((progress.nextHeartAt - Date.now()) / 60_000)) : 0;
   return <Shell title="Tienda">
-    <Counters state={state} />
+    <Counters state={state} premium={premium} />
     <p className="lg-muted">Las gemas se ganan estudiando. No cuestan dinero.</p>
-    <div className="lg-card"><span aria-hidden="true">❤️</span><p><strong>Llenar vidas</strong><small>{wait ? t`La siguiente vida llega en ${Math.floor(wait / 60)} h ${wait % 60} min.` : 'Tienes todas tus vidas.'}</small></p><button type="button" disabled={progress.hearts >= LINGO_RULES.hearts || progress.gems < LINGO_RULES.price.hearts} onClick={() => buy('hearts')}>💎 {LINGO_RULES.price.hearts}</button></div>
+    {premium ? <div className="lg-card is-premium"><span aria-hidden="true">❤️</span><p><strong>Vidas infinitas</strong><small>Incluidas en tu Premium. Equivócate sin miedo.</small></p><b aria-hidden="true">∞</b></div> : <div className="lg-card"><span aria-hidden="true">❤️</span><p><strong>Llenar vidas</strong><small>{wait ? t`La siguiente vida llega en ${Math.floor(wait / 60)} h ${wait % 60} min.` : 'Tienes todas tus vidas.'}</small></p><button type="button" disabled={progress.hearts >= LINGO_RULES.hearts || progress.gems < LINGO_RULES.price.hearts} onClick={() => buy('hearts')}>💎 {LINGO_RULES.price.hearts}</button></div>}
+    {!premium && onPremium && <div className="lg-card is-premium"><span aria-hidden="true">∞</span><p><strong>Vidas infinitas</strong><small>Vienen con VITAMATE Premium.</small></p><button type="button" onClick={onPremium}>Ver Premium</button></div>}
     <div className="lg-card"><span aria-hidden="true">⚡</span><p><strong>Doble XP</strong><small>{progress.boostUntil > Date.now() ? t`Activo: quedan ${Math.ceil((progress.boostUntil - Date.now()) / 60_000)} min.` : t`Todo lo que ganes vale doble por ${LINGO_RULES.boostMinutes} minutos.`}</small></p><button type="button" disabled={progress.boostUntil > Date.now() || progress.gems < LINGO_RULES.price.boost} onClick={() => buy('boost')}>💎 {LINGO_RULES.price.boost}</button></div>
     <div className="lg-card"><span aria-hidden="true">🧊</span><p><strong>Protector de racha</strong><small>{t`Cubre un día sin estudiar. Tienes ${progress.freezes} de ${LINGO_RULES.maxFreezes}.`}</small></p><button type="button" disabled={progress.freezes >= LINGO_RULES.maxFreezes || progress.gems < LINGO_RULES.price.freeze} onClick={() => buy('freeze')}>💎 {LINGO_RULES.price.freeze}</button></div>
   </Shell>;
@@ -73,7 +75,7 @@ export function LingoProfilePage({ userId }: LingoProps) {
     <div className="lg-stats"><span><b>{progress.streak}</b><small>racha</small></span><span><b>{progress.xp}</b><small>XP</small></span><span><b>{progress.lessons}</b><small>lecciones</small></span></div>
     <div className="lg-week">{Array.from({ length: 7 }, (_, index) => { const day = lingoDayShift(monday, index); return <span key={day} className={progress.days.has(day) ? 'is-on' : progress.frozen.has(day) ? 'is-frozen' : ''}><small>{'LMMJVSD'[index]}</small><i>{progress.days.has(day) ? '🔥' : progress.frozen.has(day) ? '🧊' : ''}</i></span>; })}</div>
     <section><h2>Misiones de hoy</h2>{LINGO_QUESTS.map((quest) => { const value = Math.min(quest.goal, quest.value(progress.today)); return <div key={quest.id} className="lg-quest"><span translate="no">{quest[uiLanguage()]}</span><small>{value}/{quest.goal}</small><i className="lg-bar"><b style={{ width: `${value / quest.goal * 100}%` }} /></i></div>; })}<p className="lg-muted">{t`Cada misión cumplida da ${LINGO_RULES.gems.quest} gemas.`}</p></section>
-    <section><h2>Logros</h2><ul className="lg-badges">{lingoAchievements(progress).map((badge) => <li key={badge.id} className={badge.level ? 'is-earned' : ''}><span aria-hidden="true">{badge.icon}</span><p><strong translate="no">{badge[uiLanguage()]}</strong><small>{t`Nivel ${badge.level}`} · <span translate="no">{Math.min(badge.value, badge.goal)}/{badge.goal} {badge.unit[lang()]}</span></small></p></li>)}</ul></section>
+    <AwardGrid progress={progress} />
     <section><h2>Idioma</h2><p className="lg-muted">{t`Estudias ${langName(courseLangs(profile.course).to)}. Cada idioma guarda su propio camino.`}</p><Link className="lg-quiet" to="/vitalingo/idiomas">Cambiar de idioma</Link><Link className="lg-quiet" to="/vitalingo/ubicacion">Hacer el examen de ubicación</Link></section>
     <section><h2>Ajustes</h2>
       <div className="lg-chips">{([10, 20, 30, 50] as const).map((goal) => <button type="button" key={goal} aria-pressed={profile.goal === goal} onClick={() => lingoActions.profile({ goal })}>{t`${goal} XP al día`}</button>)}</div>

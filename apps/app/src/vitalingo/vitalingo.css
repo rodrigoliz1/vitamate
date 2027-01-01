@@ -120,7 +120,10 @@
 .lg-verdict strong { font-size: 1.1875rem; }
 
 .lg-result { justify-items: center; text-align: center; animation: lg-up 340ms var(--glide); }
-.lg-result h1 { margin: 0; font-size: 1.875rem; }
+.lg-result { align-content: center; min-height: calc(100vh - 220px); }
+.lg-play:has(.lg-result) { padding-bottom: 40px !important; }
+.lg-result > .pico.is-fire { margin-top: 44px; }
+.lg-result h1 { margin: 0; font-size: 2rem; font-weight: 800; line-height: 1.12; letter-spacing: -.02em; }
 .lg-stats { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .lg-stats span { display: grid; justify-items: center; padding: 14px 4px; border-radius: 18px; background: var(--card); }
 .lg-stats b { font-size: 1.5rem; }
@@ -147,13 +150,6 @@
 .lg-week .is-on i { background: color-mix(in srgb, #ff8a1f 30%, var(--card)); }
 .lg-quest { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; }
 .lg-quest .lg-bar { grid-column: 1 / -1; }
-.lg-badges { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.lg-badges li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 18px; background: var(--fill); }
-.lg-badges li > span { font-size: 2rem; filter: grayscale(1); }
-.lg-badges li.is-earned { background: var(--card); }
-.lg-badges li.is-earned > span { filter: none; }
-.lg-badges p { display: grid; }
-
 @keyframes lg-in { from { opacity: 0; transform: translateX(14px); } }
 @keyframes lg-up { from { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .lg *, .lg-foot *, .lg-door * { animation: none !important; transition: none !important; } }
@@ -210,3 +206,105 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
 .lg-strength b { width: 5px; height: 18px; border-radius: 3px; background: var(--fill-strong); }
 .lg-strength b.is-on { background: #9ccc28; }
 .lg-story, .lg-words { min-width: 0; }
+
+/* Racha encendida: la barra, la ficha y los bordes se van calentando. Sólo cambia el color, nunca el lugar de nada. */
+.lg-heat-1 { --hot: #f0a500; }
+.lg-heat-2 { --hot: #f2680c; }
+.lg-heat-3 { --hot: #e03a10; }
+.lg-combo { transition: color 300ms, background 300ms; }
+.lg-heat-1 .lg-top .lg-bar b { background: linear-gradient(90deg, #ffc93c, #ff9f1c); }
+.lg-heat-2 .lg-top .lg-bar b { background: linear-gradient(90deg, #ffb02e, #ff7a1a, #ffd15c, #ff7a1a); background-size: 200% 100%; animation: lg-burn 1.5s linear infinite; }
+.lg-heat-3 .lg-top .lg-bar b { background: linear-gradient(90deg, #ffcf4a, #ff5a1f, #ffe27a, #e8290b, #ffcf4a); background-size: 200% 100%; animation: lg-burn 1s linear infinite; }
+:is(.lg-heat-2, .lg-heat-3) .lg-top .lg-bar { overflow: visible; }
+:is(.lg-heat-2, .lg-heat-3) .lg-top .lg-bar b { box-shadow: 0 0 14px 1px color-mix(in srgb, var(--hot) 70%, transparent); }
+:is(.lg-heat-2, .lg-heat-3) .lg-combo { color: #fff; background: #c2410c; }
+.lg-heat-3 .lg-combo { background: #b3260a; }
+:is(.lg-heat-2, .lg-heat-3)::after { content: ''; position: absolute; z-index: 4; inset: 0; pointer-events: none; box-shadow: inset 0 0 46px 4px color-mix(in srgb, var(--hot) 55%, transparent); animation: lg-glow 1.8s ease-in-out infinite; }
+.lg-heat-3::after { box-shadow: inset 0 0 72px 10px color-mix(in srgb, var(--hot) 62%, transparent); }
+:is(.lg-heat-2, .lg-heat-3) .lg-foot .lg-main { background: #c2410c; box-shadow: 0 4px 0 #7c2506; }
+:is(.lg-heat-2, .lg-heat-3) .lg-foot.is-right { background: color-mix(in srgb, #ff8a1f 20%, var(--vita-cream)); }
+.lg-embers { position: absolute; z-index: 5; inset: 0; overflow: hidden; pointer-events: none; }
+.lg-embers i { position: absolute; bottom: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #ffb02e; box-shadow: 0 0 8px 2px #ff6a1f; opacity: 0; animation: lg-ember 2.8s var(--d) linear infinite; }
+@keyframes lg-burn { to { background-position: -200% 0; } }
+@keyframes lg-glow { 50% { opacity: .6; } }
+@keyframes lg-ember { 8% { opacity: .95; } 70% { opacity: .6; } 100% { opacity: 0; transform: translate(12px, -92vh) scale(.3); } }
+
+.lg-hearts.is-hit { animation: lg-shake 420ms; }
+.lg-exercise button.is-right, .lg button.is-right { animation: lg-bounce 380ms var(--glide); }
+.lg button.is-wrong { animation: lg-shake 380ms; }
+@keyframes lg-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes lg-bounce { 40% { transform: scale(1.045); } }
+
+/* Pico: aletea, brinca cuando festeja y arde con la racha. */
+.pico-body { transform-origin: 60px 70px; }
+.pico.is-idle .pico-body, .pico.is-happy .pico-body { animation: lg-hover 2.6s ease-in-out infinite; }
+.pico.is-cheer .pico-body { animation: lg-jump 760ms cubic-bezier(.3, 0, .4, 1) infinite; }
+.pico-eye { transform-box: fill-box; transform-origin: center; animation: lg-blink 4.2s infinite; }
+.pico-tear { animation: lg-tear 1.9s ease-in infinite; }
+.pico-flames { transform-origin: 62px 116px; animation: lg-flame 520ms ease-in-out infinite alternate; }
+.pico-flames path + path { transform-origin: 62px 108px; animation: lg-flame 380ms ease-in-out infinite alternate-reverse; }
+@keyframes lg-hover { 50% { transform: translateY(-4px); } }
+@keyframes lg-jump { 0%, 100% { transform: translateY(0) rotate(0); } 45% { transform: translateY(-11px) rotate(-7deg); } }
+@keyframes lg-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes lg-tear { from { opacity: 1; } to { opacity: 0; transform: translateY(12px); } }
+@keyframes lg-flame { from { transform: scale(.94, .92); } to { transform: scale(1.05, 1.07) skewX(-3deg); } }
+
+/* Pico se asoma a media sesión */
+.lg-cheer { position: absolute; z-index: 30; inset: 0; display: grid; align-content: center; justify-items: center; gap: 26px; padding: 24px; border: 0; color: #fff; background: radial-gradient(circle at 50% 42%, #12a394, #0a5f57 72%); text-align: center; animation: lg-open 340ms var(--glide); }
+.lg-cheer.is-fire { background: radial-gradient(circle at 50% 42%, #f2680c, #b8330b 52%, #861f08); }
+.lg-cheer .pico { animation: lg-land 620ms cubic-bezier(.2, 1.5, .4, 1); }
+.lg-cheer > span { display: grid; gap: 8px; animation: lg-up 420ms 160ms var(--glide) backwards; }
+.lg-cheer strong { font-size: 2.375rem; font-weight: 800; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+.lg-cheer span span { font-size: 1.25rem; font-weight: 550; }
+.lg-cheer small { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); color: #fff; font-size: 1rem; opacity: .85; }
+@keyframes lg-open { from { opacity: 0; clip-path: circle(0 at 50% 100%); } to { clip-path: circle(150% at 50% 100%); } }
+@keyframes lg-land { from { opacity: 0; transform: translateY(160px) scale(.4) rotate(-20deg); } }
+
+/* Final de la sesión */
+.lg-stats.is-won span { position: relative; padding-top: 12px; animation: lg-up 460ms var(--glide) backwards; }
+.lg-stats.is-won span:nth-child(2) { animation-delay: 140ms; }
+.lg-stats.is-won span:nth-child(3) { animation-delay: 280ms; }
+.lg-stats i { font-size: 1.5rem; font-style: normal; line-height: 1.2; }
+.lg-stats b { font-variant-numeric: tabular-nums; }
+.lg-quest-won { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border-radius: 18px; background: color-mix(in srgb, #9ccc28 22%, var(--card)); text-align: left; animation: lg-up 460ms 420ms var(--glide) backwards; }
+.lg-quest-won > span:nth-child(2) { display: grid; flex: 1; }
+.lg-streak h1 { font-size: 5rem; font-weight: 800; line-height: 1; color: #d9580c; font-variant-numeric: tabular-nums; }
+:root[data-theme='dark'] .lg-streak h1 { color: #ff9a4d; }
+.lg-streak > p strong { font-size: 1.375rem; }
+.lg-streak > .flame { animation: lg-land 700ms cubic-bezier(.2, 1.4, .4, 1); }
+.lg-streak .lg-week { width: 100%; margin-block: 10px; }
+.lg-week .is-today i { outline: 3px solid #f2680c; outline-offset: 2px; animation: lg-bounce 600ms 500ms 2; }
+
+/* Inicio */
+.lg-counters .is-lit span { animation: lg-flame 700ms ease-in-out infinite alternate; }
+.lg-goal b { transition: width 800ms var(--glide); }
+.lg-goal.is-done b { background: linear-gradient(90deg, #9ccc28, #ffd15c, #9ccc28); background-size: 200% 100%; animation: lg-burn 2.4s linear infinite; }
+.lg-missions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lg-missions span { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 10px 6px; border-radius: 16px; background: var(--card); text-align: center; }
+.lg-missions i { font-size: 1.375rem; font-style: normal; line-height: 1.2; }
+.lg-missions small { line-height: 1.25; }
+.lg-missions b { margin-top: auto; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.lg-missions .is-done { background: color-mix(in srgb, #9ccc28 24%, var(--card)); }
+.lg-unit li > button.is-now { animation: lg-ring 1.9s ease-out infinite; }
+@keyframes lg-ring { from { outline-color: color-mix(in srgb, var(--u) 60%, transparent); outline-offset: 2px; } to { outline-color: transparent; outline-offset: 15px; } }
+
+/* Medallas */
+.lg-medals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lg-medals li { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 16px 10px; border-radius: 20px; background: var(--fill); text-align: center; }
+.lg-medals li.is-won { background: var(--card); }
+.lg-medals strong { margin-top: 4px; }
+.lg-medals small { line-height: 1.3; text-wrap: balance; }
+.lg-steps { display: flex; gap: 4px; margin-top: auto; padding-top: 8px; }
+.lg-steps i { width: 14px; height: 6px; border-radius: 3px; background: var(--fill-strong); }
+.lg-steps .is-on { background: #e2ae3a; }
+.lg-near { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 20px; background: var(--card); }
+.lg-near p { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.lg-card.is-premium { color: #16331c; background: #c6e372; }
+.lg-card.is-premium small { color: #2f4d1c; }
+.lg-card.is-premium button { color: #fff; background: #1f4522; }
+.lg-card.is-premium > b { font-size: 2rem; line-height: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-embers { display: none; }
+  .pico *, .lg-cheer, .lg-cheer *, :is(.lg-heat-2, .lg-heat-3)::after { animation: none !important; }
+}

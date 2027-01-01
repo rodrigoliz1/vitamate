@@ -97,6 +97,29 @@
 .so-prayer p { padding-bottom: 12px; font-family: ui-serif, 'New York', Georgia, serif; font-size: 1.0625rem; line-height: 1.6; }
 .so-prayer small { display: block; padding-bottom: 14px; }
 
+.so-sacred { display: grid; gap: 10px; }
+.so .so-sacred p, .so-night .so-sacred p { padding: 0; font-family: ui-serif, 'New York', Georgia, serif; font-size: 1.125rem; line-height: 1.6; }
+.so .so-sacred .so-original, .so-night .so-sacred .so-original { font-size: 1.3125rem; line-height: 1.9; }
+.so .so-sacred .so-latin, .so-night .so-sacred .so-latin { color: var(--vita-muted); font-family: inherit; font-size: .9375rem; font-style: italic; line-height: 1.5; }
+.so-sacred small { padding: 0 !important; color: var(--so) !important; font-weight: 600; }
+.so-prayer .so-sacred { padding-bottom: 12px; }
+.so-prayer summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.so-notes summary, .so-prayer .so-notes summary { min-height: 44px; color: var(--so); font-size: .875rem; font-weight: 600; line-height: 44px; }
+.so .so-notes p, .so-night .so-notes p { font-family: inherit; font-size: .875rem; white-space: pre-line; }
+.so .so-hours li { display: flex; align-items: center; gap: 10px; }
+.so-hours strong { flex: 1; font-weight: 600; }
+.so-hours b { font-variant-numeric: tabular-nums; }
+.so-hours .is-next { margin: 0 -16px; padding-inline: 16px; background: var(--so-soft); }
+.so .so-hours .is-next small { color: var(--so); font-weight: 600; }
+.so-qibla { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--card-line); border-radius: 22px; background: var(--card); }
+.so-qibla svg { flex: 0 0 64px; height: 64px; }
+.so-qibla circle { fill: none; stroke: var(--card-line); stroke-width: 2; }
+.so-qibla text { fill: var(--vita-muted); font-size: 9px; font-weight: 700; text-anchor: middle; }
+.so-qibla path { fill: #2f9a72; }
+.so-qibla p { display: grid; gap: 2px; }
+.so-link { min-height: 32px; padding: 0; border: 0; color: var(--so); background: none; font: inherit; font-weight: 600; }
+.so select { max-width: 52%; min-height: 44px; border: 0; color: var(--so); background: none; font: inherit; text-align: right; }
+
 /* Momentos a pantalla completa: siempre de noche, sin importar el tema. */
 .so-night-page ion-content { --background: linear-gradient(180deg, #11152f, #231f48 60%, #2d2757); }
 .so-night { --vita-ink: #f2f0fb; --vita-muted: #bdb7da; --card: rgba(255, 255, 255, .07); --card-line: rgba(255, 255, 255, .12); --vita-line: rgba(255, 255, 255, .2); --fill: rgba(255, 255, 255, .1); --so: #d3c8fb; --so-soft: rgba(255, 255, 255, .1);
@@ -155,6 +178,18 @@
 .so-bead small, .so-bead cite { color: var(--so); font-size: .9375rem; font-style: normal; }
 .so-bead h2 em { margin-left: 10px; color: #c6e372; font-size: 1.125rem; font-style: normal; font-variant-numeric: tabular-nums; }
 .so-night .so-bead > p { color: var(--vita-ink); font-family: ui-serif, 'New York', Georgia, serif; font-size: 1.1875rem; line-height: 1.6; }
+.so-count { position: relative; display: grid; flex: 1; place-items: center; min-height: 260px; padding: 0; border: 0; color: inherit; background: none; font: inherit; touch-action: manipulation; }
+.so-count svg { width: min(260px, 68vw); transform: rotate(-90deg); transition: scale 120ms ease-out; }
+.so-count:active svg { scale: .97; }
+.so-count circle { fill: rgba(255, 255, 255, .05); stroke: rgba(255, 255, 255, .14); stroke-width: 9; }
+.so-count circle + circle { fill: none; stroke: #c6e372; stroke-dasharray: 1; stroke-linecap: round; transition: stroke-dashoffset 200ms ease-out; }
+.so-count span { position: absolute; display: grid; justify-items: center; }
+.so-count b { font-size: 4rem; font-variant-numeric: tabular-nums; line-height: 1; animation: so-bump 160ms ease-out; }
+.so-count small { color: var(--vita-muted); font-size: 1rem; }
+@keyframes so-bump { from { transform: scale(1.1); } }
+.so-night .so-mantra { gap: 8px; padding-bottom: 20px; }
+.so-night .so-mantra h2 { font-size: 1.75rem; line-height: 1.5; }
+.so-mantra small { color: var(--vita-muted); }
 .so-progress { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, .16); }
 .so-progress b { display: block; height: 100%; background: #c6e372; transition: width 240ms ease-out; }
 .so-moon > i { width: 72px; height: 72px; border-radius: 50%; box-shadow: inset -18px -8px 0 0 #e9e4ff; }
