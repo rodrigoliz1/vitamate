@@ -5,8 +5,8 @@ let context: AudioContext | null = null;
 let out: AudioNode | null = null;
 /** Todo pasa por un compresor: muchas notas juntas no truenan. */
 function open(): AudioContext {
-  if (!context) { context = new AudioContext(); const press = context.createDynamicsCompressor(); press.connect(context.destination); out = press; }
-  void context.resume();
+  if (!context || context.state === 'closed') { context = new AudioContext(); const press = context.createDynamicsCompressor(); press.connect(context.destination); out = press; }
+  if (context.state !== 'running') void context.resume().catch(() => undefined); // iOS lo pausa tras una llamada o al grabar.
   return context;
 }
 interface Note { length?: number; volume?: number; type?: OscillatorType; /** Frecuencia a la que se desliza. */ to?: number }

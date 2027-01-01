@@ -16,6 +16,9 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
     ]
 
+    /// Hay una lectura en curso o en pausa; los ambientes no le quitan el audio.
+    private(set) static var speaking = false
+
     private let synthesizer = AVSpeechSynthesizer()
     private var parts: [String] = []
     private var index = 0
@@ -90,7 +93,8 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         index = max(0, next)
         let utterance = AVSpeechUtterance(string: parts[index])
         utterance.voice = voice()
-        utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * (0.55 + rate * 0.45))
+        // La escala de iOS no es proporcional: a 0.35 apenas se nota más lento. 0.08 alarga la frase unas 1.8 veces.
+        utterance.rate = rate <= 0.5 ? 0.08 : min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * (0.55 + rate * 0.45))
         utterance.postUtteranceDelay = 0.28
         current = utterance
         if synthesizer.isSpeaking || synthesizer.isPaused { synthesizer.stopSpeaking(at: .immediate) }
@@ -118,14 +122,21 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         targets = []
         if let interruption { NotificationCenter.default.removeObserver(interruption) }
         interruption = nil
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         state = "stopped"
+        Self.speaking = false
+        // Si suena un ambiente de VITASOUL, soltar el audio lo apagaría.
+        if let ambience = SoulSoundPlugin.current {
+            ambience.refresh()
+        } else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         notifyListeners("narrator", data: ["state": ended ? "ended" : "stopped", "index": index])
     }
 
     private func report(_ next: String) {
         state = next
+        Self.speaking = true
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyArtist: "VITAMATE",

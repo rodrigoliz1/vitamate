@@ -44,14 +44,24 @@ export const narrator = {
   async play(list: string[], from: number, title: string, rate: number, voice?: string): Promise<void> {
     parts = list; speed = rate; language = voice ?? (uiLanguage() === 'en' ? 'en-US' : 'es-MX');
     if (!native) { speakWeb(from); return; }
+    turn += 1;
+    const mine = turn;
     if (!listening) { listening = true; await Native.addListener('narrator', set); }
+    if (mine !== turn) return; // Se detuvo o se pidió otra lectura mientras tanto.
     await Native.play({ parts, from, speed, language, title });
   },
   pause(): void { if (native) void Native.pause(); else { window.speechSynthesis.pause(); set({ ...now, state: 'paused' }); } },
   resume(): void { if (native) void Native.resume(); else { window.speechSynthesis.resume(); set({ ...now, state: 'playing' }); } },
   seek(index: number): void { const next = Math.min(Math.max(0, index), parts.length - 1); if (native) void Native.seek({ index: next }); else speakWeb(next); },
   speed(value: number): void { speed = value; if (native) void Native.speed({ value }); else if (now.state === 'playing') speakWeb(now.index); },
-  stop(): void { if (now.state === 'stopped') return; if (native) void Native.stop(); else { turn += 1; window.speechSynthesis.cancel(); set({ state: 'stopped', index: now.index }); } },
+  stop(): void { void narrator.silence().catch(() => undefined); },
+  /** Detiene la voz y espera a que calle de verdad. En el iPhone siempre se pide: el aviso de que empezó puede venir en camino. */
+  async silence(): Promise<void> {
+    turn += 1;
+    if (native) { await Native.stop(); return; }
+    if (!canNarrate || now.state === 'stopped') return;
+    window.speechSynthesis.cancel(); set({ state: 'stopped', index: now.index });
+  },
 };
 const subscribe = (tell: () => void) => { watchers.add(tell); return () => { watchers.delete(tell); }; };
 export function useNarrator(): Update {

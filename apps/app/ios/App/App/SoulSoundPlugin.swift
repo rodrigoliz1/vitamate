@@ -10,6 +10,9 @@ final class SoulSoundPlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "SoulSound"
     let pluginMethods: [CAPPluginMethod] = ["play", "timer", "pause", "resume", "stop"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
+    /// El ambiente encendido, aunque esté en pausa.
+    private(set) static weak var current: SoulSoundPlugin?
+
     private var player: AVAudioPlayer?
     private var ending: DispatchWorkItem?
     private var closing: DispatchWorkItem?
@@ -37,6 +40,7 @@ final class SoulSoundPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.closing?.cancel()
                 self.closing = nil
                 self.player = next
+                Self.current = self
                 self.title = title
                 self.bind()
                 self.report("playing")
@@ -79,13 +83,16 @@ final class SoulSoundPlugin: CAPPlugin, CAPBridgedPlugin {
     private func end() {
         player?.stop()
         player = nil
+        Self.current = nil
         closing = nil
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !NarratorPlugin.speaking {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         notifyListeners("soulSound", data: ["state": "stopped"])
     }
 
@@ -95,6 +102,9 @@ final class SoulSoundPlugin: CAPPlugin, CAPBridgedPlugin {
         try? AVAudioSession.sharedInstance().setActive(true)
         if player.play() { report("playing") }
     }
+
+    /// Recupera la pantalla bloqueada cuando la voz termina.
+    func refresh() { if let player { report(player.isPlaying ? "playing" : "paused") } }
 
     private func report(_ state: String) {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [

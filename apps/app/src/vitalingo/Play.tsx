@@ -28,23 +28,35 @@ const Speaker = ({ text, lang }: { text: string; lang: ReturnType<typeof courseL
 const Reading = ({ lang, text }: { lang: LingoLang; text: string }) => { const sound = lingoReading(lang, text); return sound ? <small className="lg-reading" translate="no">{sound}</small> : null; };
 
 function Speak({ course, value, checked, onChange, onSkip }: { course: LingoCourseId; value: Answer | undefined; checked: boolean; onChange(value: Answer): void; onSkip(): void }) {
-  const [state, setState] = useState<'idle' | 'recording' | 'listening'>('idle');
+  const [state, setState] = useState<'idle' | 'opening' | 'recording' | 'listening'>('idle');
   const [problem, setProblem] = useState('');
   const session = useRef<{ stop(): void } | null>(null);
-  useEffect(() => () => session.current?.stop(), []);
+  // Lo que se oiga después de saltar o de comprobar ya no cuenta.
+  const open = useRef(true);
+  const busy = useRef(false);
+  open.current = !checked;
+  useEffect(() => () => { open.current = false; session.current?.stop(); }, []);
+  useEffect(() => { if (checked) session.current?.stop(); }, [checked]);
   const start = async () => {
-    setProblem('');
+    if (busy.current) return;
+    busy.current = true;
+    setProblem(''); setState('opening');
     try {
       const current = await record();
-      session.current = current; setState('recording');
+      session.current = current;
+      if (!open.current) current.stop(); else setState('recording');
       const audio = await current.audio;
-      setState('listening');
-      onChange((await lingoApi.speak(audio, course)).text || '…');
-    } catch { setProblem('No pudimos escucharte. Revisa el micrófono o salta este ejercicio.'); }
-    session.current = null; setState('idle');
+      session.current = null;
+      if (open.current) {
+        setState('listening');
+        const { text } = await lingoApi.speak(audio, course);
+        if (open.current) onChange(text || '…');
+      }
+    } catch { if (open.current) setProblem('No pudimos escucharte. Revisa el micrófono o salta este ejercicio.'); }
+    session.current = null; busy.current = false; setState('idle');
   };
   return <div className="lg-mic">
-    <button type="button" className={state === 'recording' ? 'is-on' : ''} disabled={checked || state === 'listening'} onClick={() => state === 'recording' ? session.current?.stop() : void start()}><IonIcon icon={state === 'recording' ? stop : mic} />{state === 'recording' ? 'Toca para terminar' : state === 'listening' ? 'Escuchando…' : 'Toca y dilo'}</button>
+    <button type="button" className={state === 'recording' ? 'is-on' : ''} disabled={checked || state === 'listening' || state === 'opening'} onClick={() => state === 'recording' ? session.current?.stop() : void start()}><IonIcon icon={state === 'recording' ? stop : mic} />{state === 'recording' ? 'Toca para terminar' : state === 'listening' ? 'Escuchando…' : 'Toca y dilo'}</button>
     {typeof value === 'string' && value && <p>{t`Se oyó: ${value}`}</p>}
     {problem && <p role="alert">{problem}</p>}
     {!checked && <button type="button" className="lg-link" onClick={onSkip}>Ahora no puedo hablar</button>}
@@ -330,7 +342,7 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
       </section> : exercise && current && <section className="lg-exercise" key={current.key}>
         {current.key >= 100 && current.key < 1_000 && <small className="lg-muted">Otra vez la que se te fue</small>}
         {kind === 'ubicacion' && <small className="lg-muted">{t`Probando el nivel ${LINGO_LEVELS[tally.current.level].id}`}</small>}
-        <Exercise exercise={exercise} course={course} value={value} checked={verdict !== null} onChange={pick} onSkip={() => advance(true)} />
+        <Exercise key={current?.key} exercise={exercise} course={course} value={value} checked={verdict !== null} onChange={pick} onSkip={() => advance(true)} />
       </section>}
     </main></IonContent>
     {heat > 1 && <Embers heat={heat} />}

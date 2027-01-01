@@ -1,6 +1,6 @@
 /** Practicar de verdad: conversar con Pico por escenas y leer historias a tu nivel. */
 import { useEffect, useRef, useState } from 'react';
-import { IonIcon, IonSpinner, useIonViewWillLeave } from '@ionic/react';
+import { IonIcon, IonSpinner, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
 import { send, volumeHigh } from 'ionicons/icons';
 import { t, uiLanguage } from '@vitamate/domain';
 import { courseLangs, LINGO_LEVELS, lingoNext, lingoUnits, type LingoCourseId, type LingoLevel, type LingoProgress } from '@vitamate/domain/lingo';
@@ -45,18 +45,25 @@ export function LingoTalk({ userId }: LingoProps) {
   const started = useRef(Date.now());
   const paid = useRef(false);
   const end = useRef<HTMLDivElement>(null);
-  useIonViewWillLeave(() => hush());
+  // Una respuesta que llega tarde no habla en otra pantalla ni se mete en otra escena.
+  const turn = useRef(0);
+  const away = useRef(false);
+  useIonViewWillEnter(() => { away.current = false; });
+  useIonViewWillLeave(() => { away.current = true; hush(); });
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [lines, busy]);
 
   const ask = async (current: string, history: Line[]) => {
+    turn.current += 1;
+    const mine = turn.current;
     setBusy(true); setProblem('');
     try {
       const { reply, reading, translation, correction, suggestions } = (await lingoApi.ai<{ reply: string; reading?: string; translation: string; correction: string; suggestions: string[] }>({ task: 'chat', course, level, scene: current, messages: history.slice(-20).map((line) => ({ role: line.role, text: line.text.slice(0, 400) })) })).result;
+      if (mine !== turn.current) return;
       // La corrección es de lo último que escribió la persona.
       const next: Line[] = [...history.map((line, index) => index === history.length - 1 && line.role === 'user' ? { ...line, correction } : line), { role: 'pico', text: reply, reading, translation }];
-      setLines(next); setIdeas(suggestions); say(reply, to);
+      setLines(next); setIdeas(suggestions); if (!away.current) say(reply, to);
       if (!paid.current && next.filter((line) => line.role === 'user').length >= 4) { paid.current = true; reward(course, 4, 0, Math.round((Date.now() - started.current) / 1_000)); }
-    } catch (error) { setProblem(error instanceof Error ? error.message : 'Pico no puede responder ahora. Inténtalo en un momento.'); }
+    } catch (error) { if (mine !== turn.current) return; setProblem(error instanceof Error ? error.message : 'Pico no puede responder ahora. Inténtalo en un momento.'); }
     setBusy(false);
   };
   const begin = (next: string) => { setScene(next); setLines([]); setIdeas([]); paid.current = false; started.current = Date.now(); void ask(next, []); };
@@ -91,7 +98,7 @@ export function LingoTalk({ userId }: LingoProps) {
         <input value={text} maxLength={300} lang={to} autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Tu respuesta" placeholder="Escribe tu respuesta" enterKeyHint="send" onChange={(event) => setText(event.target.value)} />
         <button type="submit" disabled={busy || !text.trim()} aria-label="Enviar"><IonIcon icon={send} /></button>
       </form>
-      <button type="button" className="lg-quiet" onClick={() => { hush(); setScene(null); }}>Otra escena</button>
+      <button type="button" className="lg-quiet" onClick={() => { turn.current += 1; hush(); setBusy(false); setProblem(''); setScene(null); }}>Otra escena</button>
     </>}
   </Shell>;
 }
