@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { activeDayKeys, computeLevel, computeStreak, earnedTrophies, formatLoad, getLocalWeekKey, goalProgress, localDateKey, trainingWeek, trophySeries, weekMessage, type TrainingWeek, type EngagementHistory, type Level, type MeasurementUnits, type PersonalGoal, type Trophy, t } from '@vitamate/domain';
 import type { CelebrationItem } from '../components/Celebration';
@@ -71,8 +72,8 @@ export function useAchievements(snapshot: VitamateSnapshot, ready: boolean, unit
     const timer = window.setInterval(() => {
       if (busy() || document.hidden) return;
       window.clearInterval(timer);
-      window.localStorage.setItem(STREAK_SHOWN_KEY, localDateKey());
-      if (weekIsNew) window.localStorage.setItem(WEEK_SHOWN_KEY, getLocalWeekKey());
+      keepLocal(STREAK_SHOWN_KEY, localDateKey());
+      if (weekIsNew) keepLocal(WEEK_SHOWN_KEY, getLocalWeekKey());
       if (trophies.length || goals.length || leveled || weekIsNew) {
         if (trophies.length || goals.length || leveled) record({ trophyIds: trophies.map(({ id }) => id), goalIds: goals.map(({ id }) => id), level: level.number });
         // De cada serie solo se festeja el escalón más alto.

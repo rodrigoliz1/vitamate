@@ -1,3 +1,4 @@
+import { keepLocal } from './keep';
 import { Capacitor } from '@capacitor/core';
 import { NativePurchases, PURCHASE_TYPE, type Transaction } from '@capgo/native-purchases';
 import { createBillingPortal, createCheckout, createVoiceCheckout, verifyApplePurchase, verifyAppleVoicePurchase, type BillingOffer, type VoiceCreditBalance, type VoiceCreditOffer } from './api';
@@ -23,7 +24,7 @@ function storeError(reason: unknown): Error {
 const PENDING_KEY = 'vitamate.voice.pending.v1';
 interface PendingPurchase { userId: string; transactionId: string; jwsRepresentation: string }
 function pendingPurchases(): PendingPurchase[] { try { return JSON.parse(window.localStorage.getItem(PENDING_KEY) ?? '[]') as PendingPurchase[]; } catch { return []; } }
-const keepPending = (list: PendingPurchase[]) => window.localStorage.setItem(PENDING_KEY, JSON.stringify(list));
+const keepPending = (list: PendingPurchase[]) => keepLocal(PENDING_KEY, JSON.stringify(list));
 
 async function settleVoice(purchase: PendingPurchase): Promise<VoiceCreditBalance> {
   // Primero se anota: si la app se cierra o falla la red, se confirma al volver.

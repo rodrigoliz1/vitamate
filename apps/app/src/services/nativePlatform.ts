@@ -93,7 +93,7 @@ function revealFocusedField(): void {
 async function handleDeepLink(urlString: string): Promise<void> {
   let url: URL;
   try { url = new URL(urlString); } catch { return; }
-  if (url.protocol !== 'mx.vitamate:' && !(url.protocol === 'https:' && ['app.vitamate.mx', 'vitamate.mx'].includes(url.hostname))) return;
+  if (url.protocol !== 'mx.vitamate:' && !(url.protocol === 'https:' && ['app.vitamate.mx', 'vitamate.mx', 'www.vitamate.mx'].includes(url.hostname))) return;
   // Lo que se compartió desde Fotos ya espera en el teléfono.
   if (url.protocol === 'mx.vitamate:' && url.host === 'compartir') { window.dispatchEvent(new CustomEvent('vitamate:shared')); return; }
   const code = url.searchParams.get('code');
@@ -102,7 +102,7 @@ async function handleDeepLink(urlString: string): Promise<void> {
     ? (url.host === 'auth' ? '/hoy' : `/${url.host}${url.pathname}`)
     : url.pathname;
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario', '/juegos', '/vitalingo']);
+  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario', '/juegos', '/ajedrez', '/vitacoins', '/vitasoul', '/vitalingo', '/vitalearn']);
   if (path === '/social') captureInvite(url);
   const full = `${path}${path.startsWith('/social') && !url.searchParams.has('sesion') ? url.search : ''}`;
   const destination = isSocialPath(full) ? full : allowed.has(path) || isSocialPath(path) || /^\/(?:social\/u|aprende|habitos\/dejar|social\/tienda\/(?:p|t))\/[\w.-]+$/.test(path) ? path : '/hoy';

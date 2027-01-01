@@ -1,5 +1,5 @@
 /* VitaLingo: turquesa de colibrí y lima VITAMATE. Los botones se hunden al tocarlos. */
-.lg { --lg: #0d8f83; display: flex; flex-direction: column; gap: 16px; }
+.lg { --lg: #0b7c71; display: flex; flex-direction: column; gap: 16px; }
 .lg > * { min-width: 0; margin-block: 0; }
 .lg h2 { margin: 0; font-size: 1.3125rem; font-weight: 750; line-height: 1.3; }
 .lg h3 { margin: 0 0 8px; font-size: 1.0625rem; }
@@ -9,7 +9,7 @@
 .lg small, .lg-muted { color: var(--vita-muted); font-size: .875rem; }
 .lg-note { padding: 12px 14px; border-radius: 16px; background: var(--fill); }
 .lg-main, .lg-quiet, .lg-danger, .lg-foot .lg-main { display: flex; align-items: center; justify-content: center; min-height: 52px; width: 100%; padding: 10px 18px; border: 0; border-radius: 16px; font-size: 1.0625rem; font-weight: 750; text-align: center; }
-.lg-main, .lg a.lg-main { color: #fff; background: #0d8f83; box-shadow: 0 4px 0 #075e56; }
+.lg-main, .lg a.lg-main { color: #fff; background: #0b7c71; box-shadow: 0 4px 0 #075e56; }
 .lg-quiet, .lg a.lg-quiet { color: var(--vita-ink); background: var(--fill); box-shadow: 0 4px 0 var(--fill-strong); }
 .lg-danger { color: var(--vita-danger); background: var(--fill); }
 .lg-main:disabled { opacity: .45; box-shadow: none; }
@@ -63,6 +63,7 @@
 .lg-tabs ion-icon { font-size: 1.375rem; color: var(--lg); }
 .lg-tabs b { position: absolute; top: 4px; right: 8px; min-width: 20px; padding: 0 5px; border-radius: 10px; color: #fff; background: #d63a55; font-size: .75rem; }
 
+:root[data-theme='dark'] .lg { --lg: #2bb5a7; }
 .lg-unit { --u: #0d8f83; }
 .lg-unit.tone-1 { --u: #6a4bd1; }
 .lg-unit.tone-2 { --u: #c75a1b; }
@@ -90,7 +91,7 @@
 .lg-exercise { display: grid; gap: 16px; animation: lg-in 220ms var(--glide); }
 .lg-prompt { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 1.375rem; }
 .lg-speakers { display: inline-flex; gap: 8px; }
-.lg-speakers button, .lg-words button { display: grid; place-items: center; width: 52px; height: 52px; border: 0; border-radius: 16px; color: #fff; background: #0d8f83; box-shadow: 0 4px 0 #075e56; font-size: 1.5rem; }
+.lg-speakers button, .lg-words button { display: grid; place-items: center; width: 52px; height: 52px; border: 0; border-radius: 16px; color: #fff; background: #0b7c71; box-shadow: 0 4px 0 #075e56; font-size: 1.5rem; }
 .lg-speakers button + button { background: var(--fill); box-shadow: 0 4px 0 var(--fill-strong); }
 .lg-options { display: grid; gap: 10px; }
 .lg-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -111,7 +112,7 @@
 .lg-mic > button:first-child { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 72px; border: 2px solid var(--card-line); border-radius: 18px; color: var(--lg); background: var(--card); font-size: 1.125rem; font-weight: 750; }
 .lg-mic > button.is-on { color: #fff; border-color: #d63a55; background: #d63a55; }
 .lg-foot { position: absolute; z-index: 10; inset: auto 0 0; display: grid; gap: 10px; padding: 14px var(--gutter) calc(var(--chrome-bottom, env(safe-area-inset-bottom)) + 16px); border-top: 1px solid var(--card-line); background: var(--vita-cream); }
-.lg-foot .lg-main { color: #fff; background: #0d8f83; box-shadow: 0 4px 0 #075e56; }
+.lg-foot .lg-main { color: #fff; background: #0b7c71; box-shadow: 0 4px 0 #075e56; }
 .lg-foot .lg-main:disabled { box-shadow: none; }
 .lg-foot.is-right { background: color-mix(in srgb, #3d8b40 16%, var(--vita-cream)); }
 .lg-foot.is-wrong { background: color-mix(in srgb, var(--vita-danger) 14%, var(--vita-cream)); }
@@ -184,7 +185,7 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
 .lg-talk { display: grid; gap: 10px; }
 .lg-bubble { display: flex; align-items: flex-start; gap: 8px; max-width: 86%; padding: 12px 14px; border-radius: 20px; background: var(--card); }
 .lg-bubble p { display: grid; gap: 4px; overflow-wrap: anywhere; }
-.lg-bubble button { flex: none; min-width: 36px; min-height: 36px; border: 0; color: #0d8f83; background: none; font-size: 1.25rem; }
+.lg-bubble button { flex: none; min-width: 36px; min-height: 36px; border: 0; color: var(--lg); background: none; font-size: 1.25rem; }
 .lg-bubble .lg-translate { align-self: flex-end; font-size: .8125rem; font-weight: 700; }
 .lg-mine { display: grid; justify-items: end; gap: 4px; }
 .lg-mine .lg-bubble { color: #fff; background: #0b6f66; }
@@ -193,12 +194,12 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
 .lg-ideas button { min-height: 40px; padding: 8px 12px; border: 1.5px solid var(--card-line); border-radius: 14px; color: var(--vita-ink); background: var(--card); text-align: left; }
 .lg-send { display: flex; gap: 8px; }
 .lg-send input, .lg-search { flex: 1; min-width: 0; min-height: 48px; padding: 0 14px; border: 2px solid var(--card-line); border-radius: 16px; color: var(--vita-ink); background: var(--card); font-size: 1.0625rem; }
-.lg-send button { flex: 0 0 52px; border: 0; border-radius: 16px; color: #fff; background: #0d8f83; font-size: 1.25rem; }
+.lg-send button { flex: 0 0 52px; border: 0; border-radius: 16px; color: #fff; background: #0b7c71; font-size: 1.25rem; }
 .lg-send button:disabled { opacity: .45; }
 .lg-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .lg-story li { display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: var(--card); }
 .lg-story button { border: 0; color: inherit; background: none; font: inherit; text-align: left; }
-.lg-story li > button:first-child { flex: 0 0 40px; color: #0d8f83; font-size: 1.375rem; }
+.lg-story li > button:first-child { flex: 0 0 40px; color: var(--lg); font-size: 1.375rem; }
 .lg-story li > button:last-child { display: grid; flex: 1; gap: 4px; min-width: 0; line-height: 1.45; }
 .lg-options button.is-right { border-color: #5c9a12; background: color-mix(in srgb, #9ccc28 25%, var(--card)); }
 .lg-options button.is-wrong { border-color: #d63a55; background: color-mix(in srgb, #d63a55 18%, var(--card)); }
@@ -345,8 +346,8 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
 .lg-line button.is-wrong { color: var(--vita-danger); }
 
 /* Micrófono en vivo. */
-.lg-mic > button:first-child { min-height: 84px; color: #fff; border: 0; background: #0d8f83; box-shadow: 0 4px 0 #075e56; }
-.lg-mic > button.is-on { background: #0d8f83; box-shadow: 0 0 0 6px color-mix(in srgb, #0d8f83 24%, transparent); }
+.lg-mic > button:first-child { min-height: 84px; color: #fff; border: 0; background: #0b7c71; box-shadow: 0 4px 0 #075e56; }
+.lg-mic > button.is-on { background: #0b7c71; box-shadow: 0 0 0 6px color-mix(in srgb, #0d8f83 24%, transparent); }
 .lg-mic ion-icon { font-size: 1.75rem; }
 .lg-wave { display: flex; align-items: center; gap: 6px; height: 48px; }
 .lg-wave i { width: 6px; height: 48px; border-radius: 3px; background: #fff; transform: scaleY(.18); transition: transform 90ms linear; }
@@ -374,7 +375,7 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
 .lg-bubble > div { display: grid; flex: 1; gap: 4px; min-width: 0; }
 .lg-replies button { display: grid; gap: 2px; text-align: left; }
 .lg-dictate { gap: 8px; }
-.lg-dictate.is-on { color: #fff; background: #0d8f83; box-shadow: none; }
+.lg-dictate.is-on { color: #fff; background: #0b7c71; box-shadow: none; }
 .lg-done { display: grid; gap: 10px; }
 .lg-scenes small { color: var(--vita-muted); }
 .lg-story li > div { display: grid; flex: 1; gap: 4px; min-width: 0; line-height: 1.5; }

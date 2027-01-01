@@ -1,3 +1,4 @@
+import { keepLocal } from './services/keep';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact, useIonViewWillEnter } from '@ionic/react';
@@ -382,13 +383,13 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
           pendingProfile={pendingProfile}
           pendingRegistrationEmail={pendingRegistrationEmail}
           onPendingProfile={(profile) => {
-            window.localStorage.setItem(pendingProfileStorageKey, JSON.stringify(profile));
+            keepLocal(pendingProfileStorageKey, JSON.stringify(profile));
             window.localStorage.removeItem(pendingEmailStorageKey);
             setPendingProfile(profile);
             setPendingRegistrationEmail(null);
           }}
           onRegistrationEmail={(email) => {
-            window.localStorage.setItem(pendingEmailStorageKey, email);
+            keepLocal(pendingEmailStorageKey, email);
             setPendingRegistrationEmail(email);
           }}
           onRegister={actions.registerWithPassword}

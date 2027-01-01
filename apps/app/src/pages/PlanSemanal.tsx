@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useEffect, useMemo, useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
@@ -50,7 +51,7 @@ const PlanSemanal = ({ snapshot, onSaveBudget, onSaveDishes, onReplaceMealPlanOp
   const profile = snapshot.profile!;
   const [budgetDraft, setBudgetDraft] = useState(String(profile.weeklyFoodBudgetMxn));
 
-  useEffect(() => { window.localStorage.setItem(MARKET_PREFS_KEY, JSON.stringify(marketPrefs)); }, [marketPrefs]);
+  useEffect(() => { keepLocal(MARKET_PREFS_KEY, JSON.stringify(marketPrefs)); }, [marketPrefs]);
 
   const today = useToday();
   useEffect(() => { setActiveDay((new Date().getDay() + 6) % 7); }, [today]);
@@ -61,7 +62,7 @@ const PlanSemanal = ({ snapshot, onSaveBudget, onSaveDishes, onReplaceMealPlanOp
   const checked = marks.list === listKey ? marks.checked : {};
   const setChecked = (recipe: (current: Record<string, boolean>) => Record<string, boolean>) => setMarks((current) => ({ list: listKey, checked: recipe(current.list === listKey ? current.checked : {}) }));
 
-  useEffect(() => { window.localStorage.setItem(CHECKED_KEY, JSON.stringify(marks)); }, [marks]);
+  useEffect(() => { keepLocal(CHECKED_KEY, JSON.stringify(marks)); }, [marks]);
   // Los primeros días pueden venir de una versión anterior, sin cantidades exactas: la lista empieza hoy.
   const fromToday = scope ?? Boolean(plan?.days.some(({ dateKey, plan: { meals } }) => dateKey < today && meals.some(({ options }) => !options[0].items)));
   const grocery = useMemo(() => plan ? buildWeeklyGroceryList(plan, {}, fromToday ? today : '') : { items: [], seasonings: [] }, [plan, fromToday, today]);

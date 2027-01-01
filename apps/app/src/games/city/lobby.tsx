@@ -1,3 +1,4 @@
+import { keepLocal } from '../../services/keep';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { IonIcon, IonModal, IonSpinner, useIonRouter, useIonViewWillEnter } from '@ionic/react';
 import { addOutline, checkmarkCircle, chevronForward, closeCircle, copyOutline, enterOutline, peopleOutline, personAddOutline, playSharp } from 'ionicons/icons';
@@ -74,9 +75,9 @@ export function CityMenu({ user, friends, matches, say }: { user: string; friend
   const stats = useRemote<CityStats>('city-stats', user ? gamesApi.cityStats : waiting);
   useIonViewWillEnter(() => { setOpen(readSolo(user, 'city')); if (user) void stats.refresh(); });
   useEffect(() => { setOpen(readSolo(user, 'city')); }, [user]);
-  const mode = (next: Mode) => { setGoal(next); localStorage.setItem('vitamate.city.mode', String(next)); };
+  const mode = (next: Mode) => { setGoal(next); keepLocal('vitamate.city.mode', String(next)); };
   const go = (id: string) => { setSheet(null); router.push(`/juegos/partida/${id}`); };
-  const start = async () => { setBusy(true); try { localStorage.setItem('vitamate.games.level.city', String(level)); await openSolo(user, { game: 'city', level, seats: rivals + 1, goal, daily: null, language: uiLanguage() }, 0); router.push('/juegos/city/jugar'); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo empezar.'); } finally { setBusy(false); } };
+  const start = async () => { setBusy(true); try { keepLocal('vitamate.games.level.city', String(level)); await openSolo(user, { game: 'city', level, seats: rivals + 1, goal, daily: null, language: uiLanguage() }, 0); router.push('/juegos/city/jugar'); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo empezar.'); } finally { setBusy(false); } };
   return <>
     {open && <button type="button" className="resume-row" onClick={() => router.push('/juegos/city/jugar')}><IonIcon icon={playSharp} aria-hidden="true" /><span><strong>Sigue tu partida</strong><small>{CITY_MODES[open.solo.goal as Mode] ?? 'Express'} · {SKILL_NAMES[open.solo.level]}</small></span><IonIcon icon={chevronForward} aria-hidden="true" /></button>}
     {matches}

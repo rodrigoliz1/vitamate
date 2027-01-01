@@ -3,17 +3,73 @@
     "apps": [],
     "details": [
       {
-        "appIDs": ["L297395L2V.mx.vitamate.app"],
+        "appIDs": [
+          "L297395L2V.mx.vitamate.app"
+        ],
         "components": [
-          { "/": "/hoy*" },
-          { "/": "/nutricion*" },
-          { "/": "/plan-semanal*" },
-          { "/": "/entrenar*" },
-          { "/": "/coach*" },
-          { "/": "/progreso*" },
-          { "/": "/cuenta*" },
-          { "/": "/recordatorios*" },
-          { "/": "/auth/*" }
+          {
+            "/": "/hoy*"
+          },
+          {
+            "/": "/nutricion*"
+          },
+          {
+            "/": "/plan-semanal*"
+          },
+          {
+            "/": "/entrenar*"
+          },
+          {
+            "/": "/coach*"
+          },
+          {
+            "/": "/progreso*"
+          },
+          {
+            "/": "/cuenta*"
+          },
+          {
+            "/": "/recordatorios*"
+          },
+          {
+            "/": "/auth/*"
+          },
+          {
+            "/": "/social*"
+          },
+          {
+            "/": "/calendario*"
+          },
+          {
+            "/": "/logros*"
+          },
+          {
+            "/": "/habitos*"
+          },
+          {
+            "/": "/ajustes*"
+          },
+          {
+            "/": "/juegos*"
+          },
+          {
+            "/": "/ajedrez*"
+          },
+          {
+            "/": "/vitacoins*"
+          },
+          {
+            "/": "/vitasoul*"
+          },
+          {
+            "/": "/vitalingo*"
+          },
+          {
+            "/": "/vitalearn*"
+          },
+          {
+            "/": "/aprende*"
+          }
         ]
       }
     ]

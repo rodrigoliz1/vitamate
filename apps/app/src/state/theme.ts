@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useEffect, useState } from 'react';
 import type { ColorTheme, ThemePreference } from '../config/appFeatures';
 import { setNativeTheme } from '../services/nativePlatform';
@@ -28,7 +29,7 @@ export function useThemePreference(): [ThemePreference, (value: ThemePreference)
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    window.localStorage.setItem(KEY, preference);
+    keepLocal(KEY, preference);
     setNativeTheme(theme);
   }, [theme, preference]);
   return [preference, setPreference];

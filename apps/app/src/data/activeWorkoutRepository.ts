@@ -189,20 +189,27 @@ export function migrateLegacyWorkout(raw: string): ActiveWorkoutState | null {
   return { ...createActiveWorkout(value.day, value.profileCompletedAt), startedAt: value.startedAt ?? now, runningSince: null, autoPaused: true, queue: value.queue, drafts: value.drafts ?? {}, results: value.results ?? [] };
 }
 
+/** Sin espacio en el teléfono, el entrenamiento en curso vive aquí hasta cerrar la app. */
+let unsaved: string | null = null;
+function write(state: ActiveWorkoutState): void {
+  const text = JSON.stringify(state);
+  try { window.localStorage.setItem(KEY, text); unsaved = null; } catch { unsaved = text; }
+}
+
 function read(): ActiveWorkoutState | null {
   try {
     const legacy = window.localStorage.getItem(LEGACY_KEY);
     if (legacy) {
       window.localStorage.removeItem(LEGACY_KEY);
       const migrated = window.localStorage.getItem(KEY) ? null : migrateLegacyWorkout(legacy);
-      if (migrated) window.localStorage.setItem(KEY, JSON.stringify(migrated));
+      if (migrated) write(migrated);
     }
-    const raw = window.localStorage.getItem(KEY);
+    const raw = unsaved ?? window.localStorage.getItem(KEY);
     if (!raw) return null;
     const value = JSON.parse(raw) as ActiveWorkoutState;
     if (value.version !== 2 || !value.day?.exercises?.length || !value.queue?.length) return null;
     const settled = settleStaleWorkout(value);
-    if (settled !== value) window.localStorage.setItem(KEY, JSON.stringify(settled));
+    if (settled !== value) write(settled);
     return settled;
   } catch {
     return null;
@@ -220,10 +227,11 @@ export const activeWorkoutRepository = {
     return Boolean(read()?.runningSince);
   },
   save(state: ActiveWorkoutState): void {
-    window.localStorage.setItem(KEY, JSON.stringify(state));
+    write(state);
     notify();
   },
   clear(): void {
+    unsaved = null;
     window.localStorage.removeItem(KEY);
     window.localStorage.removeItem(LEGACY_KEY);
     notify();

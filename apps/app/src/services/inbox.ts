@@ -1,3 +1,4 @@
+import { keepLocal } from './keep';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { noticePath, noticeText, uiLocale, type SocialNotice } from '@vitamate/domain';
 import { apiUrl } from './api';
@@ -28,7 +29,7 @@ export async function setUpInbox(userId: string, isCurrent: () => boolean): Prom
   // Si la sesión cambió mientras respondía, esa llave ya no es de este teléfono.
   if (!isCurrent()) return;
   await SocialInbox.configure({ url: apiUrl('/v1/social/inbox'), token });
-  window.localStorage.setItem(OWNER_KEY, owner);
+  keepLocal(OWNER_KEY, owner);
 }
 
 /** Antes de cerrar sesión: ningún teléfono conserva llaves de esa cuenta. */

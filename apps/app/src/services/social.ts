@@ -1,3 +1,4 @@
+import { keepLocal } from './keep';
 import { isUsername, localDateKey, normalizeUsername, type CheerKind, type NewChallenge, type SocialActivityUpdate, type SocialOverview, type SocialRequestCard } from '@vitamate/domain';
 import { request } from './api';
 
@@ -28,7 +29,7 @@ const PENDING_KEY = 'vitamate.pending-username.v1';
 const sameEmail = (value: string) => value.trim().toLocaleLowerCase('es-MX');
 
 export function savePendingUsername(email: string, username: string): void {
-  window.localStorage.setItem(PENDING_KEY, JSON.stringify({ email: sameEmail(email), username }));
+  keepLocal(PENDING_KEY, JSON.stringify({ email: sameEmail(email), username }));
 }
 export function pendingUsername(email: string): string | null {
   try {
@@ -47,7 +48,7 @@ export const INVITE_EVENT = 'vitamate:invite';
 export function captureInvite(url: URL): void {
   const username = normalizeUsername(url.searchParams.get('amigo') ?? '');
   if (!isUsername(username)) return;
-  window.localStorage.setItem(INVITE_KEY, JSON.stringify({ username, at: Date.now() }));
+  keepLocal(INVITE_KEY, JSON.stringify({ username, at: Date.now() }));
   window.dispatchEvent(new Event(INVITE_EVENT));
 }
 export function pendingInvite(): string | null {

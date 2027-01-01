@@ -65,6 +65,14 @@ export async function syncHistory(userId: string, snapshot: VitamateSnapshot) {
   write(historyKey, { owner: userId, rows } satisfies History);
 }
 
+/** Un historial largo sube por partes: una sola petición enorme se corta con mala señal. */
+async function upsertAll(table: string, rows: object[]): Promise<void> {
+  for (let index = 0; index < rows.length; index += 400) {
+    const { error } = await supabase!.from(table).upsert(rows.slice(index, index + 400));
+    if (error) throw error;
+  }
+}
+
 async function persistNormalizedHistory(userId: string, snapshot: VitamateSnapshot) {
   if (!supabase) return;
   const personalFoods = snapshot.personalFoods.filter((food) => uuidPattern.test(food.id)).map((food) => ({
@@ -72,7 +80,7 @@ async function persistNormalizedHistory(userId: string, snapshot: VitamateSnapsh
     calories: food.calories, protein_g: food.proteinG, carbohydrates_g: food.carbohydratesG, fat_g: food.fatG,
     fiber_g: food.fiberG, updated_at: food.updatedAt, created_at: food.createdAt,
   }));
-  if (personalFoods.length) { const { error } = await supabase.from('personal_foods').upsert(personalFoods); if (error) throw error; }
+  await upsertAll('personal_foods', personalFoods);
 
   const meals = snapshot.meals.filter((meal) => uuidPattern.test(meal.id)).map((meal) => ({
     id: meal.id, user_id: userId, source: meal.source, meal_type: meal.mealType, name_snapshot: meal.name,
@@ -81,12 +89,12 @@ async function persistNormalizedHistory(userId: string, snapshot: VitamateSnapsh
     user_confirmed: meal.confirmed, occurred_at: meal.occurredAt, created_at: meal.createdAt,
     plan_slot_id: meal.planSlotId ?? null, plan_option_id: meal.planOptionId ?? null,
   }));
-  if (meals.length) { const { error } = await supabase.from('meal_entries').upsert(meals); if (error) throw error; }
+  await upsertAll('meal_entries', meals);
 
   const weights = snapshot.weightEntries.filter((entry) => uuidPattern.test(entry.id)).map((entry) => ({
     id: entry.id, user_id: userId, weight_kg: entry.weightKg, recorded_at: entry.recordedAt,
   }));
-  if (weights.length) { const { error } = await supabase.from('weight_entries').upsert(weights); if (error) throw error; }
+  await upsertAll('weight_entries', weights);
 
   const sleepEntries = snapshot.sleepEntries.filter((entry) => uuidPattern.test(entry.id)).map((entry) => ({
     id: entry.id, user_id: userId, started_at: entry.startedAt, ended_at: entry.endedAt,
@@ -99,13 +107,13 @@ async function persistNormalizedHistory(userId: string, snapshot: VitamateSnapsh
     const { error } = await supabase.from('sleep_entries').delete().eq('user_id', userId).in('external_id', nights.map((entry) => entry.external_id!)).not('id', 'in', `(${nights.map((entry) => entry.id).join(',')})`);
     if (error) throw error;
   }
-  if (sleepEntries.length) { const { error } = await supabase.from('sleep_entries').upsert(sleepEntries); if (error) throw error; }
+  await upsertAll('sleep_entries', sleepEntries);
 
   const healthDocuments = snapshot.healthDocuments.filter((document) => uuidPattern.test(document.id)).map((document) => ({
     id: document.id, user_id: userId, filename: document.filename, mime_type: document.mimeType,
     summary: document.summary, uploaded_at: document.uploadedAt,
   }));
-  if (healthDocuments.length) { const { error } = await supabase.from('health_documents').upsert(healthDocuments); if (error) throw error; }
+  await upsertAll('health_documents', healthDocuments);
 
   const sessions = snapshot.workoutSessions.filter((session) => uuidPattern.test(session.id));
   if (sessions.length) {
@@ -117,7 +125,7 @@ async function persistNormalizedHistory(userId: string, snapshot: VitamateSnapsh
       source: session.source === 'apple_health' ? 'manual' : session.source ?? 'guided', activity_type: session.activityType ?? null,
       calories_burned: session.caloriesBurned ?? null, requirement_credit_minutes: session.requirementCreditMinutes ?? session.durationMinutes,
     }));
-    const { error } = await supabase.from('workout_sessions').upsert(sessionRows); if (error) throw error;
+    await upsertAll('workout_sessions', sessionRows);
     for (const session of sessions) {
       if (!session.exerciseResults?.length) continue;
       const { error: deleteError } = await supabase.from('workout_session_exercises').delete().eq('session_id', session.id);

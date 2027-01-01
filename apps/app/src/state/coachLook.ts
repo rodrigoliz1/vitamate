@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useEffect, useState } from 'react';
 import cedar from '../assets/coach/cedar.jpg';
 import cedarSmall from '../assets/coach/cedar-small.jpg';
@@ -15,6 +16,6 @@ const KEY = 'vitamate.coach-look.v1';
 
 export function useCoachLook(): [CoachVoice, (value: CoachVoice) => void] {
   const [voice, setVoice] = useState<CoachVoice>(() => (window.localStorage.getItem(KEY) === 'cedar' ? 'cedar' : 'marin'));
-  useEffect(() => window.localStorage.setItem(KEY, voice), [voice]);
+  useEffect(() => { keepLocal(KEY, voice); }, [voice]);
   return [voice, setVoice];
 }

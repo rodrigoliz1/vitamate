@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useEffect, useState } from 'react';
 import { FOOD_ENGLISH, RECIPE_ENGLISH, setUiLanguage, type UiLanguage } from '@vitamate/domain';
 
@@ -43,7 +44,7 @@ export function useLanguagePreference(): [LanguagePreference, (value: LanguagePr
   }, []);
 
   const change = (value: LanguagePreference) => {
-    window.localStorage.setItem(KEY, value);
+    keepLocal(KEY, value);
     setPreference(value);
     void apply(value).then(setLanguage);
   };

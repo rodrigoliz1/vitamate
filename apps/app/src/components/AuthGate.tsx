@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { t } from '@vitamate/domain';
 import { useEffect, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonPage, IonSpinner } from '@ionic/react';
@@ -88,7 +89,7 @@ export function AuthGate({
 
   const resetError = () => setError('');
   const startCooldown = (type: 'signup' | 'recovery') => {
-    window.localStorage.setItem(cooldownStorageKey(email, type), String(Date.now()));
+    keepLocal(cooldownStorageKey(email, type), String(Date.now()));
     setResendSeconds(RESEND_SECONDS);
   };
 
@@ -99,7 +100,7 @@ export function AuthGate({
       const response = await onRegister(email.trim(), password);
       savePendingUsername(email, username);
       setVerificationType(response.verificationType);
-      window.localStorage.setItem(verificationTypeStorageKey(email), response.verificationType);
+      keepLocal(verificationTypeStorageKey(email), response.verificationType);
       startCooldown('signup');
       transitionTo('verify');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible crear tu cuenta.'); }
@@ -139,7 +140,7 @@ export function AuthGate({
         ? await onResendRegistration(email.trim())
         : await onRequestPasswordRecovery(email.trim());
       setVerificationType(response.verificationType);
-      window.localStorage.setItem(verificationTypeStorageKey(email), response.verificationType);
+      keepLocal(verificationTypeStorageKey(email), response.verificationType);
       setOtp('');
       startCooldown(view === 'verify' ? 'signup' : 'recovery');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'No fue posible generar un código nuevo.'); }

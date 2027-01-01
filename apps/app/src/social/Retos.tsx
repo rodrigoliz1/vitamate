@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { IonButton, IonIcon, IonSpinner } from '@ionic/react';
 import { addOutline, checkmark, closeOutline, exitOutline, flame, flagOutline, lockClosedOutline, peopleOutline, sparkles, trophy, trophyOutline } from 'ionicons/icons';
@@ -111,7 +112,7 @@ function useCelebrateOnce(id: string, earned: boolean) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      window.localStorage.setItem(CELEBRATED_KEY, JSON.stringify([...known, id].slice(-60)));
+      keepLocal(CELEBRATED_KEY, JSON.stringify([...known, id].slice(-60)));
       setOn(true);
       workoutHaptics.done();
     }, { threshold: .6 });

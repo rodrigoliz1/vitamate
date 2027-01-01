@@ -11,7 +11,7 @@
   --card: var(--vita-surface);
   --card-line: rgba(16, 18, 20, .09);
   --fill: rgba(16, 18, 20, .075);
-  --fill-strong: rgba(16, 18, 20, .14);
+  --fill-strong: rgba(16, 18, 20, .1);
   --accent-text: var(--vita-forest);
   --bar: rgba(246, 247, 243, .82);
   --press: 110ms cubic-bezier(.23, 1, .32, 1);

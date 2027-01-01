@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { generateWeeklyMealPlan, MEAL_PLAN_VERSION, planWeeklyCost, priceBookFrom, refreshWeeklyMealPlan, weeklyMealPlanForDate, weekWithDishes, type FavoriteDish, type GroceryEstimate, type MealEntry, type NutritionTarget, type PriceBook, type UserProfile, type WeeklyMealPlan } from '@vitamate/domain';
 
 const PRICES_KEY = 'vitamate.price-book.v1';
@@ -12,7 +13,7 @@ export function storedPrices(): PriceBook {
 
 export function rememberPrices(estimate: GroceryEstimate): void {
   const seen = priceBookFrom(estimate);
-  if (Object.keys(seen).length) window.localStorage.setItem(PRICES_KEY, JSON.stringify({ ...storedPrices(), ...seen }));
+  if (Object.keys(seen).length) keepLocal(PRICES_KEY, JSON.stringify({ ...storedPrices(), ...seen }));
 }
 export const forgetPrices = () => window.localStorage.removeItem(PRICES_KEY);
 

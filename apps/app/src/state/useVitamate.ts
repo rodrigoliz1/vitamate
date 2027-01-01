@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
@@ -36,7 +37,7 @@ function savedBilling(userId: string): BillingEntitlement | null {
 function healthConnected(userId: string | null): boolean {
   if (!userId || !supportsNativeHealth()) return false;
   const value = window.localStorage.getItem(healthKey);
-  if (value === 'true') window.localStorage.setItem(healthKey, window.localStorage.getItem(localSnapshotOwnerKey) ?? userId);
+  if (value === 'true') keepLocal(healthKey, window.localStorage.getItem(localSnapshotOwnerKey) ?? userId);
   return window.localStorage.getItem(healthKey) === userId;
 }
 
@@ -163,7 +164,7 @@ export function useVitamate() {
       if (localOwner && localOwner !== session.user.id) put(browserLocalRepository.empty());
       // Snapshots created before account scoping are adopted once by the
       // first authenticated account after this migration.
-      window.localStorage.setItem(localSnapshotOwnerKey, session.user.id);
+      keepLocal(localSnapshotOwnerKey, session.user.id);
       // Con datos de esta cuenta se abre de inmediato; la nube se pone al día por detrás.
       if (latestSnapshot.current.profile) {
         setCloudSnapshotReady(true);
@@ -222,7 +223,7 @@ export function useVitamate() {
       const result = await fetchBillingStatus();
       if (currentUserId.current !== cloudUserId) return null;
       setBilling(result.entitlement);
-      window.localStorage.setItem(billingKey, JSON.stringify({ at: Date.now(), entitlement: result.entitlement }));
+      keepLocal(billingKey, JSON.stringify({ at: Date.now(), entitlement: result.entitlement }));
       setPromoTrial(result.promoTrial ?? null);
       setVoiceBalance(result.voiceBalance ?? null);
       const serverVoiceOffers = result.voiceOffers ?? [];
@@ -1243,7 +1244,7 @@ export function useVitamate() {
     setHealthMessage('');
     try {
       const summary = await readNativeHealthSummary(true);
-      if (cloudUserId) window.localStorage.setItem(healthKey, cloudUserId);
+      if (cloudUserId) keepLocal(healthKey, cloudUserId);
       importHealthSummary(summary);
       setHealthMessage('Apple Health está conectado. Tus pasos, actividades, calorías y sueño ya cuentan en VITAMATE.');
       return summary;

@@ -1,3 +1,4 @@
+import { keepLocal } from '../services/keep';
 import { useEffect, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillEnter } from '@ionic/react';
 import { Link, useParams } from 'react-router-dom';
@@ -159,7 +160,7 @@ export function GamePage({ social }: { social: SocialState }) {
   const matches = (data?.matches ?? []).filter((match) => match.game === game && (match.status === 'waiting' || match.status === 'playing'));
   const start = async () => {
     setBusy(true);
-    try { localStorage.setItem(`vitamate.games.level.${game}`, String(level));
+    try { keepLocal(`vitamate.games.level.${game}`, String(level));
       if (chips && stake) { const match = await gamesApi.invite({ id: crypto.randomUUID(), game, people: [], bots: game === 'poker' ? against : 0, level, goal, stake }); void syncCoins(true); void refresh(); router.push(`/juegos/partida/${match.id}`); return; }
       await openSolo(user, { game, level, seats: puzzle || game === 'blackjack' ? 1 : SEATS[game as BoardGame].max > 2 ? against + 1 : 2, goal, daily: null, language: uiLanguage() }, puzzle ? 0 : SEATS[game as BoardGame].max === 2 ? Number(side) : 0, game === 'chess' && coach); router.push(`/juegos/${game}/jugar`); } catch (error) { say(error instanceof Error ? error.message : 'No se pudo empezar.'); } finally { setBusy(false); }
   };
@@ -176,7 +177,7 @@ export function GamePage({ social }: { social: SocialState }) {
       {(game === 'domino' || game === 'cards') && <><h3>Rivales</h3><Segments<string> label="Rivales" value={String(against)} onChange={(value) => setAgainst(Number(value))} options={[1, 2, 3, 4].map((value) => ({ value: String(value), label: String(value) }))} /><h3>¿Hasta dónde?</h3><GoalPicker game={game} value={goal} onChange={setGoal} /></>}
       {chips && <>{game === 'poker' && <><h3>Rivales</h3><Segments<string> label="Rivales" value={String(against)} onChange={(value) => setAgainst(Number(value))} options={[1, 2, 3, 4, 5, 6].map((value) => ({ value: String(value), label: String(value) }))} /></>}<h3>Manos</h3><HandsPicker value={goal} onChange={setGoal} /><StakePicker game={game as BoardGame} value={stake} onChange={setStake} /></>}
       {isBoardGame(game) && SEATS[game].max === 2 && <><h3>¿Quién abre?</h3><Segments<'0' | '1'> label="Quién abre" value={side} onChange={setSide} options={[{ value: '0', label: game === 'chess' ? 'Yo, con blancas' : 'Yo' }, { value: '1', label: 'VITAMATE' }]} /></>}
-      {game === 'chess' && <label className="coach-switch"><span><strong>Jugar con maestro</strong><small>Explica tus jugadas y deja regresarlas. Suma como nivel fácil.</small></span><input type="checkbox" role="switch" checked={coach} onChange={(event) => { setCoach(event.target.checked); localStorage.setItem('vitamate.chess.coach', event.target.checked ? '1' : '0'); }} /></label>}
+      {game === 'chess' && <label className="coach-switch"><span><strong>Jugar con maestro</strong><small>Explica tus jugadas y deja regresarlas. Suma como nivel fácil.</small></span><input type="checkbox" role="switch" checked={coach} onChange={(event) => { setCoach(event.target.checked); keepLocal('vitamate.chess.coach', event.target.checked ? '1' : '0'); }} /></label>}
       <button type="button" className={`pill-button is-wide${puzzle ? '' : ' is-primary'}`} disabled={busy} onClick={() => void start()}>{busy ? <IonSpinner /> : open && !stake ? 'Empezar de nuevo' : chips ? 'Sentarme a la mesa' : 'Jugar'}</button></section>
     {isBoardGame(game) && <section className="play-card"><h2>Con amistades</h2><p>{game === 'blackjack' ? 'Hasta cinco en la mesa, todos contra la casa.' : game === 'poker' ? 'De una a seis. Si faltan, los VitaBots ocupan un lugar.' : SEATS[game].max > 2 ? 'De una a cuatro. Si faltan, VITAMATE ocupa un lugar.' : 'Uno contra uno. No hace falta estar conectados al mismo tiempo.'}{tables && !chips && <> Pueden apostar VITACOINS o jugar sin apostar.</>}</p><button type="button" className="pill-button is-wide" onClick={() => setInviting(true)}><IonIcon icon={peopleOutline} />Invitar</button></section>}
     </>}
