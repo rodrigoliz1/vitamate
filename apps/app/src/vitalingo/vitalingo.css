@@ -308,3 +308,79 @@ ion-app:has(.ion-page:not(.ion-page-hidden) .lg-play, .ion-page:not(.ion-page-hi
   .lg-embers { display: none; }
   .pico *, .lg-cheer, .lg-cheer *, :is(.lg-heat-2, .lg-heat-3)::after { animation: none !important; }
 }
+
+/* Todo lo que se toca responde al primer toque, sin esperar un doble. */
+.lg button, .lg a, .lg-foot button { touch-action: manipulation; }
+
+/* Pico habla desde su globo. */
+.lg-scene { display: flex; align-items: center; gap: 14px; }
+.lg-scene > .pico { flex: none; }
+.lg-speech { position: relative; display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; min-height: 64px; padding: 14px 16px; border: 2px solid var(--card-line); border-radius: 20px; background: var(--card); font-size: 1.25rem; line-height: 1.6; }
+.lg-speech::before { content: ''; position: absolute; left: -9px; top: 50%; width: 14px; height: 14px; border: 2px solid var(--card-line); border-width: 0 0 2px 2px; background: var(--card); transform: translateY(-50%) rotate(45deg); }
+.lg-speech > .lg-reading { flex-basis: 100%; }
+.lg-speech .lg-speakers button { width: 44px; height: 44px; border-radius: 14px; font-size: 1.25rem; }
+.lg-new { justify-self: start; padding: 5px 11px; border-radius: 10px; color: #fff; background: #7546c9; font-size: .8125rem; font-weight: 750; letter-spacing: .01em; }
+
+/* Palabras que se pueden tocar. */
+.lg-words-line { position: relative; display: inline; min-width: 0; overflow-wrap: anywhere; }
+.lg-words-line > button { display: inline; min-width: 0; min-height: 0; padding: 2px 0; border: 0; border-radius: 6px; color: inherit; background: none; box-shadow: none; font: inherit; font-weight: 650; text-align: inherit; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; transition: color 140ms; }
+.lg-words-line > button[aria-expanded=true] { background: color-mix(in srgb, var(--lg) 18%, transparent); }
+.lg-words-line > button.is-heard { color: var(--lg); text-decoration-color: var(--lg); }
+.lg-mean { position: absolute; z-index: 20; display: grid; gap: 8px; width: max-content; max-width: min(280px, 72vw); padding: 12px 14px; border-radius: 16px; color: #fff; background: #0b5f57; box-shadow: 0 10px 28px rgb(0 0 0 / .28); font-size: 1rem; line-height: 1.35; animation: lg-pop 140ms var(--glide); }
+.lg-mean::before { content: ''; position: absolute; top: -6px; left: var(--tip, 50%); width: 14px; height: 14px; background: inherit; transform: translateX(-50%) rotate(45deg); }
+.lg-mean > span { position: relative; display: grid; justify-items: start; gap: 2px; }
+.lg-mean small { color: #d5f6ef; }
+.lg-mean button { min-height: 40px; margin-top: 4px; padding: 6px 14px; border: 0; border-radius: 12px; color: #0b3f3a; background: #c8f250; font: inherit; font-size: .9375rem; font-weight: 750; }
+@keyframes lg-pop { from { opacity: 0; transform: translateY(-5px) scale(.97); } }
+.lg-tenses table { width: 100%; border-collapse: collapse; }
+.lg-tenses tr + tr { border-top: 1px solid var(--card-line); }
+.lg-tenses th { width: 38%; color: var(--vita-muted); font-weight: 500; text-align: left; }
+.lg-tenses td { padding: 4px 0; font-size: 1.0625rem; font-weight: 650; }
+.lg-tenses td:last-child { width: 44px; }
+.lg-tenses button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; color: var(--lg); background: none; font-size: 1.25rem; }
+
+/* Fichas. */
+.lg-bank { display: grid; gap: 18px; }
+.lg-line button, .lg-chips button { will-change: transform; }
+.lg-line button.is-wrong { color: var(--vita-danger); }
+
+/* Micrófono en vivo. */
+.lg-mic > button:first-child { min-height: 84px; color: #fff; border: 0; background: #0d8f83; box-shadow: 0 4px 0 #075e56; }
+.lg-mic > button.is-on { background: #0d8f83; box-shadow: 0 0 0 6px color-mix(in srgb, #0d8f83 24%, transparent); }
+.lg-mic ion-icon { font-size: 1.75rem; }
+.lg-wave { display: flex; align-items: center; gap: 6px; height: 48px; }
+.lg-wave i { width: 6px; height: 48px; border-radius: 3px; background: #fff; transform: scaleY(.18); transition: transform 90ms linear; }
+
+/* Por qué no era. */
+.lg-why { display: grid; gap: 6px; max-height: 38vh; overflow-y: auto; }
+.lg-gloss { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.lg-gloss span { display: grid; }
+.lg-gloss small { color: var(--vita-muted); }
+
+/* Cierre de la lección. */
+.lg-stats.is-won span { gap: 4px; padding: 3px; overflow: hidden; color: #fff; background: var(--tone); }
+.lg-stats.is-won small { padding: 5px 2px 2px; color: #fff; font-size: .8125rem; font-weight: 750; }
+.lg-stats.is-won b { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 60px; border-radius: 15px; color: var(--vita-ink); background: var(--card); font-size: 1.25rem; }
+.lg-stats.is-won i { font-size: 1.125rem; }
+.lg-stats .is-xp { --tone: #a15c00; }
+.lg-stats .is-aim { --tone: #2f7d32; }
+.lg-stats .is-time { --tone: #0b6f8f; }
+.lg-gems { font-size: 1.125rem; font-weight: 700; }
+.lg-exercise { animation-name: lg-slide; }
+@keyframes lg-slide { from { opacity: 0; transform: translateX(28px); } }
+
+/* Conversaciones e historias. */
+.lg-turn { display: grid; gap: 10px; animation: lg-up 260ms var(--glide); }
+.lg-bubble > div { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.lg-replies button { display: grid; gap: 2px; text-align: left; }
+.lg-dictate { gap: 8px; }
+.lg-dictate.is-on { color: #fff; background: #0d8f83; box-shadow: none; }
+.lg-done { display: grid; gap: 10px; }
+.lg-scenes small { color: var(--vita-muted); }
+.lg-story li > div { display: grid; flex: 1; gap: 4px; min-width: 0; line-height: 1.5; }
+.lg .lg-story .lg-translate { flex: none; min-height: 40px; padding: 0; color: var(--lg); font-size: .8125rem; font-weight: 700; }
+.lg-shelf { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lg-shelf button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 0; border-radius: 20px; color: inherit; background: var(--card); font: inherit; text-align: left; }
+.lg-shelf button > span:first-child { font-size: 2rem; }
+.lg-shelf button > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
+.lg-shelf b { color: var(--lg); font-size: .875rem; }

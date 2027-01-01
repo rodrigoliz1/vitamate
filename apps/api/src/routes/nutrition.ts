@@ -24,7 +24,7 @@ export async function nutritionRoutes(app: FastifyInstance) {
   app.post('/v1/nutrition/dish', async (request, reply) => {
     const { userId } = await requireUser(request);
     await requirePremium(userId);
-    if (!await allowPersistentRequest(`dish:${userId}`, 8)) return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de pedir otra idea.' });
+    if (!await allowPersistentRequest(`dish:${userId}`, 8) || !await allowPersistentRequest(`dish-day:${userId}`, 25, 24 * 3_600_000)) return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de pedir otra idea.' });
     return { proposal: await adviseDish(userId, dishRequestSchema.parse(request.body)) };
   });
 

@@ -132,7 +132,9 @@ interface SessionProps { user: string; save: SoloSave; before: GameStats | null;
 export async function openSolo(user: string, draft: Parameters<typeof gamesApi.start>[0], seat: number, coach = false): Promise<SoloSave> {
   let solo: GameSolo;
   let local = false;
-  try { solo = await gamesApi.start(draft); } catch (error) {
+  // Con mala señal no se espera: a los seis segundos se juega sin conexión.
+  const late = new Promise<never>((_, reject) => { if (!draft.daily) window.setTimeout(() => reject(new Error('Sin respuesta.')), 6_000); });
+  try { solo = await Promise.race([gamesApi.start(draft), late]); } catch (error) {
     const { status = 0, code } = error as { status?: number; code?: string };
     if (draft.daily || (status && ![502, 503, 504].includes(status) && code !== 'USERNAME_REQUIRED')) throw error;
     local = true;

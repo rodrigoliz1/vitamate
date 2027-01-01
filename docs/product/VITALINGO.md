@@ -21,13 +21,16 @@ con nombre, mascota (Pico, un colibrí), dibujos y lecciones propios.
 - Cada curso nuevo ofrece examen de ubicación A1–C1 (cinco preguntas por nivel, se sube con cuatro; «no lo sé» vale),
   o empezar de cero. Se puede repetir desde Logros. Salto de unidad, nivel dorado (100 gemas, se paga al empezar),
   cuaderno de errores, mis palabras y repaso espaciado.
-- Con IA (OpenAI, sin guardar el texto): conversar por escenas, historias a tu nivel y «¿por qué?»,
-  que además acepta respuestas válidas. Topes por persona y día: 80 mensajes, 8 historias, 40 explicaciones.
+- Todo corre en el teléfono y sin internet: 8 escenas para conversar, 6 historias, explicación de errores,
+  diccionario de cada palabra que se puede tocar (11 idiomas) y conjugador. No usa modelos externos.
+- Hablar: el reconocimiento de voz del propio iPhone marca cada palabra mientras se dice; califica por sonido, no por
+  ortografía, y nunca enseña la transcripción. VITAMATE no recibe el audio.
+- Cierre de lección con XP, precisión y tiempo. Widgets de racha, meta y palabra del día.
 
 ## Dónde vive
 - Reglas y temario: `packages/domain/src/lingo/`. Para agregar una unidad: un bloque en `content.ts` (A1 inicial) o `advanced.ts`; ja, zh, ko, ru y nl van en `langs/`, un renglón por unidad y en el mismo orden.
-- Pantallas: `apps/app/src/vitalingo/`. API: `apps/api/src/routes/lingo.ts` y
-  `apps/api/src/providers/openaiLingo.ts`.
+- Pantallas: `apps/app/src/vitalingo/`. API: `apps/api/src/routes/lingo.ts` (sólo guarda el avance).
+- Voz y micrófono: `NarratorPlugin.swift` y `SpeechPlugin.swift`. Widget: `WorkoutWidget/LingoWidget.swift`.
 - Base: `supabase/migrations/202612310044_vitalingo.sql`.
 
 ## Límites conocidos
@@ -36,5 +39,6 @@ con nombre, mascota (Pico, un colibrí), dibujos y lecciones propios.
   dominar un idioma: hace falta ampliar contenido, audio grabado y escritura libre evaluada.
 - El avance se calcula de sucesos; el servidor valida su forma pero no vuelve a calificar respuestas,
   así que alguien con conocimientos técnicos podría inflar su XP.
-- Conversar, historias y explicar necesitan sesión y conexión; cada uso tiene costo de IA.
-- La voz es la del teléfono. Hablar usa transcripción de OpenAI (60 al día por persona) y no guarda audio.
+- Las conversaciones son guiones con respuestas a elegir, no charla libre.
+- Si el iPhone no tiene instalado el idioma, el reconocimiento de voz pasa por Apple y necesita conexión.
+- La voz es la del teléfono.

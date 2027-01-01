@@ -1,7 +1,7 @@
 /** El estudio de idiomas vive primero en este dispositivo y después se copia a la cuenta. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { localDateKey, uiLanguage } from '@vitamate/domain';
-import { DEFAULT_LINGO_PROFILE, lingoProgress, type LingoCourseId, type LingoEvent, type LingoProfile, type LingoProgress } from '@vitamate/domain/lingo';
+import { DEFAULT_LINGO_PROFILE, lingoProgress, type LingoEvent, type LingoProfile, type LingoProgress } from '@vitamate/domain/lingo';
 import { request } from '../services/api';
 import { syncLingoReminder } from './reminder';
 
@@ -11,9 +11,7 @@ export const lingoApi = {
   push: (events: LingoEvent[]) => request<{ accepted: string[]; rejected: string[] }>('/v1/lingo/events', { method: 'POST', body: JSON.stringify({ events }) }),
   profile: (profile: LingoProfile) => request('/v1/lingo/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   board: (day: string) => request<{ rows: BoardRow[] }>(`/v1/lingo/board?day=${day}`),
-  speak: (audio: string, course: LingoCourseId) => request<{ text: string }>('/v1/lingo/speak', { method: 'POST', body: JSON.stringify({ audio, course }) }),
   erase: () => request('/v1/lingo', { method: 'DELETE' }),
-  ai: <T>(body: object) => request<{ result: T }>('/v1/lingo/ai', { method: 'POST', body: JSON.stringify(body) }),
 };
 
 interface Saved { events: LingoEvent[]; pending: string[]; cursor: number; profile: LingoProfile; profilePending: boolean }
@@ -26,9 +24,18 @@ let data: Saved = empty();
 let version = 0;
 const listeners = new Set<() => void>();
 const emit = () => { version += 1; for (const listener of listeners) listener(); };
-function write() { try { localStorage.setItem(keyOf(user), JSON.stringify(data)); } catch { /* Sin espacio: queda en memoria y en la cuenta. */ } emit(); }
+let saving = 0;
+function flush() {
+  if (!saving) return;
+  window.clearTimeout(saving); saving = 0;
+  try { localStorage.setItem(keyOf(user), JSON.stringify(data)); } catch { /* Sin espacio: queda en memoria y en la cuenta. */ }
+}
+/** La pantalla responde primero; a la memoria del teléfono pasa un instante después o al salir de la app. */
+function write() { saving ||= window.setTimeout(flush, 500); emit(); }
+if (typeof window !== 'undefined') { window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); }
 function open(next: string) {
   if (next === user) return;
+  flush();
   user = next; data = empty();
   try { data = { ...empty(), ...JSON.parse(localStorage.getItem(keyOf(next)) ?? '{}') as Partial<Saved> }; } catch { /* Copia ilegible: se vuelve a traer de la cuenta. */ }
   data.profile = { ...fresh(), ...data.profile };

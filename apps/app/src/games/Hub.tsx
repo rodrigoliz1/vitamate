@@ -76,7 +76,7 @@ export function GamesPage({ social }: { social: SocialState }) {
   const list = data ? gameTrophies(data.stats).filter(({ game }) => !game || canSee(game, tables)) : [];
   return <IonPage className="app-page"><IonContent fullscreen><IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher><main className="page-shell game-page">
     <NavBar title="Juegos" back="/social?ver=aprende" />
-    {data ? <LevelCard stats={data.stats} /> : error && <LoadError text={error} onRetry={() => void refresh()} />}
+    {data ? <LevelCard stats={data.stats} /> : error && (navigator.onLine ? <LoadError text={error} onRetry={() => void refresh()} /> : <p className="game-note" role="status">Estás sin conexión. Puedes jugar contra VITAMATE y resolver todos los juegos en solitario; esas partidas no suman puntos. El reto del día y las partidas con amistades necesitan internet.</p>)}
     <CoinBanner />
     {open.length > 0 && <section className="game-section"><h2>Tus partidas</h2><div className="match-list">{[...open].sort((a, b) => Number(mine(b)) - Number(mine(a))).map((match) => <MatchRow key={match.id} match={match} />)}</div></section>}
     <section className="game-section"><h2>Reto del día</h2><p className="game-note">El mismo para todas las personas. Compara tu tiempo.</p><div className="daily-doors">{PUZZLES.map((game) => <DailyDoor key={game} game={game} stats={data?.stats ?? null} user={social.userId ?? ''} busy={daily.busy} onOpen={() => void daily.open(game)} />)}</div></section>

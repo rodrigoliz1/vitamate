@@ -18,6 +18,7 @@ import { PlanSelection } from './components/PlanSelection';
 import { CloudUnreachable } from './components/CloudUnreachable';
 import { BrandMark } from './components/BrandMark';
 import { Avatar } from './social/ui';
+import { DailyPhrase } from './components/DailyPhrase';
 import { PremiumGate } from './components/PremiumGate';
 import { SubscriptionModal } from './components/SubscriptionModal';
 import { SubscriptionCelebration } from './components/SubscriptionCelebration';
@@ -30,6 +31,7 @@ import { Flame } from './components/Medal';
 import { UnitsProvider } from './state/units';
 import { useAchievements } from './state/useAchievements';
 import { useWidgets } from './state/useWidgets';
+import { widgetsAvailable } from './services/widgets';
 import { useThemePreference } from './state/theme';
 import Ajustes from './pages/Ajustes';
 import Logros from './pages/Logros';
@@ -116,6 +118,7 @@ const LingoLeague = later(() => import('./vitalingo/More').then((x) => x.LingoLe
 const LingoShop = later(() => import('./vitalingo/More').then((x) => x.LingoShop));
 const LingoProfilePage = later(() => import('./vitalingo/More').then((x) => x.LingoProfilePage));
 const LingoWords = later(() => import('./vitalingo/More').then((x) => x.LingoWords));
+const LingoWidgetSync = React.lazy(() => import('./vitalingo/widget'));
 const LingoTalk = later(() => import('./vitalingo/Talk').then((x) => x.LingoTalk));
 const LingoStories = later(() => import('./vitalingo/Talk').then((x) => x.LingoStories));
 const SoulHome = later(() => import('./soul/Home').then((x) => x.SoulHome));
@@ -574,6 +577,8 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         <LeaveSheet />
         <ShareHost social={social} premium={premium} />
         <GalleryHost />
+        <DailyPhrase ready={ready && !subscriptionOpen && !achievements.items.length && achievements.streakNotice === null} name={snapshot.profile.preferredName} />
+        {widgetsAvailable && <React.Suspense fallback={null}><LingoWidgetSync userId={actions.cloud.userId} ready={ready} /></React.Suspense>}
         <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />
         {celebration && <SubscriptionCelebration entitlement={celebration} isOpen onDismiss={() => setCelebration(null)} />}
         {achievements.streakNotice !== null && <StreakNotice days={achievements.streakNotice} onDone={achievements.clearStreak} />}

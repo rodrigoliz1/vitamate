@@ -13,7 +13,10 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "seek", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "speed", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "warm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "say", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hush", returnType: CAPPluginReturnPromise)
     ]
 
     /// Hay una lectura en curso o en pausa; los ambientes no le quitan el audio.
@@ -30,7 +33,94 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
     private var targets: [(MPRemoteCommand, Any)] = []
     private var interruption: NSObjectProtocol?
 
-    override public func load() { synthesizer.delegate = self }
+    /// Las palabras sueltas de VitaLingo van por su propio carril: sin pantalla bloqueada y con la voz ya elegida.
+    private let quick = AVSpeechSynthesizer()
+    private let lane = DispatchQueue(label: "mx.vitamate.voice", qos: .userInteractive)
+    private var known: [String: AVSpeechSynthesisVoice] = [:]
+    private var idle: DispatchWorkItem?
+    private var watchers: [NSObjectProtocol] = []
+    /// El audio ya está abierto para la voz rápida. Lo cierra quien lo use para otra cosa.
+    static var open = false
+
+    override public func load() {
+        synthesizer.delegate = self
+        let center = NotificationCenter.default
+        watchers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { _ in Self.open = false })
+        watchers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { _ in Self.open = false })
+        if #available(iOS 17.0, *) {
+            watchers.append(center.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                self.lane.async { self.known = [:] }
+            })
+        }
+    }
+
+    /// Carga la voz antes de la primera palabra, sin que se oiga nada.
+    @objc func warm(_ call: CAPPluginCall) {
+        let language = call.getString("language") ?? "es-MX"
+        lane.async {
+            let silent = AVSpeechUtterance(string: "a")
+            silent.voice = self.cached(language)
+            silent.volume = 0
+            silent.rate = AVSpeechUtteranceMaximumSpeechRate
+            if !self.quick.isSpeaking { self.prepare(); self.quick.speak(silent); self.rest() }
+            call.resolve()
+        }
+    }
+
+    @objc func say(_ call: CAPPluginCall) {
+        guard let text = call.getString("text"), !text.isEmpty else { return call.resolve() }
+        let language = call.getString("language") ?? "es-MX"
+        let slow = call.getBool("slow") ?? false
+        if Self.speaking { DispatchQueue.main.sync { self.finish() } }
+        lane.async {
+            self.prepare()
+            if self.quick.isSpeaking { self.quick.stopSpeaking(at: .immediate) }
+            let utterance = AVSpeechUtterance(string: text)
+            utterance.voice = self.cached(language)
+            utterance.rate = slow ? 0.08 : AVSpeechUtteranceDefaultSpeechRate
+            self.quick.speak(utterance)
+            self.rest()
+            call.resolve()
+        }
+    }
+
+    @objc func hush(_ call: CAPPluginCall) {
+        lane.async {
+            if self.quick.isSpeaking { self.quick.stopSpeaking(at: .immediate) }
+            call.resolve()
+        }
+    }
+
+    private func prepare() {
+        idle?.cancel()
+        // Con un ambiente de VITASOUL encendido, el audio ya está abierto.
+        if Self.open || SoulSoundPlugin.current != nil { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        if (try? session.setActive(true)) != nil { Self.open = true }
+    }
+
+    /// Tras un rato callada suelta el audio, para que siga la música de la persona.
+    private func rest() {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, Self.open else { return }
+            if self.quick.isSpeaking { self.rest(); return }
+            Self.open = false
+            if Self.speaking || SoulSoundPlugin.current != nil || AVAudioSession.sharedInstance().category != .playback { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        idle = work
+        lane.asyncAfter(deadline: .now() + 12, execute: work)
+    }
+
+    /// Recorrer todas las voces instaladas tarda; se hace una vez por idioma.
+    private func cached(_ language: String) -> AVSpeechSynthesisVoice? {
+        if let voice = known[language] { return voice }
+        let voice = voice(for: language)
+        known[language] = voice
+        return voice
+    }
 
     @objc func play(_ call: CAPPluginCall) {
         let parts = (call.getArray("parts") ?? []).compactMap { $0 as? String }
@@ -45,6 +135,7 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
                 try session.setCategory(.playback, mode: .spokenAudio)
                 try session.setActive(true)
             } catch { call.reject("No pudimos reproducir el audio."); return }
+            Self.open = false
             self.parts = parts
             self.rate = speed
             self.language = language
@@ -71,7 +162,7 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
     }
     @objc func stop(_ call: CAPPluginCall) { DispatchQueue.main.async { self.finish(); call.resolve() } }
 
-    private func voice() -> AVSpeechSynthesisVoice? {
+    private func voice(for language: String) -> AVSpeechSynthesisVoice? {
         let base = String(language.prefix(2))
         let options = AVSpeechSynthesisVoice.speechVoices().filter { option in
             // «zh» también trae cantonés, que no es lo que se está estudiando.
@@ -92,7 +183,7 @@ public final class NarratorPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesi
         guard next < parts.count else { finish(ended: true); return }
         index = max(0, next)
         let utterance = AVSpeechUtterance(string: parts[index])
-        utterance.voice = voice()
+        utterance.voice = voice(for: language)
         // La escala de iOS no es proporcional: a 0.35 apenas se nota más lento. 0.08 alarga la frase unas 1.8 veces.
         utterance.rate = rate <= 0.5 ? 0.08 : min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * (0.55 + rate * 0.45))
         utterance.postUtteranceDelay = 0.28

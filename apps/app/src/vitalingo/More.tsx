@@ -5,7 +5,7 @@ import { useParams } from 'react-router-dom';
 import { t, uiLanguage } from '@vitamate/domain';
 import { courseLangs, LINGO_QUESTS, LINGO_RULES, lingoDayShift, lingoReading, lingoUnits, lingoWeek } from '@vitamate/domain/lingo';
 import { AwardGrid } from './Awards';
-import { canRecord, say } from './audio';
+import { canListen, say } from './audio';
 import { Link } from 'react-router-dom';
 import { Counters, langName, Shell, unitTitle, type LingoProps } from './Home';
 import { lingoActions, lingoApi, useLingo, type BoardRow } from './store';
@@ -81,7 +81,7 @@ export function LingoProfilePage({ userId }: LingoProps) {
       <div className="lg-chips">{([10, 20, 30, 50] as const).map((goal) => <button type="button" key={goal} aria-pressed={profile.goal === goal} onClick={() => lingoActions.profile({ goal })}>{t`${goal} XP al día`}</button>)}</div>
       <label className="lg-switch"><span><strong>Recordatorio</strong><small>Déjalo vacío para no recibirlo.</small></span><input type="time" value={profile.reminder} onChange={(event) => lingoActions.profile({ reminder: event.target.value })} /></label>
       <label className="lg-switch"><span><strong>Sonidos</strong><small>Sonidos cortos al responder.</small></span><input type="checkbox" role="switch" checked={profile.sound} onChange={(event) => lingoActions.profile({ sound: event.target.checked })} /></label>
-      {canRecord && <label className="lg-switch"><span><strong>Ejercicios de hablar</strong><small>Tu voz se pasa a texto para calificarla. VITAMATE no la guarda.</small></span><input type="checkbox" role="switch" checked={profile.speak} onChange={(event) => lingoActions.profile({ speak: event.target.checked })} /></label>}
+      {canListen && <label className="lg-switch"><span><strong>Ejercicios de hablar</strong><small>Tu teléfono escucha mientras hablas y marca cada palabra. VITAMATE no recibe ni guarda tu voz.</small></span><input type="checkbox" role="switch" checked={profile.speak} onChange={(event) => lingoActions.profile({ speak: event.target.checked })} /></label>}
       <button type="button" className="lg-danger" onClick={erase}>Borrar mi avance</button>
       {problem && <p role="alert">{problem}</p>}
       <p className="lg-note">Versión beta: las lecciones todavía no las revisa una persona nativa de cada idioma. La voz es la de tu teléfono.</p>

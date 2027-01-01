@@ -13,6 +13,7 @@ import type { CycleAccess } from '../state/useCycle';
 import type { PrivateLog } from '../state/usePrivate';
 import { canLock, unlock } from '../services/deviceLock';
 import { notificationPermission } from '../services/reminders';
+import { phraseOn, setPhraseOn } from '../components/DailyPhrase';
 
 interface Props {
   log: PrivateLog;
@@ -36,6 +37,7 @@ const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime'
 ];
 
 const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
+  const [phrase, setPhrase] = useState(phraseOn);
   const profile = snapshot.profile!;
   const routine = routineFor(profile);
   const units = profile.measurement ?? METRIC_UNITS;
@@ -98,7 +100,8 @@ const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLangu
 
     <section><h2>Idioma</h2><Segmented label="Idioma" value={language} options={[['system', 'Automático'], ['es', 'Español'], ['en', 'English']]} onChange={onSetLanguage} /><p className="settings-note">Automático usa el idioma de tu iPhone. Tus registros se conservan al cambiar.</p></section>
 
-    <section><h2>Apariencia</h2><Segmented label="Tema" value={theme} options={[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']]} onChange={onSetTheme} /><p className="settings-note">Automático sigue el modo de tu iPhone.</p></section>
+    <section><h2>Apariencia</h2><Segmented label="Tema" value={theme} options={[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']]} onChange={onSetTheme} /><p className="settings-note">Automático sigue el modo de tu iPhone.</p>
+      <div className="settings-group"><div className="settings-row"><span className="settings-label">Frase del día<small>Aparece la primera vez que entras cada día</small></span><Switch checked={phrase} label="Frase del día" onChange={(on) => { setPhraseOn(on); setPhrase(on); }} /></div></div></section>
   </main></IonContent></IonPage>;
 };
 

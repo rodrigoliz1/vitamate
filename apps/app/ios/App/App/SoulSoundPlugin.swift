@@ -89,6 +89,7 @@ final class SoulSoundPlugin: CAPPlugin, CAPBridgedPlugin {
         targets = []
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        NarratorPlugin.open = false
         if !NarratorPlugin.speaking {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)

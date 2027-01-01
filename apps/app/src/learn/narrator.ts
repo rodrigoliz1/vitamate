@@ -8,6 +8,7 @@ interface NarratorPlugin {
   play(options: { parts: string[]; from: number; speed: number; language: string; title: string }): Promise<void>;
   pause(): Promise<void>; resume(): Promise<void>; stop(): Promise<void>;
   seek(options: { index: number }): Promise<void>; speed(options: { value: number }): Promise<void>;
+  warm(options: { language: string }): Promise<void>; say(options: { text: string; language: string; slow: boolean }): Promise<void>; hush(): Promise<void>;
   addListener(event: 'narrator', listener: (update: Update) => void): Promise<PluginListenerHandle>;
 }
 const Native = registerPlugin<NarratorPlugin>('Narrator');
@@ -69,3 +70,10 @@ export function useNarrator(): Update {
   useEffect(() => () => narrator.stop(), []);
   return value;
 }
+
+/** Frases sueltas de VitaLingo: en el iPhone van por un carril propio, sin preparar la pantalla bloqueada cada vez. */
+export const quickVoice = {
+  warm(voice: string): void { if (native) void Native.warm({ language: voice }).catch(() => undefined); },
+  say(text: string, voice: string, slow: boolean): void { if (native) void Native.say({ text, language: voice, slow }).catch(() => undefined); else void narrator.play([text], 0, 'VitaLingo', slow ? 0.5 : 1, voice); },
+  hush(): void { if (native) void Native.hush().catch(() => undefined); else narrator.stop(); },
+};

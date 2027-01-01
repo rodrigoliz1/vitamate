@@ -62,8 +62,8 @@ test('la calificación perdona acentos y un dedazo, no otra palabra', () => {
   assert.equal(gradeText('I want watet please', ['I want water, please.']), 'typo');
   assert.equal(gradeText('la maison', ['le maison']), 'wrong');
   assert.equal(gradeText('', ['hola']), 'wrong');
-  assert.ok(gradeSpeech('the coffee is hot', ['The coffee is hot.']));
-  assert.ok(!gradeSpeech('banana', ['The coffee is hot.']));
+  assert.ok(gradeSpeech('the coffee is hot', ['The coffee is hot.'], 'en'));
+  assert.ok(!gradeSpeech('banana', ['The coffee is hot.'], 'en'));
 });
 
 let count = 0;
@@ -162,7 +162,7 @@ test('otros alfabetos: sin espacios, con lectura y aceptando letras latinas', ()
   assert.equal(gradeText('мои', ['мой']), 'wrong');
   assert.equal(gradeText('еще', ['ещё']), 'accent');
   assert.equal(gradeText('我喜欢夏大', ['我喜欢夏天。']), 'wrong');
-  assert.ok(gradeSpeech('我喜欢夏天', ['我喜欢夏天。']) && !gradeSpeech('', ['我喜欢夏天。']));
+  assert.ok(gradeSpeech('我喜欢夏天', ['我喜欢夏天。'], 'zh') && !gradeSpeech('', ['我喜欢夏天。'], 'zh'));
 });
 
 test('las medallas pagan una sola vez y sólo se anuncia lo nuevo', () => {

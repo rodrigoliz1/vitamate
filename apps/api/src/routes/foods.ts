@@ -62,7 +62,7 @@ export async function foodRoutes(app: FastifyInstance) {
   app.post('/v1/foods/analyze-photo', { bodyLimit: 7_000_000 }, async (request, reply) => {
     const { userId } = await requireUser(request);
     await requirePremium(userId);
-    if (!await allowPersistentRequest(`photo:${userId}`, 6)) return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera antes de analizar otra fotografía.' });
+    if (!await allowPersistentRequest(`photo:${userId}`, 6) || !await allowPersistentRequest(`photo-day:${userId}`, 40, 24 * 3_600_000)) return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera antes de analizar otra fotografía.' });
     const body = z.object({
       imageDataUrl: z.string().regex(/^data:image\/(jpeg|png|webp);base64,/).max(7_000_000),
       locale: z.enum(['es-MX', 'en-US']).default('es-MX'),

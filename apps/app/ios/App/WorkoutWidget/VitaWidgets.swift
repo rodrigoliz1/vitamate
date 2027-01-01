@@ -103,7 +103,7 @@ struct DayProvider: TimelineProvider {
 // MARK: - Piezas
 
 /// Para la galería de widgets, que sigue el idioma del iPhone.
-private func phrase(_ spanish: String, _ english: String) -> String { Locale.preferredLanguages.first?.hasPrefix("es") ?? true ? spanish : english }
+func phrase(_ spanish: String, _ english: String) -> String { Locale.preferredLanguages.first?.hasPrefix("es") ?? true ? spanish : english }
 
 private extension Color {
     static let ink = Color(red: 0.063, green: 0.071, blue: 0.078)
@@ -114,7 +114,7 @@ private extension Color {
     static let surface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.063, green: 0.071, blue: 0.078, alpha: 1) : .white })
 }
 
-private extension View {
+extension View {
     @ViewBuilder func surface(_ color: Color = .surface) -> some View {
         if #available(iOS 17.0, *) { containerBackground(color, for: .widget) } else { padding().frame(maxWidth: .infinity, maxHeight: .infinity).background(color) }
     }

@@ -14,8 +14,8 @@ export interface WidgetSummary {
   streak: { days: number; active: string[] };
 }
 
-const bridge = registerPlugin<{ save(options: { summary: string }): Promise<{ shared: boolean }> }>('WidgetBridge');
-const available = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+export const widgetBridge = registerPlugin<Record<'save' | 'lingo', (options: { summary: string }) => Promise<{ shared: boolean }>>>('WidgetBridge');
+export const widgetsAvailable = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
 
 /** Lo que falta comer de hoy al domingo, con la hora que eligió la persona. */
 function upcomingMeals(snapshot: VitamateSnapshot, history: EngagementHistory, now: Date): WidgetSummary['meals'] {
@@ -60,9 +60,9 @@ export function widgetSummary(snapshot: VitamateSnapshot, history: EngagementHis
 let sent = '';
 /** Sin resumen (sesión cerrada) los widgets quedan vacíos. Solo cruza a iOS si algo cambió. */
 export async function publishWidgets(summary: WidgetSummary | null): Promise<void> {
-  if (!available) return;
+  if (!widgetsAvailable) return;
   const next = summary ? JSON.stringify(summary) : '-';
   if (next === sent) return;
   sent = next;
-  await bridge.save({ summary: summary ? next : '' }).catch(() => { sent = ''; });
+  await widgetBridge.save({ summary: summary ? next : '' }).catch(() => { sent = ''; });
 }

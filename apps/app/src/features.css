@@ -180,3 +180,20 @@
 .meal-check p { margin: 4px 0 12px; color: var(--vita-muted); font-size: .9375rem; line-height: 1.4; }
 .meal-check > div > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .meal-check a { text-decoration: none; }
+
+/* Frase del día */
+.day-phrase { --sky: #15352f; --sun: #c8f250; position: fixed; z-index: 30000; inset: 0; display: grid; grid-template-rows: 1fr auto; padding: calc(env(safe-area-inset-top) + 32px) 28px calc(env(safe-area-inset-bottom) + 28px); overflow: hidden; color: #fff; background: var(--sky); animation: day-in 320ms ease-out; }
+.day-phrase.tone-1 { --sky: #3b2352; --sun: #ffb570; }
+.day-phrase.tone-2 { --sky: #12314f; --sun: #ffd86b; }
+.day-phrase.tone-3 { --sky: #5a2a1c; --sun: #ffcf9a; }
+.day-phrase.tone-4 { --sky: #1f3a1d; --sun: #e7f6a6; }
+.day-phrase.is-leaving { opacity: 0; transition: opacity 200ms ease-in; }
+.day-sun { position: absolute; right: -22vmin; top: -18vmin; width: 84vmin; height: 84vmin; border-radius: 50%; background: var(--sun); animation: day-rise 1100ms cubic-bezier(.2, .8, .2, 1); }
+.day-body { position: relative; align-self: end; display: grid; gap: 14px; max-width: 560px; padding-bottom: 36px; animation: day-up 620ms 160ms cubic-bezier(.2, .8, .2, 1) backwards; }
+.day-body small { font-size: 1.0625rem; font-weight: 600; opacity: .9; }
+.day-body blockquote { margin: 0; font-size: clamp(2rem, 9vw, 3.25rem); font-weight: 750; line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
+.day-phrase button { position: relative; min-height: 56px; border: 0; border-radius: 18px; color: #14211c; background: #fff; font: inherit; font-size: 1.0625rem; font-weight: 700; }
+@keyframes day-in { from { opacity: 0; } }
+@keyframes day-rise { from { transform: translateY(60vh); } }
+@keyframes day-up { from { opacity: 0; transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .day-phrase, .day-phrase * { animation: none !important; } }

@@ -421,7 +421,7 @@ export async function coachRoutes(app: FastifyInstance) {
         message: 'Inicia sesión para hablar con VITACOACH.',
       });
     await requirePremium(userId);
-    if (!(await allowPersistentRequest(`coach:${userId}`, 20)))
+    if (!(await allowPersistentRequest(`coach:${userId}`, 20)) || !(await allowPersistentRequest(`coach-day:${userId}`, 150, 24 * 3_600_000)))
       return reply.code(429).send({
         code: 'RATE_LIMITED',
         message: 'Espera un momento antes de enviar otro mensaje.',
@@ -559,7 +559,7 @@ export async function coachRoutes(app: FastifyInstance) {
   app.post('/v1/coach/voice', async (request, reply) => {
     const { userId } = await requireUser(request);
     await requirePremium(userId);
-    if (!(await allowPersistentRequest(`coach-voice:${userId}`, 10)))
+    if (!(await allowPersistentRequest(`coach-voice:${userId}`, 10)) || !(await allowPersistentRequest(`coach-voice-day:${userId}`, 60, 24 * 3_600_000)))
       return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Espera un momento antes de enviar otra nota.' });
     const { clip, locale, temporary } = z.object({ clip: z.string().regex(VOICE_PATH).refine((path) => path.startsWith(`${userId}/`)), locale: z.enum(['es-MX', 'en-US']).default('es-MX'), temporary: z.boolean().default(false) }).parse(request.body);
     await confirmVoice(clip);

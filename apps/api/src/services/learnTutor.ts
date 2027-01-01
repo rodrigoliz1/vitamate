@@ -1,6 +1,7 @@
 import { parseCourse, validateCourse, type Course, type Lesson } from '@vitamate/domain';
 import { z } from 'zod';
 import { aiClient } from '../ai/aiClient.js';
+import { sharedAnswer } from './aiCache.js';
 import { recordAiUsage } from './openaiUsage.js';
 
 export type TutorMode = 'ask' | 'simpler' | 'example' | 'analogy' | 'quiz' | 'summary';
@@ -26,6 +27,11 @@ type Output = { output_text?: string; output?: Array<{ content?: Array<{ type?: 
 const textOf = (data: Output) => data.output_text?.trim() ?? data.output?.flatMap((item) => item.content ?? []).find(({ type }) => type === 'output_text')?.text?.trim() ?? '';
 
 export async function askTutor(userId: string, course: Course, lesson: Lesson, mode: TutorMode, question: string): Promise<string> {
+  // Los botones («Más fácil», «Ejemplos»…) piden lo mismo para todos; sólo la duda escrita es de cada quien.
+  if (mode !== 'ask') return await sharedAnswer('learn_tutor', [mode, lessonBrief(course, lesson)], 365, async () => await consult(userId, course, lesson, mode, '') || null) ?? '';
+  return consult(userId, course, lesson, mode, question);
+}
+async function consult(userId: string, course: Course, lesson: Lesson, mode: TutorMode, question: string): Promise<string> {
   const result = await aiClient.responses<Output>({
     task: 'chat',
     body: { instructions: `${RULES}\n${MODES[mode]}\n\nLECCIÓN OFICIAL\n${lessonBrief(course, lesson)}`, input: [{ role: 'user', content: question || MODES[mode] }], max_output_tokens: 900, store: false, prompt_cache_key: 'vitamate-learn-v1' },
@@ -46,7 +52,12 @@ export function checkGenerated(lesson: Lesson, raw: unknown): Lesson['exercises'
     .map((item, index) => ({ id: `ia-${lesson.id}-${index}`, type: 'choice' as const, concept: item.concept, prompt: item.prompt, explanation: item.explanation, difficulty: item.difficulty as 1 | 2 | 3, options: item.options, answer: item.correct }));
 }
 
+/** Tres juegos de preguntas por lección, compartidos: variedad sin pedirlas cada vez. */
 export async function practiceFor(userId: string, course: Course, lesson: Lesson): Promise<Lesson['exercises']> {
+  const set = String(Math.floor(Math.random() * 3));
+  return await sharedAnswer('learn_practice', [set, lessonBrief(course, lesson)], 365, async () => { const made = await writePractice(userId, course, lesson); return made.length ? made : null; }) ?? [];
+}
+async function writePractice(userId: string, course: Course, lesson: Lesson): Promise<Lesson['exercises']> {
   const schema = { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['concept', 'prompt', 'options', 'correct', 'explanation', 'difficulty'], properties: { concept: { type: 'string', enum: lesson.concepts.map((concept) => concept.id) }, prompt: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, correct: { type: 'integer' }, explanation: { type: 'string' }, difficulty: { type: 'integer' } } } } } };
   const result = await aiClient.responses<Output>({
     task: 'chat',

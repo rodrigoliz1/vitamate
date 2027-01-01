@@ -2,7 +2,8 @@
 "NSHealthShareUsageDescription" = "VITAMATE reads the activity, heart rate and sleep data you allow to personalize your goals, recovery, workouts and tracking. If you use VITACYCLE and allow it, it also reads your cycle, basal temperature, discharge and tests.";
 "NSHealthUpdateUsageDescription" = "If you turn it on in VITACYCLE, VITAMATE saves the bleeding you log to Health. It never saves estimates.";
 "NSLocationWhenInUseUsageDescription" = "If you turn on your area in Meet people, VITAMATE uses an approximate location, about 10 km, to show you people nearby. Nobody sees where you are. In VITASOUL it is used to work out prayer times on your iPhone, without sending it.";
-"NSMicrophoneUsageDescription" = "VITAMATE uses the microphone for your calls with VITACOACH and your friends, your live videos, the voice notes you send and the sound of the videos you record.";
+"NSMicrophoneUsageDescription" = "VITAMATE uses the microphone for your calls with VITACOACH and your friends, your live videos, the voice notes you send, VitaLingo speaking exercises and the sound of the videos you record.";
 "NSPhotoLibraryAddUsageDescription" = "VITAMATE saves the stories and images you choose to keep to your Photos.";
 "NSPhotoLibraryUsageDescription" = "VITAMATE uses your photos to analyze food and share the ones you choose with VITACOACH or your friends. It shows your latest items and albums so you can choose; nothing leaves your phone until you send it.";
 "NSFaceIDUsageDescription" = "VITAMATE uses Face ID to open your private log.";
+"NSSpeechRecognitionUsageDescription" = "In VitaLingo, your iPhone listens to the phrase you say to mark the words you pronounced well. VITAMATE does not store or receive that audio.";

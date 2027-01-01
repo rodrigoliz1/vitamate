@@ -1,0 +1,56 @@
+/** Frases que se pueden tocar palabra por palabra: suenan, dicen qué significan y, si son verbos, cómo se conjugan. */
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { IonIcon, IonModal } from '@ionic/react';
+import { volumeHigh } from 'ionicons/icons';
+import { uiLanguage } from '@vitamate/domain';
+import { courseLangs, lingoMeaning, lingoPieces, lingoReading, loadLingoGlossary, type LingoCourseId, type LingoGlossary, type LingoMeaning } from '@vitamate/domain/lingo';
+import { SheetFrame } from '../social/ui';
+import { say } from './audio';
+
+export function useGlossary(course: LingoCourseId): LingoGlossary | null {
+  const [glossary, setGlossary] = useState<LingoGlossary | null>(null);
+  const { to } = courseLangs(course);
+  useEffect(() => { let on = true; loadLingoGlossary(to).then((next) => { if (on) setGlossary(next); }).catch(() => undefined); return () => { on = false; }; }, [to]);
+  return glossary?.lang === to ? glossary : null;
+}
+
+function Conjugation({ meaning, course, onClose }: { meaning: LingoMeaning; course: LingoCourseId; onClose(): void }) {
+  const ui = uiLanguage(), { to } = courseLangs(course), verb = meaning.verb!;
+  return <IonModal isOpen onDidDismiss={onClose}><SheetFrame title={verb.verb} onClose={onClose}><div className="lg lg-tenses" translate="no">
+    {verb.tenses.map((tense) => <section key={tense.es}><h3>{tense[ui]}</h3><table lang={to}><tbody>{tense.rows.map(([person, form]) => <tr key={`${person}${form}`}><th scope="row">{person}</th><td>{form}</td><td><button type="button" aria-label="Escuchar" onClick={() => say(form, to)}><IonIcon icon={volumeHigh} /></button></td></tr>)}</tbody></table></section>)}
+  </div></SheetFrame></IonModal>;
+}
+
+/** `hits` pinta las palabras que ya se oyeron bien. Con `closed` no se revela el significado. */
+export function Words({ text, tokens, course, glossary, hits, closed = false }: { text: string; tokens?: string[]; course: LingoCourseId; glossary: LingoGlossary | null; hits?: boolean[]; closed?: boolean }) {
+  const { to } = courseLangs(course);
+  const [open, setOpen] = useState(-1);
+  const [verb, setVerb] = useState<LingoMeaning | null>(null);
+  const box = useRef<HTMLSpanElement>(null), card = useRef<HTMLSpanElement>(null);
+  const pieces = lingoPieces(text, tokens);
+  const found = open >= 0 && glossary ? lingoMeaning(course, glossary, pieces.find((piece) => piece.word === open)?.text ?? '', uiLanguage()) : [];
+  // El globo queda debajo de su palabra, sin salirse por los lados.
+  useLayoutEffect(() => {
+    const word = box.current?.querySelector<HTMLElement>(`[data-word="${open}"]`), bubble = card.current;
+    if (!word || !bubble || !box.current) return;
+    const middle = word.offsetLeft + word.offsetWidth / 2, limit = box.current.offsetWidth - bubble.offsetWidth;
+    const left = Math.max(0, Math.min(limit, middle - bubble.offsetWidth / 2));
+    bubble.style.left = `${left}px`; bubble.style.top = `${word.offsetTop + word.offsetHeight + 8}px`; bubble.style.setProperty('--tip', `${Math.max(14, Math.min(bubble.offsetWidth - 14, middle - left))}px`);
+  }, [open, found.length]);
+  useEffect(() => {
+    if (open < 0) return undefined;
+    const close = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(-1); };
+    document.addEventListener('pointerdown', close, true);
+    return () => document.removeEventListener('pointerdown', close, true);
+  }, [open]);
+  useEffect(() => setOpen(-1), [text, closed]);
+  return <span className="lg-words-line" ref={box} translate="no" lang={to}>
+    {pieces.map((piece, index) => piece.word < 0 ? <Fragment key={index}>{piece.text}</Fragment>
+      : <button type="button" key={index} data-word={piece.word} className={hits?.[piece.word] ? 'is-heard' : ''} aria-expanded={closed ? undefined : open === piece.word} onClick={() => { say(piece.text, to); if (!closed) setOpen(open === piece.word ? -1 : piece.word); }}>{piece.text}</button>)}
+    {open >= 0 && found.length > 0 && <span className="lg-mean" ref={card} role="status">{found.map((item) => <span key={item.word}>
+      {(found.length > 1 || lingoReading(to, item.word)) && <small>{lingoReading(to, item.word) ?? item.word}</small>}<strong>{item.meaning}</strong>
+      {item.verb && <button type="button" onClick={() => setVerb(item)}><span translate="yes">Conjugar</span></button>}
+    </span>)}</span>}
+    {verb && <Conjugation meaning={verb} course={course} onClose={() => setVerb(null)} />}
+  </span>;
+}

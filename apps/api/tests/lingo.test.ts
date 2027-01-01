@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildApp } from '../src/app.js';
-import { lingoAiSchema, lingoEventSchema, lingoProfileSchema } from '../src/routes/lingo.js';
+import { lingoEventSchema, lingoProfileSchema } from '../src/routes/lingo.js';
+import { samePhrase } from '../src/services/aiCache.js';
 
 test('todo VitaLingo exige sesión', async () => {
   const app = await buildApp({ logger: false });
-  for (const [method, url] of [['GET', '/v1/lingo'], ['POST', '/v1/lingo/events'], ['PUT', '/v1/lingo/profile'], ['GET', '/v1/lingo/board?day=2026-12-31'], ['POST', '/v1/lingo/speak'], ['POST', '/v1/lingo/ai'], ['DELETE', '/v1/lingo']] as const) {
+  for (const [method, url] of [['GET', '/v1/lingo'], ['POST', '/v1/lingo/events'], ['PUT', '/v1/lingo/profile'], ['GET', '/v1/lingo/board?day=2026-12-31'], ['DELETE', '/v1/lingo']] as const) {
     const response = await app.inject({ method, url, ...(method === 'POST' || method === 'PUT' ? { payload: {} } : {}) });
     assert.equal(response.statusCode, 401, `${method} ${url}`);
   }
@@ -22,8 +23,7 @@ test('un suceso no puede traer XP, lecciones que no existen ni fechas inventadas
   assert.equal(lingoProfileSchema.safeParse({ ...profile, goal: 1000 }).success, false);
 });
 
-test('Pico sólo acepta tareas, escenas y niveles conocidos, con textos cortos', () => {
-  const chat = { task: 'chat', course: 'es-en', level: 'B1', scene: 'cafe', messages: [{ role: 'user', text: 'Hello' }] };
-  assert.ok(lingoAiSchema.safeParse(chat).success);
-  for (const change of [{ scene: 'otra' }, { level: 'Z9' }, { task: 'code' }, { messages: [{ role: 'system', text: 'x' }] }, { messages: [{ role: 'user', text: 'x'.repeat(900) }] }]) assert.equal(lingoAiSchema.safeParse({ ...chat, ...change }).success, false, JSON.stringify(change));
+test('la misma comida escrita de otra forma no se vuelve a preguntar', () => {
+  assert.equal(samePhrase(' 2 Tacos  al pastor. '), samePhrase('2 tacos al pastor'));
+  assert.notEqual(samePhrase('1.5 litros de leche'), samePhrase('15 litros de leche'));
 });

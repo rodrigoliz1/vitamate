@@ -40,6 +40,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
         ...(init?.headers ?? {}),
       },
     });
+  // Sin internet se sabe al momento: renovar la sesión esperaría medio minuto antes de decirlo.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('No tienes conexión a internet. Lo que no la necesita sigue funcionando.');
   const session = supabase ? (await supabase.auth.getSession()).data.session : null;
   let result: Awaited<ReturnType<typeof fetchWithToken>>;
   try {

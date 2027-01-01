@@ -15,7 +15,7 @@ const files = (folder: string): string[] => readdirSync(folder, { withFileTypes:
 /** Una frase nueva sin traducir dejaría español en la app en inglés. */
 test('todo texto visible tiene traducción al inglés', () => {
   const missing: string[] = [];
-  for (const file of [...files(`${root}src`), ...files(`${root}../../packages/domain/src`).filter((name) => !/(i18n|games\/words|meals\/(foods|recipes)|learn\/parse)\.ts$|learn\/content\/|lingo\/(content|advanced|tips|langs\/\w+)\.ts$|soul\/(content|sound|path|liturgy|bible|passages|faiths|traditions|scriptures|sun)\.ts$/.test(name))]) {
+  for (const file of [...files(`${root}src`).filter((name) => !name.endsWith('data/phrases.ts')), ...files(`${root}../../packages/domain/src`).filter((name) => !/(i18n|games\/words|meals\/(foods|recipes)|learn\/parse)\.ts$|learn\/content\/|lingo\/(content|advanced|tips|scenes|conjugate|langs\/\w+|glossary\/\w+)\.ts$|soul\/(content|sound|path|liturgy|bible|passages|faiths|traditions|scriptures|sun)\.ts$/.test(name))]) {
     const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const check = (raw: string) => {
       const text = raw.replace(/\s+/g, ' ').trim();

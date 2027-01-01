@@ -1,4 +1,5 @@
 /** Cursos, ejercicios y calificación de VitaLingo. Todo sale del temario y de una semilla. */
+import { lingoHear } from './speech.js';
 import { LINGO_UNITS as BASICS } from './content.js';
 import { LINGO_ADVANCED } from './advanced.js';
 import { LINGO_TIPS } from './tips.js';
@@ -115,7 +116,7 @@ export type LingoExercise =
   | { type: 'bank' | 'listen'; item: string; prompt: string; say?: string; chips: string[]; accept: string[]; toTarget: boolean }
   | { type: 'write' | 'dictation'; item: string; prompt: string; say?: string; accept: string[]; toTarget: boolean }
   | { type: 'blank'; item: string; prompt: string; hint: string; options: string[]; answer: number; say: string }
-  | { type: 'speak'; item: string; prompt: string; say: string; accept: string[] };
+  | { type: 'speak'; item: string; prompt: string; say: string; accept: string[]; lang: LingoLang };
 
 export function lingoRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -158,23 +159,14 @@ export function gradeText(answer: string, accept: string[]): LingoVerdict {
   });
   return typo ? 'typo' : 'wrong';
 }
-/** Para lo que se dijo en voz alta basta con reconocer la mayoría de las palabras. */
-export function gradeSpeech(heard: string, accept: string[]): boolean {
-  const heardPlain = bare(plain(heard));
-  return accept.some((option) => {
-    const wantedPlain = bare(plain(option));
-    // Sin espacios se comparan signos en vez de palabras.
-    const split = (text: string) => CJK.test(wantedPlain) ? [...text.replace(/\s+/g, '')] : text.split(' ');
-    const said = new Set(split(heardPlain)); const wanted = split(wantedPlain);
-    return Boolean(heardPlain) && wanted.filter((part) => said.has(part)).length / wanted.length >= 0.7;
-  });
-}
+/** Lo que se dijo en voz alta se califica por cómo suena, no por cómo quedó escrito. */
+export const gradeSpeech = (heard: string, accept: string[], lang: LingoLang): boolean => Boolean(heard) && accept.some((option) => lingoHear(heard, lingoTokens(option), lang).passed);
 
 export function gradeLingo(exercise: LingoExercise, answer: number | string | number[]): LingoVerdict {
   switch (exercise.type) {
     case 'picture': case 'meaning': case 'blank': return answer === exercise.answer ? 'right' : 'wrong';
     case 'match': return Array.isArray(answer) && answer.length === exercise.left.length && answer.every((chosen, index) => exercise.right[chosen] === exercise.right[index]) ? 'right' : 'wrong';
-    case 'speak': return typeof answer === 'string' && gradeSpeech(answer, exercise.accept) ? 'right' : 'wrong';
+    case 'speak': return typeof answer === 'string' && gradeSpeech(answer, exercise.accept, exercise.lang) ? 'right' : 'wrong';
     default: return gradeText(String(answer), exercise.accept);
   }
 }
@@ -228,7 +220,7 @@ function builder(course: LingoCourseId, random: () => number, level: LingoLevel 
     listen: (item: LingoItem) => bank(item, true, 'listen'),
     write: (item: LingoItem, toTarget: boolean): LingoExercise => ({ type: 'write', item: item.id, prompt: item[toTarget ? 'from' : 'to'][0], say: toTarget ? undefined : item.to[0], accept: typed(item, toTarget ? 'to' : 'from'), toTarget }),
     dictation: (item: LingoItem): LingoExercise => ({ type: 'dictation', item: item.id, prompt: '', say: item.to[0], accept: typed(item, 'to'), toTarget: true }),
-    speak: (item: LingoItem): LingoExercise => ({ type: 'speak', item: item.id, prompt: item.to[0], say: item.to[0], accept: item.to }),
+    speak: (item: LingoItem): LingoExercise => ({ type: 'speak', item: item.id, prompt: item.to[0], say: item.to[0], accept: item.to, lang: to }),
     blank: (item: LingoItem): LingoExercise => {
       const parts = item.cut.to;
       const longest = parts.reduce((best, word, index) => word.length > parts[best].length ? index : best, 0);

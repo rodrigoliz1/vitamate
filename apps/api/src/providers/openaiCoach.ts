@@ -284,7 +284,8 @@ export class OpenAiCoachProvider {
           { role: 'user' as const, content: attachment.earlier?.length ? withImages(`${contextMessage}\nThe attached photos are the ones the user sent a few messages ago; use them only if they are still talking about them.`, attachment.earlier, 'low') : contextMessage },
           // Los mensajes persistidos incluyen id y createdAt para la interfaz.
           // Responses sólo admite role y content dentro de cada elemento input.
-          ...history.slice(-14).map(({ role, content }) => ({ role, content })),
+          // Lo reciente va completo; lo anterior, recortado: pesa en cada mensaje.
+          ...history.slice(-14).map(({ role, content }, index, all) => ({ role, content: index < all.length - 4 && content.length > 500 ? `${content.slice(0, 500)}…` : content })),
           { role: 'user' as const, content: attachment.document
             ? [{ type: 'input_text', text: message }, { type: 'input_file', filename: attachment.document.filename, file_data: attachment.document.dataUrl }]
             : attachment.images?.length ? withImages(message, attachment.images, 'high') : message },

@@ -9,6 +9,7 @@ struct WorkoutWidgetBundle: WidgetBundle {
         NutritionWidget()
         MealWidget()
         TrainingWidget()
+        LingoWidget()
         WorkoutLiveActivity()
     }
 }

@@ -59,7 +59,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Si activas tu zona en Conocer gente, VITAMATE usa una ubicación aproximada, de unos 10 km, para mostrarte personas cercanas. Nadie ve dónde estás. En VITASOUL sirve para calcular horas de oración en tu iPhone, sin enviarla.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>VITAMATE usa el micrófono para tus llamadas con VITACOACH y con tus amigos, tus transmisiones en vivo, las notas de voz que mandas y el sonido de los videos que grabas.</string>
+	<string>VITAMATE usa el micrófono para tus llamadas con VITACOACH y con tus amigos, tus transmisiones en vivo, las notas de voz que mandas, los ejercicios de hablar de VitaLingo y el sonido de los videos que grabas.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>En VitaLingo, tu iPhone escucha la frase que dices para marcar las palabras que pronunciaste bien. VITAMATE no guarda ni recibe ese audio.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>VITAMATE guarda en tus Fotos las historias e imágenes que decidas conservar.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

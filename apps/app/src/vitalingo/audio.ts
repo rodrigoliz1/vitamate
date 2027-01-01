@@ -1,54 +1,66 @@
-/** La voz del iPhone dice las frases; para hablar, se graba unos segundos y se escucha en el servidor. */
+/** La voz del teléfono dice las frases, y el propio teléfono escucha las que dice la persona. */
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { LINGO_LANGS, type LingoLang } from '@vitamate/domain/lingo';
-import { canNarrate, narrator } from '../learn/narrator';
+import { canNarrate, quickVoice } from '../learn/narrator';
 import { control, playing } from '../soul/playing';
-import { toWav } from '../media/voice';
 
 export const canSay = canNarrate;
-/** Con el micrófono abierto la voz se calla: se oiría en la grabación. */
-let recording = false;
-export function say(text: string, lang: LingoLang, slow = false): void {
-  if (canNarrate && !recording) void narrator.play([text], 0, 'VitaLingo', slow ? 0.5 : 1, LINGO_LANGS[lang].voice).catch(() => undefined);
-}
-export const hush = () => narrator.stop();
+/** Con el micrófono abierto la voz se calla: se oiría a sí misma. */
+let listening = false;
+export function say(text: string, lang: LingoLang, slow = false): void { if (canNarrate && !listening) quickVoice.say(text, LINGO_LANGS[lang].voice, slow); }
+export const hush = () => quickVoice.hush();
+/** Deja lista la voz al abrir una lección, para que la primera palabra no espere. */
+export const warm = (lang: LingoLang) => { if (!listening) quickVoice.warm(LINGO_LANGS[lang].voice); };
 
-export const canRecord = typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices) && typeof MediaRecorder !== 'undefined';
-export async function record(maxSeconds = 8): Promise<{ stop(): void; audio: Promise<string> }> {
-  if (recording) throw new Error('busy');
-  recording = true;
-  let stream: MediaStream | null = null;
-  let ambience = false;
-  const close = () => {
-    recording = false;
-    stream?.getTracks().forEach((track) => track.stop());
-    if (ambience && playing.get().state === 'paused') control('resume');
-    ambience = false;
-  };
-  try {
-    await narrator.silence().catch(() => undefined);
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    // El ambiente de VITASOUL se colaría en la grabación.
-    ambience = playing.get().state === 'playing';
-    if (ambience) control('pause');
-    const recorder = new MediaRecorder(stream);
-    const parts: Blob[] = [];
-    const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); };
-    const audio = new Promise<string>((resolve, reject) => {
-      const timer = window.setTimeout(stop, maxSeconds * 1_000);
-      recorder.ondataavailable = ({ data }) => { if (data.size) parts.push(data); };
-      // Tras un error, el navegador también avisa que terminó.
-      recorder.onstop = () => {
-        window.clearTimeout(timer);
-        close();
-        toWav(new Blob(parts, { type: recorder.mimeType })).then((wav) => wav.arrayBuffer()).then((buffer) => {
-          const bytes = new Uint8Array(buffer);
-          let text = '';
-          for (let at = 0; at < bytes.length; at += 32_768) text += String.fromCharCode(...bytes.subarray(at, at + 32_768));
-          resolve(btoa(text));
-        }).catch(reject);
-      };
-    });
-    recorder.start();
-    return { stop, audio };
-  } catch (error) { close(); throw error; }
+interface SpeechUpdate { text?: string; final?: boolean; level?: number; ended?: boolean }
+const Speech = registerPlugin<{
+  start(options: { language: string; phrase: string }): Promise<void>; stop(): Promise<void>;
+  addListener(event: 'speech', listener: (update: SpeechUpdate) => void): Promise<PluginListenerHandle>;
+}>('Speech');
+const native = Capacitor.getPlatform() === 'ios';
+
+interface WebResult { readonly length: number; [index: number]: { [index: number]: { transcript: string } } }
+interface WebRecognition { lang: string; interimResults: boolean; continuous: boolean; start(): void; abort(): void; onresult: ((event: { results: WebResult }) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null }
+const Web = typeof window === 'undefined' ? undefined : ((window as unknown as Record<string, unknown>).SpeechRecognition ?? (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as (new () => WebRecognition) | undefined;
+export const canListen = native || Boolean(Web);
+
+export interface Hearing { onText(text: string): void; onLevel(level: number): void; /** Se cerró solo, o no se pudo abrir. */ onEnd(problem?: 'denied' | 'failed'): void }
+/** Escucha hasta que se pida parar. Devuelve cómo detenerlo; después de eso ya no avisa nada. */
+export function listen(lang: LingoLang, phrase: string, hearing: Hearing): () => void {
+  if (listening) { hearing.onEnd('failed'); return () => undefined; }
+  listening = true;
+  let open = true;
+  let drop: () => void = () => undefined;
+  // El ambiente de VITASOUL se colaría en el micrófono.
+  const ambience = playing.get().state === 'playing';
+  if (ambience) control('pause');
+  const close = () => { if (!open) return; open = false; listening = false; drop(); };
+  const resume = () => { if (ambience && playing.get().state === 'paused') control('resume'); };
+  const end = (problem?: 'denied' | 'failed') => { if (!open) return; close(); hearing.onEnd(problem); };
+  // Tras una pausa larga el reconocimiento empieza de nuevo: se conserva lo que ya se había oído.
+  let before = '', last = '';
+  const heard = (text: string) => { if (!open) return; if (last.length > 6 && text.length < last.length * .5) before += ` ${last}`; last = text; hearing.onText(`${before} ${text}`.trim()); };
+  hush();
+  if (native) {
+    let handle: PluginListenerHandle | null = null;
+    drop = () => { void handle?.remove(); void Speech.stop().catch(() => undefined).then(resume); };
+    void (async () => {
+      try {
+        handle = await Speech.addListener('speech', (update) => { if (update.level !== undefined && open) hearing.onLevel(update.level); if (update.text) heard(update.text); if (update.ended) end(); });
+        if (!open) { void handle.remove(); return; }
+        await Speech.start({ language: LINGO_LANGS[lang].voice, phrase });
+        if (!open) void Speech.stop();
+      } catch (error) { end((error as { code?: string }).code === 'DENIED' ? 'denied' : 'failed'); }
+    })();
+  } else {
+    const web = new Web!();
+    web.lang = LINGO_LANGS[lang].voice; web.interimResults = true; web.continuous = true;
+    web.onresult = ({ results }) => { let text = ''; for (let index = 0; index < results.length; index += 1) text += ` ${results[index][0].transcript}`; hearing.onLevel(.4 + Math.random() * .5); heard(text.trim()); };
+    web.onerror = ({ error }) => end(error === 'not-allowed' ? 'denied' : 'failed');
+    web.onend = () => end();
+    const timer = window.setTimeout(() => end(), 15_000);
+    drop = () => { window.clearTimeout(timer); web.onend = null; web.onerror = null; web.abort(); resume(); };
+    try { web.start(); } catch { end('failed'); }
+  }
+  return close;
 }

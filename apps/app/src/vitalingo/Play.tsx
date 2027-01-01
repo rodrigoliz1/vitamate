@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { IonContent, IonIcon, IonPage, useIonViewWillEnter, useIonViewWillLeave } from '@ionic/react';
-import { closeOutline, mic, stop, volumeHigh } from 'ionicons/icons';
+import { closeOutline, mic, volumeHigh } from 'ionicons/icons';
 import { useHistory, useParams } from 'react-router-dom';
 import { t, uiLanguage, weekdayLetter } from '@vitamate/domain';
-import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lessonExercises, lingoDayShift, lingoDue, lingoMistakes, lingoNewAwards, lingoProgress, lingoReading, lingoUnits, lingoWeek, PLACEMENT_LEVELS, PLACEMENT_PASS, PLACEMENT_SIZE, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoLang, type LingoVerdict } from '@vitamate/domain/lingo';
+import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lessonExercises, lingoDayShift, lingoDue, lingoHear, lingoItem, lingoMeaning, lingoMistakes, lingoNewAwards, lingoProgress, lingoReading, lingoReasons, lingoTokens, lingoUnits, lingoWeek, PLACEMENT_LEVELS, PLACEMENT_PASS, PLACEMENT_SIZE, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoGlossary, type LingoLang, type LingoVerdict } from '@vitamate/domain/lingo';
 import { Celebration, type CelebrationItem } from '../components/Celebration';
 import { Flame } from '../components/Medal';
 import { useBack } from '../services/useBack';
 import { CountUp } from '../social/ui';
 import { feedback } from '../vitalearn/feedback';
 import { awardItem } from './Awards';
-import { canRecord, canSay, hush, record, say } from './audio';
+import { canListen, canSay, hush, listen, say, warm } from './audio';
 import { langName, markPlaced, nameOf, type LingoProps } from './Home';
 import { Pico } from './Pico';
-import { lingoActions, lingoApi, useLingo } from './store';
+import { lingoActions, useLingo } from './store';
+import { useGlossary, Words } from './Words';
 import './vitalingo.css';
 
 type Answer = number | string | number[];
@@ -25,55 +26,118 @@ const Speaker = ({ text, lang }: { text: string; lang: ReturnType<typeof courseL
 </span> : null;
 
 /** La lectura en letras latinas, debajo de lo escrito en otro alfabeto. */
-const Reading = ({ lang, text }: { lang: LingoLang; text: string }) => { const sound = lingoReading(lang, text); return sound ? <small className="lg-reading" translate="no">{sound}</small> : null; };
+const sounds = new Map<string, string | undefined>();
+const Reading = ({ lang, text }: { lang: LingoLang; text: string }) => { const key = `${lang}${text}`; if (!sounds.has(key)) sounds.set(key, lingoReading(lang, text)); const sound = sounds.get(key); return sound ? <small className="lg-reading" translate="no">{sound}</small> : null; };
 
-function Speak({ course, value, checked, onChange, onSkip }: { course: LingoCourseId; value: Answer | undefined; checked: boolean; onChange(value: Answer): void; onSkip(): void }) {
-  const [state, setState] = useState<'idle' | 'opening' | 'recording' | 'listening'>('idle');
-  const [problem, setProblem] = useState('');
-  const session = useRef<{ stop(): void } | null>(null);
-  // Lo que se oiga después de saltar o de comprobar ya no cuenta.
-  const open = useRef(true);
-  const busy = useRef(false);
-  open.current = !checked;
-  useEffect(() => () => { open.current = false; session.current?.stop(); }, []);
-  useEffect(() => { if (checked) session.current?.stop(); }, [checked]);
-  const start = async () => {
-    if (busy.current) return;
-    busy.current = true;
-    setProblem(''); setState('opening');
-    try {
-      const current = await record();
-      session.current = current;
-      if (!open.current) current.stop(); else setState('recording');
-      const audio = await current.audio;
-      session.current = null;
-      if (open.current) {
-        setState('listening');
-        const { text } = await lingoApi.speak(audio, course);
-        if (open.current) onChange(text || '…');
-      }
-    } catch { if (open.current) setProblem('No pudimos escucharte. Revisa el micrófono o salta este ejercicio.'); }
-    session.current = null; busy.current = false; setState('idle');
+/** Pico dice la frase desde su globo. */
+const Scene = ({ children, mood = 'idle' }: { children: ReactNode; mood?: 'idle' | 'happy' | 'sad' | 'cheer' }) => <div className="lg-scene"><Pico size={88} mood={mood} /><div className="lg-speech">{children}</div></div>;
+const tokensOf = (course: LingoCourseId, exercise: LingoExercise) => lingoItem(course, exercise.item)?.cut?.to;
+
+const WAVE = 9;
+/** El propio teléfono escucha mientras la persona habla: cada palabra se ilumina al oírse y termina solo. */
+function Speak({ exercise, course, glossary, checked, onHeard }: { exercise: Extract<LingoExercise, { type: 'speak' }>; course: LingoCourseId; glossary: LingoGlossary | null; checked: boolean; onHeard(text: string): void }) {
+  const { to } = courseLangs(course);
+  const words = useMemo(() => tokensOf(course, exercise) ?? lingoTokens(exercise.prompt), [course, exercise]);
+  const [live, setLive] = useState(false);
+  const [hits, setHits] = useState<boolean[]>([]);
+  const [note, setNote] = useState('');
+  const bars = useRef<HTMLSpanElement>(null);
+  const session = useRef<{ stop(): void; timer: number; text: string } | null>(null);
+  const tries = useRef(0);
+  const close = () => { const current = session.current; session.current = null; if (!current) return null; window.clearTimeout(current.timer); current.stop(); setLive(false); return current; };
+  useEffect(() => () => { close(); }, []);
+  useEffect(() => { if (checked) close(); }, [checked]);
+  const judge = () => {
+    const current = close();
+    if (!current) return;
+    if (!current.text) { setNote('No te oímos. Acerca el teléfono y dilo otra vez.'); return; }
+    const heard = lingoHear(current.text, words, to);
+    tries.current += 1;
+    // Dos intentos libres; al tercero se sigue adelante sin castigo.
+    if (heard.passed || tries.current >= 3) { onHeard(current.text); return; }
+    setNote('Casi. Dilo otra vez, un poco más claro.'); feedback('tap', false);
   };
-  return <div className="lg-mic">
-    <button type="button" className={state === 'recording' ? 'is-on' : ''} disabled={checked || state === 'listening' || state === 'opening'} onClick={() => state === 'recording' ? session.current?.stop() : void start()}><IonIcon icon={state === 'recording' ? stop : mic} />{state === 'recording' ? 'Toca para terminar' : state === 'listening' ? 'Escuchando…' : 'Toca y dilo'}</button>
-    {typeof value === 'string' && value && <p>{t`Se oyó: ${value}`}</p>}
-    {problem && <p role="alert">{problem}</p>}
-    {!checked && <button type="button" className="lg-link" onClick={onSkip}>Ahora no puedo hablar</button>}
+  const start = () => {
+    if (session.current) { judge(); return; }
+    setNote(''); setHits([]); setLive(true); feedback('tap', false);
+    const mine = { stop: () => undefined as void, timer: 0, text: '' };
+    session.current = mine;
+    mine.stop = listen(to, exercise.prompt, {
+      onText: (text) => {
+        if (session.current !== mine) return;
+        mine.text = text;
+        const heard = lingoHear(text, words, to);
+        setHits(heard.hits);
+        window.clearTimeout(mine.timer);
+        mine.timer = window.setTimeout(judge, heard.score >= .95 ? 120 : heard.passed ? 1_100 : 3_200);
+      },
+      onLevel: (level) => bars.current?.querySelectorAll('i').forEach((bar, index) => { (bar as HTMLElement).style.transform = `scaleY(${.18 + level * (.5 + .5 * Math.sin(index * 1.7 + performance.now() / 90))})`; }),
+      onEnd: (problem) => {
+        if (session.current !== mine) return;
+        if (!problem) { judge(); return; }
+        close();
+        setNote(problem === 'denied' ? 'Permite el micrófono y el reconocimiento de voz en Ajustes para poder escucharte.' : 'No pudimos escucharte ahora. Inténtalo otra vez o salta este ejercicio.');
+      },
+    });
+  };
+  return <>
+    <Scene mood={live ? 'happy' : 'idle'}><Speaker text={exercise.say} lang={to} /><Words text={exercise.prompt} tokens={words} course={course} glossary={glossary} hits={hits} /><Reading lang={to} text={exercise.prompt} /></Scene>
+    <div className="lg-mic"><button type="button" className={live ? 'is-on' : ''} disabled={checked} aria-pressed={live} aria-label={live ? 'Terminar' : 'Toca y habla'} onClick={start}>{live ? <span className="lg-wave" ref={bars} aria-hidden="true">{Array.from({ length: WAVE }, (_, index) => <i key={index} />)}</span> : <><IonIcon icon={mic} />Toca y habla</>}</button>
+      {note && <p role="status">{note}</p>}</div>
+  </>;
+}
+
+/** Fichas que no iban ahí: las que quedan fuera del tramo que coincide con la respuesta. */
+function misplaced(given: string[], accept: string[]): Set<number> {
+  const wanted = accept.map((text) => text.toLowerCase()), mine = given.map((text) => text.toLowerCase());
+  const best = Array.from({ length: mine.length + 1 }, () => new Array<number>(wanted.length + 1).fill(0));
+  for (let i = mine.length - 1; i >= 0; i -= 1) for (let j = wanted.length - 1; j >= 0; j -= 1) best[i][j] = mine[i] === wanted[j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+  const out = new Set(mine.keys());
+  for (let i = 0, j = 0; i < mine.length && j < wanted.length;) { if (mine[i] === wanted[j]) { out.delete(i); i += 1; j += 1; } else if (best[i + 1][j] >= best[i][j + 1]) i += 1; else j += 1; }
+  return out;
+}
+
+/** Las fichas vuelan a su lugar y dejan el hueco; al tocarlas otra vez, regresan. */
+function Chips({ exercise, lang, list, checked, wrong, onChange }: { exercise: Extract<LingoExercise, { type: 'bank' | 'listen' }>; lang: LingoLang; list: number[]; checked: boolean; wrong: boolean; onChange(value: number[]): void }) {
+  const root = useRef<HTMLDivElement>(null);
+  const flying = useRef<{ chip: number; box: DOMRect } | null>(null);
+  const find = (chip: number, placed: boolean) => root.current?.querySelector<HTMLElement>(`${placed ? '.lg-line' : '.lg-chips'} [data-chip="${chip}"]`);
+  const move = (chip: number) => {
+    const placed = list.includes(chip), box = find(chip, placed)?.getBoundingClientRect();
+    if (box) flying.current = { chip, box };
+    onChange(placed ? list.filter((item) => item !== chip) : [...list, chip]);
+    if (!placed && exercise.toTarget) say(exercise.chips[chip], lang);
+  };
+  useLayoutEffect(() => {
+    const start = flying.current;
+    flying.current = null;
+    const chip = start && find(start.chip, list.includes(start.chip));
+    if (!chip || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = chip.getBoundingClientRect();
+    chip.animate([{ transform: `translate(${start.box.left - box.left}px, ${start.box.top - box.top}px)`, zIndex: 3 }, { transform: 'none', zIndex: 3 }], { duration: 170, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+  }, [list]);
+  const off = useMemo(() => wrong ? misplaced(list.map((chip) => exercise.chips[chip]), lingoTokens(exercise.accept[0])) : null, [wrong, list, exercise]);
+  return <div className="lg-bank" ref={root} translate="no" lang={lang}>
+    <div className="lg-line" aria-label="Tu frase">{list.map((chip, position) => <button type="button" key={chip} data-chip={chip} className={off ? off.has(position) ? 'is-wrong' : '' : ''} disabled={checked} onClick={() => move(chip)}>{exercise.chips[chip]}<Reading lang={lang} text={exercise.chips[chip]} /></button>)}</div>
+    <div className="lg-chips">{exercise.chips.map((word, index) => <button type="button" key={index} data-chip={index} disabled={checked || list.includes(index)} onClick={() => move(index)}>{word}<Reading lang={lang} text={word} /></button>)}</div>
   </div>;
 }
 
-function Exercise({ exercise, course, value, checked, onChange, onSkip }: { exercise: LingoExercise; course: LingoCourseId; value: Answer | undefined; checked: boolean; onChange(value: Answer): void; onSkip(): void }) {
+const NOTHING: number[] = [];
+function Exercise({ exercise, course, value, checked, wrong, glossary, onChange, onHeard }: { exercise: LingoExercise; course: LingoCourseId; value: Answer | undefined; checked: boolean; wrong: boolean; glossary: LingoGlossary | null; onChange(value: Answer): void; onHeard(text: string): void }) {
   const { from, to } = courseLangs(course);
   const [left, setLeft] = useState(-1);
   const [miss, setMiss] = useState(-1);
   const order = useMemo(() => exercise.type === 'match' ? exercise.right.map((_, index) => index).sort((a, b) => exercise.right[a].localeCompare(exercise.right[b])) : [], [exercise]);
-  const list = Array.isArray(value) ? value : [];
+  const list = Array.isArray(value) ? value : NOTHING;
   const mark = (index: number, right: number) => checked ? index === right ? 'is-right' : index === value ? 'is-wrong' : '' : '';
+  const mood = checked ? wrong ? 'sad' : 'cheer' : 'idle';
+  /** En el idioma que se estudia, cada palabra se puede tocar; en el propio, es sólo texto. */
+  const prompt = (text: string, target: boolean, closed = false) => target ? <><Words text={text} tokens={tokensOf(course, exercise)} course={course} glossary={glossary} closed={closed} /><Reading lang={to} text={text} /></> : <><strong translate="no" lang={from}>{text}</strong><Reading lang={from} text={text} /></>;
   switch (exercise.type) {
     case 'picture': return <><h2>{t`¿Cómo se dice «${exercise.prompt}»?`}</h2><div className="lg-pictures">{exercise.options.map((option, index) => <button type="button" key={option} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => { onChange(index); say(option, to); }}><span aria-hidden="true">{exercise.icons?.[index]}</span><strong translate="no" lang={to}>{option}</strong><Reading lang={to} text={option} /></button>)}</div></>;
-    case 'meaning': return <><h2>¿Qué significa?</h2><p className="lg-prompt"><Speaker text={exercise.prompt} lang={to} /><strong translate="no" lang={to}>{exercise.prompt}</strong><Reading lang={to} text={exercise.prompt} /></p><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={from} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => onChange(index)}>{option}<Reading lang={from} text={option} /></button>)}</div></>;
-    case 'blank': return <><h2>Completa la frase</h2><p className="lg-muted" translate="no">{exercise.hint}</p><p className="lg-prompt" translate="no" lang={to}><strong>{typeof value === 'number' ? exercise.prompt.replace('_____', exercise.options[value]) : exercise.prompt}</strong></p><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={to} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => onChange(index)}>{option}<Reading lang={to} text={option} /></button>)}</div></>;
+    case 'meaning': return <><h2>¿Qué significa?</h2><Scene mood={mood}><Speaker text={exercise.prompt} lang={to} />{prompt(exercise.prompt, true, !checked)}</Scene><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={from} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => onChange(index)}>{option}<Reading lang={from} text={option} /></button>)}</div></>;
+    case 'blank': return <><h2>Completa la frase</h2><p className="lg-muted" translate="no">{exercise.hint}</p><Scene mood={mood}>{checked ? prompt(exercise.say, true) : <strong translate="no" lang={to}>{typeof value === 'number' ? exercise.prompt.replace('_____', exercise.options[value]) : exercise.prompt}</strong>}</Scene><div className="lg-options">{exercise.options.map((option, index) => <button type="button" key={option} translate="no" lang={to} className={mark(index, exercise.answer)} aria-pressed={value === index} disabled={checked} onClick={() => { onChange(index); say(option, to); }}>{option}<Reading lang={to} text={option} /></button>)}</div></>;
     case 'match': {
       const pair = (right: number) => {
         if (left < 0) return;
@@ -85,21 +149,38 @@ function Exercise({ exercise, course, value, checked, onChange, onSkip }: { exer
       return <><h2>Une las parejas</h2><div className="lg-match"><div>{exercise.left.map((text, index) => <button type="button" key={text} translate="no" lang={from} aria-pressed={left === index} disabled={(list[index] ?? -1) >= 0} onClick={() => setLeft(index)}>{text}<Reading lang={from} text={text} /></button>)}</div>
         <div>{order.map((index) => <button type="button" key={index} translate="no" lang={to} className={miss === index ? 'is-wrong' : ''} disabled={list.includes(index)} onClick={() => pair(index)}>{exercise.right[index]}<Reading lang={to} text={exercise.right[index]} /></button>)}</div></div></>;
     }
-    case 'bank': case 'listen': {
-      const written = exercise.toTarget ? to : from;
-      return <><h2>{exercise.type === 'listen' ? 'Escucha y arma la frase' : 'Traduce esta frase'}</h2>
-        <p className="lg-prompt">{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'bank' && <><strong translate="no" lang={exercise.toTarget ? from : to}>{exercise.prompt}</strong><Reading lang={exercise.toTarget ? from : to} text={exercise.prompt} /></>}</p>
-        <div className="lg-line" translate="no" lang={written} aria-label="Tu frase">{list.map((chip, position) => <button type="button" key={chip} disabled={checked} onClick={() => onChange(list.filter((_, at) => at !== position))}>{exercise.chips[chip]}<Reading lang={written} text={exercise.chips[chip]} /></button>)}</div>
-        <div className="lg-chips" translate="no" lang={written}>{exercise.chips.map((word, index) => <button type="button" key={`${word}-${index}`} disabled={checked || list.includes(index)} onClick={() => { onChange([...list, index]); if (exercise.toTarget) say(word, to); }}>{word}<Reading lang={written} text={word} /></button>)}</div></>;
-    }
+    case 'bank': case 'listen': return <><h2>{exercise.type === 'listen' ? 'Escucha y arma la frase' : 'Traduce esta frase'}</h2>
+      <Scene mood={mood}>{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'bank' ? prompt(exercise.prompt, !exercise.toTarget) : checked && exercise.say ? prompt(exercise.say, true) : null}</Scene>
+      <Chips exercise={exercise} lang={exercise.toTarget ? to : from} list={list} checked={checked} wrong={wrong} onChange={onChange} /></>;
     case 'write': case 'dictation': {
       const written = exercise.toTarget ? to : from;
       return <><h2>{exercise.type === 'dictation' ? 'Escribe lo que oyes' : 'Escribe la traducción'}</h2>
-        <p className="lg-prompt">{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'write' && <><strong translate="no" lang={exercise.toTarget ? from : to}>{exercise.prompt}</strong><Reading lang={exercise.toTarget ? from : to} text={exercise.prompt} /></>}</p>
+        <Scene mood={mood}>{exercise.say && <Speaker text={exercise.say} lang={to} />}{exercise.type === 'write' ? prompt(exercise.prompt, !exercise.toTarget) : checked && exercise.say ? prompt(exercise.say, true) : null}</Scene>
         <textarea className="lg-text" rows={3} maxLength={200} lang={written} autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={checked} aria-label="Tu respuesta" placeholder={lingoReading(written, exercise.accept[0]) ? t`Escribe en ${langName(written)} o en letras latinas` : t`Escribe en ${langName(written)}`} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value)} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></>;
     }
-    case 'speak': return <><h2>Di esta frase</h2><p className="lg-prompt"><Speaker text={exercise.say} lang={to} /><strong translate="no" lang={to}>{exercise.prompt}</strong><Reading lang={to} text={exercise.prompt} /></p><Speak course={course} value={value} checked={checked} onChange={onChange} onSkip={onSkip} /></>;
+    case 'speak': return <><h2>Di esta frase</h2><Speak exercise={exercise} course={course} glossary={glossary} checked={checked} onHeard={onHeard} /></>;
   }
+}
+
+/** Por qué no era, sin esperar a nadie: compara palabra por palabra y explica cada una. */
+function Why({ exercise, value, course, glossary }: { exercise: LingoExercise; value: Answer | undefined; course: LingoCourseId; glossary: LingoGlossary | null }) {
+  const { to } = courseLangs(course), ui = uiLanguage();
+  const phrase = lingoItem(course, exercise.item), target = phrase?.to[0] ?? '';
+  const mean = (text: string) => glossary ? lingoTokens(text).flatMap((token) => lingoMeaning(course, glossary, token, ui)).map((item) => item.meaning.split(',')[0]).join(' ') : '';
+  const lines: string[] = [];
+  if ('options' in exercise && typeof value === 'number' && exercise.type !== 'meaning') { const meaning = mean(exercise.options[value]); if (meaning) lines.push(t`«${exercise.options[value]}» significa «${meaning}».`); }
+  else if ('accept' in exercise) {
+    const given = Array.isArray(value) && 'chips' in exercise ? value.map((chip) => exercise.chips[chip]) : lingoTokens(String(value ?? ''));
+    for (const reason of lingoReasons(given, exercise.accept.map(lingoTokens))) {
+      if (reason.kind === 'order') lines.push(t`Las palabras están bien; cambia el orden.`);
+      else if (reason.kind === 'missing') lines.push(t`Te faltó: ${reason.words.join(', ')}.`);
+      else if (reason.kind === 'extra') lines.push(t`Sobra: ${reason.words.join(', ')}.`);
+      else if (reason.kind === 'swap') lines.push(t`Pusiste «${reason.given}» y ahí va «${reason.wanted}».`);
+      else if (reason.kind === 'accent' || reason.kind === 'typo') lines.push(t`Se escribe «${reason.wanted}», no «${reason.given}».`);
+    }
+  }
+  return <div className="lg-why" role="status" translate="no">{lines.map((line) => <p key={line}>{line}</p>)}
+    {glossary && <p className="lg-gloss">{(phrase?.cut?.to ?? lingoTokens(target)).map((token, index) => { const meaning = mean(token); return <span key={index}><b lang={to}>{token}</b>{meaning && <small>{meaning}</small>}</span>; })}</p>}</div>;
 }
 const answerOf = (exercise: LingoExercise): string => {
   switch (exercise.type) {
@@ -117,11 +198,15 @@ const ready = (exercise: LingoExercise, value: Answer | undefined) => {
 
 const Confetti = () => <div className="lg-confetti" aria-hidden="true">{Array.from({ length: 28 }, (_, index) => <i key={index} style={{ '--x': `${(index * 37) % 100}%`, '--d': `${(index % 7) * 90}ms`, '--c': ['#9ccc28', '#0d8f83', '#f4b73f', '#e0567a', '#6a4bd1'][index % 5] } as CSSProperties} />)}</div>;
 
-interface Result { done: boolean; dead: boolean; xp: number; gems: number; accuracy: number; combo: number; level?: string; /** Días de racha, sólo en la primera sesión del día. */ streak: number; quests: string[]; awards: CelebrationItem[] }
+interface Result { done: boolean; dead: boolean; xp: number; gems: number; accuracy: number; mistakes: number; seconds: number; combo: number; level?: string; /** Días de racha, sólo en la primera sesión del día. */ streak: number; quests: string[]; awards: CelebrationItem[] }
 interface Cheer { title: string; text: string; run: number }
 
 /** Chispas que suben por los lados cuando la racha está encendida. */
 const Embers = ({ heat }: { heat: number }) => <div className="lg-embers" aria-hidden="true">{Array.from({ length: heat > 2 ? 18 : 10 }, (_, index) => <i key={index} style={{ '--x': `${index % 2 ? 100 - (index * 7) % 15 : (index * 7) % 15}%`, '--d': `${(index * 370) % 2_600}ms`, '--s': `${4 + index % 4 * 2}px` } as CSSProperties} />)}</div>;
+
+/** Quien no puede hablar ahora descansa de esos ejercicios un rato. */
+let quietUntil = 0;
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoProps & { kind: PlayKind }) {
   const state = useLingo(userId);
@@ -135,7 +220,7 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
   const review = kind === 'practica' || kind === 'errores';
   const [attempt, setAttempt] = useState(() => Math.floor(Math.random() * 1_000_000));
   const build = (): LingoExercise[] => {
-    if (kind === 'leccion') return lessonExercises(course, unit, Number(node), attempt, { speak: state.profile.speak && canRecord, audio: canSay });
+    if (kind === 'leccion') return lessonExercises(course, unit, Number(node), attempt, { speak: state.profile.speak && canListen && Date.now() > quietUntil, audio: canSay });
     if (kind === 'saltar') return jumpExercises(course, unit, attempt);
     if (kind === 'legendario') return legendExercises(course, unit, attempt);
     if (kind === 'ubicacion') return placementExercises(course, 0, attempt, { audio: canSay });
@@ -149,16 +234,25 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
   const [combo, setCombo] = useState(0);
   const [cheer, setCheer] = useState<Cheer | null>(null);
   const [scene, setScene] = useState<'result' | 'streak' | 'awards'>('result');
-  const [why, setWhy] = useState<'busy' | { acceptable: boolean; explanation: string; example: string } | 'failed' | null>(null);
+  const [why, setWhy] = useState(false);
+  const glossary = useGlossary(course);
   const [paid, setPaid] = useState(false);
   const fresh = () => ({ correct: 0, mistakes: 0, run: 0, best: 0, level: 0, inLevel: 0, missed: 0, half: false, cheered: 0, strong: new Set<string>(), weak: new Set<string>(), from: Date.now(), before: state.progress });
   const tally = useRef(fresh());
   useEffect(() => {
-    setQueue(build().map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(null); setCheer(null); setScene('result');
+    setQueue(build().map((exercise, key) => ({ key, exercise }))); setStep(0); setValue(undefined); setVerdict(null); setResult(null); setCombo(0); setWhy(false); setCheer(null); setScene('result');
     setPaid(kind !== 'legendario' && kind !== 'ubicacion');
     tally.current = fresh();
+    if (canSay) warm(courseLangs(course).to);
     return hush;
   }, [course, unit, node, kind, attempt]);
+  // El reloj se detiene mientras la app está en segundo plano.
+  useEffect(() => {
+    let away = 0;
+    const watch = () => { if (document.hidden) away = Date.now(); else if (away) { tally.current.from += Date.now() - away; away = 0; } };
+    document.addEventListener('visibilitychange', watch);
+    return () => document.removeEventListener('visibilitychange', watch);
+  }, []);
   const current = queue?.[step];
   // Ionic guarda la pantalla: al volver a entrar se empieza una lección nueva.
   const finished = useRef(false);
@@ -176,7 +270,7 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
   const exercise = current?.exercise;
   useEffect(() => { if (paid && !cheer && exercise && (exercise.type === 'listen' || exercise.type === 'dictation' || exercise.type === 'meaning') && exercise.say) say(exercise.say, courseLangs(course).to); }, [current?.key, paid, Boolean(cheer)]);
   // El ánimo de Pico se quita solo; tocarlo también sigue.
-  useEffect(() => { if (!cheer) return undefined; feedback('cheer', state.profile.sound, cheer.run); const timer = window.setTimeout(() => setCheer(null), 2_700); return () => window.clearTimeout(timer); }, [cheer]);
+  useEffect(() => { if (!cheer) return undefined; feedback('cheer', state.profile.sound, cheer.run); const timer = window.setTimeout(() => setCheer(null), 1_600); return () => window.clearTimeout(timer); }, [cheer]);
   // El fallo que se está mirando ya se ve descontado; se guarda al continuar.
   const pending = costs && verdict === 'wrong' && exercise?.type !== 'speak' ? 1 : 0;
   const hearts = Math.max(0, state.progress.hearts - pending);
@@ -185,6 +279,7 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
 
   const finish = (done: boolean, level?: number) => {
     const { correct, mistakes, best, strong, weak, from, before } = tally.current;
+    const seconds = Math.min(3_600, Math.max(1, Math.round((Date.now() - from) / 1_000)));
     const units = lingoUnits(course);
     // En la ubicación se abren todas las unidades de los niveles aprobados.
     const reached = level === undefined ? '' : [...units].reverse().find((item) => LINGO_LEVELS.findIndex(({ id }) => id === item.level) < level)?.id ?? '';
@@ -195,13 +290,13 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
       const event = lingoActions.record({
         course, kind: kind === 'leccion' ? 'lesson' : kind === 'saltar' || kind === 'ubicacion' ? 'jump' : kind === 'legendario' ? 'legend' : 'practice',
         ...(kind === 'ubicacion' ? { unit: reached, through: true } : review ? {} : { unit, ...(kind === 'leccion' ? { node: Number(node), charged: true, combo: Math.min(60, best) } : {}) }),
-        done: kind === 'ubicacion' || done, correct: Math.min(60, correct), mistakes: Math.min(40, mistakes), strong: [...strong].filter((id) => !weak.has(id)).slice(0, 30), weak: [...weak].slice(0, 30), seconds: Math.min(3_600, Math.round((Date.now() - from) / 1_000)),
+        done: kind === 'ubicacion' || done, correct: Math.min(60, correct), mistakes: Math.min(40, mistakes), strong: [...strong].filter((id) => !weak.has(id)).slice(0, 30), weak: [...weak].slice(0, 30), seconds,
       });
       events = [...events, event];
     }
     // Se muestra lo que de verdad sumó, con los errores incluidos.
     const after = lingoProgress(events, state.today);
-    setResult({ done: passed || kind === 'ubicacion', dead: costs && !done, xp: after.xp - before.xp, gems: after.gems - before.gems, accuracy: Math.round(correct / Math.max(1, correct + mistakes) * 100), combo: best, level: level === undefined ? undefined : LINGO_LEVELS[level]?.id,
+    setResult({ done: passed || kind === 'ubicacion', dead: costs && !done, xp: after.xp - before.xp, gems: after.gems - before.gems, accuracy: Math.round(correct / Math.max(1, correct + mistakes) * 100), mistakes, seconds, combo: best, level: level === undefined ? undefined : LINGO_LEVELS[level]?.id,
       streak: !before.days.has(state.today) && after.days.has(state.today) ? after.streak : 0,
       quests: LINGO_QUESTS.filter((quest) => quest.value(before.today) < quest.goal && quest.value(after.today) >= quest.goal).map((quest) => quest[uiLanguage()]),
       awards: lingoNewAwards(before, after).map(awardItem) });
@@ -215,9 +310,9 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
     else leave();
   };
   const pick = (answer: Answer) => { feedback('tap', state.profile.sound && (exercise?.type === 'meaning' || exercise?.type === 'blank')); setValue(answer); };
-  const check = () => {
-    if (!exercise || value === undefined) return;
-    const answer = (exercise.type === 'bank' || exercise.type === 'listen') && Array.isArray(value) ? value.map((chip) => exercise.chips[chip]).join(' ') : value;
+  const check = (given = value) => {
+    if (!exercise || given === undefined || verdict !== null) return;
+    const answer = (exercise.type === 'bank' || exercise.type === 'listen') && Array.isArray(given) ? given.map((chip) => exercise.chips[chip]).join(' ') : given;
     const grade = gradeLingo(exercise, answer);
     setVerdict(grade);
     // El reconocimiento de voz puede fallar: hablar nunca cuesta una vida.
@@ -240,12 +335,13 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
       // Cada error se guarda al momento: salir de la lección no devuelve la vida.
       if (wrong && costs) lingoActions.record({ course, kind: 'miss', unit, node: Number(node), done: false, correct: 0, mistakes: 1, strong: [], weak: ids, seconds: 0 });
     }
-    setWhy(null);
+    setWhy(false);
     if (kind === 'saltar' && tally.current.mistakes > LINGO_RULES.jumpMistakes) { finish(false); return; }
     if (kind === 'legendario' && tally.current.mistakes > LINGO_RULES.legendMistakes) { finish(false); return; }
     if (wrong && costs && state.progress.hearts - 1 <= 0) { finish(false); return; }
     const retry = wrong && (lesson || review) && current && current.key < 100;
     let grown = retry ? [...queue!, { key: current!.key + 100, exercise: current!.exercise }] : queue!;
+    if (skip && exercise?.type === 'speak') { quietUntil = Date.now() + 15 * 60_000; grown = grown.filter((item, index) => index <= step || item.exercise.type !== 'speak'); }
     if (step + 1 >= grown.length && kind === 'ubicacion') {
       // Cada nivel aprobado abre el siguiente; al primero que se resista, ahí se queda.
       const passed = tally.current.inLevel >= PLACEMENT_PASS;
@@ -267,19 +363,8 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
     if (streak) setCheer({ run, title: t`¡${run} seguidas!`, text: run >= 15 ? 'No hay quien te pare.' : run >= 10 ? '¡Estás en llamas!' : 'Esto se está poniendo caliente.' });
     else if (half && done < grown.length - 2 && !wrong && !skip && mistakes <= 1 && kind !== 'ubicacion') setCheer({ run: 0, title: '¡Wuuu, vas increíble!', text: mistakes ? 'Ya llevas la mitad.' : 'Ya llevas la mitad y ni un solo error.' });
   };
-  const explain = async () => {
-    if (!exercise || !('type' in exercise) || exercise.type === 'match' || exercise.type === 'speak') return;
-    const answer = (exercise.type === 'bank' || exercise.type === 'listen') && Array.isArray(value) ? value.map((chip) => exercise.chips[chip]).join(' ') : typeof value === 'number' && 'options' in exercise ? exercise.options[value] : String(value ?? '');
-    const prompt = exercise.type === 'listen' || exercise.type === 'dictation' ? `Write what you hear: ${exercise.say}` : exercise.type === 'blank' ? `Fill the gap: ${exercise.prompt} (${exercise.hint})` : `Translate or choose the meaning of: ${exercise.prompt}`;
-    setWhy('busy');
-    try {
-      const found = (await lingoApi.ai<{ acceptable: boolean; explanation: string; example: string }>({ task: 'explain', course, level: unitFound?.level ?? 'A1', prompt: prompt.slice(0, 400), answer: answer.slice(0, 400) || '-', expected: answerOf(exercise).slice(0, 400) })).result;
-      setWhy(found);
-      // Si la respuesta también valía, cuenta como buena y no cuesta nada.
-      if (found.acceptable && (exercise.type === 'write' || exercise.type === 'bank' || exercise.type === 'listen')) { setVerdict('right'); feedback('right', state.profile.sound); }
-    } catch { setWhy('failed'); }
-  };
-
+  const known = state.progress.courses.get(course)?.words;
+  const unseen = lesson && exercise && exercise.type !== 'match' && current!.key < 100 && !known?.has(exercise.item) && !tally.current.strong.has(exercise.item);
   const blocked = costs && state.progress.hearts <= 0 && !verdict && !result;
   const empty = queue?.length === 0 || (kind === 'leccion' && (!unitFound || Number(node) >= LINGO_NODES.length));
   const wait = state.progress.nextHeartAt ? Math.max(1, Math.round((state.progress.nextHeartAt - Date.now()) / 60_000)) : 0;
@@ -305,8 +390,10 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
       </section> : result ? <section className="lg-result">
         {result.done && <Confetti />}
         <Pico size={160} mood={result.done ? 'cheer' : 'sad'} fire={result.done && result.combo >= LINGO_RULES.combo[1]} />
-        <h1>{result.done ? kind === 'ubicacion' ? t`Tu nivel: ${result.level ?? 'A1'}` : kind === 'saltar' ? '¡Unidad superada!' : kind === 'legendario' ? '¡Unidad dorada!' : review ? '¡Buen repaso!' : '¡Lección completa!' : result.dead ? 'Te quedaste sin vidas' : 'Todavía no'}</h1>
-        {result.done ? <div className="lg-stats is-won"><span><i aria-hidden="true">⚡</i><b>+<CountUp value={result.xp} /></b><small>XP</small></span><span><i aria-hidden="true">🎯</i><b><CountUp value={result.accuracy} suffix=" %" /></b><small>{result.accuracy === 100 ? '¡perfecta!' : 'precisión'}</small></span><span><i aria-hidden="true">💎</i><b>+<CountUp value={Math.max(0, result.gems)} /></b><small>gemas</small></span></div>
+        <h1>{result.done ? kind === 'ubicacion' ? t`Tu nivel: ${result.level ?? 'A1'}` : kind === 'saltar' ? '¡Unidad superada!' : kind === 'legendario' ? '¡Unidad dorada!' : !result.mistakes ? '¡Impecable!' : review ? '¡Buen repaso!' : '¡Lección completa!' : result.dead ? 'Te quedaste sin vidas' : 'Todavía no'}</h1>
+        {result.done && !result.mistakes && kind !== 'ubicacion' && <p>0 errores. Así se construye un idioma.</p>}
+        {result.done ? <><div className="lg-stats is-won"><span className="is-xp"><small>XP ganados</small><b><i aria-hidden="true">⚡</i><CountUp value={result.xp} /></b></span><span className="is-aim"><small>{result.accuracy === 100 ? '¡Increíble!' : result.accuracy >= 80 ? '¡Muy bien!' : 'Precisión'}</small><b><i aria-hidden="true">🎯</i><CountUp value={result.accuracy} suffix=" %" /></b></span><span className="is-time"><small>{result.seconds <= 120 ? '¡Veloz!' : 'Tiempo'}</small><b><i aria-hidden="true">⏱️</i>{clock(result.seconds)}</b></span></div>
+          {result.gems > 0 && <p className="lg-gems">💎 +<CountUp value={result.gems} /></p>}</>
           : <p>{kind === 'saltar' || kind === 'legendario' ? 'El examen admite dos errores. Puedes intentarlo otra vez cuando quieras.' : 'Una práctica te devuelve una vida.'}</p>}
         {kind === 'ubicacion' && <p className="lg-muted">{result.level === 'A1' ? 'Empiezas desde el principio, con buenas bases.' : 'Ya abrimos las unidades de los niveles que dominas.'}</p>}
         {result.quests.map((quest) => <p key={quest} className="lg-quest-won"><span aria-hidden="true">✅</span><span><strong>Misión cumplida</strong> <span translate="no">{quest}</span></span><b>+{LINGO_RULES.gems.quest} 💎</b></p>)}
@@ -342,19 +429,22 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
       </section> : exercise && current && <section className="lg-exercise" key={current.key}>
         {current.key >= 100 && current.key < 1_000 && <small className="lg-muted">Otra vez la que se te fue</small>}
         {kind === 'ubicacion' && <small className="lg-muted">{t`Probando el nivel ${LINGO_LEVELS[tally.current.level].id}`}</small>}
-        <Exercise key={current?.key} exercise={exercise} course={course} value={value} checked={verdict !== null} onChange={pick} onSkip={() => advance(true)} />
+        {unseen && <span className="lg-new">{exercise.item.includes(':w') ? '✨ Palabra nueva' : '✨ Frase nueva'}</span>}
+        <Exercise key={current.key} exercise={exercise} course={course} value={value} checked={verdict !== null} wrong={verdict === 'wrong'} glossary={glossary} onChange={pick} onHeard={(text) => { setValue(text); check(text); }} />
       </section>}
     </main></IonContent>
     {heat > 1 && <Embers heat={heat} />}
     {cheer && <button type="button" className={`lg-cheer${cheer.run ? ' is-fire' : ''}`} onClick={() => setCheer(null)}><Pico size={210} mood="cheer" fire={cheer.run >= 5} /><span role="status"><strong>{cheer.title}</strong><span>{cheer.text}</span></span><small>Toca para seguir</small></button>}
     {result && scene === 'awards' && <Celebration items={result.awards} sound={state.profile.sound} onDone={leave} />}
     {!result && !empty && !blocked && paid && exercise && <div className={`lg-foot${verdict ? verdict === 'wrong' ? ' is-wrong' : ' is-right' : ''}`} aria-live="polite">
-      {verdict && <div className="lg-verdict"><Pico size={56} mood={verdict === 'wrong' ? 'sad' : heat > 1 ? 'cheer' : 'happy'} fire={heat > 1} /><p><strong>{verdict === 'wrong' ? 'Casi' : verdict === 'accent' ? 'Bien, ojo con los acentos' : verdict === 'typo' ? 'Bien, se coló un dedazo' : heat > 2 ? '¡Imparable!' : heat > 1 ? '¡Qué racha!' : '¡Muy bien!'}</strong>
-        {verdict !== 'right' && answerOf(exercise) && <span translate="no">{answerOf(exercise)}</span>}{verdict !== 'right' && <Reading lang={exercise.type === 'meaning' || ((exercise.type === 'bank' || exercise.type === 'write') && !exercise.toTarget) ? courseLangs(course).from : courseLangs(course).to} text={answerOf(exercise)} />}</p></div>}
-      {verdict && why && <p className="lg-why" role="status">{why === 'busy' ? 'Pico lo está revisando…' : why === 'failed' ? 'Pico no puede responder ahora. Inténtalo en un momento.' : <><strong>{why.acceptable ? 'Tienes razón, tu respuesta también vale.' : ''}</strong> <span translate="no">{why.explanation} {why.example}</span></>}</p>}
-      {verdict && verdict !== 'right' && !why && kind !== 'ubicacion' && exercise.type !== 'match' && exercise.type !== 'speak' && <button type="button" className="lg-link" onClick={() => void explain()}>Explícame por qué</button>}
+      {verdict && <div className="lg-verdict"><Pico size={56} mood={verdict === 'wrong' ? 'sad' : heat > 1 ? 'cheer' : 'happy'} fire={heat > 1} /><p><strong>{verdict === 'wrong' ? exercise.type === 'speak' ? 'Sigamos, ya saldrá' : 'No es del todo correcto' : exercise.type === 'speak' ? '¡Increíble!' : verdict === 'accent' ? 'Bien, ojo con los acentos' : verdict === 'typo' ? 'Bien, se coló un dedazo' : heat > 2 ? '¡Imparable!' : heat > 1 ? '¡Qué racha!' : '¡Muy bien!'}</strong>
+        {(exercise.type === 'speak' || exercise.type === 'listen' || exercise.type === 'dictation') && <span>{t`Significado: ${lingoItem(course, exercise.item)?.from[0] ?? ''}`}</span>}
+        {verdict !== 'right' && exercise.type !== 'speak' && answerOf(exercise) && <span>{t`Respuesta correcta: ${answerOf(exercise)}`}</span>}{verdict !== 'right' && exercise.type !== 'speak' && <Reading lang={exercise.type === 'meaning' || ((exercise.type === 'bank' || exercise.type === 'write') && !exercise.toTarget) ? courseLangs(course).from : courseLangs(course).to} text={answerOf(exercise)} />}</p></div>}
+      {verdict && why && <Why exercise={exercise} value={value} course={course} glossary={glossary} />}
+      {verdict && verdict !== 'right' && !why && kind !== 'ubicacion' && exercise.type !== 'match' && exercise.type !== 'speak' && <button type="button" className="lg-link" onClick={() => setWhy(true)}>Explícame por qué</button>}
+      {!verdict && exercise.type === 'speak' && <button type="button" className="lg-link" onClick={() => advance(true)}>Ahora no puedo hablar</button>}
       {!verdict && kind === 'ubicacion' && <button type="button" className="lg-link" onClick={() => advance(true)}>No lo sé</button>}
-      {verdict ? <button type="button" className="lg-main" onClick={() => advance()}>Continuar</button> : <button type="button" className="lg-main" disabled={!ready(exercise, value)} onClick={check}>Comprobar</button>}
+      {verdict ? <button type="button" className="lg-main" onClick={() => advance()}>Continuar</button> : exercise.type !== 'speak' && <button type="button" className="lg-main" disabled={!ready(exercise, value)} onClick={() => check()}>Comprobar</button>}
     </div>}
   </IonPage>;
 }

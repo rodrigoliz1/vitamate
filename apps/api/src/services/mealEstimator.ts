@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { aiClient } from '../ai/aiClient.js';
+import { samePhrase, sharedAnswer } from './aiCache.js';
 import { recordAiUsage, type OpenAiTokenUsage } from './openaiUsage.js';
 import { roundMacros, type ResolvedIngredient } from './mealResolver.js';
 
@@ -103,7 +104,10 @@ export const estimateMealWithAi: MealEstimator = async (description, locale) => 
 
 /** La misma estimación, anotada en el consumo de quien la pidió. */
 export const estimatorFor = (userId: string): MealEstimator => async (description, locale) => {
-  const estimate = await estimateMealWithAi(description, locale);
-  if (estimate) await recordAiUsage({ userId, task: 'meal_estimate', model: estimate.model, usage: estimate.usage }).catch(() => undefined);
+  const estimate = await sharedAnswer('meal_estimate', [locale, samePhrase(description)], 180, async () => {
+    const fresh = await estimateMealWithAi(description, locale);
+    if (fresh) await recordAiUsage({ userId, task: 'meal_estimate', model: fresh.model, usage: fresh.usage }).catch(() => undefined);
+    return fresh;
+  });
   return estimate;
 };
