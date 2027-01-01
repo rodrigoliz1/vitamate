@@ -98,6 +98,8 @@ export async function sendApplePush(input: {
         try { parsed = JSON.parse(responseBody) as { reason?: string }; }
         catch { parsed = { reason: responseBody.slice(0, 160) }; }
       }
+      // Sólo el motivo de Apple: ni el teléfono ni el contenido del aviso.
+      if (status !== 200) console.warn('apns rejected', status, parsed.reason ?? '', input.environment);
       resolve({ status, reason: parsed.reason });
     });
     request.on('error', fail);
