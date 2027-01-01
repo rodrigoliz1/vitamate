@@ -3,7 +3,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { addOutline, checkmark, chevronBack, closeOutline, shareOutline, shieldHalfOutline, trashOutline } from 'ionicons/icons';
-import { bestLoadKg, countLabel, formatLoad, goalProgress, minimumGoalWeightKg, parseDecimal, phraseOfDay, sessionsThisWeek, weekDays, weightFromKg, weightToKg, type GoalKind, type PersonalGoal, type TrophySeries, t, translate, uiLocale } from '@vitamate/domain';
+import { bestLoadKg, countLabel, formatLoad, goalProgress, minimumGoalWeightKg, parseDecimal, phraseOfDay, sessionsThisWeek, weekDays, weightFromKg, weightToKg, type GoalKind, type PersonalGoal, type TrophySeries, t, translate, dateText } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { GOAL_KINDS, goalTitle, goalValue } from '../components/goalText';
 import { Flame, Medal } from '../components/Medal';
@@ -64,7 +64,7 @@ const Logros = ({ snapshot, onAddGoal, onDeleteGoal }: Props) => {
 
     <LearnDoor to="/vitalearn/progreso" title="VITALEARN" detail="Tus logros, niveles y progreso de estudio" />
     <section><header className="section-head"><h2>Tus metas</h2><button type="button" onClick={() => setGoalOpen(true)}><IonIcon icon={addOutline} />Nueva</button></header>
-      {goals.length ? <div className="settings-group">{goals.map(({ goal, progress }) => <GoalRow key={goal.id} title={goalTitle(goal, units)} detail={progress.done ? 'Cumplida' : `${goalValue(goal, progress.value, units)}${goal.deadline ? t` · hasta el ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(`${goal.deadline}T12:00:00`))}` : ''}`} ratio={progress.done ? 1 : progress.ratio} onDelete={() => onDeleteGoal(goal.id)} />)}</div>
+      {goals.length ? <div className="settings-group">{goals.map(({ goal, progress }) => <GoalRow key={goal.id} title={goalTitle(goal, units)} detail={progress.done ? 'Cumplida' : `${goalValue(goal, progress.value, units)}${goal.deadline ? t` · hasta el ${dateText(new Date(`${goal.deadline}T12:00:00`), { day: 'numeric', month: 'short' })}` : ''}`} ratio={progress.done ? 1 : progress.ratio} onDelete={() => onDeleteGoal(goal.id)} />)}</div>
         : <button type="button" className="empty-goal" onClick={() => setGoalOpen(true)}><Medal icon="goal" tier={0} size={48} /><span><strong>Ponte una meta</strong><small>Un peso en sentadilla, 12 sesiones, una racha: lo que te mueva.</small></span></button>}
     </section>
 
@@ -86,7 +86,7 @@ const Logros = ({ snapshot, onAddGoal, onDeleteGoal }: Props) => {
       const earned = openSeries.value >= threshold || Boolean(snapshot.engagement.trophies[id]);
       const date = snapshot.engagement.trophies[id];
       const value = trophyText({ seriesId: openSeries.id, threshold, description: countLabel(threshold, openSeries.unit) }, units);
-      return <li key={id} className={earned ? 'is-earned' : ''}><Medal icon={openSeries.id} tier={earned ? index + 1 : 0} size={52} /><span><strong>{value}</strong><small>{earned ? date ? new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium' }).format(new Date(date)) : 'Conseguido' : 'Por conseguir'}</small></span>{earned && <button type="button" className="icon-button" aria-label={t`Compartir ${value}`} onClick={() => share({ art: { icon: openSeries.id, tier: index + 1 }, value, title: openSeries.name })}><IonIcon icon={shareOutline} /></button>}</li>;
+      return <li key={id} className={earned ? 'is-earned' : ''}><Medal icon={openSeries.id} tier={earned ? index + 1 : 0} size={52} /><span><strong>{value}</strong><small>{earned ? date ? dateText(new Date(date), { dateStyle: 'medium' }) : 'Conseguido' : 'Por conseguir'}</small></span>{earned && <button type="button" className="icon-button" aria-label={t`Compartir ${value}`} onClick={() => share({ art: { icon: openSeries.id, tier: index + 1 }, value, title: openSeries.name })}><IonIcon icon={shareOutline} /></button>}</li>;
     })}</ul>
   </div>}</IonModal>
   <IonModal isOpen={goalOpen} onDidDismiss={() => setGoalOpen(false)}><GoalForm snapshot={snapshot} onClose={() => setGoalOpen(false)} onSave={(goal) => { onAddGoal(goal); setGoalOpen(false); setMessage('Meta guardada. Te avisamos cuando la cumplas.'); }} /></IonModal>

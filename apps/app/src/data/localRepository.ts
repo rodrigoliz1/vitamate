@@ -43,6 +43,8 @@ export interface AppPreferences {
   mealDays?: string[];
   /** Ocultó la invitación a VITACYCLE del calendario. Se activa desde Ajustes. */
   hideCycle?: boolean;
+  /** Hasta dónde ha visto el recorrido. 0: cuenta recién creada, todavía no lo ve. */
+  tour?: number;
 }
 
 /** Lo que la persona lleva de una lección. */

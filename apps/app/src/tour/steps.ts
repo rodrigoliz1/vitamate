@@ -1,0 +1,59 @@
+/**
+ * El recorrido guiado. Para enseñar una función nueva basta agregar aquí su paso, con la pantalla, lo que se señala y `since`
+ * un número más alto: quien empieza la ve dentro del recorrido y quien ya usaba VITAMATE ve sólo lo nuevo.
+ * `tests/tour.test.ts` avisa si una sección de la app se queda sin explicar.
+ */
+export interface TourStep {
+  id: string;
+  /** Pantalla que se abre. */
+  path: string;
+  /** Lo que se ilumina. Sin él, o si no está a la vista, la tarjeta va sola. */
+  target?: string;
+  title: string;
+  text: string;
+  /** Es de Premium: sin él se señala esto y no se abre la pantalla. */
+  locked?: { path: string; target: string };
+  /** Otras pantallas que este paso también explica. */
+  covers?: string[];
+  since: number;
+}
+
+const tab = (name: string) => `ion-tab-button[tab="${name}"]`;
+
+export const TOUR: TourStep[] = [
+  { id: 'welcome', path: '/hoy', since: 1, title: 'Te damos la bienvenida', text: 'Te enseño VITAMATE en un par de minutos. Avanza solo, y puedes pausarlo, regresar o saltarlo. Lo encuentras después en Ajustes.' },
+  { id: 'streak', path: '/hoy', target: '.streak-card', covers: ['/logros'], since: 1, title: 'Tu racha', text: 'Cada día que registras algo cuenta. Tócala para ver tus metas y tus trofeos.' },
+  { id: 'today', path: '/hoy', target: '.dashboard-grid', since: 1, title: 'Tu día de un vistazo', text: 'Lo que has comido, lo que te queda y cómo va tu semana de entrenamiento.' },
+  { id: 'food', path: '/nutricion', target: '.page-title--action', since: 1, title: 'Registra lo que comes', text: 'Búscalo, escanea el código de barras o crea tus propios alimentos. Con Premium basta una foto.' },
+  { id: 'menu', path: '/nutricion', target: '.meal-plan-section, .nutrition-premium-preview', covers: ['/plan-semanal'], since: 1, title: 'Tu plan de comidas', text: 'Con Premium tienes un menú a tu medida, con recetas y la lista del súper de la semana.' },
+  { id: 'place', path: '/entrenar', target: '.training-location-card', since: 1, title: 'Entrena donde estés', text: 'Elige si hoy vas al gimnasio o te quedas en casa y los ejercicios se adaptan.' },
+  { id: 'workout', path: '/entrenar', target: '.workout-grid', since: 1, title: 'Entrenamientos guiados', text: 'Abre un día y te llevamos serie por serie, con demostraciones, descansos y el peso de la última vez.' },
+  { id: 'coach', path: '/coach', target: '.coach-input-footer, .coach-footer', locked: { path: '/hoy', target: '.vitacoach-tab' }, since: 1, title: 'VITACOACH', text: 'Con Premium, pregúntale lo que quieras por mensaje, nota de voz, foto o llamada. Conoce tu plan y tus avances.' },
+  { id: 'stories', path: '/social', target: '.story-rail', covers: ['/social/momentos', '/social/archivo', '/social/guardadas'], since: 1, title: 'Comparte tu día', text: 'Sube historias, fotos, collages y videos. Con Momento, tú y tus amistades comparten cómo están justo ahora.' },
+  { id: 'discover', path: '/social', target: '.social-doors', covers: ['/social/reels', '/social/conocer', '/social/en-vivo'], since: 1, title: 'Reels, gente nueva y en vivo', text: 'Mira videos cortos, conoce personas con tus gustos o transmite en vivo.' },
+  { id: 'chats', path: '/social', target: '.social-top', covers: ['/social/mensajes', '/social/avisos', '/social/buscar'], since: 1, title: 'Mensajes y llamadas', text: 'Desde aquí buscas personas, ves tus avisos y abres tus chats, grupos y llamadas.' },
+  { id: 'challenges', path: '/social', target: '.slide-tabs', covers: ['/aprende'], since: 1, title: 'Retos y lecturas', text: 'En Retos compites con tus amistades. En Aprende hay lecturas cortas para leer u oír.' },
+  { id: 'shop', path: '/social/tienda', target: '.shop-top', since: 1, title: 'VITASHOP', text: 'La tienda de la comunidad. Compra a otras personas o abre tu propia tienda.' },
+  { id: 'games', path: '/juegos', target: '.game-grid', covers: ['/ajedrez'], since: 1, title: 'Juegos', text: 'Ajedrez, dominó, cartas, VITACITY y retos del día, contra VITAMATE o con tus amistades. También hay una escuela de ajedrez.' },
+  { id: 'coins', path: '/vitacoins', target: '.coin-hero', since: 1, title: 'VITACOINS', text: 'Las ganas cuidándote. No se compran ni valen dinero: son tu marcador de constancia.' },
+  { id: 'soul', path: '/hoy', target: '.so-door', covers: ['/vitasoul'], since: 1, title: 'VITASOUL', text: 'Un espacio tranquilo para respirar, dormir con sonidos y escribir tu diario. Lo que escribes se queda cifrado en tu teléfono.' },
+  { id: 'lingo', path: '/hoy', target: '.lg-door', covers: ['/vitalingo'], since: 1, title: 'VitaLingo', text: 'Aprende idiomas con lecciones cortas, pronunciación y repaso de tus errores.' },
+  { id: 'learn', path: '/hoy', target: '.vl-door', covers: ['/vitalearn'], since: 1, title: 'VITALEARN', text: 'Cursos breves con ejercicios, tarjetas de repaso y certificados al terminar.' },
+  { id: 'habits', path: '/habitos', target: '.slide-tabs', since: 1, title: 'Hábitos', text: 'Forma un hábito paso a paso o lleva, en privado, la cuenta de algo que quieres dejar.' },
+  { id: 'reminders', path: '/recordatorios', target: '.reminder-presets', since: 1, title: 'Recordatorios', text: 'Agua, medicamentos, comidas o lo que necesites, a la hora que tú digas.' },
+  { id: 'calendar', path: '/calendario', target: '.calendar-card', since: 1, title: 'Tu calendario', text: 'Tus días cumplidos, tus fotos de avance y VITACYCLE, el registro privado y opcional del ciclo.' },
+  { id: 'progress', path: '/progreso', target: '.stats-grid', locked: { path: '/hoy', target: tab('progreso') }, since: 1, title: 'Tu progreso', text: 'Con Premium ves cómo cambian tu peso, tu sueño y tu actividad, y ajustas tu plan.' },
+  { id: 'account', path: '/cuenta', target: '.account-hero', since: 1, title: 'Tu cuenta', text: 'Tus datos, tu plan y todo lo relacionado con tu cuenta.' },
+  { id: 'settings', path: '/ajustes', target: '.settings-page > section:nth-of-type(2)', since: 1, title: 'A tu manera', text: 'Cambia horarios, avisos, unidades, idioma y apariencia. Aquí puedes repetir este recorrido.' },
+  { id: 'end', path: '/hoy', since: 1, title: 'Ya conoces VITAMATE', text: 'Empieza por algo pequeño: registra tu próxima comida o tu primer entrenamiento.' },
+];
+
+export const TOUR_VERSION = Math.max(...TOUR.map(({ since }) => since));
+
+/** `seen`: hasta dónde lo ha visto. 0 es una cuenta recién creada; las anteriores al recorrido no lo traen y ya conocen lo primero. */
+export const tourSteps = (seen: number | undefined, all = TOUR): TourStep[] => all.filter(({ since }) => since > (seen ?? 1));
+
+/** Tiempo para leer sin prisa y alcanzar a mirar lo señalado. */
+export const readingTime = (text: string): number => Math.min(11_000, 2_400 + text.trim().split(/\s+/).length * 300);
+
+export const placeOf = (step: TourStep, premium: boolean): { path: string; target?: string } => !premium && step.locked ? step.locked : step;

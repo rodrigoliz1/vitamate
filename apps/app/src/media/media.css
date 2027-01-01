@@ -124,8 +124,13 @@
 .studio-ask .is-danger { color: #ff9a8a; }
 
 /* Cámara */
-.camera-live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 260ms; }
-.camera-live.is-on { opacity: 1; }
+.camera-live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; }
+/* Sin efecto al aparecer: iOS no acomoda el tamaño del video hasta que el efecto termina. */
+.camera-live.is-on { visibility: visible; }
+.video-cover { position: absolute; pointer-events: none; animation: cover-in 160ms ease-out; }
+.camera-last { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(18px) brightness(.72); scale: 1.12; pointer-events: none; }
+.camera-last.is-mirrored { transform: scaleX(-1); }
+@keyframes cover-in { from { opacity: 0; } }
 .camera-live.is-mirrored { transform: scaleX(-1); }
 .is-camera ion-spinner { position: absolute; top: calc(50% - 14px); left: calc(50% - 14px); color: white; }
 .stage.is-zoomable { touch-action: none; }
@@ -452,7 +457,9 @@
 
 /* ---------- Crear: una cámara para todo ---------- */
 .create-stage { position: relative; flex: 0 0 auto; overflow: hidden; overflow: clip; border-radius: 18px; }
-.create-live { position: absolute; overflow: hidden; pointer-events: none; transition: left 300ms var(--glide), top 300ms var(--glide), width 300ms var(--glide), height 300ms var(--glide), opacity 200ms; }
+.create-live { position: absolute; overflow: hidden; pointer-events: none; }
+/* Sólo al cambiar de modo; al abrir ya está en su lugar. */
+.create-live.is-placed { transition: left 300ms var(--glide), top 300ms var(--glide), width 300ms var(--glide), height 300ms var(--glide), opacity 200ms; }
 .create-live.is-away { opacity: 0; }
 .create-stage .camera-zoom, .create-stage .camera-start { z-index: 2; }
 .create-stage > ion-spinner { z-index: 3; }
@@ -516,7 +523,7 @@
 .draft-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .draft-thumb { display: grid; flex: 0 0 auto; place-items: center; width: 48px; height: 64px; overflow: hidden; border-radius: 12px; color: var(--vita-muted); background: var(--fill); font-size: 1.375rem; }
 .draft-thumb img { width: 100%; height: 100%; object-fit: cover; }
-@media (prefers-reduced-motion: reduce) { .create-live, .create-modes > div { transition: none; } .create-next, .collage-layouts, .collage-actions { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .create-live.is-placed, .create-modes > div { transition: none; } .create-next, .collage-layouts, .collage-actions { animation: none; } }
 .drafts-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-bottom: 12px; padding: 0 16px; border: 0; border-radius: 18px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 600; text-align: left; transition: transform var(--press); }
 .drafts-row:active { transform: scale(.985); }
 .drafts-row span { flex: 1; }

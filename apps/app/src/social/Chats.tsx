@@ -3,7 +3,7 @@ import { IonActionSheet, IonContent, IonIcon, IonModal, IonPage, IonRefresher, I
 import { useBackTo } from '../services/useBack';
 import { alertCircle, call as callIcon, callOutline, playSharp, videocam, videocamOutline, arrowRedo, arrowUndo, arrowUp, downloadOutline, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, copyOutline, createOutline, ellipsisHorizontal, fitnessOutline, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, lockClosedOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
-import { canEdit, localDateKey, mergeMessages, sportOf, t, translate, uiLocale, VOICE_SECONDS, type CallRef, type Chat, type ChatEvent, type ChatMessage, type SharedWorkout, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
+import { canEdit, localDateKey, mergeMessages, sportOf, t, translate, dateText, uiLocale, VOICE_SECONDS, type CallRef, type Chat, type ChatEvent, type ChatMessage, type SharedWorkout, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
 import { setBadge } from '../services/inbox';
 import { connectTyping, isLive, listenLive } from '../services/live';
 import { setKeyboardAccessory, setNativeTheme } from '../services/nativePlatform';
@@ -372,7 +372,7 @@ function dayLabel(day: string): string {
   const today = localDateKey();
   if (day === today) return 'Hoy';
   if (day === localDateKey(new Date(Date.now() - 86_400_000))) return 'Ayer';
-  return new Date(`${day}T12:00:00`).toLocaleDateString(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
+  return dateText(new Date(`${day}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 const SWIPE = 56;

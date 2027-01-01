@@ -137,7 +137,8 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
     try {
       const { notices, counts: next } = await networkApi.claimNotices();
       if (user.current !== userId) return;
-      setCounts(next);
+      // Sin novedad no se vuelve a dibujar toda la app.
+      setCounts((now) => now.notices === next.notices && now.chats === next.chats ? now : next);
       setBadge(next.notices + next.chats);
       if (!notices.length) return;
       void showNotices(notices).then(() => networkApi.shownNotices(notices.map(({ id }) => id))).catch(() => undefined);

@@ -396,7 +396,7 @@ export function useVitamate() {
         workoutPlan: generateStarterWorkoutPlan(profile),
         mealPlans: [buildMenu(profile, nutritionTarget)],
         planSelectionCompleted: false,
-        preferences: { ...current.preferences, routineReviewed: Boolean(profile.routine) },
+        preferences: { ...current.preferences, routineReviewed: Boolean(profile.routine), tour: current.preferences.tour ?? 0 },
         weightEntries: current.weightEntries.length
           ? current.weightEntries
           : [

@@ -7,6 +7,7 @@ import { localDateKey, momentAt, momentLate, t, uiLocale, type LockedMoment, typ
 import { Flame } from '../components/Medal';
 import { shrink } from '../media/pick';
 import { StageFrame, useStage } from '../media/Stage';
+import { LastLook } from '../media/LastLook';
 import { useLiveCamera } from '../media/useLiveCamera';
 import { savePhoto } from '../services/gallery';
 import { networkApi } from '../services/network';
@@ -140,7 +141,7 @@ function Live({ first, count, setCount, onShot, onSkip, onClose }: { first: HTML
   const [small] = useState(() => first ? jpeg(first, 400) : '');
   return <div className="studio is-camera moment-studio">
     <div className="studio-stage" ref={holder}><StageFrame frameRef={frame} size={{ width: size.width, height: Math.min(size.height, size.width / RATIO) }} className="is-dark is-zoomable">
-      <video ref={video} className={`camera-live${facing === 'user' ? ' is-mirrored' : ''}${state === 'live' ? ' is-on' : ''}`} muted playsInline autoPlay />
+      {state !== 'none' && <LastLook facing={facing} />}<video ref={video} className={`camera-live${facing === 'user' ? ' is-mirrored' : ''}${state === 'live' ? ' is-on' : ''}`} muted playsInline autoPlay />
       {small && <img className="moment-first" src={small} alt="Primera foto" />}
       {state === 'opening' && <IonSpinner />}
       {state === 'none' && <div className="camera-start"><h2>No pudimos abrir la cámara</h2><p>Un momento se captura en vivo. Permite el acceso a Cámara para VITAMATE en Ajustes.</p>{first && <button type="button" onClick={onSkip}>Seguir con una foto</button>}</div>}

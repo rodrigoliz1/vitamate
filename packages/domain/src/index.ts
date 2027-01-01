@@ -726,9 +726,19 @@ export function localDateKey(date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+const mealDays = new WeakMap<MealEntry[], Map<string, MealEntry[]>>();
+/** Las comidas repartidas por día. Se calcula una vez por lista: con un año de registros, recorrerla para cada día trababa la app. */
+export function mealsByDay(meals: MealEntry[]): Map<string, MealEntry[]> {
+  const known = mealDays.get(meals);
+  if (known) return known;
+  const days = new Map<string, MealEntry[]>();
+  for (const meal of meals) { const key = localDateKey(new Date(meal.occurredAt)); const list = days.get(key); if (list) list.push(meal); else days.set(key, [meal]); }
+  mealDays.set(meals, days);
+  return days;
+}
+
 export function summarizeNutritionDay(entries: MealEntry[], dateKey = localDateKey()): DailyNutritionSummary {
-  return entries
-    .filter((entry) => localDateKey(new Date(entry.occurredAt)) === dateKey)
+  return (mealsByDay(entries).get(dateKey) ?? [])
     .reduce<DailyNutritionSummary>((summary, entry) => ({
       calories: summary.calories + entry.calories,
       proteinG: summary.proteinG + entry.proteinG,

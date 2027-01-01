@@ -70,8 +70,17 @@ type Item = Record<string, unknown>;
 const items = (snapshot: VitamateSnapshot, name: ListName) => new Map((snapshot[name] as unknown as Item[]).map((item) => [(LISTS[name] as unknown as (value: Item) => string)(item), item]));
 const goalsOf = (snapshot: VitamateSnapshot) => new Map(snapshot.engagement.goals.map((goal) => [goal.id, goal]));
 
+const known = new WeakMap<object, string>();
+/** Los registros no se modifican, se reemplazan: la huella de uno que no cambió sigue siendo la misma y no se recalcula al sincronizar. */
+function printOf(item: unknown): string {
+  if (!item || typeof item !== 'object') return fingerprint(item);
+  let print = known.get(item);
+  if (print === undefined) { print = fingerprint(item); known.set(item, print); }
+  return print;
+}
+
 export function snapshotBase(owner: string, snapshot: VitamateSnapshot): SnapshotBase {
-  const prints = (entries: Map<string, unknown>) => Object.fromEntries([...entries].map(([key, item]) => [key, fingerprint(item)]));
+  const prints = (entries: Map<string, unknown>) => Object.fromEntries([...entries].map(([key, item]) => [key, printOf(item)]));
   return {
     owner,
     at: snapshot.cloudUpdatedAt ?? '',

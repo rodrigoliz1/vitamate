@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage, IonSpinner, useIonViewDidEnter } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import { addOutline, bedOutline, cameraOutline, chevronBack, chevronForward, eyeOffOutline, eyeOutline, flame, lockClosed, restaurantOutline, scaleOutline, trashOutline } from 'ionicons/icons';
-import { calendarDays, calendarTotals, dayDetail, EFFORT_LEVELS, foodDay, formatWeight, isPastDay, localDateKey, monthGrid, photoPairs, POSES, t, translate, uiLocale, type CalendarDay, type IntimacyEntry, type PeriodGuess, type ProgressPhoto, type ProgressPose, type SocialPerson } from '@vitamate/domain';
+import { calendarDays, calendarTotals, dayDetail, EFFORT_LEVELS, foodDay, formatWeight, isPastDay, localDateKey, monthGrid, photoPairs, POSES, t, translate, dateText, uiLocale, type CalendarDay, type IntimacyEntry, type PeriodGuess, type ProgressPhoto, type ProgressPose, type SocialPerson } from '@vitamate/domain';
 import { CycleCard, cycleMark } from '../cycle/Card';
 import { useCycleLock, useShield } from '../cycle/Lock';
 import { intimacySummary, IntimacyForm } from '../care/IntimacyForm';
@@ -30,11 +30,11 @@ import { useEngagement } from '../state/useAchievements';
 
 type Days = Map<string, CalendarDay>;
 const dateOf = (key: string) => new Date(`${key}T12:00:00`);
-const longDay = (key: string) => dateOf(key).toLocaleDateString(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
+const longDay = (key: string) => dateText(dateOf(key), { weekday: 'long', day: 'numeric', month: 'long' });
 const titleDay = (key: string) => longDay(key).replace(/^./, (letter) => letter.toUpperCase());
 const MARKS = { none: 'Sin registros completos', workout: 'Ejercicio', food: 'Plan de alimentación cumplido', both: 'Ejercicio y plan cumplidos' } as const;
 /** 2 de enero de 2023 fue lunes. */
-const weekLetters = () => Array.from({ length: 7 }, (_, index) => new Date(2023, 0, 2 + index).toLocaleDateString(uiLocale(), { weekday: 'narrow' }));
+const weekLetters = () => Array.from({ length: 7 }, (_, index) => dateText(new Date(2023, 0, 2 + index), { weekday: 'narrow' }));
 
 export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddActivity, onHideCycle }: { snapshot: VitamateSnapshot; log: PrivateLog; cycle: CycleAccess; onHideCycle(): void; friends: SocialPerson[]; userId: string; onAddActivity(activity: NewActivity): void }) {
   const { history } = useEngagement(snapshot);
@@ -75,7 +75,7 @@ export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddAct
   const pages = view === 'month' ? months : years;
   const index = Math.max(0, pages.indexOf(view === 'month' ? month : month.slice(0, 4)));
   const totals = calendarTotals(days, pages[index]);
-  const title = view === 'month' ? dateOf(`${month}-01`).toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' }) : pages[index];
+  const title = view === 'month' ? dateText(dateOf(`${month}-01`), { month: 'long', year: 'numeric' }) : pages[index];
   const locked = log.settings.lock && !open;
   const cycleLocked = useCycleLock(cycle.settings).locked;
   const period = useMemo(() => cycleMark(cycle, cycleLocked), [cycle, cycleLocked]);
@@ -130,8 +130,8 @@ function Year({ year, days, today, onMonth }: { year: string; days: Days; today:
   return <div className="year-grid">{Array.from({ length: 12 }, (_, index) => {
     const key = `${year}-${String(index + 1).padStart(2, '0')}`;
     const totals = calendarTotals(days, key);
-    const name = new Date(Number(year), index, 1).toLocaleDateString(uiLocale(), { month: 'long' });
-    return <button type="button" key={key} disabled={key > today.slice(0, 7)} aria-label={t`${name}: ${totals.both} días completos, ${totals.workout} con ejercicio, ${totals.food} con plan cumplido`} onClick={() => onMonth(key)}><strong>{new Date(Number(year), index, 1).toLocaleDateString(uiLocale(), { month: 'short' }).replace('.', '')}</strong>
+    const name = dateText(new Date(Number(year), index, 1), { month: 'long' });
+    return <button type="button" key={key} disabled={key > today.slice(0, 7)} aria-label={t`${name}: ${totals.both} días completos, ${totals.workout} con ejercicio, ${totals.food} con plan cumplido`} onClick={() => onMonth(key)}><strong>{dateText(new Date(Number(year), index, 1), { month: 'short' }).replace('.', '')}</strong>
       <span aria-hidden="true">{monthGrid(Number(year), index).map((cell, place) => { const item = cell ? days.get(cell) : undefined; return <i key={place} className={cell ? `is-${item?.mark ?? 'none'}${item?.intimacy ? ' has-flame' : ''}${cell === today ? ' is-today' : ''}` : 'is-gap'} />; })}</span></button>;
   })}</div>;
 }
@@ -164,7 +164,7 @@ function DayDetail({ day, snapshot, mark, log, locked, photos, onUnlock, onZoom,
   </div></SheetFrame>;
 }
 
-const shortDate = (key: string) => dateOf(key).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+const shortDate = (key: string) => dateText(dateOf(key), { day: 'numeric', month: 'short', year: 'numeric' });
 function Photos({ photos, error, onRetry, onAdd, onDay }: { photos: ProgressPhoto[] | null; error: string; onRetry(): void; onAdd(): void; onDay(key: string): void }) {
   const pairs = photoPairs(photos ?? []);
   const [pose, setPose] = useState<ProgressPose | null>(null);

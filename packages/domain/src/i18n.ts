@@ -33,6 +33,15 @@ export const uiLanguage = (): UiLanguage => language;
 export const weekdayLetter = (day: number): string => (language === 'en' ? 'SMTWTFS' : 'DLMXJVS')[day];
 export const uiLocale = (): 'es-MX' | 'en-US' => (language === 'en' ? 'en-US' : 'es-MX');
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+/** Fecha escrita en el idioma de la app. Preparar cada formato es lento, y un calendario escribe cientos: se guardan. */
+export function dateText(date: Date, options: Intl.DateTimeFormatOptions, locale: string = uiLocale()): string {
+  const key = locale + JSON.stringify(options);
+  let format = dateFormats.get(key);
+  if (!format) { format = new Intl.DateTimeFormat(locale, options); dateFormats.set(key, format); }
+  return format.format(date);
+}
+
 const fill = (text: string, values: readonly string[]) =>
   text.replace(/\{(\d)\}/g, (_match, index: string) => values[Number(index)] ?? '');
 

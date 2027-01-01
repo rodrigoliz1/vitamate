@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addDays, assumedDays, buildWeeklyNutritionBalance, computeStreak, activeDayKeys, defaultRoutine, foodDay, localDateKey, mealQuestion, planNotices, type EngagementHistory } from '../src/index.ts';
+import { addDays, assumedDays, buildWeeklyNutritionBalance, computeStreak, activeDayKeys, defaultRoutine, foodDay, localDateKey, mealQuestion, mealsByDay, planNotices, summarizeNutritionDay, type EngagementHistory, type MealEntry } from '../src/index.ts';
 
 const NOW = new Date(2026, 11, 31, 10, 30); // jueves
 const key = (offset: number) => localDateKey(addDays(NOW, offset));
@@ -48,4 +48,15 @@ test('los avisos preguntan a la mañana siguiente y se retiran al completar el d
   const early = new Date(2026, 11, 31, 8, 0);
   assert.ok(food(history(), early).some((text) => text.includes(key(0))));
   assert.ok(!food(history({ preferences: { mealDays: [key(-1)] } }), early).some((text) => text.includes(`food:day:${key(0)}`)));
+});
+
+test('las comidas se reparten por día una sola vez y al agregar una se ven los cambios', () => {
+  const at = (day: string, hour: string) => new Date(`${day}T${hour}:00`).toISOString();
+  const meal = (id: string, occurredAt: string): MealEntry => ({ id, occurredAt, createdAt: occurredAt, mealType: 'lunch', name: 'Comida', calories: 500, proteinG: 30, carbohydratesG: 50, fatG: 15, source: 'manual', confirmed: true });
+  const first = [meal('a', at('2026-12-01', '23:59')), meal('b', at('2026-12-02', '00:01')), meal('c', at('2026-12-02', '14:00'))];
+  assert.equal(mealsByDay(first), mealsByDay(first));
+  assert.deepEqual([...mealsByDay(first)].map(([day, list]) => [day, list.length]), [['2026-12-01', 1], ['2026-12-02', 2]]);
+  assert.equal(summarizeNutritionDay(first, '2026-12-02').calories, 1000);
+  assert.equal(summarizeNutritionDay([...first, meal('d', at('2026-12-02', '20:00'))], '2026-12-02').calories, 1500);
+  assert.equal(summarizeNutritionDay(first, '2026-12-03').calories, 0);
 });

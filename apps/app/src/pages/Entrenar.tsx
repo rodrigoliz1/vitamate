@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IonAlert, IonButton, IonContent, IonIcon, IonModal, IonPage, IonToast } from '@ionic/react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import { addCircle, barbellOutline, chatbubbleEllipsesOutline, checkmarkCircle, chevronForward, closeOutline, createOutline, flameOutline, homeOutline, playCircleOutline, shareOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { buildWeeklyWorkoutBalance, convertText, formatLoad, generateStarterWorkoutPlan, getLocalWeekKey, getProgressivePrescription, recentSessions, sessionsThisWeek, trainingDayKey, trainingWeek, weekMessage, type SocialPerson, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, uiLocale, translate } from '@vitamate/domain';
+import { buildWeeklyWorkoutBalance, convertText, formatLoad, generateStarterWorkoutPlan, getLocalWeekKey, getProgressivePrescription, recentSessions, sessionsThisWeek, trainingDayKey, trainingWeek, weekMessage, type SocialPerson, type TrainingEnvironment, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession, t, dateText, translate } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { ExerciseGuide } from '../components/ExerciseGuide';
 import { GuidedWorkout, GuidedWorkoutBoundary } from '../components/GuidedWorkout';
@@ -265,7 +265,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   {week.done.map(({ day, session }) => (
                     <div key={day.id}>
                       <IonIcon icon={checkmarkCircle} />
-                      <span><strong>{day.title}</strong><small>{new Intl.DateTimeFormat(uiLocale(), { weekday: 'long' }).format(new Date(session.completedAt))} · {session.durationMinutes} min</small></span>
+                      <span><strong>{day.title}</strong><small>{dateText(new Date(session.completedAt), { weekday: 'long' })} · {session.durationMinutes} min</small></span>
                       <button type="button" onClick={() => startWorkout(day)}>Repetir</button>
                     </div>
                   ))}
@@ -306,7 +306,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                   </span>
                   <div>
                     <strong>{session.workoutTitle}</strong>
-                    <small>{new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium' }).format(new Date(session.completedAt))}</small>
+                    <small>{dateText(new Date(session.completedAt), { dateStyle: 'medium' })}</small>
                     {session.shared && <small translate="no">{sharedLine(session)}</small>}
                   </div>
                   <b>

@@ -1,11 +1,11 @@
-import { CATEGORIES, dayHasLog, EVENT_KINDS, FLOWS, markName, SCALES, t, translate, uiLocale, type CategoryId, type CycleDay, type CycleEvent, type CycleSettings, type CycleView, type Forecast, type Scale } from '@vitamate/domain';
+import { CATEGORIES, dayHasLog, EVENT_KINDS, FLOWS, markName, SCALES, t, translate, dateText, type CategoryId, type CycleDay, type CycleEvent, type CycleSettings, type CycleView, type Forecast, type Scale } from '@vitamate/domain';
 
 const dateOf = (key: string) => new Date(`${key}T12:00:00`);
-export const shortDay = (key: string) => dateOf(key).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'short' });
-export const fullDay = (key: string) => dateOf(key).toLocaleDateString(uiLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
-export const longDay = (key: string) => dateOf(key).toLocaleDateString(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (letter) => letter.toUpperCase());
-export const monthName = (month: string) => dateOf(`${month}-01`).toLocaleDateString(uiLocale(), { month: 'long', year: 'numeric' }).replace(/^./, (letter) => letter.toUpperCase());
-export const weekdayOf = (key: string, style: 'short' | 'narrow' = 'short') => dateOf(key).toLocaleDateString(uiLocale(), { weekday: style });
+export const shortDay = (key: string) => dateText(dateOf(key), { day: 'numeric', month: 'short' });
+export const fullDay = (key: string) => dateText(dateOf(key), { day: 'numeric', month: 'long', year: 'numeric' });
+export const longDay = (key: string) => dateText(dateOf(key), { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (letter) => letter.toUpperCase());
+export const monthName = (month: string) => dateText(dateOf(`${month}-01`), { month: 'long', year: 'numeric' }).replace(/^./, (letter) => letter.toUpperCase());
+export const weekdayOf = (key: string, style: 'short' | 'narrow' = 'short') => dateText(dateOf(key), { weekday: style });
 /** «del 3 al 7 ene»: siempre un rango, nunca un día exacto. */
 export const rangeText = ({ from, to }: Pick<Forecast, 'from' | 'to'>) => t`del ${from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8))) : shortDay(from)} al ${shortDay(to)}`;
 export const daysText = (count: number) => count === 1 ? translate('1 día') : t`${count} días`;

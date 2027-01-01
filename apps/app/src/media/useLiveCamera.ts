@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Capacitor } from '@capacitor/core';
 import { workoutHaptics } from '../services/workoutActivity';
 import { useGesture } from './gesture';
+import { keepLook, steadyVideo, whenStill } from './steady';
 
 const TYPES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'];
 const recordType = () => typeof MediaRecorder === 'undefined' ? undefined : TYPES.find((type) => MediaRecorder.isTypeSupported(type));
@@ -60,9 +61,11 @@ export function useLiveCamera({ frame, seconds, photoOnly = false, pinch = true,
     // En computadora se elige un archivo; la cámara en vivo es del teléfono.
     if (!media?.getUserMedia || (!photoOnly && !Capacitor.isNativePlatform() && matchMedia('(pointer: fine)').matches)) { setState('none'); return undefined; }
     setState('opening');
+    let settle = () => {};
     const look = { facingMode: facing, width: { ideal: 1_920 }, height: { ideal: 1_080 }, frameRate: { ideal: 30 } };
-    media.getUserMedia({ video: look, audio: photoOnly ? false : { echoCancellation: false, noiseSuppression: false } })
-      .catch(() => { if (active) setSilent(true); return media.getUserMedia({ video: look }); })
+    const ask = (wanted: MediaStreamConstraints) => active ? media.getUserMedia(wanted) : Promise.reject(new DOMException('', 'AbortError'));
+    whenStill(() => frame.current, () => active).then(() => ask({ video: look, audio: photoOnly ? false : { echoCancellation: false, noiseSuppression: false } }))
+      .catch(() => { if (active) setSilent(true); return ask({ video: look }); })
       .then(async (next) => {
         if (!active || !video.current) return next.getTracks().forEach((track) => track.stop());
         stream.current = next;
@@ -73,13 +76,14 @@ export function useLiveCamera({ frame, seconds, photoOnly = false, pinch = true,
         setLens(found);
         setZoom(1);
         setTorch(hasTorch(track));
+        // Se enseña cuando ya hay imagen de su tamaño, no antes.
+        settle = steadyVideo(video.current, () => { if (active) setState('live'); });
         await video.current.play().catch(() => undefined);
-        return setState('live');
       })
       .catch(() => { if (active) setState('none'); });
     const element = video.current;
-    return () => { active = false; stream.current?.getTracks().forEach((track) => track.stop()); stream.current = null; if (element) element.srcObject = null; };
-  }, [facing, photoOnly]);
+    return () => { active = false; settle(); keepLook(element, facing); stream.current?.getTracks().forEach((track) => track.stop()); stream.current = null; if (element) element.srcObject = null; };
+  }, [facing, photoOnly, frame]);
 
   const light = async (on: boolean) => { await stream.current?.getVideoTracks()[0]?.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }).catch(() => undefined); };
   const snap = async (ratio = 9 / 16, flash = false) => {

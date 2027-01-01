@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonModal, IonPage, useIonRouter } from '@ionic/react';
 import { addOutline, checkmark, chevronForward, createOutline, ellipsisHorizontal, leafOutline, lockClosedOutline, pauseOutline } from 'ionicons/icons';
-import { habitAdvice, habitStatus, localDateKey, quitName, quitStats, strengthLabel, t, uiLocale, type Habit, type HabitLog, type HabitSize, type Quit, type QuitEvent } from '@vitamate/domain';
+import { habitAdvice, habitStatus, localDateKey, quitName, quitStats, strengthLabel, t, dateText, type Habit, type HabitLog, type HabitSize, type Quit, type QuitEvent } from '@vitamate/domain';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { workoutHaptics } from '../services/workoutActivity';
 import { useToday } from '../state/today';
@@ -11,7 +11,7 @@ import { HABIT_ART, type CareActions } from './actions';
 import { HabitForm } from './HabitForm';
 import { QuitForm } from './QuitForm';
 
-const initialOf = (day: string) => new Intl.DateTimeFormat(uiLocale(), { weekday: 'narrow' }).format(new Date(`${day}T12:00:00`)).toUpperCase();
+const initialOf = (day: string) => dateText(new Date(`${day}T12:00:00`), { weekday: 'narrow' }).toUpperCase();
 
 /** Un toque marca la versión completa; el botón chico, la mínima. Tocar otra vez la quita. */
 export function HabitCard({ habit, logs, actions, compact, onMenu, onMessage }: { habit: Habit; logs: HabitLog[]; actions: CareActions; compact?: boolean; onMenu?(): void; onMessage?(text: string): void }) {
@@ -39,7 +39,7 @@ export function HabitCard({ habit, logs, actions, compact, onMenu, onMessage }: 
 
 export function QuitRow({ quit, events, onOpen }: { quit: Quit; events: QuitEvent[]; onOpen(): void }) {
   const stats = quitStats(quit, events);
-  return <button type="button" className="quit-row" onClick={onOpen}><Ring ratio={stats.started ? stats.nextMilestone ? stats.days / stats.nextMilestone : 1 : 0} size={58} stroke={5}><b>{stats.days}</b></Ring><span><strong>{quit.name ? <span translate="no">{quit.name}</span> : quitName(quit)}</strong><small>{!stats.started ? t`Empieza el ${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(new Date(quit.startAt))}` : t`${stats.goodDays} de ${stats.totalDays} días a tu favor`}</small></span><IonIcon icon={chevronForward} /></button>;
+  return <button type="button" className="quit-row" onClick={onOpen}><Ring ratio={stats.started ? stats.nextMilestone ? stats.days / stats.nextMilestone : 1 : 0} size={58} stroke={5}><b>{stats.days}</b></Ring><span><strong>{quit.name ? <span translate="no">{quit.name}</span> : quitName(quit)}</strong><small>{!stats.started ? t`Empieza el ${dateText(new Date(quit.startAt), { day: 'numeric', month: 'long' })}` : t`${stats.goodDays} de ${stats.totalDays} días a tu favor`}</small></span><IonIcon icon={chevronForward} /></button>;
 }
 
 export function HabitsPage({ snapshot, actions, initial }: { snapshot: VitamateSnapshot; actions: CareActions; initial?: 'build' | 'quit' }) {

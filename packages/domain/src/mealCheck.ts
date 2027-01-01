@@ -1,7 +1,7 @@
 import type { EngagementHistory } from './engagement/progress.js';
 import { addDays, startOfDay } from './engagement/routine.js';
 import { foodDayDone } from './calendar.js';
-import { localDateKey, startOfLocalWeek, summarizeNutritionDay, type NutritionTarget, type UserProfile } from './index.js';
+import { localDateKey, mealsByDay, startOfLocalWeek, summarizeNutritionDay, type NutritionTarget, type UserProfile } from './index.js';
 
 /**
  * Un día que ya pasó sin una sola comida anotada se da por cumplido: lo más probable es que
@@ -15,7 +15,7 @@ type FoodHistory = Pick<EngagementHistory, 'profile' | 'nutritionTarget' | 'meal
 const firstFullDay = (profile: Pick<UserProfile, 'completedAt'>) => addDays(startOfDay(new Date(profile.completedAt)), 1);
 
 export function foodDay({ profile, nutritionTarget: target, meals }: FoodHistory, key: string, now = new Date()): FoodDay {
-  const mine = meals.filter(({ occurredAt }) => localDateKey(new Date(occurredAt)) === key);
+  const mine = mealsByDay(meals).get(key) ?? [];
   if (!mine.length) return key < localDateKey(now) && key >= localDateKey(firstFullDay(profile)) ? 'assumed' : 'open';
   if (foodDayDone(mine, key, target, profile.mealsPerDay)) return 'complete';
   // Pasarse no es un registro incompleto: sólo se pregunta cuando faltó.
@@ -42,7 +42,7 @@ export function mealQuestion(history: FoodHistory, answered: readonly string[] =
     if (state !== 'assumed' && state !== 'partial') continue;
     // A quien cuida su relación con la comida, o tiene una condición de salud, no se le habla de calorías.
     const numbers = history.nutritionTarget?.status === 'calculated' && !history.profile.safetyFlags.length ? history.nutritionTarget.calories : null;
-    const meals = history.meals.filter(({ occurredAt }) => localDateKey(new Date(occurredAt)) === day);
+    const meals = mealsByDay(history.meals).get(day) ?? [];
     return { day, kind: state === 'assumed' ? 'empty' : 'partial', meals: meals.length, calories: numbers === null ? null : Math.round(summarizeNutritionDay(meals, day).calories), target: numbers };
   }
   return null;

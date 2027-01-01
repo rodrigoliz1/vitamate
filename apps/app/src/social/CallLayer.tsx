@@ -1,3 +1,4 @@
+import { steadyVideo } from '../media/steady';
 import { useEffect, useRef, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { call as phone, cameraReverseOutline, chevronDown, lockClosed, mic, micOff, videocam, videocamOff } from 'ionicons/icons';
@@ -39,7 +40,7 @@ function Sound({ stream }: { stream: MediaStream | null }) {
 }
 function Picture({ stream, mirrored }: { stream: MediaStream | null; mirrored?: boolean }) {
   const element = useRef<HTMLVideoElement>(null);
-  useEffect(() => { const video = element.current; if (!video) return; video.srcObject = stream; if (stream) void video.play().catch(() => undefined); }, [stream]);
+  useEffect(() => { const video = element.current; if (!video) return undefined; video.srcObject = stream; if (!stream) return undefined; void video.play().catch(() => undefined); return steadyVideo(video); }, [stream]);
   return <video ref={element} className={mirrored ? 'is-mirrored' : ''} muted playsInline autoPlay />;
 }
 

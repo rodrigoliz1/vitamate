@@ -1,3 +1,4 @@
+import { steadyVideo } from '../media/steady';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { IonActionSheet, IonIcon, IonSpinner, useIonRouter } from '@ionic/react';
 import { addOutline, bagHandleOutline, cameraReverseOutline, checkmarkCircle, chevronDown, chevronForward, closeOutline, ellipseOutline, ellipsisHorizontal, eyeOutline, heart, micOffOutline, micOutline, pin, pinOutline, send, storefrontOutline, videocamOffOutline, videocamOutline, volumeMute } from 'ionicons/icons';
@@ -42,7 +43,7 @@ function Sound({ view }: { view: LiveView }) {
 }
 function Picture({ view }: { view: LiveView }) {
   const element = useRef<HTMLVideoElement>(null);
-  useEffect(() => { const video = element.current; if (!video) return; video.srcObject = view.stream; if (view.stream) void video.play().catch(() => undefined); }, [view.stream]);
+  useEffect(() => { const video = element.current; if (!video) return undefined; video.srcObject = view.stream; if (!view.stream) return undefined; void video.play().catch(() => undefined); return steadyVideo(video); }, [view.stream]);
   return <video ref={element} className={view.role === 'host' && view.front ? 'is-mirrored' : ''} muted playsInline autoPlay />;
 }
 

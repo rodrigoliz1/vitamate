@@ -1,7 +1,7 @@
 import type { Habit, HabitLog } from '../habits.js';
 import type { Quit, QuitEvent } from '../quitting.js';
 import { translate, uiLocale, weekdayLetter } from '../i18n.js';
-import { isTrainingSession, getLocalWeekKey, localDateKey, summarizeNutritionDay, type MealEntry, type NutritionTarget, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutSession } from '../index.js';
+import { isTrainingSession, getLocalWeekKey, localDateKey, summarizeNutritionDay, type MealEntry, type NutritionTarget, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutSession, mealsByDay } from '../index.js';
 import { addDays, startOfDay } from './routine.js';
 
 export interface EngagementHistory {
@@ -136,15 +136,6 @@ export function personalRecords(sessions: WorkoutSession[]): Array<{ sessionId: 
     }
   }
   return records;
-}
-
-function mealsByDay(meals: MealEntry[]): Map<string, MealEntry[]> {
-  const days = new Map<string, MealEntry[]>();
-  meals.forEach((meal) => {
-    const key = localDateKey(new Date(meal.occurredAt));
-    days.set(key, [...(days.get(key) ?? []), meal]);
-  });
-  return days;
 }
 
 export function trophySeries(history: EngagementHistory, streak: Streak): TrophySeries[] {

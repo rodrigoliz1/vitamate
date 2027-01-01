@@ -16,6 +16,7 @@ import { ShelfFace } from './Gallery';
 import { pickMedia, readPhoto, shrink, type Picked } from './pick';
 import { StageFrame, useStage } from './Stage';
 import { StoryStudio, type StoryStart } from './StoryStudio';
+import { LastLook } from './LastLook';
 import { useLiveCamera, useShutter } from './useLiveCamera';
 
 export type CreateMode = 'post' | 'story' | 'collage' | 'reel' | 'live' | 'moment';
@@ -201,7 +202,7 @@ function Camera({ owner, mode, collage, error, onError, onMode, onStory, onCompo
     <div className="studio-stage" ref={holder}><div className="create-stage" style={{ width: size.width, height: size.height }}>
       <StageFrame frameRef={frame} size={size} className="is-dark is-zoomable">{null}</StageFrame>
       {collaging && size.width > 0 && <CollageStage collage={collage} area={area} live={state === 'live' ? collage.next : -1} onPick={pick} />}
-      <div className={`create-live${view ? '' : ' is-away'}`} style={{ ...place(view ?? full(size)), borderRadius: collaging ? collage.gap ? area.width * .014 : 0 : mode === 'post' ? 0 : 18 }}><video ref={video} className={`camera-live${facing === 'user' ? ' is-mirrored' : ''}${state === 'live' ? ' is-on' : ''}`} style={lens.own || zoom === 1 ? undefined : { scale: String(zoom) }} muted playsInline autoPlay /></div>
+      <div className={`create-live${state === 'live' ? ' is-placed' : ''}${view ? '' : ' is-away'}`} style={{ ...place(view ?? full(size)), borderRadius: collaging ? collage.gap ? area.width * .014 : 0 : mode === 'post' ? 0 : 18 }}>{state !== 'none' && <LastLook facing={facing} />}<video ref={video} className={`camera-live${facing === 'user' ? ' is-mirrored' : ''}${state === 'live' ? ' is-on' : ''}`} style={lens.own || zoom === 1 ? undefined : { scale: String(zoom) }} muted playsInline autoPlay /></div>
       {(state === 'opening' || busy) && <IonSpinner />}
       {state === 'none' && !collaging && <div className="camera-start"><h2>{INTRO[mode].title}</h2><p>{INTRO[mode].text}</p>
         {door ? <button type="button" onClick={mode === 'live' ? onLive : onMoment}><IonIcon icon={mode === 'live' ? radioOutline : cameraOutline} />{mode === 'live' ? 'Transmitir en vivo' : 'Abrir momentos'}</button> : <>

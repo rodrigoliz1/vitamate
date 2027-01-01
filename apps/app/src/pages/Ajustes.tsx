@@ -27,6 +27,7 @@ interface Props {
   onSaveMeasurement(units: MeasurementUnits): void;
   onSavePreferences(changes: Partial<AppPreferences>): void;
   onEnableNotifications(): Promise<unknown>;
+  onTour(): void;
 }
 
 const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime'>, string, string]> = [
@@ -36,7 +37,7 @@ const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime'
   ['followUp', 'Seguimiento', 'Cierre del día, racha en juego y si dejas de entrar'],
 ];
 
-const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications }: Props) => {
+const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications, onTour }: Props) => {
   const [phrase, setPhrase] = useState(phraseOn);
   const profile = snapshot.profile!;
   const routine = routineFor(profile);
@@ -102,6 +103,8 @@ const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLangu
 
     <section><h2>Apariencia</h2><Segmented label="Tema" value={theme} options={[['system', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']]} onChange={onSetTheme} /><p className="settings-note">Automático sigue el modo de tu iPhone.</p>
       <div className="settings-group"><div className="settings-row"><span className="settings-label">Frase del día<small>Aparece la primera vez que entras cada día</small></span><Switch checked={phrase} label="Frase del día" onChange={(on) => { setPhraseOn(on); setPhrase(on); }} /></div></div></section>
+
+    <section><h2>Ayuda</h2><div className="settings-group"><button type="button" className="settings-row settings-row--link" onClick={onTour}><span className="settings-label">Ver el recorrido<small>Conoce todo lo que puedes hacer</small></span><IonIcon icon={chevronForward} /></button></div></section>
   </main></IonContent></IonPage>;
 };
 

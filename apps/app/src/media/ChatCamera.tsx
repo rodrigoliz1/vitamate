@@ -16,6 +16,7 @@ import type { ShelfItem } from './shelf';
 import { placed } from './Stage';
 import { Drawing, NEW_TEXT, PaintedLayer, TextEditor, Trim } from './StoryStudio';
 import { renderPhoto, WIDTH, type Layer, type LayerKind, type Stroke, type TextStyle } from './story';
+import { LastLook } from './LastLook';
 import { useLiveCamera, useShutter } from './useLiveCamera';
 
 /** Video listo para mandar: qué parte y con o sin sonido. `cover` es su primer cuadro. */
@@ -94,7 +95,7 @@ function Camera({ stills, error, opening, onPhoto, onVideo, onPick, onRecent, on
   const steps = [lens.min, 1, 2, 5].filter((step, index, all) => step >= lens.min && step <= lens.max && all.indexOf(step) === index);
   const nextZoom = () => zoomTo(steps.find((step) => step > zoom + .05) ?? steps[0]);
   return <div className={`chat-studio is-camera${recording ? ' is-recording' : ''}`}>
-    <div className="chat-live" ref={frame}><video ref={video} className={`camera-live${facing === 'user' ? ' is-mirrored' : ''}${state === 'live' ? ' is-on' : ''}`} style={lens.own || zoom === 1 ? undefined : { scale: String(zoom) }} muted playsInline autoPlay />
+    <div className="chat-live" ref={frame}>{state !== 'none' && <LastLook facing={facing} />}<video ref={video} className={`camera-live${facing === 'user' ? ' is-mirrored' : ''}${state === 'live' ? ' is-on' : ''}`} style={lens.own || zoom === 1 ? undefined : { scale: String(zoom) }} muted playsInline autoPlay />
       {(state === 'opening' || opening) && <IonSpinner />}
       {state === 'none' && !opening && <div className="chat-pick"><h2>{stills ? 'Manda una foto' : 'Manda una foto o un video'}</h2><p>{stills ? t`Puedes elegir hasta ${stills} fotos juntas.` : 'Puedes elegir hasta 10 fotos juntas o un video.'}</p><button type="button" className="pill-button is-primary" onClick={onPick}><IonIcon icon={imagesOutline} />Elegir</button></div>}</div>
     {glow && <i className="chat-glow" />}

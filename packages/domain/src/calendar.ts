@@ -1,7 +1,7 @@
 import type { EngagementHistory } from './engagement/progress.js';
 import { addDays, startOfDay } from './engagement/routine.js';
-import { t, translate, uiLocale } from './i18n.js';
-import { isTrainingSession, localDateKey, startOfLocalWeek, summarizeNutritionDay, type DailyNutritionSummary, type MealEntry, type NutritionTarget, type UserProfile, type WorkoutSession } from './index.js';
+import { t, translate, dateText } from './i18n.js';
+import { isTrainingSession, localDateKey, mealsByDay, startOfLocalWeek, summarizeNutritionDay, type DailyNutritionSummary, type MealEntry, type NutritionTarget, type UserProfile, type WorkoutSession } from './index.js';
 import { isAdult, type IntimacyEntry } from './intimacy.js';
 import { formatWeight, METRIC_UNITS } from './units.js';
 
@@ -33,7 +33,7 @@ type CalendarHistory = Pick<EngagementHistory, 'profile' | 'nutritionTarget' | '
 /** Marca de cada día con registros. Los que no aparecen no tienen nada. */
 export function calendarDays(history: CalendarHistory): Map<string, CalendarDay> {
   const workouts = byDay(history.workoutSessions.filter(isTrainingSession), ({ completedAt }) => completedAt);
-  const meals = byDay(history.meals, ({ occurredAt }) => occurredAt);
+  const meals = mealsByDay(history.meals);
   const intimate = byDay(history.intimacy ?? [], ({ at }) => at);
   const days = new Map<string, CalendarDay>();
   for (const key of new Set([...workouts.keys(), ...meals.keys(), ...intimate.keys()])) {
@@ -118,7 +118,7 @@ const OPENING: Record<UserProfile['coachStyle'], string> = {
 export function coachWeekMessage(history: EngagementHistory, stats: WeekStats): string {
   const { profile } = history;
   const start = atKey(stats.week);
-  const date = (value: Date) => new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'long' }).format(value);
+  const date = (value: Date) => dateText(value, { day: 'numeric', month: 'long' });
   const lines = [t`Hola, ${profile.preferredName}. ${translate(OPENING[profile.coachStyle])} Del ${date(start)} al ${date(addDays(start, 6))}:`];
   const planned = Math.max(1, stats.planned);
   const trained = !stats.sessions ? 'Entrenamiento: esta semana no hubo sesiones registradas.' : stats.sessions >= planned ? t`Entrenamiento: ${stats.sessions} de ${planned} sesiones, ${stats.minutes} min. Cumpliste tu semana.` : t`Entrenamiento: ${stats.sessions} de ${planned} sesiones, ${stats.minutes} min.`;

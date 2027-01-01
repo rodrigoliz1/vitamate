@@ -1120,3 +1120,9 @@ ion-action-sheet .action-sheet-group-cancel.sc-ion-action-sheet-ios .action-shee
 /* ---------- VITACOINS ---------- */
 .coin { display: inline-block; flex: 0 0 auto; width: 1.35em; height: 1.35em; vertical-align: -.3em; } .coin circle:nth-child(1) { fill: #8a6a12; } .coin circle:nth-child(2) { fill: #f3c74e; } .coin circle:nth-child(3) { fill: none; stroke: #b98a1c; stroke-width: 1.400; } .coin path { fill: none; stroke: #5b430a; stroke-width: 3.200; stroke-linecap: round; stroke-linejoin: round; }
 .coin-chip { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 12px 0 8px; border: 0; border-radius: 22px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; text-decoration: none; } .coin-chip .coin { font-size: 1.0625rem; } .coin-chip em { position: absolute; z-index: 5; top: 100%; right: 0; padding: 3px 10px; border-radius: 12px; color: #14210a; background: var(--brand-lime, #afd83a); font-style: normal; white-space: nowrap; animation: coin-in 3.4s var(--glide) both; pointer-events: none; } @keyframes coin-in { 0% { opacity: 0; transform: translateY(-8px) scale(.8); } 10%, 80% { opacity: 1; transform: translateY(4px); } 100% { opacity: 0; transform: translateY(0); } }
+
+/* Zona para el dedo de 44 puntos en controles que se ven más chicos. */
+:is(.coach-mic, .care-head button, .account-card a, .sleep-week button, .avatar-link, .today-history > header a) { position: relative; }
+:is(.coach-mic, .care-head button, .account-card a, .sleep-week button, .avatar-link, .today-history > header a)::after { position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: 44px; content: ''; transform: translate(-50%, -50%); }
+.coach-mic::after { width: 100%; min-width: 38px; }
+.avatar-link, .header-icon { flex: 0 0 auto; }

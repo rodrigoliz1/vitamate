@@ -2,6 +2,7 @@ import type { PostMusic } from './music.js';
 import type { PrivateRef, PrivateState } from './intimacy.js';
 import type { ShopCard } from './shop.js';
 import type { SharedWorkout } from './together.js';
+import { dateText } from './i18n.js';
 import { CHEERS, type CheerKind, type SocialActivity, type SocialPerson } from './social.js';
 
 export type SocialRelation = 'self' | 'friend' | 'requested' | 'incoming' | 'none';
@@ -238,7 +239,7 @@ export function timeAgo(iso: string, english: boolean, now = Date.now()): string
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 1_440) return `${Math.floor(minutes / 60)} h`;
   if (minutes < 10_080) return `${Math.floor(minutes / 1_440)} d`;
-  return new Date(iso).toLocaleDateString(english ? 'en-US' : 'es-MX', { day: 'numeric', month: 'short' });
+  return dateText(new Date(iso), { day: 'numeric', month: 'short' }, english ? 'en-US' : 'es-MX');
 }
 
 /** Une lo que llegó del servidor con lo que ya se veía, sin repetir ni perder páginas viejas. */

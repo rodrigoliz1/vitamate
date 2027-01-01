@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link, useLocation } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, uiLocale, translate } from '@vitamate/domain';
+import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, dateText, uiLocale, translate } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
 import { MealPhoto, RecipeContent, RECIPE_LEVEL } from '../components/RecipeSheet';
@@ -448,7 +448,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                     </span>
                     <div>
                       <small>
-                        {periodMode !== 'day' && `${new Intl.DateTimeFormat(uiLocale(), { day: 'numeric', month: 'short' }).format(new Date(meal.occurredAt))} · `}
+                        {periodMode !== 'day' && `${dateText(new Date(meal.occurredAt), { day: 'numeric', month: 'short' })} · `}
                         {TYPES[meal.mealType]}
                         {meal.quantityGrams ? ` · ${formatFood(meal.quantityGrams, units.food)}` : ''}
                       </small>
@@ -1002,15 +1002,8 @@ function nutritionPeriod(anchor: Date, mode: PeriodMode): { start: Date; end: Da
     end.setDate(end.getDate() + 7);
     const last = new Date(end);
     last.setDate(last.getDate() - 1);
-    const firstLabel = new Intl.DateTimeFormat(uiLocale(), {
-      day: 'numeric',
-      month: 'short',
-    }).format(start);
-    const lastLabel = new Intl.DateTimeFormat(uiLocale(), {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    }).format(last);
+    const firstLabel = dateText(start, { day: 'numeric', month: 'short' });
+    const lastLabel = dateText(last, { day: 'numeric', month: 'short', year: 'numeric' });
     return { start, end, label: `${firstLabel} – ${lastLabel}` };
   }
   start.setDate(1);
@@ -1019,10 +1012,7 @@ function nutritionPeriod(anchor: Date, mode: PeriodMode): { start: Date; end: Da
   return {
     start,
     end,
-    label: new Intl.DateTimeFormat(uiLocale(), {
-      month: 'long',
-      year: 'numeric',
-    }).format(start),
+    label: dateText(start, { month: 'long', year: 'numeric' }),
   };
 }
 
