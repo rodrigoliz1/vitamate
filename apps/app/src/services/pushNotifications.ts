@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
-import { registerPushDevice, removePushDevice } from './api';
+import { nudgeOpened, registerPushDevice, removePushDevice } from './api';
 import { visit } from './navigate';
 
 let configuredForUser: string | null = null;
@@ -10,16 +10,23 @@ let callToken: string | null = null;
 /** El teléfono que pregunta, para que la respuesta de VITACOACH lo alcance aunque la app se cierre. */
 export const pushToken = (): string | undefined => deviceToken ?? undefined;
 let coach: boolean | undefined;
+let nudges: number | undefined;
 let registeredAt = 0;
 function register(token: string): Promise<unknown> {
   registeredAt = Date.now();
-  return registerPushDevice({ token, platform: 'ios', environment: apnsEnvironment(), coach });
+  return registerPushDevice({ token, platform: 'ios', environment: apnsEnvironment(), coach, nudges });
 }
 /** Si la persona acepta que VITACOACH le escriba cuando lleva días sin platicar. */
 export function setCoachFollowUp(on: boolean): void {
   if (coach === on) return;
   coach = on;
   if (deviceToken) void register(deviceToken).catch(() => { coach = undefined; });
+}
+/** El ritmo de los avisos inteligentes que la persona eligió en Ajustes. */
+export function setNudges(level: number): void {
+  if (nudges === level) return;
+  nudges = level;
+  if (deviceToken) void register(deviceToken).catch(() => { nudges = undefined; });
 }
 // El servidor sabe así cuándo se usó la app por última vez.
 if (typeof window !== 'undefined') window.addEventListener('vitamate:native-resume', () => { if (deviceToken && Date.now() - registeredAt > 6 * 3_600_000) void register(deviceToken).catch(() => undefined); });
@@ -64,6 +71,7 @@ export async function enableRemoteNotifications(userId: string): Promise<'regist
   });
   await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
     const path = typeof notification.data?.path === 'string' && /^\/[a-z]/.test(notification.data.path) ? notification.data.path : '/hoy';
+    if (typeof notification.data?.nudge === 'string') void nudgeOpened(notification.data.nudge).catch(() => undefined);
     visit(path);
   });
   await PushNotifications.register();

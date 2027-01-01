@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import { IonActionSheet, IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link, useLocation } from 'react-router-dom';
 import { addOutline, barcodeOutline, calendarOutline, cameraOutline, cartOutline, checkmarkCircleOutline, chevronBackOutline, chevronForwardOutline, closeOutline, createOutline, lockClosedOutline, restaurantOutline, searchOutline, timeOutline, trashOutline } from 'ionicons/icons';
-import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, usualMeals, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealType, type PersonalFood, type FoodCatalogItem, t, dateText, uiLocale, translate } from '@vitamate/domain';
+import type { PatientPlan } from '@vitamate/domain/pro';
+import { askChange, ManagedBanner } from '../pro/Managed';
+import { atTime, dailyMealPlanFromWeek, defaultQuantityUnit, formatFood, localDateKey, nutritionForGrams, pendingMeals, routineFor, servingMassInGrams, usualMeals, weeklyMealPlanForDate, type DailyMealPlanSlot, type MealEntry, type MealPlanOption, type MealType, type PersonalFood, type FoodCatalogItem, t, dateText, uiLocale, translate } from '@vitamate/domain';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { BrandMark } from '../components/BrandMark';
 import { MealPhoto, RecipeContent, RECIPE_LEVEL } from '../components/RecipeSheet';
@@ -22,6 +24,8 @@ import { isNativeIos } from '../services/nativePlatform';
 interface Props {
   snapshot: VitamateSnapshot;
   isPremium: boolean;
+  /** Plan de un profesional vigente hoy: se ve completo aunque la cuenta sea Gratis. */
+  managed: PatientPlan | null;
   onRequestPremium(): void;
   onAddMeal(
     meal: Omit<MealEntry, 'id' | 'createdAt' | 'source' | 'confirmed'> & {
@@ -38,6 +42,7 @@ interface Props {
   ): void;
   onDeletePersonalFood(id: string): void;
   onSelectMealPlanOption(slotId: string, optionIndex: 0 | 1): void;
+  onPickAuthorized(slotId: string, option: MealPlanOption): void;
 }
 type Mode = 'chooser' | 'search' | 'barcode' | 'photo' | 'personal';
 type PeriodMode = 'day' | 'week' | 'month';
@@ -70,7 +75,7 @@ const EMPTY_PERSONAL = {
   fiberG: '',
 };
 
-const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateMeal, onDeleteMeal, onRestoreMeal, onSavePersonalFood, onDeletePersonalFood, onSelectMealPlanOption }: Props) => {
+const Nutricion = ({ snapshot, managed, isPremium, onRequestPremium, onAddMeal, onUpdateMeal, onDeleteMeal, onRestoreMeal, onSavePersonalFood, onDeletePersonalFood, onSelectMealPlanOption, onPickAuthorized }: Props) => {
   const units = useUnits();
   const [mode, setMode] = useState<Mode | null>(null);
   const [message, setMessage] = useState('');
@@ -148,7 +153,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
     setUndo(() => () => onDeleteMeal(id));
     setMessage(t`Registraste ${name}.`);
   };
-  const dailyPlan = useMemo(() => (isPremium && currentDay ? dailyMealPlanFromWeek(weeklyMealPlanForDate(snapshot.mealPlans, anchorDate), anchorDate) : null), [isPremium, currentDay, snapshot.mealPlans, anchorDate]);
+  const dailyPlan = useMemo(() => ((isPremium || managed) && currentDay ? dailyMealPlanFromWeek(weeklyMealPlanForDate(snapshot.mealPlans, anchorDate), anchorDate) : null), [isPremium, managed, currentDay, snapshot.mealPlans, anchorDate]);
 
   useEffect(() => {
     if (mode !== 'photo' || isPremium) return;
@@ -419,7 +424,7 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
               <strong>{totals.fatG} g</strong>
             </div>
           </section>
-          {!isPremium && (
+          {!isPremium && !managed && (
             <button className="nutrition-premium-preview" onClick={onRequestPremium}>
               <IonIcon icon={lockClosedOutline} />
               <span>
@@ -501,17 +506,18 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
             <section className="meal-plan-section">
               <header>
                 <div>
-                  <p className="eyebrow">Plan alimenticio personalizado</p>
+                  <p className="eyebrow">{managed ? 'Plan de tu profesional' : 'Plan alimenticio personalizado'}</p>
                   <h2>Tu plan de hoy</h2>
-                  <p>Elige una opción por comida; tu lista del súper usa el mismo plan.</p>
+                  <p>{managed ? 'Esto es lo indicado. Sólo cuenta como consumido lo que tú registres.' : 'Elige una opción por comida; tu lista del súper usa el mismo plan.'}</p>
                 </div>
                 <div className="meal-plan-header-actions">
-                  <span>{snapshot.profile?.mealsPerDay} comidas</span>
+                  <span>{managed ? dailyPlan.meals.length : snapshot.profile?.mealsPerDay} comidas</span>
                   <Link to="/plan-semanal">
                     <IonIcon icon={cartOutline} /> Ver semana y lista del súper
                   </Link>
                 </div>
               </header>
+              {managed && <ManagedBanner plan={managed} />}
               {dailyPlan.status === 'needs_professional_review' ? (
                 <div className="safety-notice">
                   <strong>Plan pendiente de revisión</strong>
@@ -524,17 +530,19 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
                       key={slot.id}
                       slot={slot}
                       selected={meals.find((meal) => meal.planSlotId === slot.id)}
-                      onChoose={(index) => {
-                        const option = slot.options[index];
-                        onSelectMealPlanOption(slot.id, index);
+                      managed={managed}
+                      onChoose={(index, portion) => {
+                        const option = (slot.authorized ?? slot.options)[index];
+                        const part = (value: number) => Math.round(value * portion * 10) / 10;
+                        if (slot.authorized) onPickAuthorized(slot.id, option); else onSelectMealPlanOption(slot.id, index as 0 | 1);
                         onAddMeal({
                           name: option.name,
                           mealType: slot.mealType,
                           occurredAt: momentShown(),
-                          calories: option.calories,
-                          proteinG: option.proteinG,
-                          carbohydratesG: option.carbohydratesG,
-                          fatG: option.fatG,
+                          calories: Math.round(option.calories * portion),
+                          proteinG: part(option.proteinG),
+                          carbohydratesG: part(option.carbohydratesG),
+                          fatG: part(option.fatG),
                           source: 'manual',
                           planSlotId: slot.id,
                           planOptionId: option.id,
@@ -920,9 +928,14 @@ const Nutricion = ({ snapshot, isPremium, onRequestPremium, onAddMeal, onUpdateM
   );
 };
 
-function MealPlanSlotCard({ slot, selected, onChoose, onUndo }: { slot: DailyMealPlanSlot; selected?: MealEntry; onChoose(index: 0 | 1): void; onUndo(id: string): void }) {
-  const selectedOption = selected ? slot.options.find((option) => option.id === selected.planOptionId) : undefined;
-  const options = slot.options.filter((option, index) => index === 0 || option.id !== slot.options[0].id);
+/** Lo que de verdad se comió de lo indicado. */
+const PORTIONS = [[0.5, 'La mitad'], [0.75, 'Casi todo'], [1, 'Todo'], [1.5, 'De más']] as const;
+
+function MealPlanSlotCard({ slot, selected, managed, onChoose, onUndo }: { slot: DailyMealPlanSlot; selected?: MealEntry; managed: PatientPlan | null; onChoose(index: number, portion: number): void; onUndo(id: string): void }) {
+  const [portion, setPortion] = useState(1);
+  const pro = slot.authorized ? managed : null;
+  const selectedOption = selected ? (slot.authorized ?? slot.options).find((option) => option.id === selected.planOptionId) : undefined;
+  const options = slot.authorized ?? slot.options.filter((option, index) => index === 0 || option.id !== slot.options[0].id);
   return (
     <article className={`meal-plan-slot${selected ? ' meal-plan-slot--completed' : ''}`}>
       <header>
@@ -952,31 +965,33 @@ function MealPlanSlotCard({ slot, selected, onChoose, onUndo }: { slot: DailyMea
         <div className="meal-option-grid">
           {options.map((option, index) => {
             return (
-              <details className={`meal-option${slot.selectedOptionIndex === index ? ' is-selected' : ''}`} key={`${slot.id}-${option.id}-${index}`}>
+              <details className={`meal-option${(slot.authorized ? slot.options[0].id === option.id : slot.selectedOptionIndex === index) ? ' is-selected' : ''}`} key={`${slot.id}-${option.id}-${index}`}>
                 <summary>
                   <span className="meal-option-image">
                     <MealPhoto option={option} />
                   </span>
                   <span>
                     <b>
-                      Opción {index + 1}
-                      {slot.selectedOptionIndex === index ? ' · en tu semana' : ''}
+                      {pro ? index === 0 ? 'Indicado' : 'Alternativa autorizada' : t`Opción ${index + 1}`}
+                      {(slot.authorized ? slot.options[0].id === option.id : slot.selectedOptionIndex === index) ? ' · en tu semana' : ''}
                     </b>
                     <strong>{option.name}</strong>
                     <small>
                       {option.calories} kcal · {option.proteinG} g P
                     </small>
-                    <small>
+                    {option.prepMinutes > 0 && <small>
                       <IonIcon icon={timeOutline} /> {option.prepMinutes} min · {RECIPE_LEVEL[option.difficulty]}
-                    </small>
+                    </small>}
                   </span>
                 </summary>
                 <div className="meal-option-details">
                   <RecipeContent option={option} />
-                  <IonButton fill="outline" expand="block" onClick={() => onChoose(index as 0 | 1)}>
+                  {pro && <div className="pro-portions" role="group" aria-label="Cuánto comiste">{PORTIONS.map(([value, label]) => <button type="button" key={value} aria-pressed={portion === value} onClick={() => setPortion(value)}>{label}</button>)}</div>}
+                  <IonButton fill="outline" expand="block" onClick={() => onChoose(index, pro ? portion : 1)}>
                     <IonIcon slot="start" icon={checkmarkCircleOutline} />
-                    Elegir y registrar
+                    {pro ? 'Ya lo comí' : 'Elegir y registrar'}
                   </IonButton>
+                  {pro && <button type="button" className="text-button" onClick={() => askChange(pro, `${slot.label}: ${option.name}. `)}>Pedir un cambio</button>}
                 </div>
               </details>
             );

@@ -3,7 +3,7 @@ import type { VitamateSnapshot } from '../data/localRepository';
 import type { CoachChatContext, ProfileChanges } from './api';
 
 /** Versión de acciones que esta app sabe aplicar. */
-export const ACTIONS_VERSION = 2;
+export const ACTIONS_VERSION = 3;
 const RECENT_MS = 4 * 86_400_000;
 
 /** Lo que el coach necesita para corregir, borrar o recordar lo correcto. */

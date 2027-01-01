@@ -171,6 +171,8 @@ final class NoticeDesk: NSObject, UNUserNotificationCenterDelegate {
         let content = notification.request.content
         if content.categoryIdentifier == PillBox.category { return completionHandler([.banner, .list, .sound]) }
         if content.threadIdentifier == "vitamate.coach", coachOpen { return completionHandler([]) }
+        // «Vuelve» no tiene sentido con la app abierta.
+        if content.threadIdentifier == "vitamate.nudge" { return completionHandler([]) }
         if next?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler) == nil { completionHandler([.banner, .list, .sound]) }
     }
 

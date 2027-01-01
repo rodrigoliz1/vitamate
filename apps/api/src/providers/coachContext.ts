@@ -105,6 +105,7 @@ export function compactCoachContext(context: CoachContext, task: CoachTask): Rec
 function dailyContext(context: CoachContext, at: (iso: string) => string): Record<string, unknown> {
   return {
     nutrition: { target: context.nutritionTarget, today: context.todayNutrition, week: context.weeklyNutrition },
+    ...(context.professionalPlan?.length ? { professionalPlan: context.professionalPlan } : {}),
     training: { week: context.weeklyWorkout, recent: context.recentWorkouts.slice(0, 3).map(({ completedAt, ...workout }) => ({ ...workout, completedAt: at(completedAt) })) },
     weightTrend: context.weightTrend,
     activity: context.healthSummary,

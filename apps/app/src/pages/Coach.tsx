@@ -14,6 +14,7 @@ import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
 import { clearCoachMessages, coachVoiceLink, executeCoachAction as persistCoachAction, fetchCoachHistory, fetchCoachReply, fetchRealtimeToken, hearCoachVoice, heartbeatCoachCall, recalculateCoachMeal, recordCoachCall, resolveCoachTool, sendCoachMessage, startCoachCall, type CoachAction, type CoachChatContext, type CoachReply, type RealtimeCallUsage, type VoiceCreditBalance, type VoiceCreditOffer } from '../services/api';
 import { isNativeIos, setKeyboardAccessory } from '../services/nativePlatform';
+import type { ProKind } from '@vitamate/domain/pro';
 import { careContext, coachAssistantContext, coachSuggestions, describeChanges, planHasSlot, savedLabel, weekdaysText } from '../services/coachAssistant';
 import { confirmsDraft } from '../services/confirmsDraft';
 import { goalTitle } from '../components/goalText';
@@ -67,6 +68,9 @@ interface CoachProps {
   onApplyProfileChanges(changes: ProfileChanges): void;
   onRestoreEntry(entry: RestorableEntry): void;
   onAddHealthDocument(document: Omit<HealthDocumentSummary, 'id' | 'uploadedAt'>): string;
+  /** Categorías que lleva un profesional. */
+  managed: ProKind[];
+  onPropose(proposal: { kind: ProKind; title: string; detail: string }): Promise<void>;
   onReplaceMealPlanOption(slotId: string, option: MealPlanOption): void;
   onReplaceMealPlanIngredient(ingredientToReplace: string, replacementIngredient: string, slotId?: string): void;
 }
@@ -74,11 +78,14 @@ interface CoachProps {
 interface DoneAction { id: string; title: string; label: string; undo?(): void }
 type PendingCoachRecord = { id: string; replacesId?: string } & (
   | { kind: 'profile'; changes: ProfileChanges }
+  | { kind: 'proposal'; proposal: { kind: ProKind; title: string; detail: string } }
   | { kind: 'meal'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; meal: Extract<CoachAction, { type: 'log_meal' }>['meal']; sourceChecked: boolean }
   | { kind: 'workout'; preview?: string; source: 'chat' | 'photo'; sourceMessageId: string; workout: Extract<CoachAction, { type: 'log_workout' }>['workout'] });
 const WEEK_REPLIES = ['Me sentí con energía', 'Normal, una semana más', 'Terminé con cansancio', 'Me costó cumplir'];
 /** Con esta pausa, la conversación vuelve a abrir con ideas. */
 const QUIET_MS = 3 * 3_600_000;
+
+const MANAGED_PLAN = 'Ese plan lo lleva tu profesional. Pídeme preparar una solicitud de cambio.';
 
 function createId(): string {
   const cryptoApi = globalThis.crypto as Crypto | undefined;
@@ -102,7 +109,7 @@ const MEAL_LABELS: Record<MealType, string> = {
   snack: 'Colación',
 };
 
-const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onClear, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddWeight, onDeleteWeight, onSaveReminder, onDeleteReminder, onEnableNotifications, onAddGoal, onDeleteGoal, onApplyProfileChanges, onRestoreEntry, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
+const Coach = ({ snapshot, managed, onPropose, cycleLines, healthSummary, voiceBalance, voiceOffers, billingBusy, billingMessage, onRefreshVoice, onPurchaseVoice, onVoiceBalance, onAppendMessages, onMergeMessages, onApplyMemoryUpdates, onClear, onAddMeal, onDeleteMeal, onAddManualWorkout, onDeleteWorkout, onAddSleep, onDeleteSleep, onAddWeight, onDeleteWeight, onSaveReminder, onDeleteReminder, onEnableNotifications, onAddGoal, onDeleteGoal, onApplyProfileChanges, onRestoreEntry, onAddHealthDocument, onReplaceMealPlanOption, onReplaceMealPlanIngredient }: CoachProps) => {
   const profile = snapshot.profile!;
   const units = profile.measurement ?? METRIC_UNITS;
   const location = useLocation();
@@ -290,9 +297,10 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
           source,
         })),
       },
+      ...(managed.length ? { professionalPlan: managed } : {}),
       care: careContext(snapshot, cycleLines()),
       ...coachAssistantContext(snapshot, engagement, streak),
-      pendingDrafts: pendingQueue.slice(0, 10).map((record) => ({ id: record.id, kind: record.kind, name: record.kind === 'meal' ? record.meal.name : record.kind === 'workout' ? record.workout.title : describeChanges(record.changes).map(({ label, value }) => `${label}: ${value}`).join('; ').slice(0, 200) })),
+      pendingDrafts: pendingQueue.slice(0, 10).map((record) => ({ id: record.id, kind: record.kind, name: record.kind === 'meal' ? record.meal.name : record.kind === 'workout' ? record.workout.title : record.kind === 'proposal' ? record.proposal.title : describeChanges(record.changes).map(({ label, value }) => `${label}: ${value}`).join('; ').slice(0, 200) })),
       planChangeTarget,
     };
   };
@@ -487,12 +495,17 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       }
       case 'update_profile':
         onApplyProfileChanges(action.changes);
-        return finish('Plan actualizado', describeChanges(action.changes).map(({ label, value }) => `${translate(label)}: ${value}`).join(' · '));
+        return finish(managed.length ? 'Preferencias actualizadas' : 'Plan actualizado', describeChanges(action.changes).map(({ label, value }) => `${translate(label)}: ${value}`).join(' · '));
+      case 'propose_plan_change':
+        await onPropose(action.proposal);
+        return finish('Propuesta enviada', t`${action.proposal.title} · la revisa tu profesional`);
       case 'replace_plan_meal':
+        if (managed.includes('nutrition')) throw new Error(MANAGED_PLAN);
         if (!planHasSlot(current.current, action.change.slotId)) throw new Error('No encontré esa comida en tu plan de esta semana.');
         onReplaceMealPlanOption(action.change.slotId, action.change.option);
         return finish('Plan alimenticio actualizado', t`${action.change.option.name} · plan y súper actualizados`);
       case 'replace_plan_ingredient':
+        if (managed.includes('nutrition')) throw new Error(MANAGED_PLAN);
         onReplaceMealPlanIngredient(action.change.ingredientToReplace, action.change.replacementIngredient, action.change.slotId);
         return finish('Plan alimenticio actualizado', `${action.change.ingredientToReplace} → ${action.change.replacementIngredient}`);
       default:
@@ -517,6 +530,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
       return stage({ id, replacesId: action.replacesId, kind: 'meal', source, preview, sourceMessageId, meal: { ...action.meal, entrySource: source }, sourceChecked: resolved });
     }
     if (action.type === 'log_workout') return stage({ id, replacesId: action.replacesId, kind: 'workout', source, preview, sourceMessageId, workout: action.workout });
+    if (action.type === 'propose_plan_change') return stage({ id, kind: 'proposal', proposal: action.proposal });
     if (action.type === 'update_profile') return stage({ id, kind: 'profile', changes: action.changes });
     await applyCoachAction(action);
   };
@@ -718,6 +732,11 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
         setPendingRecord(null);
         return;
       }
+      if (pendingRecord.kind === 'proposal') {
+        await applyCoachAction({ type: 'propose_plan_change', proposal: pendingRecord.proposal });
+        setPendingRecord(null);
+        return;
+      }
       if (pendingRecord.kind === 'workout') {
         await applyCoachAction({ type: 'log_workout', replacesId: pendingRecord.replacesId, workout: pendingRecord.workout }, { source: 'TEXT', sourceMessageId: pendingRecord.sourceMessageId });
         setPendingRecord(null);
@@ -890,10 +909,14 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
               {hearing.state === 'working' ? <p className="coach-hearing" role="status">Pasando tu nota a texto…</p> : <p className="coach-hearing"><button type="button" onClick={() => void sendVoice(hearing.recording)}>Reintentar</button><button type="button" onClick={() => { setHearing(null); setError(''); }}>Descartar</button></p>}</div></article>}
             {pendingRecord && (
               <article className="coach-food-confirmation">
-                {pendingRecord.kind !== 'profile' && pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}
+                {pendingRecord.kind !== 'profile' && pendingRecord.kind !== 'proposal' && pendingRecord.preview && <img src={pendingRecord.preview} alt={pendingRecord.kind === 'meal' ? 'Alimento analizado' : 'Actividad analizada'} />}
                 <div>
-                  <small>{pendingRecord.kind === 'profile' ? 'Cambios a tu plan' : pendingRecord.kind === 'meal' ? t`Borrador de alimento${pendingRecord.sourceChecked ? '' : ' · estimación'}` : 'Borrador de actividad física'}{pendingQueue.length > 1 ? t` · 1 de ${pendingQueue.length}` : ''}</small>
-                  {pendingRecord.kind === 'profile' ? <>
+                  <small>{pendingRecord.kind === 'proposal' ? 'Propuesta para tu profesional' : pendingRecord.kind === 'profile' ? managed.length ? 'Cambios a tus preferencias' : 'Cambios a tu plan' : pendingRecord.kind === 'meal' ? t`Borrador de alimento${pendingRecord.sourceChecked ? '' : ' · estimación'}` : 'Borrador de actividad física'}{pendingQueue.length > 1 ? t` · 1 de ${pendingQueue.length}` : ''}</small>
+                  {pendingRecord.kind === 'proposal' ? <>
+                    <label className="field"><span>Título</span><input maxLength={120} value={pendingRecord.proposal.title} onChange={({ target }) => setPendingRecord({ ...pendingRecord, proposal: { ...pendingRecord.proposal, title: target.value } })} /></label>
+                    <label className="field"><span>Qué le pides</span><textarea rows={4} maxLength={1500} value={pendingRecord.proposal.detail} onChange={({ target }) => setPendingRecord({ ...pendingRecord, proposal: { ...pendingRecord.proposal, detail: target.value } })} /></label>
+                    <p className="coach-changes-note">Tu plan no cambia hasta que tu profesional lo apruebe y lo publique.</p>
+                  </> : pendingRecord.kind === 'profile' ? <>
                     <dl className="coach-changes">{describeChanges(pendingRecord.changes).map(({ key, label, value }) => <div key={key}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
                     <p className="coach-changes-note">Al confirmar se ajusta sólo lo que depende de estos cambios.</p>
                   </> : pendingRecord.kind === 'meal' ? <>
@@ -923,7 +946,7 @@ const Coach = ({ snapshot, cycleLines, healthSummary, voiceBalance, voiceOffers,
                   </>}
                   <div>
                     <IonButton size="small" className="primary-button" disabled={busy} onClick={() => void confirmPendingRecord()}>
-                      {pendingRecord.kind === 'profile' ? 'Aplicar cambios' : pendingRecord.replacesId ? 'Confirmar corrección' : 'Confirmar y registrar'}
+                      {pendingRecord.kind === 'proposal' ? 'Enviar propuesta' : pendingRecord.kind === 'profile' ? 'Aplicar cambios' : pendingRecord.replacesId ? 'Confirmar corrección' : 'Confirmar y registrar'}
                     </IonButton>
                     <IonButton size="small" fill="clear" color="medium" onClick={() => setPendingRecord(null)}>
                       Descartar

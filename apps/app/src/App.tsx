@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Redirect, Route, useLocation } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact, useIonViewWillEnter } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
-import { barbell, chatbubbles, home, lockClosed, people, restaurant, trendingUp } from 'ionicons/icons';
+import { barbell, chatbubbles, home, lockClosed, people, restaurant } from 'ionicons/icons';
 import '@ionic/react/css/core.css';
 import '@ionic/react/css/normalize.css';
 import '@ionic/react/css/structure.css';
@@ -13,7 +13,10 @@ import '@ionic/react/css/padding.css';
 import '@ionic/react/css/flex-utils.css';
 import '@ionic/react/css/display.css';
 import '@vitamate/design-tokens/index.css';
-import { ageOnDate, METRIC_UNITS, type UserProfile, t, uiLocale } from '@vitamate/domain';
+import { ageOnDate, METRIC_UNITS, type UserProfile, t, uiLocale, weeklyMealPlanForDate } from '@vitamate/domain';
+import { fromProfessional } from '@vitamate/domain/pro';
+import { useManagedSnapshot, usePro } from './pro/usePro';
+import { useToday } from './state/today';
 import { Onboarding } from './components/Onboarding';
 import { SignupJourney } from './components/SignupJourney';
 import { PlanSelection } from './components/PlanSelection';
@@ -32,6 +35,7 @@ import { Celebration } from './components/Celebration';
 import { Flame } from './components/Medal';
 import { UnitsProvider } from './state/units';
 import { Tour } from './tour/Tour';
+import { PermissionSetup, permissionsWaiting } from './components/Permissions';
 import { TOUR, tourSteps, TOUR_VERSION, type TourStep } from './tour/steps';
 import { useAchievements } from './state/useAchievements';
 import { useWatch } from './state/useWatch';
@@ -57,6 +61,7 @@ import { LiveLayer } from './live/Layer';
 import { CallLayer } from './social/CallLayer';
 import { Offline } from './components/Offline';
 import { NoticeBanner, NoticesPage } from './social/Notices';
+import './pro/pro.css';
 import { HabitsPage } from './care/Habits';
 import './care/care.css';
 import { GalleryHost } from './media/Gallery';
@@ -74,6 +79,7 @@ import { MiniPlayer } from './soul/MiniPlayer';
 import { ActiveWorkoutBar } from './components/ActiveWorkoutBar';
 import { allowTables, forgetCoins, syncCoins } from './services/coins';
 import { syncWorkoutActivity } from './services/workoutActivity';
+import { PRO_OPEN } from './pro/open';
 import { tapTab } from './services/tabTop';
 import { useVitamate } from './state/useVitamate';
 import { useCycle } from './state/useCycle';
@@ -99,6 +105,10 @@ import './cycle/entry.css';
 import './wide.css';
 
 // Lo que no se abre en cada visita se descarga aparte.
+const MyProsPage = later(() => import('./pro/Mine').then((m) => m.MyProsPage));
+const MyProPage = later(() => import('./pro/Mine').then((m) => m.MyProPage));
+const ProWorkPage = later(() => import('./pro/Work').then((m) => m.ProWorkPage));
+const ProPatientPage = later(() => import('./pro/Work').then((m) => m.ProPatientPage));
 const AdsPage = later(() => import('./shop/Ads').then((m) => m.AdsPage));
 const CartPage = later(() => import('./shop/Orders').then((m) => m.CartPage));
 const OrderPage = later(() => import('./shop/Orders').then((m) => m.OrderPage));
@@ -131,6 +141,7 @@ const LingoLeague = later(() => import('./vitalingo/More').then((x) => x.LingoLe
 const LingoShop = later(() => import('./vitalingo/More').then((x) => x.LingoShop));
 const LingoProfilePage = later(() => import('./vitalingo/More').then((x) => x.LingoProfilePage));
 const LingoWords = later(() => import('./vitalingo/More').then((x) => x.LingoWords));
+const LingoVerbs = later(() => import('./vitalingo/More').then((x) => x.LingoVerbs));
 const LingoWidgetSync = React.lazy(() => import('./vitalingo/widget'));
 const LingoTalk = later(() => import('./vitalingo/Talk').then((x) => x.LingoTalk));
 const LingoStories = later(() => import('./vitalingo/Talk').then((x) => x.LingoStories));
@@ -202,8 +213,18 @@ const Kept = ({ render }: { render(): React.ReactNode }) => {
 const still = (render: () => React.ReactNode) => { let page: React.ReactNode; return () => (page ??= <Kept render={render} />); };
 
 const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean }> = ({ onReady, splashGone }) => {
-  const actions = useVitamate();
-  const { snapshot } = actions;
+  const own = useVitamate();
+  const pro = usePro(own.cloud.userId, own.cloud.snapshotReady);
+  const day = useToday();
+  // Con un plan profesional vigente toda la app lo muestra; el propio sigue guardado debajo y es el único que se sincroniza.
+  const snapshot = useManagedSnapshot(own.snapshot, pro, day);
+  const managedKinds = useMemo(() => (['nutrition', 'training'] as const).filter((kind) => pro.managed[kind]), [pro.managed]);
+  const actions: typeof own = {
+    ...own, snapshot,
+    selectMealPlanOption: (slotId, index) => { const option = fromProfessional(slotId) ? weeklyMealPlanForDate(snapshot.mealPlans)?.days.flatMap(({ plan }) => plan.meals).find(({ id }) => id === slotId)?.options[index] : null; if (option) pro.choose(slotId, option.id); else if (!fromProfessional(slotId)) own.selectMealPlanOption(slotId, index); },
+    // Sólo se puede pasar a una opción que el profesional autorizó; cualquier otra se pide, no se cambia.
+    replaceMealPlanOption: (slotId, option) => { if (fromProfessional(slotId)) { if (fromProfessional(option.id)) pro.choose(slotId, option.id); } else own.replaceMealPlanOption(slotId, option); },
+  };
   const [theme, setTheme] = useThemePreference();
   const [language, setLanguage] = useLanguagePreference();
   // La cuenta recuerda el idioma en uso para que VITACOACH y los avisos respondan igual.
@@ -372,12 +393,15 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   // Una cuenta nueva lo ve al entrar; las demás, sólo cuando se agrega algo.
   const watch = useWatch(snapshot, actions.cloud.userId, Boolean(actions.cloud.snapshotReady && snapshot.profile), actions);
   usePills(snapshot, actions.cloud.noticeOwner, actions);
-  const forMe = ({ needsWatch }: TourStep) => !needsWatch || watch.paired;
+  const forMe = ({ needsWatch, needsPros }: TourStep) => (!needsWatch || watch.paired) && (!needsPros || PRO_OPEN);
   const unseen = tourSteps(snapshot.preferences.tour).filter(forMe);
   const tour = touring ? TOUR.filter(forMe) : unseen;
   const endTour = useCallback(() => { setTouring(false); savePreferences({ tour: TOUR_VERSION }); }, [savePreferences]);
-  const calm = ready && !tour.length;
-  useWidgets(snapshot, actions.cloud.sessionReady, actions.cloud.userId && snapshot.profile ? { id: actions.cloud.userId, premium: actions.billing.isPremium, logged: watch.logged } : null, actions.health.summary?.activeCaloriesToday);
+  // Después del recorrido, una sola vez en este teléfono, el iPhone pregunta por lo que la app usa.
+  const [asking, setAsking] = useState(permissionsWaiting);
+  const permissionsDone = useCallback(() => setAsking(false), []);
+  const calm = ready && !tour.length && !asking;
+  useWidgets(snapshot, actions.cloud.sessionReady, actions.cloud.userId && snapshot.profile ? { id: actions.cloud.userId, premium: actions.billing.isPremium || Boolean(pro.managed.nutrition), logged: watch.logged } : null, actions.health.summary?.activeCaloriesToday);
   const achievements = useAchievements(snapshot, calm, units, actions.recordAchievements);
   const log = usePrivate(snapshot, actions, Boolean(actions.cloud.userId && actions.cloud.snapshotReady && snapshot.profile));
   const cycle = useCycle(snapshot, actions.cloud.userId, Boolean(actions.cloud.userId && actions.cloud.snapshotReady && snapshot.profile));
@@ -458,19 +482,19 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
       <UnitsProvider units={units}><IonReactRouter>
         <IonTabs>
           <IonRouterOutlet>
-            <Route exact path="/hoy" render={still(() => <Hoy snapshot={snapshot} water={actions} isPremium={premium} health={actions.health} care={actions} onSavePreferences={actions.savePreferences} />)} />
+            <Route exact path="/hoy" render={still(() => <Hoy snapshot={snapshot} pro={pro.mine} water={actions} isPremium={premium} onRequestPremium={requirePremium} health={actions.health} care={actions} onSavePreferences={actions.savePreferences} />)} />
             <Route exact path="/habitos" render={still(() => <HabitsPage snapshot={snapshot} actions={actions} />)} />
             <Route exact path="/habitos/dejar/:id" render={() => <QuitPage snapshot={snapshot} actions={actions} />} />
-            <Route exact path="/nutricion" render={still(() => <Nutricion snapshot={snapshot} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onRestoreMeal={(item) => actions.restoreEntry({ list: 'meals', item })} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} />)} />
-            <Route exact path="/plan-semanal" render={still(() => gated('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onSaveDishes={actions.saveFavoriteDishes} onReplaceMealPlanOption={actions.replaceMealPlanOption} />))} />
-            <Route exact path="/entrenar" render={still(() => <Entrenar snapshot={snapshot} friends={social.overview?.friends ?? []} log={log} onAddActivity={training.add} onCompleteWorkout={actions.completeGuidedWorkout} onAddManualWorkout={actions.addManualWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />)} />
+            <Route exact path="/nutricion" render={still(() => <Nutricion snapshot={snapshot} managed={pro.managed.nutrition} isPremium={premium} onRequestPremium={requirePremium} onAddMeal={actions.addMeal} onUpdateMeal={actions.updateMeal} onDeleteMeal={actions.deleteMeal} onRestoreMeal={(item) => actions.restoreEntry({ list: 'meals', item })} onSavePersonalFood={actions.savePersonalFood} onDeletePersonalFood={actions.deletePersonalFood} onSelectMealPlanOption={actions.selectMealPlanOption} onPickAuthorized={actions.replaceMealPlanOption} />)} />
+            <Route exact path="/plan-semanal" render={still(() => (pro.managed.nutrition ? (_title: string, node: React.ReactNode) => node : gated)('Plan alimenticio y lista semanal del súper', <PlanSemanal snapshot={snapshot} managed={pro.managed.nutrition} onSaveBudget={(weeklyFoodBudgetMxn) => actions.applyProfileChanges({ weeklyFoodBudgetMxn })} onSaveDishes={actions.saveFavoriteDishes} onReplaceMealPlanOption={actions.replaceMealPlanOption} />))} />
+            <Route exact path="/entrenar" render={still(() => <Entrenar snapshot={snapshot} managed={pro.managed.training} friends={social.overview?.friends ?? []} log={log} onAddActivity={training.add} onCompleteWorkout={actions.completeGuidedWorkout} onAddManualWorkout={actions.addManualWorkout} onUpdateWorkout={actions.updateWorkoutSession} onDeleteWorkout={actions.deleteWorkoutSession} />)} />
             <Route
               exact
               path="/coach"
-              render={still(() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} cycleLines={() => [...runCoach.current, ...cycle.coachLines()]} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onClear={actions.clearCoach} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddWeight={actions.addWeight} onDeleteWeight={actions.deleteWeight} onSaveReminder={actions.saveReminder} onDeleteReminder={actions.deleteReminder} onEnableNotifications={actions.enableNotifications} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} onApplyProfileChanges={actions.applyProfileChanges} onRestoreEntry={actions.restoreEntry} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />))}
+              render={still(() => gated('VITACOACH por chat y llamada', <Coach snapshot={snapshot} managed={managedKinds} onPropose={(proposal) => pro.send('propose', { id: crypto.randomUUID(), ...proposal })} cycleLines={() => [...runCoach.current, ...cycle.coachLines()]} healthSummary={actions.health.summary ?? undefined} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onRefreshVoice={actions.billing.refresh} onPurchaseVoice={actions.billing.purchaseVoice} onVoiceBalance={actions.billing.setVoiceBalance} onAppendMessages={actions.appendCoachMessages} onMergeMessages={actions.mergeCoachMessages} onApplyMemoryUpdates={actions.applyCoachMemoryUpdates} onClear={actions.clearCoach} onAddMeal={actions.addMeal} onDeleteMeal={actions.deleteMeal} onAddManualWorkout={actions.addManualWorkout} onDeleteWorkout={actions.deleteWorkoutSession} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onAddWeight={actions.addWeight} onDeleteWeight={actions.deleteWeight} onSaveReminder={actions.saveReminder} onDeleteReminder={actions.deleteReminder} onEnableNotifications={actions.enableNotifications} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} onApplyProfileChanges={actions.applyProfileChanges} onRestoreEntry={actions.restoreEntry} onAddHealthDocument={actions.addHealthDocument} onReplaceMealPlanOption={actions.replaceMealPlanOption} onReplaceMealPlanIngredient={actions.replaceMealPlanIngredient} />))}
             />
             <Route exact path="/progreso" render={still(() => gated('Progreso, metas y personalización', <Progreso snapshot={snapshot} onAddWeight={actions.addWeight} onAddSleep={actions.addSleep} onDeleteSleep={actions.deleteSleep} onUpdateProfile={actions.updateProfile} health={actions.health} cloud={actions.cloud} onRequestMagicLink={actions.requestMagicLink} onSyncCloud={actions.syncCloud} onSignOutCloud={actions.signOutCloud} />))} />
-            <Route exact path="/cuenta" render={still(() => <Cuenta snapshot={snapshot} username={social.overview?.me?.username} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />)} />
+            <Route exact path="/cuenta" render={still(() => <Cuenta snapshot={snapshot} pro={pro.mine} username={social.overview?.me?.username} cloudEmail={actions.cloud.email} entitlement={actions.billing.entitlement} voiceBalance={actions.billing.voiceBalance} voiceOffers={actions.billing.voiceOffers} billingBusy={actions.billing.busy} billingMessage={actions.billing.message} onPurchaseVoice={actions.billing.purchaseVoice} onOpenSubscription={requirePremium} onSignOut={actions.signOutCloud} onDeleteAccount={actions.deleteAccount} />)} />
             <Route exact path="/social" render={still(() => <Social social={social} snapshot={snapshot} onEnableNotifications={actions.enableNotifications} />)} />
             <Route exact path="/social/avisos" render={still(() => <NoticesPage social={social} />)} />
             <Route exact path="/social/mensajes" render={still(() => <ChatsPage social={social} />)} />
@@ -517,6 +541,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/vitalingo/tienda" render={still(() => <LingoShop userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />)} />
             <Route exact path="/vitalingo/perfil" render={still(() => <LingoProfilePage userId={actions.cloud.userId} />)} />
             <Route exact path="/vitalingo/palabras" render={still(() => <LingoWords userId={actions.cloud.userId} />)} />
+            <Route exact path="/vitalingo/verbos" render={still(() => <LingoVerbs userId={actions.cloud.userId} />)} />
             <Route exact path="/vitalingo/conversar" render={still(() => <LingoTalk userId={actions.cloud.userId} />)} />
             <Route exact path="/vitalingo/historias" render={still(() => <LingoStories userId={actions.cloud.userId} />)} />
             <Route exact path="/vitalingo/errores" render={still(() => <LingoPlay kind="errores" userId={actions.cloud.userId} premium={premium} onPremium={requirePremium} />)} />
@@ -544,11 +569,15 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social/momentos" render={still(() => <MomentsPage social={social} prefs={{ on: Boolean(snapshot.preferences.momentNotices), set: actions.savePreferences, askPermission: actions.enableNotifications }} />)} />
             <Route exact path="/social/guardadas" render={still(() => <SavedPage social={social} />)} />
             <Route exact path="/social/publicacion/:id" render={() => <ThreadPage social={social} />} />
+            <Route exact path="/mis-profesionales" render={still(() => <MyProsPage pro={pro} snapshot={snapshot} />)} />
+            <Route exact path="/mis-profesionales/:id" render={() => <MyProPage pro={pro} snapshot={snapshot} />} />
+            <Route exact path="/pro" render={still(() => <ProWorkPage />)} />
+            <Route exact path="/pro/:id" render={() => <ProPatientPage />} />
             <Route exact path="/calendario/ciclo" render={still(() => <CyclePage cycle={cycle} snapshot={snapshot} onFlag={setPregnancyPlan} />)} />
             <Route exact path="/calendario/ciclo/ajustes" render={still(() => <CycleSettingsPage cycle={cycle} snapshot={snapshot} onFlag={setPregnancyPlan} />)} />
-            <Route exact path="/calendario" render={still(() => <CalendarioPage snapshot={snapshot} log={log} cycle={cycle} onHideCycle={() => actions.savePreferences({ hideCycle: true })} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />)} />
+            <Route exact path="/calendario" render={still(() => <CalendarioPage snapshot={snapshot} pro={pro.mine} log={log} cycle={cycle} onHideCycle={() => actions.savePreferences({ hideCycle: true })} friends={social.overview?.friends ?? []} userId={actions.cloud.userId ?? ''} onAddActivity={training.add} />)} />
             <Route exact path="/logros" render={still(() => <Logros snapshot={snapshot} onAddGoal={actions.addGoal} onDeleteGoal={actions.deleteGoal} />)} />
-            <Route exact path="/ajustes" render={still(() => <Ajustes snapshot={snapshot} log={log} cycle={cycle} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} onTour={() => setTouring(true)} />)} />
+            <Route exact path="/ajustes" render={still(() => <Ajustes snapshot={snapshot} log={log} cycle={cycle} theme={theme} language={language} onSetLanguage={setLanguage} onSetTheme={setTheme} onSaveRoutine={actions.saveRoutine} onSaveMeasurement={actions.saveMeasurement} onSavePreferences={actions.savePreferences} onEnableNotifications={actions.enableNotifications} onConnectHealth={actions.health.connect} onTour={() => setTouring(true)} />)} />
             <Route exact path="/recordatorios" render={still(() => <Recordatorios snapshot={snapshot} onSave={actions.saveReminder} onDelete={actions.deleteReminder} onComplete={actions.completeReminder} onEnableNotifications={actions.enableNotifications} actions={actions} />)} />
             <Route exact path="/pastillero" render={still(() => <PastilleroPage snapshot={snapshot} actions={actions} />)} />
             <Route exact path="/">
@@ -580,11 +609,6 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
               <IonIcon icon={people} />
               <IonLabel>Social</IonLabel>
               {social.pending > 0 && <span className="tab-count" aria-label={t`Novedades: ${social.pending}`}>{social.pending > 9 ? '9+' : social.pending}</span>}
-            </IonTabButton>
-            <IonTabButton tab="progreso" href={premium ? '/progreso' : undefined} onClick={premium ? () => void tapTab('progreso') : requirePremium}>
-              <IonIcon icon={trendingUp} />
-              <IonLabel>{english ? 'Progress' : 'Progreso'}</IonLabel>
-              {!premium && <IonIcon className="tab-lock" icon={lockClosed} />}
             </IonTabButton>
           </IonTabBar>
         </IonTabs>
@@ -630,6 +654,7 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
         <ShareHost social={social} premium={premium} />
         <GalleryHost />
         {tour.length > 0 && <Tour key={touring ? 'again' : 'first'} steps={tour} premium={premium} ready={ready && !subscriptionOpen} onDone={endTour} />}
+        {asking && <PermissionSetup ready={ready && !tour.length && !subscriptionOpen} onDone={permissionsDone} onNotifications={actions.enableNotifications} onHealth={actions.health.connect} />}
         <OffRun><DailyPhrase ready={calm && !subscriptionOpen && !achievements.items.length && achievements.streakNotice === null} name={snapshot.profile.preferredName} /></OffRun>
         {widgetsAvailable && <React.Suspense fallback={null}><LingoWidgetSync userId={actions.cloud.userId} ready={ready} /></React.Suspense>}
         <UsernameGate social={social} preferredName={snapshot.profile.preferredName} open={!celebration && !promoNotice && !subscriptionOpen} />

@@ -1,0 +1,72 @@
+/* VITAMATE PRO dentro de la app: la calma de Hábitos, sin inventar otro lenguaje. */
+.pro-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: .5px solid var(--card-line); border-radius: 18px; color: var(--vita-ink); background: var(--card); box-shadow: var(--vita-shadow); text-decoration: none; }
+.pro-banner > i, .pro-row > i { display: grid; flex: 0 0 auto; place-items: center; width: 42px; height: 42px; border-radius: 13px; color: var(--on-action); background: var(--vita-action); font-size: 1.25rem; }
+.pro-banner > span, .pro-row > span { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.pro-banner small, .pro-row small, .pro-note { color: var(--vita-muted); font-size: .8125rem; line-height: 1.35; }
+.pro-banner strong { overflow-wrap: anywhere; }
+.pro-banner > ion-icon { flex: 0 0 auto; color: var(--vita-muted); }
+.meal-plan-section > .pro-banner, .weekly-plan-hero > .pro-banner { margin: 4px 0 14px; }
+.pro-portions, .pro-chips, .pro-slots { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+:is(.pro-portions, .pro-chips, .pro-slots) button { min-height: 44px; padding: 8px 14px; border: 0; border-radius: 22px; color: var(--vita-ink); background: var(--fill); font-size: .9375rem; }
+:is(.pro-portions, .pro-chips, .pro-slots) button[aria-pressed='true'] { color: var(--on-action); background: var(--vita-action); font-weight: 600; }
+.pro-note { display: flex; gap: 6px; margin: 0; }
+.pro-note ion-icon { flex: 0 0 auto; margin-top: 2px; }
+.pro-id { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 14px; padding: 16px; border: .5px solid var(--card-line); border-radius: 22px; background: var(--card); box-shadow: var(--vita-shadow); }
+.pro-id > :is(ul, small, button) { grid-column: 1 / -1; }
+.pro-id h2 { overflow-wrap: anywhere; font-size: 1.25rem !important; }
+.pro-id p { margin: 2px 0 0; color: var(--vita-muted); font-size: .9375rem; }
+.pro-id .pro-verified { display: flex; align-items: center; gap: 5px; color: var(--accent-text); font-weight: 600; }
+.pro-id ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pro-id li { display: flex; gap: 8px; }
+.pro-id li ion-icon { flex: 0 0 auto; margin-top: 2px; color: var(--vita-muted); }
+.pro-id li span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.pro-id li small { color: var(--vita-muted); }
+.pro-photo { display: grid; overflow: hidden; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--on-action); background: var(--vita-action); font-size: 1.625rem; font-weight: 700; }
+.pro-photo img { width: 100%; height: 100%; object-fit: cover; }
+.pro-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; color: var(--vita-ink); background: none; text-align: left; text-decoration: none; }
+.pro-row + .pro-row { border-top: .5px solid var(--vita-line); }
+.pro-row > b { min-width: 24px; padding: 2px 7px; border-radius: 12px; color: var(--on-action); background: var(--vita-action); font-size: .8125rem; text-align: center; }
+.pro-row > ion-icon { flex: 0 0 auto; color: var(--vita-muted); }
+.pro-card { display: grid; gap: 10px; padding: 16px; border: .5px solid var(--card-line); border-radius: 20px; background: var(--card); box-shadow: var(--vita-shadow); }
+.pro-card :is(p, h3) { margin: 0; }
+.pro-card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.pro-card > header small { flex: 0 0 auto; color: var(--accent-text); font-weight: 600; }
+.pro-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: .9375rem; }
+.pro-card dt { color: var(--vita-muted); }
+.pro-card dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.pro-card pre, .pro-pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pro-agree { display: flex; align-items: flex-start; gap: 10px; font-size: .9375rem; line-height: 1.4; }
+.pro-agree input { flex: 0 0 auto; width: 24px; height: 24px; margin: 0; accent-color: var(--vita-action); }
+.pro-talk { display: grid; gap: 12px; }
+.pro-bubbles { display: grid; gap: 8px; }
+.pro-bubbles article { justify-self: start; max-width: 84%; padding: 10px 13px; border-radius: 18px 18px 18px 6px; background: var(--fill); }
+.pro-bubbles article.is-mine { justify-self: end; border-radius: 18px 18px 6px; color: #17200a; background: var(--bubble); }
+.pro-bubbles .is-waiting { opacity: .65; }
+.pro-bubbles p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+.pro-bubbles em { display: block; font-size: .8125rem; font-style: normal; font-weight: 700; }
+.pro-bubbles small { font-size: .75rem; opacity: .7; }
+.pro-bubbles button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; color: inherit; background: none; text-decoration: underline; }
+.pro-write { display: flex; align-items: flex-end; gap: 8px; }
+.pro-write textarea { flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--vita-line); border-radius: 18px; color: var(--vita-ink); background: var(--card); font: inherit; resize: none; }
+.pro-write button { display: grid; flex: 0 0 auto; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 50%; color: var(--vita-ink); background: var(--fill); font-size: 1.25rem; }
+.pro-write .is-send { color: var(--on-action); background: var(--vita-action); }
+.pro-write button:disabled { opacity: .45; }
+.pro-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.pro-scale button { min-height: 48px; border: 0; border-radius: 14px; color: var(--vita-ink); background: var(--fill); font-size: 1.0625rem; }
+.pro-scale button[aria-pressed='true'] { color: var(--on-action); background: var(--vita-action); font-weight: 700; }
+.pro-question { display: grid; gap: 8px; margin: 0 0 18px; padding: 0; border: 0; }
+.pro-question legend { padding: 0 0 8px; font-weight: 600; }
+.pro-question > :is(input, textarea) { width: 100%; min-height: 48px; padding: 12px; border: 1px solid var(--vita-line); border-radius: 14px; color: var(--vita-ink); background: var(--card); font: inherit; }
+.pro-code { letter-spacing: .3em; text-align: center; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.pro-edit { display: grid; gap: 8px; }
+.pro-edit label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pro-edit label > span { min-width: 0; overflow-wrap: anywhere; }
+.pro-edit input { flex: 0 0 auto; width: 84px; min-height: 44px; padding: 8px; border: 1px solid var(--vita-line); border-radius: 12px; color: var(--vita-ink); background: var(--card); text-align: center; font: inherit; }
+.pro-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.pro-head button { padding: 8px 0; border: 0; color: var(--accent-text); background: none; font-size: .9375rem; font-weight: 600; }
+.pro-door { margin: 0 0 14px; }
+.account-badge { min-width: 24px; padding: 2px 7px; border-radius: 12px; color: var(--on-action); background: var(--vita-action); text-align: center; }
+.pro-pre { font-size: .9375rem; line-height: 1.45; }
+.pro-code { width: 100%; min-height: 56px; border: 1px solid var(--vita-line); border-radius: 14px; color: var(--vita-ink); background: var(--card); }
+.pro-banner + .week-progress, .pro-banner + section { margin-top: 14px; }

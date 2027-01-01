@@ -53,6 +53,22 @@ export function lingoMeaning(course: LingoCourseId, glossary: LingoGlossary, tok
   });
 }
 
+/** Los verbos de una frase, sin repetir: para conjugarlos sin buscar cuál tocar. */
+export function lingoVerbsIn(course: LingoCourseId, glossary: LingoGlossary, tokens: string[], ui: 'es' | 'en'): LingoMeaning[] {
+  const seen = new Set<string>();
+  return tokens.flatMap((token) => lingoMeaning(course, glossary, token, ui)).filter(({ verb }) => verb && !seen.has(verb.verb) && seen.add(verb.verb));
+}
+/** Todos los verbos del curso con tabla de conjugación. `word` es la forma que se explica: el infinitivo si el diccionario lo trae. */
+export function lingoVerbList(course: LingoCourseId, glossary: LingoGlossary, ui: 'es' | 'en'): LingoMeaning[] {
+  const found = new Map<string, LingoMeaning>();
+  for (const word of glossary.words.keys()) for (const item of lingoMeaning(course, glossary, word, ui)) {
+    if (!item.verb) continue;
+    const key = item.verb.tenses[0].rows[0][1];
+    if (!found.has(key) || item.word === item.verb.verb) found.set(key, item);
+  }
+  return [...found.values()].sort((a, b) => a.verb!.verb.localeCompare(b.verb!.verb, glossary.lang));
+}
+
 const items = new Map<LingoCourseId, Map<string, LingoItem>>();
 export function lingoItem(course: LingoCourseId, id: string): LingoItem | undefined {
   let all = items.get(course);

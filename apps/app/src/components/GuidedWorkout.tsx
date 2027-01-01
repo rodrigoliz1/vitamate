@@ -1,11 +1,12 @@
 import { Component, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { IonActionSheet, IonAlert, IonButton, IonIcon } from '@ionic/react';
 import { add, checkmark, checkmarkCircle, chevronDown, ellipsisHorizontal, flagOutline, pause, play, playSkipForward, remove, shareOutline, swapHorizontalOutline, trashOutline, trendingUp } from 'ionicons/icons';
-import { buildWorkoutFeedback, convertText, formatLoad, getProgressivePrescription, loadFromKg, loadStep, parseDecimal, personalRecords, suggestedLoad, totalVolumeKg, weightToKg, type UserProfile, type WeightUnit, type WorkoutDay, type WorkoutExercise, type WorkoutExerciseResult, type WorkoutSession, t } from '@vitamate/domain';
+import { buildWorkoutFeedback, convertText, exerciseGuide, formatLoad, getProgressivePrescription, loadFromKg, loadStep, parseDecimal, personalRecords, suggestedLoad, totalVolumeKg, weightToKg, type UserProfile, type WeightUnit, type WorkoutDay, type WorkoutExercise, type WorkoutExerciseResult, type WorkoutSession, t } from '@vitamate/domain';
 import { activeWorkoutRepository, closeExercise, createActiveWorkout, currentExercise, currentLoadKg, DEFAULT_REST_SECONDS, elapsedSecondsAt, emptyExerciseDraft, exerciseSecondsAt, EXTERNAL_WORKOUT_EVENT, formatClock, pauseWorkout, rateLastExercise, readyToFinish, recordSets, restRemainingAt, resumeWorkout, settleStaleWorkout, targetFor, type ActiveExerciseDraft, type ActiveWorkoutState } from '../data/activeWorkoutRepository';
 import { shareCard } from '../services/share';
 import { workoutHaptics } from '../services/workoutActivity';
 import { useUnits } from '../state/units';
+import { exerciseGuideUrls } from '../data/staticMedia';
 import { ExerciseGuide } from './ExerciseGuide';
 
 interface Props {
@@ -223,6 +224,8 @@ export function GuidedWorkout({ day, profile, history, countEveryRep, initialSta
     change((current) => { const stopped = stopExerciseTimer(current); return { ...stopped, queue: [...stopped.queue.slice(1), stopped.queue[0]], restEndsAt: null }; });
   };
 
+  /** Sólo entre lo que autorizó el profesional y antes de la primera serie. El ejercicio original queda como alternativa. */
+  const swapFor = (next: { slug: string; name: string }) => change((current) => ({ ...current, day: { ...current.day, exercises: current.day.exercises.map((item) => item.id !== exercise.id ? item : { ...item, slug: next.slug, name: next.name, instructions: exerciseGuide(next.slug)?.instructions ?? [], mediaUrl: exerciseGuideUrls[next.slug] ?? null, prescribed: { loadKg: null }, alternatives: [{ slug: item.slug, name: item.name }, ...(item.alternatives ?? []).filter(({ slug }) => slug !== next.slug)] }) }, targets: Object.fromEntries(Object.entries(current.targets ?? {}).map(([id, target]) => [id, id === exercise.id ? { ...target, loadKg: null } : target])) }));
   const partial = draft.completedSets.length > 0 || timed > 0;
   const finishedCount = state.results.length + (partial ? 1 : 0);
   const undoLabel = undo && <button type="button" onClick={undoLast}>Deshacer</button>;
@@ -320,6 +323,7 @@ export function GuidedWorkout({ day, profile, history, countEveryRep, initialSta
 
     <IonActionSheet isOpen={menuOpen} onDidDismiss={() => setMenuOpen(false)} header={day.title} buttons={[
       ...(state.queue.length > 1 ? [{ text: 'Dejar este ejercicio para el final', icon: swapHorizontalOutline, handler: postpone }] : []),
+      ...(partial ? [] : (exercise.alternatives ?? []).map((next) => ({ text: t`Cambiar por ${next.name}`, icon: swapHorizontalOutline, handler: () => { swapFor(next); } }))),
       ...(finishedCount ? [{ text: 'Terminar ahora y guardar', icon: flagOutline, handler: () => setConfirming('finish') }] : []),
       { text: 'Descartar entrenamiento', icon: trashOutline, role: 'destructive', handler: () => setConfirming('discard') },
       { text: 'Cancelar', role: 'cancel' },

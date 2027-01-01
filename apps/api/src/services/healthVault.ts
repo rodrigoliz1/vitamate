@@ -12,7 +12,7 @@ type Version = 'v1' | 'z1';
 const MOST = 30_000_000;
 
 /** Cada módulo tiene sus propias llaves: lo sellado en uno no se abre en otro. */
-export function vaultKeys(secret = config.HEALTH_DATA_KEY, area: 'cycle' | 'run' = 'cycle'): { seal: Buffer; index: Buffer; /** Huella corta: dice con qué llave quedó una cuenta, sin revelarla. */ mark: string } | null {
+export function vaultKeys(secret = config.HEALTH_DATA_KEY, area: 'cycle' | 'run' | 'pro' = 'cycle'): { seal: Buffer; index: Buffer; /** Huella corta: dice con qué llave quedó una cuenta, sin revelarla. */ mark: string } | null {
   if (!secret) return null;
   const master = Buffer.from(secret, 'base64');
   if (master.length !== 32) return null;

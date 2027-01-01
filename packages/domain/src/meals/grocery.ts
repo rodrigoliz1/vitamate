@@ -23,7 +23,7 @@ export function buildWeeklyGroceryList(plan: WeeklyMealPlan, choices: Record<str
   const written = new Map<string, { name: string; quantity: number; unit: GroceryItem['unit'] }>();
   const seasonings = new Set<string>();
   const add = (nameValue: string, quantity: number, unit: GroceryItem['unit']) => {
-    const name = nameValue.trim().replace(/^(de|del)\s+/i, '').replace(/\s+/g, ' ');
+    const name = nameValue.trim().replace(/^(de|del)\s+/i, '').replace(/ \([^)]*\)$/, '').replace(/ (en crudo|ya cocido)$/, '').replace(/\s+/g, ' ');
     // Lo escrito a mano (o por VITACOACH) se suma al mismo producto, no en otro renglón.
     const known = foodForItem({ id: '', name, unit });
     if (known) { catalog.set(known.id, (catalog.get(known.id) ?? 0) + quantity * known.food.buyFactor); return; }

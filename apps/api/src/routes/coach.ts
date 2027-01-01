@@ -21,6 +21,7 @@ import { actionTools, actionTypesFor, toCoachAction } from '../providers/coachAc
 import { CoachOrchestrator } from '../services/coachOrchestrator.js';
 import { COACH_PHOTOS, COACH_VOICE_SECONDS } from '@vitamate/domain';
 import { confirmVoice, fileLink, readFile, removePhotos, storePhoto } from '../services/socialMedia.js';
+import { managedKinds } from '../services/proManaged.js';
 import { transcribeVoice } from '../services/voiceNotes.js';
 
 const provider = new OpenAiCoachProvider();
@@ -110,6 +111,7 @@ const bodySchema = z.object({
     measurement: z.object({ weight: z.enum(['kg', 'lb']), food: z.enum(['g', 'oz']), volume: z.enum(['ml', 'floz']), height: z.enum(['cm', 'ft']) }).optional(),
   }),
   care: z.array(z.string().max(600)).max(40).optional(),
+  professionalPlan: z.array(z.enum(['nutrition', 'training'])).max(2).optional(),
   nutritionTarget: z
     .object({
       status: z.string().max(80),
@@ -361,6 +363,7 @@ export async function coachRoutes(app: FastifyInstance) {
     await requirePremium(userId);
     const body = z.object({ name: z.string().max(60), arguments: z.record(z.string(), z.unknown()), timezone: z.string().min(1).max(100) }).parse(request.body);
     const action = toCoachAction({ ...body.arguments, type: body.name }, { currentDateTime: new Date().toISOString(), timezone: body.timezone });
+    if (action && (action.type === 'replace_plan_meal' || action.type === 'replace_plan_ingredient') && (await managedKinds(userId)).includes('nutrition')) return reply.code(409).send({ code: 'PLAN_MANAGED', message: 'Ese plan lo lleva tu profesional. Puedo preparar la solicitud de cambio.' });
     if (!action) return reply.code(422).send({ code: 'ACTION_INVALID', message: 'Faltan datos para hacer ese cambio.' });
     return { action };
   });
@@ -432,6 +435,7 @@ export async function coachRoutes(app: FastifyInstance) {
         message: 'Espera un momento antes de enviar otro mensaje.',
       });
     const body = bodySchema.parse(request.body);
+    body.professionalPlan = await managedKinds(userId, body.professionalPlan);
     // Sólo se guarda una nota que subió la misma persona, y nunca en el chat temporal.
     if (body.clientMessage?.voice && (body.temporary || !body.clientMessage.voice.clip.startsWith(`${userId}/`))) delete body.clientMessage.voice;
     const safetyIdentifier = createHash('sha256').update(`vitamate:${userId}`).digest('hex');
@@ -464,7 +468,7 @@ export async function coachRoutes(app: FastifyInstance) {
     const saving = images.length && durableState ? Promise.all(images.filter((image) => image.startsWith('data:image/jpeg')).map((image) => storePhoto(userId, image))).catch((error) => { request.log.warn({ error, userId }, 'No fue posible guardar las fotos del mensaje.'); return [] as string[]; }) : Promise.resolve([] as string[]);
     const orchestration = await orchestrator.draft({
       context: body,
-      actionTypes: actionTypesFor(body.actionsVersion),
+      actionTypes: actionTypesFor(body.actionsVersion, body.professionalPlan),
       history: durableState?.messages ?? body.history,
       message: body.message,
       attachment: { images, earlier, document: body.document },
@@ -733,6 +737,7 @@ export async function coachRoutes(app: FastifyInstance) {
         message: 'Espera un momento antes de iniciar otra llamada.',
       });
     const context = realtimeSchema.parse(request.body);
+    context.professionalPlan = await managedKinds(userId, context.professionalPlan);
     let durableState = null;
     try {
       durableState = await loadCoachState(userId, 8);
@@ -767,7 +772,7 @@ export async function coachRoutes(app: FastifyInstance) {
             type: 'realtime',
             model: config.OPENAI_REALTIME_MODEL,
             output_modalities: ['audio'],
-            instructions: `Eres VITACOACH en una llamada privada: coach integral y asistente personal de VITAMATE, cercano y práctico, sin afirmar que eres humano ni profesional clínico. Habla en ${context.locale}, cálido y natural, normalmente en 1-3 frases. Entiende la intención aunque la frase venga incompleta, conecta lo que dice con sus datos (lo que le falta hoy, su semana, su descanso, su peso, sus metas) y propone el siguiente paso que más ayude. También puedes ayudar con dudas cotidianas. Usa sólo cuando sea relevante: ${JSON.stringify({ context: realtimeContext, summary: conversationSummary, memory: realtimeMemory })}.
+            instructions: `Eres VITACOACH en una llamada privada: coach integral y asistente personal de VITAMATE, cercano y práctico, sin afirmar que eres humano ni profesional clínico. Habla en ${context.locale}, cálido y natural, normalmente en 1-3 frases. Entiende la intención aunque la frase venga incompleta, conecta lo que dice con sus datos (lo que le falta hoy, su semana, su descanso, su peso, sus metas) y propone el siguiente paso que más ayude. También puedes ayudar con dudas cotidianas. Si el contexto trae professionalPlan, ese plan lo publicó su profesional: explícalo y ayúdale a seguirlo, pero no cambies ni contradigas alimentos, porciones, metas, ejercicios, series o cargas; para pedir un cambio usa propose_plan_change. Usa sólo cuando sea relevante: ${JSON.stringify({ context: realtimeContext, summary: conversationSummary, memory: realtimeMemory })}.
 
 Actúa con las herramientas en lugar de explicar cómo hacerlo o pedir permiso: registra lo que diga que ya pasó (comida, ejercicio, sueño, peso), corrige o borra registros por su id, crea recordatorios y metas, y ajusta su plan o preferencias cuando lo pida. Estima con prudencia lo que falte y di que es estimado. No uses herramientas para preguntas, hipótesis o planes futuros. Si un dato imprescindible es ambiguo, pregunta primero; confirma antes un peso que difiera más de 10% del último y cualquier cambio de objetivo. En la llamada no hay tarjetas que confirmar: cada herramienta se aplica al momento. Tras el resultado de una herramienta, confírmalo por voz y continúa. No afirmes que cambiaste algo si la herramienta falló, ni envíes al usuario al chat.
 
@@ -796,7 +801,7 @@ Nunca sugieras alimentos de user.allergies. No diagnostiques ni prescribas, no a
               },
               output: { voice: context.voice },
             },
-            tools: actionTools(actionTypesFor(context.actionsVersion)),
+            tools: actionTools(actionTypesFor(context.actionsVersion, context.professionalPlan)),
             tool_choice: 'auto',
           },
         }),

@@ -2,6 +2,7 @@ import { IonIcon, IonModal } from '@ionic/react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { chatbubbleEllipsesOutline, chevronForward, closeOutline, heart, restaurantOutline, snowOutline, timeOutline, walletOutline } from 'ionicons/icons';
+import { fromProfessional } from '@vitamate/domain/pro';
 import { convertText, favoriteIdOf, ingredientLine, t, translate, type MealPlanOption } from '@vitamate/domain';
 import { mealImageFor } from '../data/staticMedia';
 import { useUnits } from '../state/units';
@@ -9,9 +10,9 @@ import { useUnits } from '../state/units';
 export const RECIPE_LEVEL = { none: 'muy fácil', basic: 'fácil', intermediate: 'media', advanced: 'avanzada' } as const;
 
 export function MealPhoto({ option }: { option: MealPlanOption }) {
-  // La foto del parecido engañaría: un favorito lleva su propio signo.
+  // La foto del parecido engañaría: un favorito lleva su propio signo y el plan de un profesional, un ícono.
   const favorite = Boolean(favoriteIdOf(option));
-  const url = favorite ? null : mealImageFor(option);
+  const url = favorite || fromProfessional(option.id) ? null : mealImageFor(option);
   const [broken, setBroken] = useState('');
   return url && broken !== url ? <img src={url} alt={translate(option.name)} loading="lazy" decoding="async" onError={() => setBroken(url)} /> : <IonIcon className={favorite ? 'is-favorite' : undefined} icon={favorite ? heart : restaurantOutline} />;
 }
@@ -33,7 +34,7 @@ export function RecipeContent({ option }: { option: MealPlanOption }) {
 }
 
 export function RecipeFacts({ option }: { option: MealPlanOption }) {
-  if (option.place) return null;
+  if (option.place || !option.prepMinutes) return null;
   return <p className="recipe-facts"><span><IonIcon icon={timeOutline} /> {option.prepMinutes} min · {RECIPE_LEVEL[option.difficulty]}</span>{Boolean(option.costMxn) && <span><IonIcon icon={walletOutline} /> ≈ ${option.costMxn} por porción</span>}</p>;
 }
 
@@ -48,16 +49,16 @@ export function RecipeSheet({ option, label, onClose }: { option: MealPlanOption
 }
 
 /** Otras recetas seguras para esta comida, con la porción ya ajustada a la persona. */
-export function SwapSheet({ current, options, coachLink, onPick, onClose }: { current: MealPlanOption | null; options: MealPlanOption[]; coachLink: string; onPick(option: MealPlanOption): void; onClose(): void }) {
+export function SwapSheet({ current, options, coachLink, onAsk, onPick, onClose }: { /** Plan de un profesional: lo que no está autorizado se le pide. */ onAsk?(): void; current: MealPlanOption | null; options: MealPlanOption[]; coachLink: string; onPick(option: MealPlanOption): void; onClose(): void }) {
   const delta = (option: MealPlanOption) => (current?.costMxn && option.costMxn ? option.costMxn - current.costMxn : 0);
   return <IonModal isOpen={Boolean(current)} onDidDismiss={onClose} className="grocery-modal">{current && <div className="grocery-modal-shell">
     <header><div><h2>Cambiar comida</h2></div><button type="button" onClick={onClose} aria-label="Cerrar"><IonIcon icon={closeOutline} /></button></header>
-    <p className="swap-intro">Todas respetan tus alergias y tu tipo de alimentación, y cubren lo mismo que {translate(current.name)}.</p>
+    <p className="swap-intro">{onAsk ? options.length ? 'Estas son las alternativas que autorizó tu profesional.' : 'Esta comida no tiene alternativas autorizadas. Puedes pedir un cambio.' : <>Todas respetan tus alergias y tu tipo de alimentación, y cubren lo mismo que {translate(current.name)}.</>}</p>
     <div className="swap-list">{options.map((option) => { const extra = delta(option); return <button type="button" key={option.id} onClick={() => onPick(option)}>
       <span className="weekly-meal-image"><MealPhoto option={option} /></span>
-      <span><strong>{option.name}</strong><small>{option.calories} kcal · {option.proteinG} g de proteína · {option.prepMinutes} min</small>{extra !== 0 && <em className={extra < 0 ? 'is-cheaper' : ''}>{extra < 0 ? t`Cuesta $${-extra} menos` : t`Cuesta $${extra} más`}</em>}</span>
+      <span><strong>{option.name}</strong><small>{option.calories} kcal · {option.proteinG} g de proteína{option.prepMinutes > 0 && <> · {option.prepMinutes} min</>}</small>{extra !== 0 && <em className={extra < 0 ? 'is-cheaper' : ''}>{extra < 0 ? t`Cuesta $${-extra} menos` : t`Cuesta $${extra} más`}</em>}</span>
       <IonIcon icon={chevronForward} />
     </button>; })}</div>
-    <Link className="grocery-chat-button" to={coachLink} onClick={onClose}><IonIcon icon={chatbubbleEllipsesOutline} /> Pedir otra idea a VITACOACH</Link>
+    {onAsk ? <button type="button" className="grocery-chat-button" onClick={onAsk}><IonIcon icon={chatbubbleEllipsesOutline} /> Pedir un cambio</button> : <Link className="grocery-chat-button" to={coachLink} onClick={onClose}><IonIcon icon={chatbubbleEllipsesOutline} /> Pedir otra idea a VITACOACH</Link>}
   </div>}</IonModal>;
 }

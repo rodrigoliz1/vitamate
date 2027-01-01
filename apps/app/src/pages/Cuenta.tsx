@@ -2,8 +2,11 @@ import { errorText } from '../services/errorText';
 import { t, uiLocale } from '@vitamate/domain';
 import { useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
+import { PRO_OPEN } from '../pro/open';
 import { Link } from 'react-router-dom';
-import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, createOutline, logOutOutline, mailOutline, peopleOutline, personCircleOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, trophyOutline, warningOutline } from 'ionicons/icons';
+import type { ProMine } from '@vitamate/domain/pro';
+import { proPending } from '../pro/Managed';
+import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, createOutline, logOutOutline, mailOutline, peopleOutline, personCircleOutline, ribbonOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, trophyOutline, warningOutline } from 'ionicons/icons';
 import { BrandMark } from '../components/BrandMark';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
@@ -11,6 +14,7 @@ import type { BillingEntitlement, VoiceCreditBalance, VoiceCreditOffer } from '.
 
 interface Props {
   snapshot: VitamateSnapshot;
+  pro: ProMine;
   username?: string;
   cloudEmail: string | null;
   entitlement: BillingEntitlement | null;
@@ -34,7 +38,7 @@ const goalLabels: Record<string, string> = {
   strength: 'Ganar fuerza',
 };
 
-const Cuenta = ({ snapshot, username, cloudEmail, entitlement, voiceBalance, voiceOffers, billingBusy, billingMessage, onOpenSubscription, onPurchaseVoice, onSignOut, onDeleteAccount }: Props) => {
+const Cuenta = ({ snapshot, pro, username, cloudEmail, entitlement, voiceBalance, voiceOffers, billingBusy, billingMessage, onOpenSubscription, onPurchaseVoice, onSignOut, onDeleteAccount }: Props) => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmation, setConfirmation] = useState('');
   const confirmWord = uiLocale() === 'en-US' ? 'DELETE' : 'ELIMINAR';
@@ -125,6 +129,15 @@ const Cuenta = ({ snapshot, username, cloudEmail, entitlement, voiceBalance, voi
             </span>
             <IonIcon icon={chevronForward} />
           </Link>
+          {PRO_OPEN && <Link to="/mis-profesionales" className="account-settings-link">
+            <IonIcon icon={ribbonOutline} />
+            <span>
+              <strong>Mis profesionales</strong>
+              <small>{pro.links.some(({ state }) => state === 'active') ? pro.links.filter(({ state }) => state === 'active').map((link) => link.pro.card.name).join(', ') : 'Conecta con tu nutriólogo o entrenador.'}</small>
+            </span>
+            {proPending(pro) > 0 && <b className="account-badge">{proPending(pro)}</b>}
+            <IonIcon icon={chevronForward} />
+          </Link>}
           <Link to="/social" className="account-settings-link">
             <IonIcon icon={peopleOutline} />
             <span>

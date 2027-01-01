@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activeDayKeys, addDays, assessFollowUp, computeLevel, computeStreak, convertText, defaultRoutine, earnedTrophies, feetAndInches, feetToCm, formatFood, formatLoad, formatWeight, goalProgress, IMPERIAL_UNITS, loadFromKg, METRIC_UNITS, minimumGoalWeightKg, personalRecords, phraseOfDay, planNotices, quantityFromGrams, quantityToGrams, suggestedLoad, trophySeries, weightFromKg, weightToKg, type EngagementHistory } from '../src/index';
+import { activeDayKeys, addDays, assessFollowUp, computeLevel, computeStreak, convertText, defaultRoutine, localDateKey, earnedTrophies, feetAndInches, feetToCm, formatFood, formatLoad, formatWeight, goalProgress, IMPERIAL_UNITS, loadFromKg, METRIC_UNITS, minimumGoalWeightKg, personalRecords, phraseOfDay, planNotices, quantityFromGrams, quantityToGrams, suggestedLoad, trophySeries, weightFromKg, weightToKg, type EngagementHistory } from '../src/index';
 
 const NOW = new Date(2026, 11, 30, 10, 0); // miércoles
 const iso = (offset: number, hour = 9) => { const date = addDays(NOW, offset); date.setHours(hour, 0, 0, 0); return date.toISOString(); };
@@ -103,4 +103,10 @@ test('detecta ausencia, entrenamientos caídos y proteína baja sin regañar', (
 
 test('la frase cambia cada día', () => {
   for (const style of ['motivating', 'direct', 'calm', 'technical', 'brief'] as const) assert.notEqual(phraseOfDay(style, NOW), phraseOfDay(style, addDays(NOW, 1)));
+});
+
+test('el agua se recuerda sólo a quien la anota y hoy no lleva', () => {
+  const routine = defaultRoutine(history().profile), water = (at: Date[]) => planNotices({ ...history(), waterLogs: at.map((day) => ({ at: day.toISOString() })) }, routine, NOW).filter(({ kind }) => kind === 'water').map(({ at: when }) => localDateKey(when));
+  assert.equal(water([]).length, 0);
+  assert.ok(!water([NOW]).includes(localDateKey(NOW))); assert.ok(water([addDays(NOW, -1)]).length >= 2);
 });

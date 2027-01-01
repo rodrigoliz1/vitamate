@@ -20,6 +20,8 @@ import { activeWorkoutRepository, createActiveWorkout, elapsedSecondsAt, formatC
 import { requestWorkoutNotifications } from '../services/workoutActivity';
 import { Medal } from '../components/Medal';
 import { shareCard } from '../services/share';
+import type { PatientPlan } from '@vitamate/domain/pro';
+import { askChange, ManagedBanner } from '../pro/Managed';
 import { useToday } from '../state/today';
 import { useUnits } from '../state/units';
 import { weekShareCard } from '../state/useAchievements';
@@ -41,11 +43,12 @@ interface Props {
   onDeleteWorkout(id: string): void;
   onAddManualWorkout(workout: { workoutDayId: string; title: string; activityType: WorkoutSession['activityType']; completedAt: string; durationMinutes: number; caloriesBurned: number; perceivedEffort: number }): unknown;
   onAddActivity(activity: NewActivity): void;
+  managed: PatientPlan | null;
   friends: SocialPerson[];
   log: PrivateLog;
 }
 
-const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout, onAddManualWorkout, onAddActivity, friends, log }: Props) => {
+const Entrenar = ({ snapshot, managed, onCompleteWorkout, onUpdateWorkout, onDeleteWorkout, onAddManualWorkout, onAddActivity, friends, log }: Props) => {
   const units = useUnits();
   const profile = snapshot.profile;
   const [fullHistory, setFullHistory] = useState(false);
@@ -64,7 +67,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
   const [editing, setEditing] = useState<WorkoutSession | null>(null);
   const [adding, setAdding] = useState<'activity' | 'intro' | 'intimate' | null>(null);
   const [environment, setEnvironment] = useState<TrainingEnvironment>(() => (profile?.trainingPreference === 'home' ? 'home' : 'gym'));
-  const plan = useMemo(() => (profile ? generateStarterWorkoutPlan(profile, new Date(), environment) : snapshot.workoutPlan), [profile, environment, snapshot.workoutPlan]);
+  const plan = useMemo(() => (profile && snapshot.workoutPlan?.version !== 'professional' ? generateStarterWorkoutPlan(profile, new Date(), environment) : snapshot.workoutPlan), [profile, environment, snapshot.workoutPlan]);
   const weekly = sessionsThisWeek(snapshot.workoutSessions);
   const balance = profile ? buildWeeklyWorkoutBalance(profile, snapshot.workoutSessions) : null;
   useEffect(() => {
@@ -165,7 +168,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
             <p>{plan?.note}</p>
           </section>
           <RunDoor />
-          <section className="training-location-card" aria-labelledby="training-location-title">
+          {managed ? <ManagedBanner plan={managed} /> : <section className="training-location-card" aria-labelledby="training-location-title">
             <div>
               <p className="eyebrow">Decisión de hoy</p>
               <h2 id="training-location-title">¿Dónde vas a entrenar?</h2>
@@ -187,7 +190,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                 </span>
               </button>
             </div>
-          </section>
+          </section>}
           {plan?.status === 'needs_professional_review' ? (
             <section className="safety-notice">
               <strong>Plan pendiente de revisión</strong>
@@ -257,6 +260,7 @@ const Entrenar = ({ snapshot, onCompleteWorkout, onUpdateWorkout, onDeleteWorkou
                     {saved?.day.id === day.id ? 'Continuar entrenamiento' : 'Iniciar entrenamiento'}
                   </IonButton>
                   <button type="button" className="workout-mark" disabled={leaving} onClick={() => setMarking(day)}>Ya lo hice por mi cuenta</button>
+                  {managed && <button type="button" className="workout-mark" onClick={() => askChange(managed, `${day.title}: `)}>Pedir un cambio</button>}
                 </article>
                 </div>;
               })}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, useIonRouter } from '@ionic/react';
 import { Link } from 'react-router-dom';
-import { alarmOutline, barbellOutline, calendarOutline, settingsOutline, chatbubbleEllipsesOutline, chevronForward, closeOutline, restaurantOutline } from 'ionicons/icons';
+import { alarmOutline, barbellOutline, calendarOutline, settingsOutline, chevronForward, closeOutline, gameControllerOutline } from 'ionicons/icons';
 import { assumedDays, localDateKey, mealQuestion, movementAllowance, assessFollowUp, atTime, MEAL_LABELS, nextMeal, phraseOfDay, routineFor, trainingPending, weekDays, buildWeeklyNutritionBalance, buildWeeklyWorkoutBalance, percentage, recentSessions, sessionsThisWeek, summarizeNutritionDay, trainingWeek, type TrainingWeek, t, dateText, uiLocale } from '@vitamate/domain';
 import type { CareActions } from '../care/actions';
 import { TodayCare } from '../care/Habits';
@@ -19,12 +19,15 @@ import { MealCheck } from '../components/MealCheck';
 import { useEngagement } from '../state/useAchievements';
 import type { NativeHealthSummary } from '../services/nativeHealth';
 import { WaterCard, type WaterActions } from '../components/Water';
+import type { ProMine } from '@vitamate/domain/pro';
+import { ProDoor } from '../pro/Managed';
 import { WeekDots } from './Logros';
+import './hoy.css';
 import { PillDoor, type PillActions } from './Pastillero';
 
 interface HealthAccess { summary: NativeHealthSummary | null; busy: boolean; connect(): Promise<unknown> }
 
-const Hoy = ({ snapshot, water, isPremium, health, care, onSavePreferences }: { snapshot: VitamateSnapshot; water: WaterActions & Pick<PillActions, 'logDose'>; isPremium: boolean; health: HealthAccess; care: CareActions; onSavePreferences(changes: Partial<AppPreferences>): void }) => {
+const Hoy = ({ snapshot, pro, water, isPremium, onRequestPremium, health, care, onSavePreferences }: { snapshot: VitamateSnapshot; pro: ProMine; water: WaterActions & Pick<PillActions, 'logDose'>; isPremium: boolean; onRequestPremium(): void; health: HealthAccess; care: CareActions; onSavePreferences(changes: Partial<AppPreferences>): void }) => {
   const [training, setTraining] = useState(() => activeWorkoutRepository.isOpen());
   useEffect(() => activeWorkoutRepository.subscribe(() => setTraining(activeWorkoutRepository.isOpen())), []);
   const router = useIonRouter();
@@ -54,12 +57,16 @@ const Hoy = ({ snapshot, water, isPremium, health, care, onSavePreferences }: { 
   // Con una sesión abierta, la barra inferior ya es el siguiente paso.
   const nextStep = training ? null : findNextStep(snapshot, history, week);
 
+  // Progreso se abre desde el saludo: la barra inferior se queda con cinco secciones.
+  const hello = <><span>Hola, {profile.preferredName}</span><IonIcon icon={chevronForward} aria-hidden="true" /></>;
+
   return <IonPage className="app-page"><IonContent fullscreen>
     <main className="page-shell dashboard-shell">
       <header className="app-header"><BrandMark compact /><CoinChip /><Link to="/calendario" className="header-icon" aria-label="Calendario"><IonIcon icon={calendarOutline} /></Link><Link to="/ajustes" className="header-icon" aria-label="Ajustes"><IonIcon icon={settingsOutline} /></Link><Link to="/cuenta" className="avatar-link" aria-label="Tu cuenta">{profile.preferredName.slice(0, 1).toUpperCase()}</Link></header>
-      <section className="welcome-block"><p className="page-date">{date}</p><h1>Hola, {profile.preferredName}</h1><p className="welcome-phrase">{phraseOfDay(profile.coachStyle)}</p></section>
+      <section className="welcome-block"><p className="page-date">{date}</p><h1>{isPremium ? <Link to="/progreso" className="welcome-door" aria-label={t`Hola, ${profile.preferredName}. Ver tu progreso`}>{hello}</Link> : <button type="button" className="welcome-door" aria-label={t`Hola, ${profile.preferredName}. Ver tu progreso`} onClick={onRequestPremium}>{hello}</button>}</h1><p className="welcome-phrase">{phraseOfDay(profile.coachStyle)}</p></section>
       <Link to="/logros" className="streak-card" aria-label={t`Racha de ${streak.current} días. Ver metas y trofeos`}><Flame lit={streak.current > 0} size={46} /><span className="streak-count"><strong>{streak.current}</strong><small>{streak.current === 1 ? 'día' : 'días'}</small></span><WeekDots days={weekDays(active, streak)} /></Link>
       {nextStep && <Link to={nextStep.path} className={`next-step next-step--${nextStep.tone}`}><span><strong>{nextStep.title}</strong><small>{nextStep.body}</small></span><b>{nextStep.action}</b></Link>}
+      <ProDoor mine={pro} />
       {question && <MealCheck question={question} onAnswer={() => onSavePreferences({ mealDays: [...(snapshot.preferences.mealDays ?? []), question.day].slice(-14) })} />}
       {!hasTarget && <section className="safety-notice"><strong>Objetivo nutricional pendiente</strong><p>{target?.status === 'needs_professional_review' ? 'Tu cuestionario requiere revisión profesional antes de personalizar objetivos.' : 'Falta un dato necesario para calcular tu estimación.'}</p></section>}
       <div className="dashboard-grid">
@@ -77,14 +84,10 @@ const Hoy = ({ snapshot, water, isPremium, health, care, onSavePreferences }: { 
       </div>
       <PillDoor snapshot={snapshot} logDose={water.logDose} onOpen={() => router.push('/pastillero')} />
       <WaterCard snapshot={snapshot} actions={water} />
-      <RunDoor />
-      <SoulDoor />
-      <LingoDoor />
-      <LearnDoor />
-      <TodayLesson lessons={snapshot.lessons} />
       <TodayCare snapshot={snapshot} actions={care} />
       {health.summary && <MovementCard summary={health.summary} sessions={snapshot.workoutSessions} allowance={allowance} busy={health.busy} onEnableWorkouts={health.connect} />}
-      <section className="quick-section"><h2>Acciones rápidas</h2><div className="quick-grid"><Quick href="/nutricion" icon={restaurantOutline} label="Registrar comida" /><Quick href="/recordatorios" icon={alarmOutline} label="Agua y avisos" /><Quick href="/entrenar" icon={barbellOutline} label="Entrenar" />{isPremium && <Quick href="/coach" icon={chatbubbleEllipsesOutline} label="VITACOACH" accent />}</div></section>
+      <section className="module-section"><h2>Más para ti</h2><div className="module-grid"><RunDoor detail="Actividades con mapa y ritmo" /><SoulDoor detail="Respira, duerme y escribe" /><LingoDoor detail="Idiomas, paso a paso" /><LearnDoor detail="Cursos cortos" /><Quick href="/recordatorios" icon={alarmOutline} label="Recordatorios" /><Quick href="/juegos" icon={gameControllerOutline} label="Juegos" /></div></section>
+      <TodayLesson lessons={snapshot.lessons} />
       {recent.length > 0 && <section className="today-history"><header><h2>Entrenamientos recientes</h2><Link to="/entrenar">Ver todos</Link></header>{recent.map((session) => <article key={session.id}><IonIcon icon={barbellOutline} /><span><strong>{session.workoutTitle}</strong><small>{dateText(new Date(session.completedAt), { dateStyle: 'medium' })}</small></span><b>{session.durationMinutes} min{session.caloriesBurned ? t` · ${session.caloriesBurned} kcal` : ''}</b></article>)}</section>}
     </main>
   </IonContent><IonModal isOpen={nutritionOpen} onDidDismiss={() => setNutritionOpen(false)} className="balance-modal"><div className="modal-card"><header><div><p className="eyebrow">Balance semanal</p><h2>Tu margen se ajusta a tu vida</h2></div><button className="icon-button" onClick={() => setNutritionOpen(false)}><IonIcon icon={closeOutline} /></button></header>{weeklyNutrition ? <div className="weekly-balance-content"><p>No necesitas acertar cada día: la meta se evalúa de lunes a domingo. Un déficit o exceso de hoy se distribuye entre los días restantes.</p>{weeklyNutrition.assumedDays > 0 && <p className="social-note">{weeklyNutrition.assumedDays === 1 ? 'Incluye 1 día sin registros que dimos por cumplido.' : t`Incluye ${weeklyNutrition.assumedDays} días sin registros que dimos por cumplidos.`}</p>}<BalanceRow label="Calorías" consumed={weeklyNutrition.consumed.calories} target={weeklyNutrition.target.calories} balance={weeklyNutrition.balance.calories} unit="kcal" /><BalanceRow label="Proteína" consumed={Math.round(weeklyNutrition.consumed.proteinG)} target={weeklyNutrition.target.proteinG} balance={Math.round(weeklyNutrition.balance.proteinG)} unit="g" /><BalanceRow label="Carbohidratos" consumed={Math.round(weeklyNutrition.consumed.carbohydratesG)} target={weeklyNutrition.target.carbohydratesG} balance={Math.round(weeklyNutrition.balance.carbohydratesG)} unit="g" /><BalanceRow label="Grasa" consumed={Math.round(weeklyNutrition.consumed.fatG)} target={weeklyNutrition.target.fatG} balance={Math.round(weeklyNutrition.balance.fatG)} unit="g" /><div className="weekly-adjustment"><strong>Referencia para cada uno de los {weeklyNutrition.daysRemaining} días restantes</strong><span>{weeklyNutrition.suggestedDailyRemainder.calories} kcal · {weeklyNutrition.suggestedDailyRemainder.proteinG}g P · {weeklyNutrition.suggestedDailyRemainder.carbohydratesG}g C · {weeklyNutrition.suggestedDailyRemainder.fatG}g G</span><small>Es una referencia flexible, no una obligación de compensar con restricciones.</small></div></div> : <p>Completa tu perfil para calcular el balance semanal.</p>}</div></IonModal></IonPage>;
@@ -136,8 +139,8 @@ function Macro({ label, value, target, tone = 'green' }: { label: string; value:
   return <article className={`macro-card macro-card--${tone}`}><div><span>{label}</span><strong>{Math.round(value)} g</strong></div><div className="macro-track"><span style={{ width: `${percentage(value, target)}%` }} /></div><small>{target ? t`de ${target} g` : 'Sin objetivo'}</small></article>;
 }
 
-function Quick({ href, icon, label, accent = false }: { href: string; icon: string; label: string; accent?: boolean }) {
-  return <Link to={href} className={`quick-action${accent ? ' quick-action--accent' : ''}`}><span className="quick-action__icon"><IonIcon icon={icon} /></span><strong>{label}</strong></Link>;
+function Quick({ href, icon, label }: { href: string; icon: string; label: string }) {
+  return <Link to={href} className="quick-action"><span className="quick-action__icon"><IonIcon icon={icon} /></span><strong>{label}</strong></Link>;
 }
 
 export default Hoy;

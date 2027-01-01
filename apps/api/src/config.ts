@@ -77,6 +77,10 @@ const schema = z.object({
   /** Cuentas (id) que pueden probar pagos mientras Stripe está en modo de prueba. */
   SHOP_TEST_USERS: z.string().optional(),
   /** Con ella, sólo la tarea diaria de Vercel puede pedir el cierre de la tienda. */
+  /** Segundo paso obligatorio para ver o cambiar datos de pacientes. Sólo se apaga en pruebas. */
+  PRO_MFA_REQUIRED: z.enum(['true', 'false']).default('true'),
+  // Ayuda para redactar del portal. Apagada hasta aprobar docs/pro/EVALUACION_ASISTENTE.md.
+  PRO_DRAFTS_ENABLED: z.enum(['true', 'false']).default('false'),
   CRON_SECRET: z.string().min(16).optional(),
   BREVO_API_KEY: z.string().optional(),
   BREVO_SMTP_KEY: z.string().optional(),

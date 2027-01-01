@@ -3,7 +3,7 @@ import { forgetDrafts } from '../social/drafts';
 import { keepLocal } from '../services/keep';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, mergeRuns, type RunForHistory, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, localDateKey, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
+import { FAVORITE_LIMIT, type FavoriteDish, calculateNutritionTarget, buildWorkoutFeedback, defaultRoutine, generateStarterWorkoutPlan, mergeHealthWorkouts, mergeRuns, type RunForHistory, nudgeLevel, routineFor, replaceWeeklyMealPlanIngredient, replaceWeeklyMealPlanOption, selectWeeklyMealPlanOption, t, weeklyMealPlanForDate, habitLogId, localDateKey, type AppLocale, type Habit, type HabitSize, type Quit, type QuitEvent, type CoachChatMessage, type CoachMemoryUpdate, type HealthDocumentSummary, type MealEntry, type MealPlanOption, type MeasurementUnits, type PersonalFood, type PersonalGoal, type RoutineSchedule, type IntimacyEntry, type SleepEntry, type UserProfile, type WeightEntry, type WorkoutDay, type WorkoutExerciseResult, type WorkoutSession } from '@vitamate/domain';
 import { browserLocalRepository, type AppPreferences, type LessonState, type VitamateSnapshot } from '../data/localRepository';
 import { activeWorkoutRepository } from '../data/activeWorkoutRepository';
 import { fetchCloudSnapshot, forgetCloudBase, hasPendingChanges, keepBase, reconcileCloudSnapshot, syncHistory } from '../services/cloudRepository';
@@ -22,7 +22,7 @@ import { clearInbox, closeInbox } from '../services/inbox';
 import { cycleDisk } from '../cycle/disk';
 import { setCoachNotices, syncEngagementNotices } from '../services/engagementNotices';
 import { pillsAllowed } from '../services/pills';
-import { disableRemoteNotifications, enableRemoteNotifications, setCoachFollowUp } from '../services/pushNotifications';
+import { disableRemoteNotifications, enableRemoteNotifications, setCoachFollowUp, setNudges } from '../services/pushNotifications';
 
 const localSnapshotOwnerKey = 'vitamate.snapshot.owner.v1';
 const billingKey = 'vitamate.billing.v1';
@@ -294,7 +294,7 @@ export function useVitamate() {
       unsubscribe();
       window.removeEventListener('vitamate:native-resume', sync);
     };
-  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders, snapshot.habits, snapshot.habitLogs, snapshot.quits, snapshot.quitEvents, snapshot.preferences.momentNotices, snapshot.preferences.momentDay, snapshot.preferences.mealDays]);
+  }, [noticesFor, snapshot.profile, snapshot.meals, snapshot.workoutSessions, snapshot.weightEntries, snapshot.sleepEntries, snapshot.reminders, snapshot.habits, snapshot.habitLogs, snapshot.quits, snapshot.quitEvents, snapshot.waterLogs, snapshot.preferences.momentNotices, snapshot.preferences.momentDay, snapshot.preferences.mealDays]);
 
   const update = useCallback((recipe: (current: VitamateSnapshot) => VitamateSnapshot) => {
     // Persistimos antes de que una navegación externa (Checkout, enlace mágico,
@@ -900,6 +900,8 @@ export function useVitamate() {
 
   const followUps = latestSnapshot.current.profile ? routineFor(latestSnapshot.current.profile).notices.followUp : undefined;
   useEffect(() => { if (followUps !== undefined) setCoachFollowUp(followUps); }, [followUps]);
+  const nudges = latestSnapshot.current.profile ? nudgeLevel(routineFor(latestSnapshot.current.profile)) : undefined;
+  useEffect(() => { if (nudges !== undefined) setNudges(nudges); }, [nudges]);
   // Con el permiso ya dado, los avisos del servidor y su enlace quedan listos en cada apertura.
   useEffect(() => {
     if (!cloudUserId) return;

@@ -65,12 +65,14 @@ export function sendApplePush(input: {
   id?: string;
   /** Segundos que vale: una llamada no debe sonar cuando ya terminó. */
   lives?: number;
+  /** Aviso inteligente: al abrirlo, la app lo cuenta. */
+  nudge?: string;
 }): Promise<PushResult> {
   return push(input, {
     'apns-topic': config.APNS_BUNDLE_ID,
     'apns-push-type': 'alert',
     ...(input.id ? { 'apns-collapse-id': input.id } : {}),
-  }, { aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-vita.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy' }, input.lives);
+  }, { aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-vita.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy', ...(input.nudge ? { nudge: input.nudge } : {}) }, input.lives);
 }
 
 /** Aviso de llamada: abre la app en segundo plano y el iPhone suena como con cualquier llamada. */

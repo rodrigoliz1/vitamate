@@ -55,13 +55,19 @@ const ACTIONS = {
   replace_plan_ingredient: ['Swap an ingredient in the current plan and grocery list.', z.object({
     slotId: z.string().max(160).nullable().describe('Null to change it everywhere.'), ingredientToReplace: text(240).describe('Exact existing text.'), replacementIngredient: text(240).describe('With quantity.'),
   })],
+  propose_plan_change: ['Prepare a change request for the professional who manages this plan. Opens a card the user reviews before sending; the plan does not change.', z.object({
+    kind: z.enum(['nutrition', 'training']), title: text(120).describe('Short, in the user language.'), detail: text(1_500).describe('What they want to change and why, in the user voice. Only what they said.'),
+  })],
 } as const satisfies Record<string, readonly [string, z.ZodObject]>;
 
 export type CoachActionType = keyof typeof ACTIONS;
 export const COACH_ACTION_TYPES = Object.keys(ACTIONS) as CoachActionType[];
 /** Lo que entienden las versiones de la app anteriores a la 2 del protocolo. */
 export const LEGACY_ACTION_TYPES: CoachActionType[] = ['log_meal', 'log_workout', 'log_sleep', 'replace_plan_meal', 'replace_plan_ingredient'];
-export const actionTypesFor = (version: number): CoachActionType[] => version >= 2 ? COACH_ACTION_TYPES : LEGACY_ACTION_TYPES;
+export type ManagedKind = 'nutrition' | 'training';
+/** Un plan profesional vigente no se toca: desaparecen las acciones que lo cambian y queda la de pedírselo a su autor. */
+export const actionTypesFor = (version: number, managed: readonly ManagedKind[] = []): CoachActionType[] => (version >= 2 ? COACH_ACTION_TYPES : LEGACY_ACTION_TYPES).filter((type) =>
+  type === 'propose_plan_change' ? version >= 3 && managed.length > 0 : !(managed.includes('nutrition') && (type === 'replace_plan_meal' || type === 'replace_plan_ingredient')));
 
 function parameters(schema: z.ZodType): Record<string, unknown> {
   const { $schema, ...json } = z.toJSONSchema(schema, { io: 'input' }) as Record<string, unknown>;
@@ -175,6 +181,7 @@ export function toCoachAction(raw: unknown, context: Pick<CoachContext, 'current
     void _type;
     return { type, change: { slotId, option: { ...option, id: `vitacoach-${Date.now()}`, calories: Math.round(option.calories), proteinG: Math.round(option.proteinG), carbohydratesG: Math.round(option.carbohydratesG), fatG: Math.round(option.fatG), prepMinutes: Math.round(option.prepMinutes), imageUrl: null } } };
   }
+  if (type === 'propose_plan_change') { const item = read(type); return item ? { type, proposal: { kind: item.kind, title: item.title, detail: item.detail } } : null; }
   const item = read('replace_plan_ingredient');
   return item ? { type: 'replace_plan_ingredient', change: { slotId: item.slotId || undefined, ingredientToReplace: item.ingredientToReplace, replacementIngredient: item.replacementIngredient } } : null;
 }

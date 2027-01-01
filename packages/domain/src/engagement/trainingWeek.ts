@@ -30,7 +30,8 @@ export function trainingWeek(days: readonly WorkoutDay[], sessions: WorkoutSessi
     // Una sesión guiada de otro reparto (cambió sus días a media semana) también vale. Lo que llega de Salud no se adivina.
     else if (session.source !== 'manual' && session.source !== 'apple_health') loose.push(session);
   }
-  for (const session of loose) {
+  // En un programa de tu entrenador, asignado no es hecho: sólo cuenta la sesión de ese día.
+  for (const session of days.some(({ id }) => id.startsWith('pro-')) ? [] : loose) {
     const next = days.find(({ id }) => !matched.has(trainingDayKey(id)));
     if (next) matched.set(trainingDayKey(next.id), session);
   }

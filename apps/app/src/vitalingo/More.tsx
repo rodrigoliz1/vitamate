@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { IonIcon } from '@ionic/react';
-import { volumeHigh } from 'ionicons/icons';
+import { chevronForward, volumeHigh } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import { t, uiLanguage } from '@vitamate/domain';
-import { courseLangs, LINGO_QUESTS, LINGO_RULES, lingoDayShift, lingoReading, lingoUnits, lingoWeek } from '@vitamate/domain/lingo';
+import { courseLangs, LINGO_LANGS, LINGO_QUESTS, LINGO_RULES, lingoDayShift, lingoReading, lingoTokens, lingoUnits, lingoVerbList, lingoWeek, type LingoMeaning } from '@vitamate/domain/lingo';
 import { AwardGrid } from './Awards';
 import { canListen, say } from './audio';
 import { useVoices } from './useVoices';
 import { Link } from 'react-router-dom';
 import { Counters, langName, Shell, unitTitle, type LingoProps } from './Home';
 import { lingoActions, lingoApi, useLingo, type BoardRow } from './store';
+import { Conjugation, useGlossary, VerbChips } from './Words';
 import './vitalingo.css';
 
 const lang = () => uiLanguage() === 'en' ? 1 : 0;
@@ -21,10 +22,12 @@ export function LingoGuide({ userId }: LingoProps) {
   const found = lingoUnits(profile.course).find((item) => item.id === unit);
   const { to } = courseLangs(profile.course);
   useVoices(to, found ? [...found.words, ...found.phrases].map((item) => item.to[0]) : []);
+  const glossary = useGlossary(profile.course);
   if (!found) return <Shell title="Guía"><p>No encontramos esta unidad.</p></Shell>;
   return <Shell title="Guía">
     <h2 translate="no">{found.icon} {unitTitle(found.title)}</h2>
     <p className="lg-note" translate="no">{found.tip[lang()]}</p>
+    <VerbChips text={found.id} tokens={[...found.words, ...found.phrases].flatMap((item) => item.cut?.to ?? lingoTokens(item.to[0]))} course={profile.course} glossary={glossary} />
     {([['Palabras', found.words], ['Frases', found.phrases]] as const).map(([label, items]) => <section key={label}><h3>{label}</h3><ul className="lg-words">{items.map((item) => <li key={item.id}>
       <button type="button" aria-label={t`Escuchar ${item.to[0]}`} onClick={() => say(item.to[0], to)}><IonIcon icon={volumeHigh} /></button>
       <span translate="no"><strong lang={to}>{item.to[0]}</strong>{lingoReading(to, item.to[0]) && <small className="lg-reading">{lingoReading(to, item.to[0])}</small>}<small>{item.from[0]}</small></span></li>)}</ul></section>)}
@@ -110,5 +113,26 @@ export function LingoWords({ userId }: LingoProps) {
       <span translate="no"><strong lang={to}>{item.icon} {item.to[0]}</strong>{lingoReading(to, item.to[0]) && <small className="lg-reading">{lingoReading(to, item.to[0])}</small>}<small>{item.from[0]}</small></span>
       <i className="lg-strength" role="img" aria-label={t`Firmeza ${known!.get(item.id)!.level} de 5`}>{[1, 2, 3, 4, 5].map((mark) => <b key={mark} className={known!.get(item.id)!.level >= mark ? 'is-on' : ''} />)}</i>
     </li>)}</ul>
+  </Shell>;
+}
+
+/** Todos los verbos del curso, con su conjugación. */
+export function LingoVerbs({ userId }: LingoProps) {
+  const { profile } = useLingo(userId);
+  const { to } = courseLangs(profile.course), glossary = useGlossary(profile.course);
+  const [query, setQuery] = useState('');
+  const [verb, setVerb] = useState<LingoMeaning | null>(null);
+  const all = useMemo(() => glossary ? lingoVerbList(profile.course, glossary, uiLanguage()) : null, [glossary, profile.course]);
+  const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), wanted = plain(query.trim());
+  // También se encuentra por una de sus formas: «fui» lleva a «ir».
+  const found = all?.filter((item) => !wanted || plain(`${item.verb!.verb} ${item.word} ${item.meaning}`).includes(wanted) || item.verb!.tenses.some(({ rows }) => rows.some(([, form]) => plain(form) === wanted))) ?? [];
+  return <Shell title="Verbos">
+    <h2 translate="no">{LINGO_LANGS[to].flag} {LINGO_LANGS[to][uiLanguage()]}</h2>
+    {all?.length === 0 ? <p className="lg-note">{to === 'zh' ? 'En chino los verbos no se conjugan: la misma palabra sirve para todas las personas y tiempos.' : 'Este idioma todavía no tiene tablas de conjugación.'}</p> : <>
+      <input className="lg-search" type="search" value={query} placeholder="Buscar verbo" aria-label="Buscar verbo" onChange={(event) => setQuery(event.target.value)} />
+      {all && !found.length && <p className="lg-muted">No encontramos ese verbo en tu curso.</p>}
+      <ul className="lg-words">{found.map((item) => <li key={item.verb!.tenses[0].rows[0][1]}><button type="button" className="lg-verb" onClick={() => setVerb(item)}>
+        <span translate="no"><strong lang={to}>{item.verb!.verb}</strong><small>{item.word === item.verb!.verb ? item.meaning : `${item.word}: ${item.meaning}`}</small></span><IonIcon icon={chevronForward} /></button></li>)}</ul></>}
+    {verb && <Conjugation meaning={verb} course={profile.course} onClose={() => setVerb(null)} />}
   </Shell>;
 }

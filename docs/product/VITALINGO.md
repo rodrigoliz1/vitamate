@@ -42,3 +42,7 @@ con nombre, mascota (Pico, un colibrí), dibujos y lecciones propios.
 - Las conversaciones son guiones con respuestas a elegir, no charla libre.
 - Si el iPhone no tiene instalado el idioma, el reconocimiento de voz pasa por Apple y necesita conexión.
 - La voz es la del teléfono.
+
+## Conjugaciones
+
+Se abren en tres lugares: el botón «Conjugar» después de cada respuesta, la guía de cada unidad y la sección Verbos (`/vitalingo/verbos`), que también busca por una forma («went» lleva a «go»). Tablas en `packages/domain/src/lingo/conjugate.ts`. Chino no conjuga; ruso y coreano todavía no tienen tablas.

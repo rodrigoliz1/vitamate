@@ -4,6 +4,9 @@ import { deactivateNotificationDevice, notificationDevicesForUser, removeNotific
 import { apnsConfigured, sendApplePush } from '../services/apns.js';
 import { requireUser } from '../services/auth.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
+import { sendNudges } from '../services/nudgePush.js';
+import { remindPro } from '../services/proNotices.js';
+import { requireSupabase } from '../services/supabase.js';
 
 const deviceSchema = z.object({
   token: z.string().trim().min(32).max(512),
@@ -13,6 +16,8 @@ const deviceSchema = z.object({
   timezone: z.string().max(100).optional(),
   /** Si acepta que VITACOACH le escriba para dar seguimiento. */
   coach: z.boolean().optional(),
+  /** Ritmo de los avisos inteligentes: 0 apagados, 1 suave, 2 activo, 3 constante. */
+  nudges: z.number().int().min(0).max(3).optional(),
 });
 
 export async function notificationRoutes(app: FastifyInstance) {
@@ -29,6 +34,22 @@ export async function notificationRoutes(app: FastifyInstance) {
     const { token } = deviceSchema.pick({ token: true }).parse(request.body);
     await removeNotificationDevice(userId, token);
     return { removed: true };
+  });
+
+  /** Cada hora la llama la base, con su propia llave. */
+  app.get('/v1/notifications/tick', async (request, reply) => {
+    const key = request.headers['x-nudge-key'];
+    const { data } = typeof key === 'string' && key.length === 64 ? await requireSupabase().rpc('nudge_key_ok', { p_key: key }) : { data: false };
+    if (data !== true) return reply.code(401).send({ code: 'UNAUTHORIZED' });
+    const [sent, told] = await Promise.all([sendNudges(), remindPro().catch((error: Error) => { request.log.warn({ error }, 'No salieron los recordatorios de citas.'); return 0; })]);
+    return { sent, told };
+  });
+
+  app.post('/v1/notifications/opened', async (request) => {
+    const { userId } = await requireUser(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.body);
+    if (await allowPersistentRequest(`nudge-open:${userId}`, 30)) await requireSupabase().rpc('nudge_opened', { p_user: userId, p_id: id });
+    return { saved: true };
   });
 
   app.post('/v1/notifications/test', async (request, reply) => {

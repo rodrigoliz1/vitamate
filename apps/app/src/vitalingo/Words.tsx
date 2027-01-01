@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IonIcon, IonModal } from '@ionic/react';
 import { volumeHigh } from 'ionicons/icons';
 import { uiLanguage } from '@vitamate/domain';
-import { courseLangs, lingoMeaning, lingoPieces, lingoSound, loadLingoGlossary, type LingoCourseId, type LingoGlossary, type LingoMeaning } from '@vitamate/domain/lingo';
+import { courseLangs, lingoMeaning, lingoTokens, lingoVerbsIn, lingoPieces, lingoSound, loadLingoGlossary, type LingoCourseId, type LingoGlossary, type LingoMeaning } from '@vitamate/domain/lingo';
 import { SheetFrame } from '../social/ui';
 import { say } from './audio';
 
@@ -14,11 +14,20 @@ export function useGlossary(course: LingoCourseId): LingoGlossary | null {
   return glossary?.lang === to ? glossary : null;
 }
 
-function Conjugation({ meaning, course, onClose }: { meaning: LingoMeaning; course: LingoCourseId; onClose(): void }) {
+export function Conjugation({ meaning, course, onClose }: { meaning: LingoMeaning; course: LingoCourseId; onClose(): void }) {
   const ui = uiLanguage(), { to } = courseLangs(course), verb = meaning.verb!;
   return <IonModal isOpen onDidDismiss={onClose}><SheetFrame title={verb.verb} onClose={onClose}><div className="lg lg-tenses" translate="no">
     {verb.tenses.map((tense) => <section key={tense.es}><h3>{tense[ui]}</h3><table lang={to}><tbody>{tense.rows.map(([person, form]) => <tr key={`${person}${form}`}><th scope="row">{person}</th><td>{form}</td><td><button type="button" aria-label="Escuchar" onClick={() => say(form, to)}><IonIcon icon={volumeHigh} /></button></td></tr>)}</tbody></table></section>)}
   </div></SheetFrame></IonModal>;
+}
+
+/** Los verbos de la frase a la vista: un toque abre su conjugación. */
+export function VerbChips({ text, tokens, course, glossary }: { text: string; tokens?: string[]; course: LingoCourseId; glossary: LingoGlossary | null }) {
+  const [verb, setVerb] = useState<LingoMeaning | null>(null);
+  const verbs = glossary && text ? lingoVerbsIn(course, glossary, tokens ?? lingoTokens(text), uiLanguage()) : [];
+  if (!verbs.length) return null;
+  return <div className="lg-verbs"><small>Conjugar</small>{verbs.map((item) => <button type="button" key={item.verb!.verb} translate="no" lang={courseLangs(course).to} onClick={() => setVerb(item)}>{item.verb!.verb}</button>)}
+    {verb && <Conjugation meaning={verb} course={course} onClose={() => setVerb(null)} />}</div>;
 }
 
 /** `hits` pinta las palabras que ya se oyeron bien. Con `closed` no se revela el significado. */

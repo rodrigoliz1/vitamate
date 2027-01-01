@@ -14,6 +14,7 @@ export async function upsertNotificationDevice(input: {
   locale?: string;
   timezone?: string;
   coach?: boolean;
+  nudges?: number;
 }): Promise<void> {
   const now = new Date().toISOString();
   const { error } = await requireSupabase().from('notification_devices').upsert({
@@ -24,6 +25,7 @@ export async function upsertNotificationDevice(input: {
     locale: input.locale ?? null,
     timezone: input.timezone ?? null,
     ...(input.coach === undefined ? {} : { coach: input.coach }),
+    ...(input.nudges === undefined ? {} : { nudges: input.nudges }),
     active: true,
     last_seen_at: now,
     updated_at: now,
@@ -31,8 +33,8 @@ export async function upsertNotificationDevice(input: {
   if (error) throw error;
 }
 
-export async function notificationDevicesForUser(userId: string, platform: 'ios' | 'ios_voip' = 'ios'): Promise<NotificationDevice[]> {
-  const { data, error } = await requireSupabase().from('notification_devices').select('id,device_token,environment').eq('user_id', userId).eq('platform', platform).eq('active', true);
+export async function notificationDevicesForUser(userId: string, platform: 'ios' | 'ios_voip' = 'ios', nudges = 0): Promise<NotificationDevice[]> {
+  const { data, error } = await requireSupabase().from('notification_devices').select('id,device_token,environment').eq('user_id', userId).eq('platform', platform).eq('active', true).gte('nudges', nudges);
   if (error) throw error;
   return (data ?? []).map((row) => ({ id: row.id, token: row.device_token, environment: row.environment }));
 }

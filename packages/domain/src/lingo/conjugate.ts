@@ -187,6 +187,10 @@ lire|lis lis lit lisons lisez lisent|lu|lir
 dire|dis dis dit disons dites disent|dit|dir
 plaire|plais plais plaît plaisons plaisez plaisent|plu|plair
 dormir|dors dors dort dormons dormez dorment|dormi|dormir
+courir|cours cours court courons courez courent|couru|courr
+finir|finis finis finit finissons finissez finissent|fini|finir
+vivre|vis vis vit vivons vivez vivent|vécu|vivr
+répondre|réponds réponds répond répondons répondez répondent|répondu|répondr
 partir|pars pars part partons partez partent|+parti|partir
 sortir|sors sors sort sortons sortez sortent|+sorti|sortir
 sentir|sens sens sent sentons sentez sentent|senti|sentir
@@ -252,6 +256,7 @@ dire|dico dici dice diciamo dite dicono|detto|dir
 capire|capisco capisci capisce capiamo capite capiscono|capito|capir
 preferire|preferisco preferisci preferisce preferiamo preferite preferiscono|preferito|preferir
 costruire|costruisco costruisci costruisce costruiamo costruite costruiscono|costruito|costruir
+finire|finisco finisci finisce finiamo finite finiscono|finito|finir
 agire|agisco agisci agisce agiamo agite agiscono|agito|agir
 suggerire|suggerisco suggerisci suggerisce suggeriamo suggerite suggeriscono|suggerito|suggerir
 stabilire|stabilisco stabilisci stabilisce stabiliamo stabilite stabiliscono|stabilito|stabilir
@@ -498,6 +503,11 @@ volgen|volg volgt|gevolgd
 overtuigen|overtuig overtuigt|overtuigd
 vragen|vraag vraagt|gevraagd
 proberen|probeer probeert|geprobeerd
+leven|leef leeft|geleefd
+vertellen|vertel vertelt|verteld
+lachen|lach lacht|gelachen
+wachten|wacht wacht|gewacht
+verduidelijken|verduidelijk verduidelijkt|verduidelijkt
 sparen|spaar spaart|gespaard
 blijven|blijf blijft|+gebleven
 lenen|leen leent|geleend

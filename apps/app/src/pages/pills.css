@@ -68,5 +68,3 @@
 .pill-door .social-open > ion-icon { color: var(--vita-muted); }
 @media (prefers-reduced-motion: reduce) { .water-glass b { transition: none; } }
 .pill-list .settings-label { display: grid; align-items: start; gap: 1px; }
-.dashboard-shell > :is(.so-door, .lg-door, .vl-door) { margin-top: 14px; }
-.dashboard-shell > .lg-door + .vl-door { margin-top: 19px; }

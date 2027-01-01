@@ -227,7 +227,9 @@ export function verifyAppleVoicePurchase(input: { transactionId: string; jwsRepr
   });
 }
 
-export function registerPushDevice(input: { token: string; platform: 'ios' | 'ios_voip'; environment: 'sandbox' | 'production'; coach?: boolean }): Promise<{ registered: true }> {
+/** Se abrió un aviso inteligente: así el servidor aprende cuáles sirven. */
+export const nudgeOpened = (id: string): Promise<unknown> => request('/v1/notifications/opened', { method: 'POST', body: JSON.stringify({ id }) });
+export function registerPushDevice(input: { token: string; platform: 'ios' | 'ios_voip'; environment: 'sandbox' | 'production'; coach?: boolean; nudges?: number }): Promise<{ registered: true }> {
   return request('/v1/notifications/devices', {
     method: 'POST',
     body: JSON.stringify({
@@ -305,6 +307,8 @@ export const adviseDish = async (input: { locale: 'es-MX' | 'en-US'; name: strin
 export interface CoachChatContext {
   /** Hábitos y, sólo con permiso, lo que quiere dejar. */
   care?: string[];
+  /** Categorías que lleva un profesional: VITACOACH explica ese plan, pero no lo cambia. */
+  professionalPlan?: Array<'nutrition' | 'training'>;
   locale: AppLocale;
   currentDateTime: string;
   timezone: string;
@@ -456,6 +460,7 @@ export type CoachAction =
   | { type: 'set_reminder'; reminder: { id?: string; kind: 'water' | 'medication' | 'meal' | 'workout' | 'custom'; title: string; details: string; times: string[]; weekdays: number[] } }
   | { type: 'add_goal'; goal: { kind: 'sessions' | 'mealDays' | 'streak' | 'weight'; target: number; deadline?: string } }
   | { type: 'update_profile'; changes: ProfileChanges }
+  | { type: 'propose_plan_change'; proposal: { kind: 'nutrition' | 'training'; title: string; detail: string } }
   | {
       type: 'replace_plan_meal';
       change: { slotId: string; option: MealPlanOption };

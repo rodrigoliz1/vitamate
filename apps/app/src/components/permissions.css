@@ -1,0 +1,17 @@
+.permissions { position: fixed; z-index: 30000; inset: 0; display: grid; justify-items: center; padding: calc(var(--safe-top) + 24px) 22px calc(var(--safe-bottom) + 14px); color: var(--vita-ink); background: var(--vita-canvas, var(--card)); animation: permissions-in 220ms ease-out; }
+.permissions > div { display: flex; flex-direction: column; gap: 10px; width: min(100%, 460px); min-height: 0; max-height: 100%; }
+.permissions h1 { margin: 0; font-size: 1.75rem; line-height: 1.15; letter-spacing: -.02em; }
+.permissions p { margin: 0; color: var(--vita-muted); font-size: 1rem; line-height: 1.45; }
+.permissions ul { flex: 1; min-height: 0; margin: 6px 0 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.permissions li { display: flex; align-items: center; gap: 14px; padding: 8px 0; border-top: .5px solid var(--vita-line); transition: opacity 160ms; }
+.permissions li > ion-icon { flex: 0 0 auto; color: var(--accent-text); font-size: 1.5rem; }
+.permissions li > span { flex: 1; display: grid; gap: 2px; }
+.permissions li strong { font-size: 1rem; font-weight: 600; }
+.permissions li small { color: var(--vita-muted); font-size: .8125rem; line-height: 1.3; }
+.permissions ul:has(.is-now) li:not(.is-now) { opacity: .55; }
+.permissions .pill-button { flex: 0 0 auto; min-height: 52px; margin-top: 4px; border-radius: 26px; font-size: 1.0625rem; }
+.permission-row { color: var(--vita-ink); font-weight: 400; }
+.permission-state { flex: 0 0 auto; color: var(--vita-muted); font-size: .9375rem; }
+.permission-state.is-granted { color: var(--accent-text); }
+@keyframes permissions-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .permissions { animation: none; } }

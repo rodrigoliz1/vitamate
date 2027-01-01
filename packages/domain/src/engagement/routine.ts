@@ -14,6 +14,8 @@ export interface RoutineSchedule {
     motivationTime: string;
     /** Resumen nocturno, racha en juego y avisos cuando alguien deja de entrar. */
     followUp: boolean;
+    /** Ritmo de los avisos que manda el servidor: 0 apagados, 1 suave, 2 activo, 3 constante. */
+    nudges?: 0 | 1 | 2 | 3;
   };
 }
 
@@ -46,6 +48,9 @@ export function defaultRoutine(profile: Pick<UserProfile, 'mealsPerDay' | 'weekl
 export function routineFor(profile: UserProfile): RoutineSchedule {
   return profile.routine ?? defaultRoutine(profile);
 }
+
+/** Quien había apagado el seguimiento tampoco recibe los avisos nuevos hasta que los elija. */
+export const nudgeLevel = ({ notices }: RoutineSchedule): 0 | 1 | 2 | 3 => notices.nudges ?? (notices.followUp ? 2 : 0);
 
 export function atTime(day: Date, time: string): Date {
   const [hours, minutes] = time.split(':').map(Number);

@@ -9,7 +9,7 @@ import { phraseOfDay, pick } from './phrases.js';
 import { activeDayKeys, computeStreak } from './progress.js';
 import { addDays, atTime, MEAL_LABELS, startOfDay, type RoutineSchedule } from './routine.js';
 
-export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback' | 'habit' | 'quit' | 'moment' | 'food';
+export type NoticeKind = 'meal' | 'training' | 'motivation' | 'evening' | 'comeback' | 'habit' | 'quit' | 'moment' | 'food' | 'water';
 export interface PlannedNotice { key: string; kind: NoticeKind; at: Date; title: string; body: string; path: string }
 
 /** iOS conserva 64 avisos locales; 8 son de la sesión de entrenamiento. */
@@ -17,17 +17,23 @@ export const NOTICE_LIMIT = 56;
 const FULL_DAYS = 3;
 const LIGHT_DAYS = 7;
 const COMEBACK_DAYS = [3, 5, 7, 10, 14, 21, 30];
-const PRIORITY: Record<NoticeKind, number> = { training: 0, quit: 0, habit: 1, meal: 1, food: 1, evening: 2, comeback: 2, moment: 2, motivation: 3 };
+const PRIORITY: Record<NoticeKind, number> = { training: 0, quit: 0, habit: 1, meal: 1, food: 1, evening: 2, comeback: 2, moment: 2, motivation: 3, water: 3 };
 
 const MEAL_BODIES = [
   'Come con calma y haz el registro al terminar. Toma menos de un minuto.',
   'Cuando acabes, cuéntale a VITAMATE qué comiste.',
   'Una foto o una frase bastan para el registro.',
+  'Buen provecho. Anótalo ahora y te olvidas.',
+  'Lo que comes seguido ya está a un toque.',
+  'Tu plato de hoy merece quedar registrado.',
 ];
 const TRAINING_BODIES = [
   'Todo está listo. Solo abre y empieza por el primer ejercicio.',
   'Empieza con la primera serie; lo demás se acomoda.',
   'Tu sesión te espera. Si traes poco tiempo, haz la mitad.',
+  'Ponte los tenis. Lo más difícil es justo eso.',
+  'Hoy no tiene que ser perfecto, sólo tiene que pasar.',
+  'Tu versión de mañana ya te está dando las gracias.',
 ];
 const COMEBACK: Record<number, [string, string]> = {
   3: ['¿Todo bien?', 'Llevas unos días sin registrar. Con una comida hoy retomas el ritmo.'],
@@ -39,6 +45,11 @@ const COMEBACK: Record<number, [string, string]> = {
   30: ['Tu lugar sigue aquí', 'Cuando quieras volver, tu plan y tu historial están listos.'],
 };
 
+const WATER: Array<[string, string]> = [
+  ['¿Y el agua?', 'Hoy no has anotado ni un vaso. Este es buen momento.'],
+  ['Pausa para un vaso de agua', 'Tómalo y márcalo de un toque.'],
+  ['Tu vaso te está viendo', 'Dale un trago y regístralo.'],
+];
 type Add = (kind: NoticeKind, id: string, at: Date, title: string, body: string, path: string) => void;
 /** Hábitos a su hora y compañía para dejar algo: antes de la hora difícil, al cerrar el día y en cada logro. */
 function planCare({ habits = [], habitLogs = [], quits = [], quitEvents = [] }: EngagementHistory, now: Date, today: Date, add: Add): void {
@@ -82,6 +93,7 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
   const active = activeDayKeys(history, now);
   const streak = computeStreak(active, now);
   const today = startOfDay(now);
+  const waters = (history.waterLogs ?? []).slice(0, 200).map(({ at }) => localDateKey(new Date(at))), drinks = waters.some((day) => day >= localDateKey(addDays(today, -14)));
   const planned: PlannedNotice[] = [];
   const add = (kind: NoticeKind, id: string, at: Date, title: string, body: string, path: string) => {
     if (at.getTime() > now.getTime() + 60_000) planned.push({ key: `${kind}:${id}:${localDateKey(at)}`, kind, at, title, body, path });
@@ -107,6 +119,8 @@ export function planNotices(history: EngagementHistory, routine: RoutineSchedule
       if (offset < FULL_DAYS && nudge.getHours() >= 6 && nudge.getHours() < 22 && nudge.getDate() === at.getDate()) add('training', 'nudge', nudge, '¿Todavía alcanzas a entrenar?', 'Haz solo los dos primeros ejercicios. Una sesión corta también cuenta.', '/entrenar');
     }
     if (history.preferences?.momentNotices && history.preferences.momentDay !== key) add('moment', 'day', momentAt(day), 'Es hora de tu momento', 'Captura lo que estás haciendo, tal como es.', '/social/momentos?tomar=1');
+    // Sólo a quien suele anotar su agua y hoy no lleva nada.
+    if (enabled.followUp && offset < FULL_DAYS && drinks && !(offset === 0 && waters.includes(key))) { const [title, body] = WATER[(day.getDate() + day.getMonth()) % WATER.length]; add('water', 'day', atTime(day, '16:10'), title, body, '/pastillero'); }
     if (enabled.motivation && offset < FULL_DAYS) add('motivation', 'phrase', atTime(day, enabled.motivationTime), t`Buen día, ${profile.preferredName}`, phraseOfDay(profile.coachStyle, day), '/logros');
     if (enabled.followUp && offset < FULL_DAYS) {
       const evening = atTime(day, '21:15');

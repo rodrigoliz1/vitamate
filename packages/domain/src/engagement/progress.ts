@@ -12,6 +12,7 @@ export interface EngagementHistory {
   weightEntries: WeightEntry[];
   sleepEntries: SleepEntry[];
   habits?: Habit[]; habitLogs?: HabitLog[]; quits?: Quit[]; quitEvents?: QuitEvent[];
+  waterLogs?: Array<{ at: string }>;
   /** Avisar del momento del día, y el último día en que ya se compartió. */
   preferences?: { momentNotices?: boolean; momentDay?: string; mealDays?: string[] };
 }

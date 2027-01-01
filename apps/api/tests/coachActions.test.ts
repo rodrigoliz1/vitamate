@@ -23,7 +23,17 @@ test('registra el peso y nunca en el futuro', () => {
 test('una app anterior sólo recibe las acciones que entiende', () => {
   assert.equal(toCoachAction({ type: 'log_weight', weightKg: 84, recordedAt: '2026-12-30T07:30' }, context, actionTypesFor(1)), null);
   assert.equal(actionTypesFor(1).length, 5);
-  assert.deepEqual(actionTypesFor(2), COACH_ACTION_TYPES);
+  assert.deepEqual(actionTypesFor(2), COACH_ACTION_TYPES.filter((type) => type !== 'propose_plan_change'));
+});
+
+test('un plan profesional no se cambia desde VITACOACH, sólo se pide', () => {
+  const swap = { type: 'replace_plan_meal', slotId: 'pro-1', optionId: 'x' }, ask = { type: 'propose_plan_change', kind: 'nutrition', title: 'Cambiar la cena', detail: 'No alcanzo a cocinar entre semana.' };
+  for (const version of [2, 3]) for (const type of ['replace_plan_meal', 'replace_plan_ingredient'] as const) assert.ok(!actionTypesFor(version, ['nutrition']).includes(type));
+  assert.equal(toCoachAction(swap, context, actionTypesFor(3, ['nutrition'])), null);
+  assert.deepEqual(toCoachAction(ask, context, actionTypesFor(3, ['nutrition'])), { type: 'propose_plan_change', proposal: { kind: 'nutrition', title: 'Cambiar la cena', detail: 'No alcanzo a cocinar entre semana.' } });
+  // Sin profesional, o en una app anterior, no existe; con sólo entrenador, la comida sigue siendo suya.
+  assert.equal(toCoachAction(ask, context, actionTypesFor(3)), null); assert.ok(!actionTypesFor(2, ['nutrition']).includes('propose_plan_change'));
+  assert.ok(actionTypesFor(3, ['training']).includes('replace_plan_meal')); assert.ok(actionTypesFor(3).includes('replace_plan_meal'));
 });
 
 test('descarta horas y cambios que no se pueden usar', () => {

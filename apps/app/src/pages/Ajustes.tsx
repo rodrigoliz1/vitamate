@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { IonAlert, IonContent, IonIcon, IonPage } from '@ionic/react';
 import { Link } from 'react-router-dom';
 import { chevronBack, chevronForward, notificationsOutline } from 'ionicons/icons';
-import { isTime, METRIC_UNITS, routineFor, type MeasurementUnits, type RoutineSchedule } from '@vitamate/domain';
+import { isTime, METRIC_UNITS, nudgeLevel, routineFor, type MeasurementUnits, type RoutineSchedule } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { Segmented } from '../components/MeasureInputs';
+import { PermissionSettings } from '../components/Permissions';
 import { RoutineEditor, Switch } from '../components/RoutineEditor';
 import type { ThemePreference } from '../config/appFeatures';
 import type { AppPreferences, VitamateSnapshot } from '../data/localRepository';
@@ -28,17 +29,25 @@ interface Props {
   onSaveMeasurement(units: MeasurementUnits): void;
   onSavePreferences(changes: Partial<AppPreferences>): void;
   onEnableNotifications(): Promise<unknown>;
+  onConnectHealth(): Promise<unknown>;
   onTour(): void;
 }
 
-const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime'>, string, string]> = [
+const NOTICES: Array<[Exclude<keyof RoutineSchedule['notices'], 'motivationTime' | 'nudges'>, string, string]> = [
   ['meals', 'Comidas', 'A la hora de cada una, si aún no la registras'],
   ['training', 'Entrenamiento', 'A tu hora y una vez más si no has empezado'],
   ['motivation', 'Frase del día', 'Un empujón para arrancar'],
   ['followUp', 'Seguimiento', 'Cierre del día, racha en juego y si dejas de entrar'],
 ];
+/** Cuánto insiste el servidor. El orden es el nivel que se guarda. */
+const NUDGES: Array<[string, string]> = [
+  ['No', 'Sólo llegan tus recordatorios, mensajes y llamadas'],
+  ['Suave', 'Uno al día como mucho'],
+  ['Activo', 'Hasta tres al día: tu racha, tu turno y lo que dejaste a medias'],
+  ['Constante', 'Hasta cinco al día. Pico no se rinde'],
+];
 
-const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications, onTour }: Props) => {
+const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLanguage, onSaveRoutine, onSaveMeasurement, onSavePreferences, onEnableNotifications, onConnectHealth, onTour }: Props) => {
   const [phrase, setPhrase] = useState(phraseOn);
   const profile = snapshot.profile!;
   const routine = routineFor(profile);
@@ -78,6 +87,7 @@ const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLangu
       <div className="settings-group">
         {NOTICES.map(([key, label, hint]) => <div className="settings-row" key={key}><span className="settings-label">{label}<small>{hint}</small></span><Switch checked={routine.notices[key]} label={label} onChange={(value) => setNotice({ [key]: value })} /></div>)}
         {routine.notices.motivation && <div className="settings-row"><span className="settings-label">Hora de la frase</span><input type="time" aria-label="Hora de la frase del día" value={routine.notices.motivationTime} onChange={(event) => { if (isTime(event.target.value)) setNotice({ motivationTime: event.target.value }); }} /></div>}
+        <div className="settings-row settings-row--stack nudge-setting"><span className="settings-label">Avisos de Pico y VITAMATE<small>{NUDGES[nudgeLevel(routine)][1]}</small></span><Segmented label="Avisos de Pico y VITAMATE" value={String(nudgeLevel(routine))} options={NUDGES.map(([name], level): [string, string] => [String(level), name])} onChange={(value) => setNotice({ nudges: Number(value) as 0 | 1 | 2 | 3 })} /></div>
         <Link className="settings-row settings-row--link" to="/recordatorios"><span className="settings-label">Agua, medicamentos y otros</span><IonIcon icon={chevronForward} /></Link>
       </div>
     </section>
@@ -85,6 +95,8 @@ const Ajustes = ({ snapshot, log, cycle, theme, onSetTheme, language, onSetLangu
     <section><h2>Entrenamiento</h2>
       <div className="settings-group"><div className="settings-row"><span className="settings-label">Contar cada repetición<small>Apagado, marcas la serie completa con un toque</small></span><Switch checked={snapshot.preferences.countEveryRep} label="Contar cada repetición" onChange={(countEveryRep) => onSavePreferences({ countEveryRep })} /></div></div>
     </section>
+
+    <PermissionSettings onNotifications={onEnableNotifications} onHealth={onConnectHealth} />
 
     {log.adult && <PrivateSettings log={log} />}
 

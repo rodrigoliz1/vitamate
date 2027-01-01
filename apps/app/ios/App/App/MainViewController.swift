@@ -53,6 +53,7 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(KeyboardFollowPlugin())
         bridge?.registerPluginInstance(PillBoxPlugin())
         bridge?.registerPluginInstance(RunPlugin())
+        bridge?.registerPluginInstance(PermissionsPlugin())
         bridge?.registerPluginInstance(RunMapPlugin())
         NoticeDesk.shared.settle()
 

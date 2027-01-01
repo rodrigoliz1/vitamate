@@ -107,7 +107,7 @@ export interface NutritionTarget {
   fatG: number | null;
   fiberG: number | null;
   waterMl: number | null;
-  calculationMethod: 'mifflin_st_jeor';
+  calculationMethod: 'mifflin_st_jeor' | 'professional';
   calculationVersion: '1.0.0';
   assumptions: string[];
   calculatedAt: string;
@@ -205,6 +205,9 @@ export interface WorkoutExercise {
   note: string;
   instructions: string[];
   mediaUrl: string | null;
+  /** Lo indicó un profesional: la app no cambia carga ni repeticiones. */
+  prescribed?: { loadKg: number | null };
+  alternatives?: Array<{ slug: string; name: string }>;
 }
 
 export interface WorkoutDay {
@@ -221,7 +224,7 @@ export interface WorkoutPlan {
   name: string;
   goal: PrimaryGoal;
   createdAt: string;
-  version: 'starter-1.0.0' | 'progressive-1.1.0' | 'progressive-1.2.0';
+  version: 'starter-1.0.0' | 'progressive-1.1.0' | 'progressive-1.2.0' | 'professional';
   days: WorkoutDay[];
   note: string;
 }
@@ -388,6 +391,8 @@ export interface DailyMealPlanSlot {
   target: DailyNutritionSummary;
   options: [MealPlanOption, MealPlanOption];
   selectedOptionIndex: 0 | 1;
+  /** Plan de un profesional: las únicas opciones que autorizó, la indicada primero. */
+  authorized?: MealPlanOption[];
 }
 
 export interface DailyMealPlan {
@@ -634,6 +639,9 @@ const EXERCISES = {
 };
 
 type ExerciseOptions = { restSeconds?: number; targetSeconds?: number; minReps?: number; maxReps?: number };
+
+/** Técnica del catálogo por identificador. */
+export const exerciseGuide = (slug: string): { instructions: string[]; note: string } | undefined => Object.values(EXERCISES).find((definition) => definition.slug === slug);
 
 function exercise(id: string, key: keyof typeof EXERCISES, sets: number, repRange: string, options: ExerciseOptions = {}): WorkoutExercise {
   const definition = EXERCISES[key];
@@ -922,6 +930,13 @@ export function getProgressivePrescription(exercise: WorkoutExercise, sessions: 
   const previous = sessions
     .flatMap((session) => session.exerciseResults ?? [])
     .find((result) => result.exerciseSlug === exercise.slug && result.sets?.length);
+  if (exercise.prescribed) return {
+    targetRepsPerSet: exercise.targetReps ?? minimum,
+    suggestedLoadKg: exercise.prescribed.loadKg,
+    previousLoadKg: previous?.sets?.find((set) => set.loadKg !== null)?.loadKg ?? null,
+    previousRepsPerSet: previous?.sets?.map((set) => set.completedReps) ?? [],
+    progressionNote: 'Tu entrenador marcó esta serie. Si algo no te queda, pídele un cambio.',
+  };
   if (!previous?.sets?.length) return {
     targetRepsPerSet: exercise.targetReps ?? minimum,
     suggestedLoadKg: null,

@@ -2,7 +2,7 @@ import { errorText } from '../services/errorText';
 import { useMemo, useState, type FormEvent } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner, IonToast } from '@ionic/react';
 import { Link } from 'react-router-dom';
-import { analyticsOutline, calendarOutline, chevronForward, closeOutline, cloudDoneOutline, cloudOfflineOutline, heartOutline, logOutOutline, mailOutline, moonOutline, refreshOutline, scaleOutline, syncOutline, trashOutline, trendingDownOutline, trendingUpOutline, trophyOutline, walkOutline } from 'ionicons/icons';
+import { analyticsOutline, calendarOutline, chevronBack, chevronForward, closeOutline, cloudDoneOutline, cloudOfflineOutline, heartOutline, logOutOutline, mailOutline, moonOutline, refreshOutline, scaleOutline, syncOutline, trashOutline, trendingDownOutline, trendingUpOutline, trophyOutline, walkOutline } from 'ionicons/icons';
 import { formatWeight, sessionsThisWeek, weightFromKg, type SleepEntry, type UserProfile, t, dateText, uiLocale } from '@vitamate/domain';
 import { BrandMark } from '../components/BrandMark';
 import { WeightField } from '../components/MeasureInputs';
@@ -74,7 +74,7 @@ const Progreso = ({ snapshot, onAddWeight, onAddSleep, onDeleteSleep, onUpdatePr
   };
 
   return <IonPage className="app-page"><IonContent fullscreen><main className="page-shell">
-    <header className="app-header"><BrandMark compact /></header>
+    <header className="app-header"><BrandMark compact /><Link to="/hoy" className="back-link"><IonIcon icon={chevronBack} />Hoy</Link></header>
     <section className="page-title"><p className="eyebrow">Progreso</p><h1>Tu progreso</h1><p>Las tendencias semanales cuentan más que una medición aislada.</p></section>
     <Link to="/logros" className="account-settings-link progress-achievements"><IonIcon icon={trophyOutline} /><span><strong>Racha, metas y trofeos</strong><small>Mira lo que llevas ganado y ponte la siguiente.</small></span><IonIcon icon={chevronForward} /></Link>
     <Link to="/calendario" className="account-settings-link progress-achievements"><IonIcon icon={calendarOutline} /><span><strong>Calendario y fotos</strong><small>Tus días cumplidos y cómo has cambiado.</small></span><IonIcon icon={chevronForward} /></Link>

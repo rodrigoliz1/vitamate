@@ -17,15 +17,16 @@ export interface TourStep {
   covers?: string[];
   /** Sólo para quien tiene un Apple Watch enlazado. */
   needsWatch?: boolean;
+  /** Sólo cuando VITAMATE PRO ya está abierto. */
+  needsPros?: boolean;
   since: number;
 }
-
-const tab = (name: string) => `ion-tab-button[tab="${name}"]`;
 
 export const TOUR: TourStep[] = [
   { id: 'welcome', path: '/hoy', since: 1, title: 'Te damos la bienvenida', text: 'Te enseño VITAMATE en un par de minutos. Avanza solo, y puedes pausarlo, regresar o saltarlo. Lo encuentras después en Ajustes.' },
   { id: 'streak', path: '/hoy', target: '.streak-card', covers: ['/logros'], since: 1, title: 'Tu racha', text: 'Cada día que registras algo cuenta. Tócala para ver tus metas y tus trofeos.' },
   { id: 'today', path: '/hoy', target: '.dashboard-grid', since: 1, title: 'Tu día de un vistazo', text: 'Lo que has comido, lo que te queda y cómo va tu semana de entrenamiento.' },
+  { id: 'progress', path: '/hoy', target: '.welcome-door', covers: ['/progreso'], since: 7, title: 'Tu progreso está en tu saludo', text: 'Toca tu nombre para abrirlo. Con Premium ves cómo cambian tu peso, tu sueño y tu actividad, y ajustas tu plan.' },
   { id: 'tabs', path: '/hoy', target: 'ion-tab-bar', since: 2, title: 'Sube de un toque', text: 'Toca otra vez la pestaña en la que estás y vuelves hasta arriba. Sirve en todas las secciones.' },
   { id: 'food', path: '/nutricion', target: '.page-title--action', since: 1, title: 'Registra lo que comes', text: 'Búscalo, escanéalo o crea tus alimentos. Lo que comes seguido se repite de un toque y con Premium basta una foto.' },
   { id: 'menu', path: '/nutricion', target: '.meal-plan-section, .nutrition-premium-preview', covers: ['/plan-semanal'], since: 1, title: 'Tu plan de comidas', text: 'Con Premium tienes un menú a tu medida, con recetas y la lista del súper de la semana.' },
@@ -50,9 +51,10 @@ export const TOUR: TourStep[] = [
   { id: 'pills', path: '/recordatorios', target: '.reminder-presets button:nth-child(2)', covers: ['/pastillero'], since: 5, title: 'Agua y pastillero', text: 'Suma cada vaso de agua y anota qué tomas y a qué hora. Contesta desde el aviso: «Ya me las tomé» o «Recuérdame más tarde».' },
   { id: 'run', path: '/hoy', target: '.vr-door', covers: ['/vitarun'], since: 6, title: 'VITARUN', text: 'Graba tus corridas, caminatas y rodadas con GPS, mira tu mapa y tus tiempos, y arma planes. Todo es privado hasta que tú lo compartas.' },
   { id: 'calendar', path: '/calendario', target: '.calendar-card', since: 1, title: 'Tu calendario', text: 'Tus días cumplidos, tus fotos de avance y VITACYCLE, el registro privado y opcional del ciclo.' },
-  { id: 'progress', path: '/progreso', target: '.stats-grid', locked: { path: '/hoy', target: tab('progreso') }, since: 1, title: 'Tu progreso', text: 'Con Premium ves cómo cambian tu peso, tu sueño y tu actividad, y ajustas tu plan.' },
+  { id: 'pros', path: '/cuenta', target: '.account-settings-link', covers: ['/mis-profesionales', '/pro'], needsPros: true, since: 7, title: 'Mis profesionales', text: 'Si te atiende un nutriólogo o entrenador, acepta su invitación en Cuenta. Su plan aparece en tu app y tú decides qué compartes.' },
   { id: 'account', path: '/cuenta', target: '.account-hero', since: 1, title: 'Tu cuenta', text: 'Tus datos, tu plan y todo lo relacionado con tu cuenta.' },
   { id: 'settings', path: '/ajustes', target: '.settings-page > section:nth-of-type(2)', since: 1, title: 'A tu manera', text: 'Cambia horarios, avisos, unidades, idioma y apariencia. Aquí puedes repetir este recorrido.' },
+  { id: 'nudges', path: '/ajustes', target: '.nudge-setting', since: 7, title: 'Avisos a tu ritmo', text: 'Pico y VITAMATE te avisan de tu racha, tu turno o lo que dejaste a medias. Tú eliges cuánto insisten, o los apagas.' },
   { id: 'end', path: '/hoy', since: 1, title: 'Ya conoces VITAMATE', text: 'Empieza por algo pequeño: registra tu próxima comida o tu primer entrenamiento.' },
 ];
 

@@ -1,5 +1,6 @@
 import { isSocialPath } from '@vitamate/domain';
 import { App as CapacitorApp } from '@capacitor/app';
+import { keepInvite, readInvite } from '../pro/invite';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Keyboard, KeyboardStyle } from '@capacitor/keyboard';
 import { Network } from '@capacitor/network';
@@ -130,11 +131,14 @@ async function handleDeepLink(urlString: string): Promise<void> {
   if (url.protocol === 'mx.vitamate:' && url.host === 'compartir') { window.dispatchEvent(new CustomEvent('vitamate:shared')); return; }
   const code = url.searchParams.get('code');
   if (code && supabase) await supabase.auth.exchangeCodeForSession(code).catch(() => undefined);
+  // La llave de la invitación se guarda y no viaja en la dirección de ninguna pantalla.
+  const invite = readInvite(url.searchParams);
+  if (invite) keepInvite(invite);
   const rawPath = url.protocol === 'mx.vitamate:'
     ? (url.host === 'auth' ? '/hoy' : `/${url.host}${url.pathname}`)
     : url.pathname;
   const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
-  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario', '/juegos', '/ajedrez', '/vitacoins', '/vitasoul', '/vitalingo', '/vitalearn', '/vitarun']);
+  const allowed = new Set(['/hoy', '/nutricion', '/plan-semanal', '/entrenar', '/coach', '/progreso', '/cuenta', '/recordatorios', '/logros', '/ajustes', '/social', '/habitos', '/calendario', '/juegos', '/ajedrez', '/vitacoins', '/vitasoul', '/vitalingo', '/vitalearn', '/vitarun', '/mis-profesionales', '/pro']);
   if (path === '/social') captureInvite(url);
   const full = `${path}${path.startsWith('/social') && !url.searchParams.has('sesion') ? url.search : ''}`;
   const destination = isSocialPath(full) ? full : allowed.has(path) || isSocialPath(path) || /^\/vitarun\/(?:en-vivo|iniciar|(?:actividad|rutas|segmentos|clubes|live)\/[0-9a-f-]{36})$/.test(path) || /^\/(?:social\/u|aprende|habitos\/dejar|social\/tienda\/(?:p|t))\/[\w.-]+$/.test(path) ? path : '/hoy';

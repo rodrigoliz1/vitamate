@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { IonContent, IonIcon, IonPage, useIonRouter, useIonViewDidEnter, useIonViewWillLeave } from '@ionic/react';
-import { albums, barbell, bookOutline, chatbubbles, checkmark, chevronDown, library, lockClosed, mic, ribbon, star, storefront, trophy, chatbubbleEllipses, bandage } from 'ionicons/icons';
+import { albums, barbell, bookOutline, chatbubbles, checkmark, chevronDown, library, lockClosed, mic, ribbon, star, storefront, trophy, chatbubbleEllipses, bandage, gitBranch } from 'ionicons/icons';
 import { Link, useHistory } from 'react-router-dom';
 import { t, uiLanguage } from '@vitamate/domain';
 import { courseLangs, LINGO_LANG_IDS, LINGO_LANGS, LINGO_LEVELS, lingoMistakes, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lingoDue, lingoNext, lingoUnits, type LingoCourseId, type LingoLang, type LingoProfile } from '@vitamate/domain/lingo';
@@ -136,6 +136,7 @@ export function LingoHome({ userId, premium }: LingoProps) {
       <Link to="/vitalingo/conversar"><IonIcon icon={chatbubbles} />Conversar</Link>
       <Link to="/vitalingo/historias"><IonIcon icon={albums} />Historias</Link>
       <Link to="/vitalingo/palabras"><IonIcon icon={library} />Palabras</Link>
+      <Link to="/vitalingo/verbos"><IonIcon icon={gitBranch} />Verbos</Link>
       <Link to="/vitalingo/errores"><IonIcon icon={bandage} />Errores{wrong > 0 && <b>{wrong}</b>}</Link>
       <Link to="/vitalingo/liga"><IonIcon icon={trophy} />Liga</Link>
       <Link to="/vitalingo/tienda"><IonIcon icon={storefront} />Tienda</Link>

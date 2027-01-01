@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { courseLangs, LINGO_LANG_IDS, lingoConjugate, lingoHear, lingoItem, lingoMeaning, lingoPieces, lingoReasons, lingoTokens, lingoUnits, loadLingoGlossary, LINGO_SCENES, LINGO_SCENE_ROWS, LINGO_STORY_ROWS, lingoScene, lingoStories, lingoStory, type LingoCourseId } from '../src/lingo/index.js';
+import { courseLangs, LINGO_LANG_IDS, lingoConjugate, lingoHear, lingoItem, lingoMeaning, lingoPieces, lingoReasons, lingoTokens, lingoUnits, lingoVerbList, lingoVerbsIn, loadLingoGlossary, LINGO_SCENES, LINGO_SCENE_ROWS, LINGO_STORY_ROWS, lingoScene, lingoStories, lingoStory, type LingoCourseId } from '../src/lingo/index.js';
 
 const into = (to: string) => (to === 'es' ? 'en-es' : `es-${to}`) as LingoCourseId;
 test('cada palabra de cada frase tiene significado en los once idiomas', async () => {
@@ -61,4 +61,13 @@ test('las escenas y las historias están completas en los once idiomas', () => {
     for (const { id } of LINGO_SCENES) for (const turn of lingoScene(course, id, 7)) { assert.equal(turn.right.filter(Boolean).length, 2); assert.equal(new Set(turn.options.map((option) => option.text)).size, 3); for (const line of turn.options) assert.equal(lingoPieces(line.text, line.words).filter((piece) => piece.word >= 0).length, line.words.length, line.text); }
     for (const { id } of lingoStories(course)) for (const question of lingoStory(course, id, 3).questions) assert.ok(question.answer >= 0 && new Set(question.options).size === 3);
   }
+});
+
+test('los verbos de una frase y del curso se encuentran sin repetir', async () => {
+  const glossary = await loadLingoGlossary('en'), all = lingoVerbList('es-en', glossary, 'es');
+  assert.ok(all.length > 100); assert.equal(new Set(all.map(({ verb }) => verb!.verb)).size, all.length);
+  const unit = lingoUnits('es-en')[0], found = lingoVerbsIn('es-en', glossary, unit.phrases.flatMap((item) => lingoTokens(item.to[0])), 'es');
+  assert.ok(found.length > 0); assert.equal(new Set(found.map(({ verb }) => verb!.verb)).size, found.length);
+  for (const lang of ['fr', 'it', 'pt', 'de', 'nl', 'ja'] as const) assert.ok(lingoVerbList(`es-${lang}`, await loadLingoGlossary(lang), 'es').length > 10, lang);
+  assert.equal(lingoConjugate('fr', 'vivre')!.tenses[0].rows[0][1], 'vis');
 });

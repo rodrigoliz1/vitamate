@@ -1,5 +1,7 @@
 import { errorText } from '../services/errorText';
 import { LearnDoor } from '../vitalearn/Door';
+import type { ProMine } from '@vitamate/domain/pro';
+import { proAhead, ProAheadList } from '../pro/Managed';
 import { RunAheadList, useRunAhead } from '../vitarun/ahead';
 import '../vitarun/door.css';
 import { learnDays } from '../vitalearn/days';
@@ -39,7 +41,7 @@ const MARKS = { none: 'Sin registros completos', workout: 'Ejercicio', food: 'Pl
 /** 2 de enero de 2023 fue lunes. */
 const weekLetters = () => Array.from({ length: 7 }, (_, index) => dateText(new Date(2023, 0, 2 + index), { weekday: 'narrow' }));
 
-export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddActivity, onHideCycle }: { snapshot: VitamateSnapshot; log: PrivateLog; cycle: CycleAccess; onHideCycle(): void; friends: SocialPerson[]; userId: string; onAddActivity(activity: NewActivity): void }) {
+export function CalendarioPage({ snapshot, pro, log, cycle, friends, userId, onAddActivity, onHideCycle }: { snapshot: VitamateSnapshot; pro: ProMine; log: PrivateLog; cycle: CycleAccess; onHideCycle(): void; friends: SocialPerson[]; userId: string; onAddActivity(activity: NewActivity): void }) {
   const { history } = useEngagement(snapshot);
   const today = useToday();
   const [say, toast] = useToast();
@@ -65,7 +67,8 @@ export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddAct
 
   const flames = log.adult && log.settings.on && log.settings.flame;
   const ahead = useRunAhead(userId, today);
-  const planned = useMemo(() => new Set(ahead.map(({ day: key }) => key)), [ahead]);
+  const guided = useMemo(() => proAhead(pro, snapshot.workoutSessions, today), [pro, snapshot.workoutSessions, today]);
+  const planned = useMemo(() => new Set([...ahead, ...guided].map(({ day: key }) => key)), [ahead, guided]);
   const studied = [...learnDays(userId)].filter((day) => day.startsWith(month)).length;
   const days = useMemo(() => calendarDays({ ...history, intimacy: flames ? log.entries : [] }), [history, flames, log.entries]);
   // De lo más nuevo a lo más viejo: al menos un año, o desde el primer registro.
@@ -100,6 +103,7 @@ export function CalendarioPage({ snapshot, log, cycle, friends, userId, onAddAct
     </section>
     <CycleCard cycle={cycle} locked={cycleLocked} hidden={Boolean(snapshot.preferences.hideCycle)} onHide={() => { onHideCycle(); say('Listo. Puedes activarlo después desde Ajustes.'); }} />
     <dl className="calendar-totals"><div><dt>Días completos</dt><dd>{totals.both}</dd></div><div><dt>Con ejercicio</dt><dd>{totals.workout}</dd></div><div><dt>Plan cumplido</dt><dd>{totals.food}</dd></div>{flames && <div><dt>Íntimos</dt><dd>{totals.intimacy}</dd></div>}</dl>
+    <ProAheadList items={guided} />
     <RunAheadList items={ahead} />
     {studied > 0 && <LearnDoor title="Días de estudio" detail={t`${studied} este mes en VITALEARN`} />}
     <p className="social-note">Un día cuenta en tu plan cuando registras tus comidas y quedas cerca de tus calorías y proteína.</p>

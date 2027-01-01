@@ -14,7 +14,7 @@ import { canListen, canSay, hush, lessonVoices, listen, release, say, warm } fro
 import { langName, markPlaced, nameOf, type LingoProps } from './Home';
 import { Pico } from './Pico';
 import { lingoActions, useLingo } from './store';
-import { useGlossary, Words } from './Words';
+import { useGlossary, VerbChips, Words } from './Words';
 import './vitalingo.css';
 
 type Answer = number | string | number[];
@@ -454,6 +454,7 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
       {verdict && <div className="lg-verdict"><Pico size={56} mood={verdict === 'wrong' ? 'sad' : heat > 1 ? 'cheer' : 'happy'} fire={heat > 1} /><p><strong>{verdict === 'wrong' ? exercise.type === 'speak' ? 'Sigamos, ya saldrá' : 'No es del todo correcto' : exercise.type === 'speak' ? '¡Increíble!' : verdict === 'accent' ? 'Bien, ojo con los acentos' : verdict === 'typo' ? 'Bien, se coló un dedazo' : heat > 2 ? '¡Imparable!' : heat > 1 ? '¡Qué racha!' : '¡Muy bien!'}</strong>
         {(exercise.type === 'speak' || exercise.type === 'listen' || exercise.type === 'dictation') && <span>{t`Significado: ${lingoItem(course, exercise.item)?.from[0] ?? ''}`}</span>}
         {verdict !== 'right' && exercise.type !== 'speak' && answerOf(exercise) && <span>{t`Respuesta correcta: ${answerOf(exercise)}`}</span>}{verdict !== 'right' && exercise.type !== 'speak' && <Reading lang={exercise.type === 'meaning' || ((exercise.type === 'bank' || exercise.type === 'write') && !exercise.toTarget) ? courseLangs(course).from : courseLangs(course).to} text={answerOf(exercise)} />}</p></div>}
+      {verdict && kind !== 'ubicacion' && exercise.type !== 'match' && <VerbChips text={lingoItem(course, exercise.item)?.to[0] ?? ''} tokens={lingoItem(course, exercise.item)?.cut?.to} course={course} glossary={glossary} />}
       {verdict && why && <Why exercise={exercise} value={value} course={course} glossary={glossary} />}
       {verdict && verdict !== 'right' && !why && kind !== 'ubicacion' && exercise.type !== 'match' && exercise.type !== 'speak' && <button type="button" className="lg-link" onClick={() => setWhy(true)}>Explícame por qué</button>}
       {!verdict && exercise.type === 'speak' && <button type="button" className="lg-link" onClick={() => advance(true)}>Ahora no puedo hablar</button>}

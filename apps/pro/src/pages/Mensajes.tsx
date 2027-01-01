@@ -1,0 +1,23 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import type { ProMessage } from '@vitamate/domain/pro';
+import { api } from '../api';
+import { Redactar } from '../Redactar';
+import { Button, FileLink, Loading, Pill, Upload, newId, useAction, useLoad, when } from '../ui';
+
+export function Mensajes() {
+  const { id } = useParams<{ id?: string }>(), { data, error, reload } = useLoad(() => api.patients(), [id]);
+  if (!data) return <main className="page"><Loading error={error} retry={reload} /></main>;
+  const people = data.patients.filter((one) => one.state === 'active').sort((a, b) => b.unread + b.requests - a.unread - a.requests || (a.name ?? '').localeCompare(b.name ?? '', 'es'));
+  return <main className="page page--wide"><header className="head"><h1>Mensajes</h1></header><div className="inbox" data-open={Boolean(id)}><ul className="rows">{people.map((one) => <li key={one.id}><Link to={`/mensajes/${one.id}`} aria-current={one.id === id ? 'page' : undefined}><strong>{one.name ?? 'Sin nombre'} {one.unread + one.requests > 0 && <Pill tone="good">{one.unread + one.requests}</Pill>}</strong></Link></li>)}{!people.length && <li><p className="muted">Aquí escribirás con tus pacientes.</p></li>}</ul><div>{id ? <><Link className="inbox__back" to="/mensajes">← Todos</Link><Conversacion key={id} id={id} /></> : <p className="muted">Elige una conversación.</p>}</div></div></main>;
+}
+export function Conversacion({ id }: { id: string }) {
+  const { data, error, reload } = useLoad(() => api.messages({ id }), [id]), [older, setOlder] = useState<ProMessage[]>([]), [more, setMore] = useState(true), [text, setText] = useState(''), { busy, run } = useAction(), end = useRef<HTMLDivElement>(null);
+  const last = data?.messages.at(-1)?.id;
+  useEffect(() => { const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void reload(); }, 12_000); return () => window.clearInterval(timer); }, [reload]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [last]);
+  if (!data) return <Loading error={error} retry={reload} />;
+  const known = new Set(data.messages.map((one) => one.id)), all = [...older.filter((one) => !known.has(one.id)), ...data.messages], send = (body: Partial<Parameters<typeof api.message>[0]>) => run(async () => { await api.message({ id: newId(), link: id, kind: 'text', text: '', ...body }); setText(''); await reload(); });
+  return <section className="talk"><div className="talk__list">{more && all.length >= 50 && <Button onClick={() => void run(async () => { const past = await api.messages({ id, before: all[0].createdAt }); setOlder([...past.messages, ...all]); if (!past.messages.length) setMore(false); })}>Ver anteriores</Button>}{all.map((one) => <article key={one.id} data-mine={one.mine}>{one.kind === 'request' && <Pill>Pide un cambio</Pill>}{one.kind === 'help' && <Pill tone="warn">Pide ayuda</Pill>}<p className="pre">{one.text}</p>{one.file && <FileLink path={one.file.path}>{one.file.name}</FileLink>}{one.state === 'open' && !one.mine && <p className="wrap"><Button busy={busy} onClick={() => void run(async () => { await api.closeRequest({ id: one.id, accept: true }); await reload(); })}>{one.kind === 'help' ? 'Atendido' : 'Lo haré'}</Button>{one.kind === 'request' && <Button busy={busy} onClick={() => void run(async () => { await api.closeRequest({ id: one.id, accept: false }); await reload(); })}>No por ahora</Button>}</p>}<small>{when(one.createdAt)}{one.state === 'accepted' ? ' · Atendido' : one.state === 'declined' ? ' · No por ahora' : ''}{one.mine && one.read ? ' · Leído' : ''}</small></article>)}{!all.length && <p className="muted">Todavía no hay mensajes.</p>}<div ref={end} /></div>
+    {data.ended ? <p className="muted">La relación terminó. Ya no se pueden enviar mensajes.</p> : <form onSubmit={(event) => { event.preventDefault(); if (text.trim()) void send({ text: text.trim() }); }}><textarea rows={2} aria-label="Mensaje" placeholder="Escribe un mensaje" maxLength={4000} value={text} onChange={({ target }) => setText(target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text.trim()) void send({ text: text.trim() }); } }} /><Redactar task="message" onUse={setText} /><Upload folder="link" link={id} label="Adjuntar" onDone={(file) => void send({ kind: 'file', text: text.trim(), file })} /><Button tone="main" type="submit" busy={busy} disabled={!text.trim()}>Enviar</Button></form>}<p className="muted">Este chat no es para urgencias. La persona lo sabe: se lo decimos en su app.</p></section>;
+}

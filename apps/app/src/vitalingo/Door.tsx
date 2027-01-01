@@ -5,4 +5,4 @@ import { Pico } from './Pico';
 import './vitalingo.css';
 
 /** Acceso al curso de idiomas. */
-export const LingoDoor = () => <Link to="/vitalingo" className="lg-door"><Pico size={56} mood="happy" /><span><strong>VitaLingo</strong><small>Aprende inglés, francés y más, paso a paso</small></span><IonIcon icon={chevronForward} /></Link>;
+export const LingoDoor = ({ detail = 'Aprende inglés, francés y más, paso a paso' }: { detail?: string }) => <Link to="/vitalingo" className="lg-door"><Pico size={56} mood="happy" /><span><strong>VitaLingo</strong><small>{detail}</small></span><IonIcon icon={chevronForward} /></Link>;
