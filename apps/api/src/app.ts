@@ -5,6 +5,7 @@ import helmet from "@fastify/helmet";
 import {
   config,
   isLocalDevelopmentOrigin,
+  browserOrigins,
   isNativeAppOrigin,
 } from "./config.js";
 import { exerciseMediaRoutes } from "./routes/exerciseMedia.js";
@@ -42,13 +43,6 @@ export async function buildApp(options: { logger?: boolean } = {}) {
     bodyLimit: 7_000_000,
     trustProxy: config.TRUST_PROXY,
   });
-  const configuredOrigins = new Set(
-    `${config.APP_ORIGIN},${config.PRO_ORIGIN}`
-      .split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-  );
-
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(cors, {
     origin(origin, callback) {
@@ -56,7 +50,7 @@ export async function buildApp(options: { logger?: boolean } = {}) {
       // may move to another port, so accept loopback origins without opening CORS in production.
       const allowed =
         !origin ||
-        configuredOrigins.has(origin) ||
+        browserOrigins.has(origin) ||
         isNativeAppOrigin(origin) ||
         (process.env.NODE_ENV !== "production" &&
           isLocalDevelopmentOrigin(origin));

@@ -16,6 +16,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3001),
   TRUST_PROXY: z.enum(['true', 'false']).default(process.env.NODE_ENV === 'production' ? 'true' : 'false').transform((value) => value === 'true'),
   APP_ORIGIN: z.string().default('http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:5173,http://localhost:5173'),
+  /** El sitio comercial: ahí se compran suscripciones y licencias. Se publica en www. */
+  SITE_ORIGIN: z.string().default('https://www.vitamate.mx,https://vitamate.mx'),
   PRO_ORIGIN: z.string().default('https://pro.vitamate.mx'),
   NATIVE_APP_ORIGIN: z.string().default('capacitor://app.vitamate.mx'),
   PUBLIC_APP_URL: z.string().url().default('http://127.0.0.1:5173'),
@@ -102,6 +104,12 @@ export function parseConfig(environment: Record<string, string | undefined>) {
 }
 
 export const config = parseConfig(process.env);
+
+const list = (value: string) => value.split(',').map((origin) => origin.trim()).filter(Boolean);
+/** Páginas a las que se puede volver después de pagar. */
+export const checkoutOrigins = new Set([...list(config.APP_ORIGIN), ...list(config.SITE_ORIGIN)]);
+/** Páginas que pueden llamar a esta API desde el navegador. */
+export const browserOrigins = new Set([...checkoutOrigins, ...list(config.PRO_ORIGIN)]);
 
 export function isNativeAppOrigin(origin: string): boolean {
   return origin === config.NATIVE_APP_ORIGIN;

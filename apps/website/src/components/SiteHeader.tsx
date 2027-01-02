@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AppEntry } from "./AppEntry";
+import { GetApp } from "./GetApp";
+import { APP_STORE_URL } from "@/lib";
 import { BrandMark } from "./BrandMark";
 
 const links = [
   ["/funciones", "Funciones"],
   ["/como-funciona", "Cómo funciona"],
   ["/precios", "Planes"],
-  ["/nosotros", "Nosotros"],
+  ["/profesionales", "Profesionales"],
 ] as const;
 
 export function SiteHeader() {
@@ -30,7 +31,7 @@ export function SiteHeader() {
         <nav id="site-navigation" className={open ? "is-open" : ""} aria-label="Navegación principal">
           {links.map(([href, label]) => <Link key={href} href={href} className={pathname === href ? "active" : ""} onClick={() => setOpen(false)}>{label}</Link>)}
         </nav>
-        <AppEntry className="nav-login">Entrar</AppEntry>
+        <GetApp className="nav-login">{APP_STORE_URL ? "Descargar" : "Conseguir"}</GetApp>
       </div>
     </header>
   );

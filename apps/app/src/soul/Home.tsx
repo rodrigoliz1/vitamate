@@ -87,7 +87,7 @@ function Welcome({ vault }: { vault: SoulVault }) {
   return <>
     <div className="so-hero is-plain"><Sky hour={new Date().getHours()} /><span><h2>Un lugar para detenerte</h2><p>Respira, escucha, escribe y cierra el día con calma.</p></span></div>
     <section><h2>¿Cómo quieres vivirlo?</h2><p>Puedes cambiarlo cuando quieras.</p><PathPicker vault={vault} /></section>
-    <button type="button" className="pill-button is-primary so-wide" onClick={() => soul.set(() => ({ started: true }))}>Continuar</button>
+    <button type="button" className="pill-button is-primary so-wide" onClick={(event) => { void event.currentTarget.closest('ion-content')?.scrollToTop(0); soul.set(() => ({ started: true })); }}>Continuar</button>
     <p className="so-private"><IonIcon icon={lockClosed} /><span>Tu elección, tu ánimo y tu diario se quedan cifrados en este dispositivo.</span></p>
   </>;
 }

@@ -87,7 +87,7 @@ const Cuenta = ({ snapshot, pro, username, cloudEmail, entitlement, voiceBalance
                 </div>
                 <IonIcon className="account-chevron" icon={chevronForward} />
               </header>
-              <p>{premium ? (entitlement?.status === 'trialing' ? (entitlement.source === 'none' ? 'Tu regalo Premium de cinco días está activo.' : 'Tu prueba Premium está activa.') : t`Tu acceso Premium está vigente y verificado por ${entitlement?.source === 'apple' ? 'App Store' : 'Stripe'}.`) : 'Nutrición, registro de alimentos y entrenamientos completos.'}</p>
+              <p>{premium ? (entitlement?.status === 'trialing' ? (entitlement.source === 'none' ? 'Tu regalo Premium de cinco días está activo.' : 'Tu prueba Premium está activa.') : entitlement?.source === 'none' ? (entitlement.currentPeriodEnd ? t`Tu regalo Premium llega hasta el ${new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'long' }).format(new Date(entitlement.currentPeriodEnd))}.` : 'Tu regalo Premium está activo.') : entitlement?.source === 'license' ? t`Tu licencia Premium llega hasta el ${new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'long' }).format(new Date(entitlement.currentPeriodEnd!))}.` : t`Tu acceso Premium está vigente y verificado por ${entitlement?.source === 'apple' ? 'App Store' : 'Stripe'}.`) : 'Nutrición, registro de alimentos y entrenamientos completos.'}</p>
               <span className="account-status">{premium ? 'Administrar plan' : 'Ver Premium'}</span>
             </button>
             {premium && (

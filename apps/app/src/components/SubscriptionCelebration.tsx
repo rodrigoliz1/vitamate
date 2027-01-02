@@ -26,9 +26,9 @@ export function SubscriptionCelebration({ entitlement, isOpen, onDismiss }: { en
       <h2 id="celebration-title">{promotional ? 'Tu regalo Premium está activo.' : 'Gracias por elegir tu mejor versión.'}</h2>
       <p className="celebration-lead">{promotional ? 'Durante cinco días podrás vivir VITAMATE completo, sin tarjeta y sin ningún compromiso.' : 'Tu plan ya está activo. Acabas de convertir una intención en un compromiso contigo.'}</p>
       <div className="celebration-details">
-        <article><small>Tu plan</small><strong>{promotional ? 'Premium de regalo' : t`Premium ${annual ? 'anual' : 'mensual'}`}</strong></article>
+        <article><small>Tu plan</small><strong>{promotional ? 'Premium de regalo' : entitlement.source === 'license' ? 'Licencia Premium' : t`Premium ${annual ? 'anual' : 'mensual'}`}</strong></article>
         <article><small>{isTrial ? 'Prueba sin costo hasta' : entitlement.cancelAtPeriodEnd ? 'Tu acceso termina' : 'Próxima facturación'}</small><strong>{formatDate(nextDate)}</strong></article>
-        <article><small>Estado</small><strong>{isTrial ? 'Prueba Premium activa' : entitlement.cancelAtPeriodEnd ? 'Cancelación programada' : 'Acceso Premium activo'}</strong></article>
+        <article><small>Estado</small><strong>{isTrial ? 'Prueba Premium activa' : entitlement.source === 'license' ? 'Un solo pago' : entitlement.cancelAtPeriodEnd ? 'Cancelación programada' : 'Acceso Premium activo'}</strong></article>
       </div>
       <p className="celebration-note"><IonIcon icon={sparkles} /> VITACOACH, tu plan y tu progreso ya están listos para acompañarte.</p>
       <IonButton expand="block" className="primary-button celebration-button" onClick={onDismiss}>Comenzar mi camino</IonButton>

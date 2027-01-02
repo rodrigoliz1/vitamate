@@ -25,8 +25,8 @@ export const lingoEventSchema = z.object({
   strong: z.array(itemId).max(30), weak: z.array(itemId).max(30), seconds: z.number().int().min(0).max(3_600), item: z.enum(['hearts', 'freeze', 'boost']).optional(),
 }).strict().refine((event) => {
   const at = Date.parse(event.at);
-  // La fecha local no puede alejarse de la hora real, ni venir del futuro o de hace más de un mes.
-  if (at > Date.now() + 5 * 60_000 || at < Date.now() - 45 * DAY || Math.abs(Date.parse(`${event.day}T12:00:00Z`) - at) > 1.5 * DAY) return false;
+  // La fecha local no puede alejarse de la hora real, ni venir del futuro o de hace más de un año: lo estudiado sin conexión también cuenta.
+  if (at > Date.now() + 5 * 60_000 || at < Date.now() - 400 * DAY || Math.abs(Date.parse(`${event.day}T12:00:00Z`) - at) > 1.5 * DAY) return false;
   if (event.kind === 'buy') return Boolean(event.item) && !event.done;
   if (event.kind === 'practice') return true;
   if (event.kind === 'miss') return !event.done && event.mistakes === 1;
@@ -40,7 +40,7 @@ export const lingoProfileSchema = z.object({
 async function summarize(userId: string, today: string) {
   const db = requireSupabase();
   const events: LingoEvent[] = [];
-  for (let from = 0; from < 20_000; from += 1_000) {
+  for (let from = 0; from < 60_000; from += 1_000) {
     const rows = check(await db.from('lingo_events').select('payload').eq('user_id', userId).order('seq').range(from, from + 999)) as Array<{ payload: LingoEvent }>;
     events.push(...rows.map((row) => row.payload));
     if (rows.length < 1_000) break;

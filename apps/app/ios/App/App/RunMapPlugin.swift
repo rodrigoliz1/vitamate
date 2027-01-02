@@ -209,6 +209,12 @@ final class RunMapView: MKMapView, MKMapViewDelegate, UIGestureRecognizerDelegat
                     let line = RunTrace(coordinates: &spots, count: spots.count)
                     line.color = (track["color"] as? String).map(UIColor.init(hex:))?.withAlphaComponent(track["alpha"] as? Double ?? 1) ?? .vitaLime
                     line.width = width; line.dashed = track["dashed"] as? Bool ?? false
+                    // El verde claro se pierde sobre los parques del mapa de día: lleva un borde oscuro.
+                    if track["color"] == nil, !line.dashed, overrideUserInterfaceStyle != .dark {
+                        let edge = RunTrace(coordinates: &spots, count: spots.count)
+                        edge.color = UIColor(red: 0.13, green: 0.2, blue: 0.05, alpha: 0.85); edge.width = width + 4
+                        addOverlay(edge, level: .aboveRoads)
+                    }
                     addOverlay(line, level: .aboveRoads)
                 }
             }

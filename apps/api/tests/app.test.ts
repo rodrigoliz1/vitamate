@@ -26,6 +26,18 @@ test("API rechaza orígenes ajenos y permite el origen nativo exacto", async () 
   }
 });
 
+test("vitamate.mx puede llamar a la API y volver después de pagar, con y sin www", async () => {
+  const app = await buildApp({ logger: false });
+  const { checkoutReturnUrl } = await import("../src/routes/billing.js");
+  for (const origin of ["https://www.vitamate.mx", "https://vitamate.mx"]) {
+    const answer = await app.inject({ method: "OPTIONS", url: "/v1/billing/entitlement", headers: { origin, "access-control-request-method": "GET" } });
+    assert.equal(answer.headers["access-control-allow-origin"], origin);
+    assert.equal(checkoutReturnUrl(`${origin}/comprar`), origin);
+  }
+  assert.throws(() => checkoutReturnUrl("https://www.vitamate.mx.ajeno.com"));
+  await app.close();
+});
+
 test("facturación y coach exigen sesión antes de acceder a proveedores", async () => {
   const app = await buildApp({ logger: false });
   try {

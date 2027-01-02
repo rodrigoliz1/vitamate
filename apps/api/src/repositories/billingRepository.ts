@@ -11,7 +11,10 @@ export interface Entitlement {
   trialUsed: boolean;
   cancelAtPeriodEnd: boolean;
   stripeCustomerId: string | null;
-  source: 'none' | 'stripe' | 'apple';
+  /** `license`: tiempo pagado una sola vez en vitamate.mx. No renueva. */
+  source: 'none' | 'stripe' | 'apple' | 'license';
+  /** Hasta cuándo llegan sus licencias, aunque hoy esté usando una suscripción. */
+  licenseUntil: string | null;
   appleProductId: string | null;
   appleTransactionId: string | null;
   promoTrialStatus: 'unclaimed' | 'active' | 'expired';
@@ -33,6 +36,7 @@ function map(row: Record<string, unknown>): Entitlement {
     cancelAtPeriodEnd: row.cancel_at_period_end === true,
     stripeCustomerId: typeof row.stripe_customer_id === 'string' ? row.stripe_customer_id : null,
     source: row.source === 'stripe' || row.source === 'apple' ? row.source : 'none',
+    licenseUntil: null,
     appleProductId: typeof row.apple_product_id === 'string' ? row.apple_product_id : null,
     appleTransactionId: typeof row.apple_transaction_id === 'string' ? row.apple_transaction_id : null,
     promoTrialStatus: row.promo_trial_status === 'active' || row.promo_trial_status === 'expired' ? row.promo_trial_status : 'unclaimed',
@@ -41,15 +45,52 @@ function map(row: Record<string, unknown>): Entitlement {
   };
 }
 
+const inForce = (entitlement: Entitlement, now: number) => entitlement.plan === 'premium' && ['trialing', 'active'].includes(entitlement.status) && (!entitlement.currentPeriodEnd || Date.parse(entitlement.currentPeriodEnd) > now);
+
+export interface LicensePeriod { starts_at: string; ends_at: string }
+/** La suscripción vigente manda. Si no hay, la licencia da el acceso sin tocar lo guardado de la suscripción. */
+export function withLicenses(stored: Entitlement, periods: LicensePeriod[], now = Date.now()): Entitlement {
+  const ahead = periods.filter(({ ends_at }) => Date.parse(ends_at) > now);
+  if (!ahead.length) return stored;
+  const licenseUntil = new Date(Math.max(...ahead.map(({ ends_at }) => Date.parse(ends_at)))).toISOString();
+  if (inForce(stored, now) || !ahead.some(({ starts_at }) => Date.parse(starts_at) <= now)) return { ...stored, licenseUntil };
+  return { ...stored, plan: 'premium', status: 'active', billingInterval: null, currentPeriodEnd: licenseUntil, trialEnd: null, cancelAtPeriodEnd: true, source: 'license', licenseUntil };
+}
+
 export async function getEntitlement(userId: string): Promise<Entitlement> {
+  const [stored, licenses] = await Promise.all([
+    storedEntitlement(userId),
+    requireSupabase().from('premium_licenses').select('starts_at, ends_at').eq('user_id', userId).is('revoked_at', null).gt('ends_at', new Date().toISOString()),
+  ]);
+  if (licenses.error) throw licenses.error;
+  return withLicenses(stored, licenses.data as LicensePeriod[]);
+}
+
+export async function grantLicense(input: { userId: string; plan: string; months: number; amount: number; currency: string; session: string; payment: string | null }): Promise<void> {
+  const { error } = await requireSupabase().rpc('premium_license_grant', { p_user: input.userId, p_plan: input.plan, p_months: input.months, p_amount: input.amount, p_currency: input.currency, p_session: input.session, p_payment: input.payment });
+  if (error) throw error;
+}
+export async function revokeLicense(payment: string): Promise<boolean> {
+  const { data, error } = await requireSupabase().rpc('premium_license_revoke', { p_payment: payment });
+  if (error) throw error;
+  return data === true;
+}
+
+/** Sólo la suscripción o el regalo, tal como están guardados. */
+export async function storedEntitlement(userId: string): Promise<Entitlement> {
   const db = requireSupabase();
   const { error: expirationError } = await db.rpc('expire_promotional_trial', { p_user_id: userId });
   if (expirationError) throw expirationError;
-  const { data, error } = await db.from('subscription_entitlements').select(selectFields).eq('user_id', userId).maybeSingle();
+  const stored = () => db.from('subscription_entitlements').select(selectFields).eq('user_id', userId).maybeSingle();
+  const { data, error } = await stored();
   if (error) throw error;
   if (data) return map(data);
-  const { data: created, error: createError } = await db.from('subscription_entitlements').insert({ user_id: userId }).select(selectFields).single();
+  // Al abrir la app por primera vez llegan varias consultas juntas: sólo una crea la fila y las demás la leen.
+  const { error: createError } = await db.from('subscription_entitlements').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
   if (createError) throw createError;
+  const { data: created, error: readError } = await stored();
+  if (readError) throw readError;
+  if (!created) throw new Error('No fue posible leer el plan de la cuenta.');
   return map(created);
 }
 
@@ -69,9 +110,7 @@ export async function claimPromotionalTrial(userId: string, days = 5): Promise<E
 }
 
 export async function isPremium(userId: string): Promise<boolean> {
-  const entitlement = await getEntitlement(userId);
-  if (entitlement.plan !== 'premium' || !['trialing', 'active'].includes(entitlement.status)) return false;
-  return !entitlement.currentPeriodEnd || Date.parse(entitlement.currentPeriodEnd) > Date.now();
+  return inForce(await getEntitlement(userId), Date.now());
 }
 
 export async function requirePremium(userId: string): Promise<void> {
@@ -120,7 +159,7 @@ export async function upsertSubscription(input: {
 }): Promise<void> {
   const premium = ['trialing', 'active'].includes(input.status)
     && (!input.currentPeriodEnd || Date.parse(input.currentPeriodEnd) > Date.now());
-  if (!premium && endsAnotherAccess(await getEntitlement(input.userId), { source: 'stripe', active: false })) return;
+  if (!premium && endsAnotherAccess(await storedEntitlement(input.userId), { source: 'stripe', active: false })) return;
   const payload: Record<string, unknown> = {
     user_id: input.userId,
     plan: premium ? 'premium' : 'free',
@@ -155,7 +194,7 @@ export async function upsertAppleSubscription(input: {
   cancelAtPeriodEnd?: boolean;
 }): Promise<void> {
   const db = requireSupabase();
-  const existingEntitlement = await getEntitlement(input.userId);
+  const existingEntitlement = await storedEntitlement(input.userId);
   const { data: owner, error: ownerError } = await db.from('apple_purchase_accounts').select('user_id').eq('original_transaction_id', input.originalTransactionId).maybeSingle();
   if (ownerError) throw ownerError;
   if (owner && owner.user_id !== input.userId) {

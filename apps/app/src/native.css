@@ -56,7 +56,7 @@ body { line-height: 1.45; letter-spacing: 0; }
 .page-title > p:last-child, .page-title > div > p:last-child { margin: 8px 0 0; font-size: 1rem; line-height: 1.45; }
 .page-date { margin: 0 0 2px; color: var(--vita-muted); font-size: .9375rem; }
 .page-date::first-letter { text-transform: uppercase; }
-.app-page :is(.card-head h2, .quick-section h2, .history-section h2, .today-history h2, .period-meal-history h2, .weight-form-card h2, .weight-history h2, .meal-plan-section > header h2, .training-location-card h2, .training-requirement-card h2, .sleep-card h2, .cloud-card h2, .healthkit-card h2, .profile-retake-card h2, .account-details h2, .weekly-day-plan h2, .all-reminders h2, .today-reminders h2, .appearance-setting h2, .workout-card h2) { margin: 0; font-size: 1.1875rem; font-weight: 650; line-height: 1.25; letter-spacing: -.012em; }
+.app-page :is(.card-head h2, .module-section > h2, .quick-section h2, .history-section h2, .today-history h2, .period-meal-history h2, .weight-form-card h2, .weight-history h2, .meal-plan-section > header h2, .training-location-card h2, .training-requirement-card h2, .sleep-card h2, .cloud-card h2, .healthkit-card h2, .profile-retake-card h2, .account-details h2, .weekly-day-plan h2, .all-reminders h2, .today-reminders h2, .appearance-setting h2, .workout-card h2) { margin: 0; font-size: 1.1875rem; font-weight: 650; line-height: 1.25; letter-spacing: -.012em; }
 .app-page strong { font-weight: 650; }
 
 /* ---------- Marco ---------- */
@@ -571,11 +571,19 @@ input[type='checkbox'] { width: 22px; height: 22px; }
 .routine-editor h3:first-child { margin-top: 0; }
 .settings-group { overflow: hidden; border: .5px solid var(--card-line); border-radius: 18px; background: var(--card); box-shadow: var(--vita-shadow); }
 .settings-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 16px; color: var(--vita-ink); font-size: 1rem; }
+button.settings-row { border: 0; background: transparent; text-align: start; }
 .settings-row + .settings-row::before { content: ''; position: absolute; inset: 0 0 auto 16px; border-top: .5px solid var(--vita-line); }
 .settings-label { display: grid; flex: 1; gap: 1px; min-width: 0; font-weight: 500; line-height: 1.3; }
 .settings-label small { color: var(--vita-muted); font-size: .875rem; font-weight: 400; }
 .settings-row input[type='time'] { flex: 0 0 auto; height: 38px; min-width: 92px; padding: 0 10px; border: 0; border-radius: 10px; outline: 0; color: var(--vita-ink); background: var(--fill); text-align: center; font-variant-numeric: tabular-nums; }
 .settings-row input[type='time']:disabled { opacity: .4; }
+@media (max-width: 374px) {
+  /* En los teléfonos más angostos, el reloj del campo no deja sitio al nombre. */
+  .settings-row:has(input[type='time']) { gap: 8px; padding-inline: 12px; }
+  .settings-row input[type='time'] { min-width: 84px; padding: 0 6px; }
+  .settings-row input[type='time']::-webkit-calendar-picker-indicator { display: none; }
+  .settings-page .segmented button { padding: 0 4px; }
+}
 .settings-row input[type='time']:focus-visible { box-shadow: 0 0 0 2px var(--vita-sage); }
 .settings-row--action { border: 0; color: var(--accent-text); background: transparent; font-weight: 550; text-align: left; }
 .settings-row--link { text-decoration: none; }
@@ -589,6 +597,7 @@ button.settings-row.is-danger .settings-label { color: #b3392f; }
 .weekday-picker button, :root[data-theme='dark'] .weekday-picker button { aspect-ratio: auto; min-height: 44px; border: 0; border-radius: 12px; color: var(--vita-ink); background: var(--fill); font-size: 1rem; font-weight: 600; transition: transform var(--press), background-color 160ms ease; }
 .weekday-picker button.is-active, :root[data-theme='dark'] .weekday-picker button.is-active { color: var(--on-action); background: var(--vita-action); }
 .weekday-picker button:active { transform: scale(.94); }
+.settings-note + .settings-group { margin-top: 14px; }
 .settings-note { margin: 10px 4px 0; color: var(--vita-muted); font-size: .875rem; }
 .routine-remove { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px -6px -12px; border: 0; color: #b4483f; background: transparent; font-size: 1.35rem; }
 :root[data-theme='dark'] .routine-remove { color: #f0938a; }

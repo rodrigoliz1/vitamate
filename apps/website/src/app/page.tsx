@@ -1,10 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
-import { AppEntry } from "@/components/AppEntry";
+import { GetApp } from "@/components/GetApp";
 import { Icon } from "@/components/Icon";
 import { PageShell } from "@/components/PageShell";
 import { Phone } from "@/components/Phone";
 import { Reveal } from "@/components/Reveal";
+import { APP_STORE_URL } from "@/lib";
 
 export default function Home() {
   return (
@@ -14,8 +15,8 @@ export default function Home() {
           <div className="hero-copy">
             <h1>La vida fit que se adapta a tu vida.</h1>
             <p>Entrenamiento, comida y un coach que recuerda cómo va tu semana. Tú vives; VITAMATE acomoda el plan.</p>
-            <div className="actions"><AppEntry>Crear mi plan</AppEntry><Link className="button button-ghost" href="/funciones">Ver qué hace</Link></div>
-            <small>Empieza gratis en la web. La app para iPhone va en camino al App Store.</small>
+            <div className="actions"><GetApp /><Link className="button button-ghost" href="/funciones">Ver qué hace</Link></div>
+            <small>{APP_STORE_URL ? "Gratis para empezar, en el App Store." : "Muy pronto en el App Store. Empezar es gratis."}</small>
           </div>
           <div className="hero-phones">
             <Phone shot="coach" alt="Conversación con VITACOACH sobre comida, descanso y entrenamiento" className="is-back" priority sizes="(max-width: 760px) 46vw, 290px" />
@@ -96,7 +97,25 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="band is-tight">
+      <section className="band is-tight" id="mas">
+        <div className="shell">
+          <Reveal className="heading"><h2>Y el resto de tu día también.</h2><p>Todo con la misma cuenta. Abre lo que te sirva y deja lo demás para después.</p></Reveal>
+          <div className="more-grid">
+            <Reveal className="tile is-run"><div><h3>VITARUN</h3><p>Corre, camina o rueda con GPS. Mapa, tiempos y planes, en privado hasta que tú lo compartas.</p></div><Phone shot="vitarun" alt="VITARUN: actividad con mapa, distancia y ritmo" /></Reveal>
+            <Reveal className="tile is-lingo"><div><h3>VitaLingo</h3><p>Once idiomas en lecciones cortas, con pronunciación y repaso de tus errores.</p></div><Phone shot="vitalingo" alt="VitaLingo: camino de lecciones de un idioma" /></Reveal>
+            <Reveal className="tile is-soul"><div><h3>VITASOUL</h3><p>Respira, duerme con sonidos y escribe tu diario. Lo que escribes se queda en tu teléfono.</p></div><Phone shot="vitasoul" alt="VITASOUL: respiración, sonidos y diario" /></Reveal>
+          </div>
+        </div>
+      </section>
+
+      <section className="band is-graphite">
+        <div className="shell split pros">
+          <Reveal className="copy"><h2>¿Eres nutriólogo o entrenador?</h2><p>VITAMATE PRO une tu consulta con la vida diaria de quien atiendes: expedientes, planes, rutinas, agenda y mensajes en un portal hecho para ti.</p><Link className="button is-light" href="/profesionales">Conocer VITAMATE PRO</Link></Reveal>
+          <Reveal><ul className="ticks"><li><Icon name="check" />Tu plan aparece dentro de la app de cada persona</li><li><Icon name="check" />Ves su avance sólo con su permiso</li><li><Icon name="check" />Expedientes cifrados que puedes exportar</li><li><Icon name="check" />Cuentas verificadas con cédula o certificación</li></ul></Reveal>
+        </div>
+      </section>
+
+      <section className="band">
         <div className="shell week">
           <Reveal><h2>Tu semana cuenta más que un martes imperfecto.</h2></Reveal>
           <Reveal><p>Un antojo no cancela nada. VITAMATE reparte lo que falta entre los días que quedan y te muestra la tendencia completa, para que decidas con calma.</p><Link className="more" href="/como-funciona">Así se adapta tu plan<Icon name="arrow" /></Link></Reveal>
@@ -104,7 +123,7 @@ export default function Home() {
       </section>
 
       <section className="closing">
-        <Reveal className="shell"><h2>Empieza con la semana que tienes.</h2><p>Unas preguntas, cinco minutos y tu primer plan queda listo.</p><AppEntry>Crear mi plan</AppEntry></Reveal>
+        <Reveal className="shell"><h2>Empieza con la semana que tienes.</h2><p>Unas preguntas, cinco minutos y tu primer plan queda listo.</p><GetApp /></Reveal>
       </section>
     </PageShell>
   );

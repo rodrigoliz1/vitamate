@@ -5,7 +5,7 @@ import { Avatar, Name, SheetFrame } from './ui';
 
 function stamp(iso: string): string {
   const at = new Date(iso), day = localDateKey(at);
-  const time = at.toLocaleTimeString(uiLocale(), { hour: 'numeric', minute: '2-digit' });
+  const time = at.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const name = day === localDateKey() ? translate('Hoy') : day === localDateKey(new Date(Date.now() - 86_400_000)) ? translate('Ayer') : dateText(at, { day: 'numeric', month: 'short' });
   return `${name}, ${time}`;
 }

@@ -1,14 +1,16 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import Stripe from 'stripe';
 import { z } from 'zod';
-import { config, isLocalDevelopmentOrigin } from '../config.js';
-import { claimBillingEvent, claimPromotionalTrial, customerIdForUser, getEntitlement, isPremium, finishBillingEvent, releaseBillingEvent, saveCustomer, upsertSubscription, upsertAppleSubscription, userIdForCustomer, userIdForAppleOriginalTransaction, type BillingStatus } from '../repositories/billingRepository.js';
+import { checkoutOrigins, config, isLocalDevelopmentOrigin } from '../config.js';
+import { claimBillingEvent, claimPromotionalTrial, customerIdForUser, getEntitlement, grantLicense, isPremium, revokeLicense, finishBillingEvent, releaseBillingEvent, saveCustomer, upsertSubscription, upsertAppleSubscription, userIdForCustomer, userIdForAppleOriginalTransaction, type BillingStatus } from '../repositories/billingRepository.js';
 import { appleInterval, verifyAppleNotification, verifyAppleRenewalInfo, verifyAppleTransaction } from '../services/appleStore.js';
 import { requireUser } from '../services/auth.js';
 import { requireSupabase } from '../services/supabase.js';
 import { getVoiceCreditBalance, grantVoiceCredit, revokeVoiceCredit, VOICE_CREDIT_PACKAGES, voicePackage, voicePackageForAppleProduct } from '../repositories/voiceCreditsRepository.js';
 import { stripeCustomerFor } from '../services/stripeCustomer.js';
-import { refundedOutside, settleSession } from '../services/shopMoney.js';
+import { LICENSES, licensePlan } from '../services/premiumPlans.js';
+import { allowPersistentRequest } from '../services/rateLimit.js';
+import { paymentsAreLive, paymentsFor, refundedOutside, settleSession } from '../services/shopMoney.js';
 import { promotionalTrialOffer } from '../services/promotionalTrial.js';
 
 const stripe = config.STRIPE_SECRET_KEY ? new Stripe(config.STRIPE_SECRET_KEY) : null;
@@ -29,6 +31,38 @@ function requireStripe(): Stripe {
     });
   }
   return stripe;
+}
+
+const subscriptionsConfigured = Boolean(stripe && config.STRIPE_PRICE_MONTHLY && config.STRIPE_PRICE_ANNUAL);
+
+/** Sin los precios de Stripe se conservan los últimos: el acceso de la persona no depende de ellos. */
+async function subscriptionOffers(onError: (error: unknown) => void) {
+  if (!subscriptionsConfigured) return [];
+  if (offersCache && offersCache.expiresAt > Date.now()) return offersCache.offers;
+  const prices = await Promise.all([config.STRIPE_PRICE_MONTHLY!, config.STRIPE_PRICE_ANNUAL!].map((price) => stripe!.prices.retrieve(price))).catch((error: unknown) => { onError(error); return null; });
+  if (!prices) return offersCache?.offers ?? [];
+  const offers = prices.map((price, index) => ({ interval: index ? 'year' as const : 'month' as const, amount: price.unit_amount ?? 0, currency: price.currency }));
+  offersCache = { offers, expiresAt: Date.now() + 15 * 60_000 };
+  return offers;
+}
+
+/** Con claves de prueba, una tarjeta de prueba daría Premium gratis a cualquiera. */
+function requireSales(userId: string): Stripe {
+  const client = requireStripe();
+  if (paymentsFor(userId) === 'off') throw Object.assign(new Error('Los pagos en la web abren muy pronto. Todavía no se hizo ningún cargo.'), { statusCode: 503, code: 'PAYMENTS_NOT_OPEN', exposeMessage: true });
+  return client;
+}
+
+/** Se paga desde la app web o desde vitamate.mx, y se vuelve a la misma página. */
+const returning = z.object({ returnUrl: z.string().url().optional(), page: z.enum(['cuenta', 'comprar']).default('cuenta') });
+
+const paymentId = (value: string | { id: string } | null) => typeof value === 'string' ? value : value?.id ?? null;
+async function grantStripeLicense(session: Stripe.Checkout.Session): Promise<void> {
+  const plan = licensePlan(session.metadata?.plan);
+  const userId = session.client_reference_id ?? session.metadata?.vitamate_user_id;
+  if (!plan || !userId) return;
+  // Los meses son los que se vendieron, aunque el catálogo cambie entre el pago y el aviso.
+  await grantLicense({ userId, plan: plan.id, months: Number(session.metadata?.months) || plan.months, amount: session.amount_total ?? plan.amount, currency: session.currency ?? plan.currency, session: session.id, payment: paymentId(session.payment_intent) });
 }
 
 function isoFromUnix(value: number | null | undefined): string | null {
@@ -136,12 +170,7 @@ export function checkoutReturnUrl(value: string | undefined): string {
       code: 'INVALID_RETURN_URL',
     });
   }
-  const configuredOrigins = new Set(
-    config.APP_ORIGIN.split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-  );
-  const allowed = configuredOrigins.has(candidate.origin) || (process.env.NODE_ENV !== 'production' && isLocalDevelopmentOrigin(candidate.origin));
+  const allowed = checkoutOrigins.has(candidate.origin) || (process.env.NODE_ENV !== 'production' && isLocalDevelopmentOrigin(candidate.origin));
   if (!allowed || (candidate.protocol !== 'http:' && candidate.protocol !== 'https:')) {
     throw Object.assign(new Error('La dirección de regreso no está autorizada.'), { statusCode: 400, code: 'RETURN_URL_NOT_ALLOWED' });
   }
@@ -149,9 +178,55 @@ export function checkoutReturnUrl(value: string | undefined): string {
 }
 
 export async function billingRoutes(app: FastifyInstance) {
+  /** Catálogo público de vitamate.mx. `open` dice si ya se cobra de verdad. */
+  app.get('/v1/billing/plans', async (request, reply) => {
+    const offers = await subscriptionOffers((error) => request.log.warn({ err: error }, 'No fue posible leer los precios de Stripe'));
+    void reply.header('cache-control', 'public, max-age=60, s-maxage=300');
+    return { open: paymentsAreLive && subscriptionsConfigured, offers, licenses: LICENSES, giftDays: config.PROMO_TRIAL_ENABLED ? 5 : 0 };
+  });
+
+  app.post('/v1/billing/license/checkout', async (request) => {
+    const { userId } = await requireUser(request);
+    const { plan: id, returnUrl, page } = returning.extend({ plan: z.enum(['license_3', 'license_6', 'license_12']) }).parse(request.body);
+    const client = requireSales(userId);
+    if (!await allowPersistentRequest(`checkout:${userId}`, 10, 10 * 60_000)) throw Object.assign(new Error('Espera unos minutos antes de intentar otro pago.'), { statusCode: 429, code: 'RATE_LIMITED', exposeMessage: true });
+    const plan = licensePlan(id)!;
+    const current = await getEntitlement(userId);
+    const renews = await isPremium(userId) && !current.cancelAtPeriodEnd && (current.source === 'stripe' || current.source === 'apple');
+    if (renews) throw Object.assign(new Error('Tu suscripción se renueva sola. Cancela la renovación primero para no pagar dos veces; la licencia empezará cuando termine tu periodo.'), { statusCode: 409, code: 'SUBSCRIPTION_RENEWS', exposeMessage: true });
+    const customer = await stripeCustomer(userId);
+    if (await stripeSubscriptionForCustomer(customer, UNPAID)) throw Object.assign(new Error('Tu suscripción tiene un pago pendiente. Actualiza tu forma de pago o cancélala antes de comprar una licencia.'), { statusCode: 409, code: 'SUBSCRIPTION_PAYMENT_DUE', exposeMessage: true });
+    const back = `${checkoutReturnUrl(returnUrl)}/${page}`;
+    const metadata = { vitamate_kind: 'premium_license', vitamate_user_id: userId, plan: plan.id, months: String(plan.months) };
+    const session = await client.checkout.sessions.create({
+      mode: 'payment',
+      customer,
+      client_reference_id: userId,
+      line_items: [{ quantity: 1, price_data: { currency: plan.currency, unit_amount: plan.amount, product_data: { name: `VITAMATE Premium, ${plan.months} meses`, description: 'Un solo pago. No se renueva.' } } }],
+      success_url: `${back}?licencia=lista&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${back}?licencia=cancelada`,
+      metadata,
+      payment_intent_data: { metadata },
+    });
+    if (!session.url) throw new Error('Stripe no devolvió una dirección de pago.');
+    return { url: session.url };
+  });
+
+  app.post('/v1/billing/license/reconcile', async (request) => {
+    const { userId } = await requireUser(request);
+    const { sessionId } = z.object({ sessionId: z.string().regex(/^cs_(?:test_|live_)/) }).parse(request.body);
+    const session = await requireStripe().checkout.sessions.retrieve(sessionId);
+    if (session.metadata?.vitamate_kind !== 'premium_license' || (session.client_reference_id ?? session.metadata.vitamate_user_id) !== userId) {
+      throw Object.assign(new Error('Esta compra no corresponde a tu cuenta.'), { statusCode: 403, code: 'CHECKOUT_OWNERSHIP_MISMATCH', exposeMessage: true });
+    }
+    const paid = session.status === 'complete' && session.payment_status === 'paid';
+    if (paid) await grantStripeLicense(session);
+    return { entitlement: await getEntitlement(userId), reconciled: paid, pending: !paid };
+  });
+
   app.get('/v1/billing/status', async (request) => {
     const { userId } = await requireUser(request);
-    const configured = Boolean(stripe && config.STRIPE_PRICE_MONTHLY && config.STRIPE_PRICE_ANNUAL);
+    const configured = subscriptionsConfigured;
     let entitlement = await getEntitlement(userId);
     // El webhook es la fuente principal para renovaciones, pero una vuelta de
     // Checkout, una entrega retrasada o un registro anterior a la columna
@@ -162,7 +237,7 @@ export async function billingRoutes(app: FastifyInstance) {
     // Re-project them from Stripe even when access is already active so iOS
     // knows where the plan must be managed and never sends a web purchase to
     // the App Store screen by mistake.
-    const needsStripeProjection = entitlement.source !== 'apple' && (!premiumActive || entitlement.source !== 'stripe');
+    const needsStripeProjection = entitlement.source !== 'apple' && entitlement.source !== 'license' && (!premiumActive || entitlement.source !== 'stripe');
     if (configured && needsStripeProjection) {
       try {
         const customer = await customerIdForUser(userId);
@@ -177,33 +252,7 @@ export async function billingRoutes(app: FastifyInstance) {
         request.log.warn({ err: error, userId }, 'No fue posible reconciliar el estado de Stripe al consultar facturación');
       }
     }
-    let offers: Array<{
-      interval: 'month' | 'year';
-      amount: number;
-      currency: string;
-    }> = [];
-    if (configured && offersCache && offersCache.expiresAt > Date.now()) {
-      offers = offersCache.offers;
-    } else if (configured) {
-      // Sin los precios de Stripe se conservan los últimos: el acceso de la persona no depende de ellos.
-      const prices = await Promise.all([stripe!.prices.retrieve(config.STRIPE_PRICE_MONTHLY!), stripe!.prices.retrieve(config.STRIPE_PRICE_ANNUAL!)]).catch((error: unknown) => { request.log.warn({ err: error }, 'No fue posible leer los precios de Stripe'); return null; });
-      if (prices) {
-      const [monthly, annual] = prices;
-      offers = [
-        {
-          interval: 'month',
-          amount: monthly.unit_amount ?? 0,
-          currency: monthly.currency,
-        },
-        {
-          interval: 'year',
-          amount: annual.unit_amount ?? 0,
-          currency: annual.currency,
-        },
-      ];
-      offersCache = { offers, expiresAt: Date.now() + 15 * 60_000 };
-      } else offers = offersCache?.offers ?? [];
-    }
+    const offers = await subscriptionOffers((error) => request.log.warn({ err: error }, 'No fue posible leer los precios de Stripe'));
     return {
       entitlement,
       promoTrial: promotionalTrialOffer(entitlement, config.PROMO_TRIAL_ENABLED),
@@ -222,6 +271,7 @@ export async function billingRoutes(app: FastifyInstance) {
         code: 'PROMO_TRIAL_DISABLED',
       });
     }
+    if (await isPremium(userId)) throw Object.assign(new Error('Ya tienes Premium. Tu regalo te espera para después.'), { statusCode: 409, code: 'PROMO_TRIAL_NOT_ELIGIBLE' });
     const entitlement = await claimPromotionalTrial(userId, 5);
     return {
       entitlement,
@@ -240,7 +290,7 @@ export async function billingRoutes(app: FastifyInstance) {
       .parse(request.body);
     const selected = voicePackage(packageId)!;
     const appUrl = checkoutReturnUrl(returnUrl);
-    const session = await requireStripe().checkout.sessions.create({
+    const session = await requireSales(userId).checkout.sessions.create({
       mode: 'payment',
       customer: await stripeCustomer(userId),
       client_reference_id: userId,
@@ -303,16 +353,13 @@ export async function billingRoutes(app: FastifyInstance) {
 
   app.post('/v1/billing/checkout', async (request) => {
     const { userId } = await requireUser(request);
-    const { interval, returnUrl } = z
-      .object({
-        interval: z.enum(['month', 'year']),
-        returnUrl: z.string().url().optional(),
-      })
-      .parse(request.body);
+    const { interval, returnUrl, page } = returning.extend({ interval: z.enum(['month', 'year']) }).parse(request.body);
+    const stripeClient = requireSales(userId);
     if (await isPremium(userId)) {
+      const { source, licenseUntil } = await getEntitlement(userId);
+      if (source === 'license') throw Object.assign(new Error(`Tu licencia Premium llega hasta el ${new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'America/Mexico_City' }).format(new Date(licenseUntil!))}. Suscríbete cuando termine y no pagarás dos veces.`), { statusCode: 409, code: 'LICENSE_ACTIVE', exposeMessage: true });
       throw Object.assign(new Error('Ya tienes Premium. Administra tu plan desde el portal.'), { statusCode: 409, code: 'SUBSCRIPTION_ALREADY_ACTIVE' });
     }
-    const stripeClient = requireStripe();
     const customer = await stripeCustomer(userId);
     const existingSubscription = await stripeSubscriptionForCustomer(customer, [...ACTIVE, ...UNPAID]);
     if (existingSubscription) {
@@ -335,8 +382,8 @@ export async function billingRoutes(app: FastifyInstance) {
           quantity: 1,
         },
       ],
-      success_url: `${appUrl}/cuenta?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}/cuenta?checkout=cancelled`,
+      success_url: `${appUrl}/${page}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}/${page}?checkout=cancelled`,
       allow_promotion_codes: true,
       client_reference_id: userId,
       subscription_data: {
@@ -382,12 +429,12 @@ export async function billingRoutes(app: FastifyInstance) {
 
   app.post('/v1/billing/portal', async (request) => {
     const { userId } = await requireUser(request);
-    const { returnUrl } = z.object({ returnUrl: z.string().url().optional() }).parse(request.body);
+    const { returnUrl, page } = returning.parse(request.body);
     const customer = await customerIdForUser(userId);
     if (!customer) throw Object.assign(new Error('Aún no tienes una cuenta de facturación.'), { statusCode: 404 });
     const session = await requireStripe().billingPortal.sessions.create({
       customer,
-      return_url: `${checkoutReturnUrl(returnUrl)}/cuenta`,
+      return_url: `${checkoutReturnUrl(returnUrl)}/${page}`,
     });
     return { url: session.url };
   });
@@ -488,6 +535,7 @@ export async function billingRoutes(app: FastifyInstance) {
         const session = event.data.object as Stripe.Checkout.Session;
         if (session.mode === 'payment') {
           if (session.metadata?.vitamate_kind === 'shop_order' || session.metadata?.vitamate_kind === 'ad_budget') await settleSession(session);
+          else if (session.metadata?.vitamate_kind === 'premium_license' && session.payment_status === 'paid') await grantStripeLicense(session);
           else if (session.metadata?.vitamate_kind === 'voice_credit' && session.payment_status === 'paid') await grantStripeVoice(session);
         } else {
           const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
@@ -497,7 +545,7 @@ export async function billingRoutes(app: FastifyInstance) {
         const charge = event.data.object as Stripe.Charge;
         await refundedOutside(charge);
         const payment = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
-        if (payment && charge.refunded) for (const session of (await stripe.checkout.sessions.list({ payment_intent: payment, limit: 1 })).data) if (session.metadata?.vitamate_kind === 'voice_credit') await revokeVoiceCredit('stripe', session.id);
+        if (payment && charge.refunded && !await revokeLicense(payment)) for (const session of (await stripe.checkout.sessions.list({ payment_intent: payment, limit: 1 })).data) if (session.metadata?.vitamate_kind === 'voice_credit') await revokeVoiceCredit('stripe', session.id);
       } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
         const invoice = event.data.object as Stripe.Invoice;
         const parentSubscription = invoice.parent?.subscription_details?.subscription;

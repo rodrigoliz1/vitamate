@@ -20,7 +20,8 @@ export const RunMapView = forwardRef<MapHandle, Props>(function RunMapView({ cla
   const [style, setStyle] = useState<'standard' | 'satellite'>('standard');
   const ready = useRef<Promise<boolean>>(Promise.resolve(false));
   const [tail, setTail] = useState<Spot[][]>([]), [dot, setDot] = useState<Spot | null>(null);
-  const { tracks, pins, zones, user, fixed, room, light = !isDark(), lat, lon } = look;
+  // Los botones van a la derecha: el recorrido se encuadra a su lado, no debajo.
+  const { tracks, pins, zones, user, fixed, room = tools ? [30, 30, 30, 78] as [number, number, number, number] : undefined, light = !isDark(), lat, lon } = look;
   const drawing = JSON.stringify({ tracks, pins, zones });
   const first = useRef({ tracks, pins, zones, user, fixed, room, light, lat, lon, camera, style }); first.current = { tracks, pins, zones, user, fixed, room, light, lat, lon, camera, style };
   const tell = useRef(onEvent); tell.current = onEvent;

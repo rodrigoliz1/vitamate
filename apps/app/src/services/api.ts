@@ -113,7 +113,9 @@ export interface BillingEntitlement {
   trialUsed: boolean;
   cancelAtPeriodEnd: boolean;
   stripeCustomerId: string | null;
-  source?: 'none' | 'stripe' | 'apple';
+  source?: 'none' | 'stripe' | 'apple' | 'license';
+  /** Hasta cuándo llegan sus licencias de un solo pago, si compró alguna. */
+  licenseUntil?: string | null;
   appleProductId?: string | null;
   promoTrialStatus: 'unclaimed' | 'active' | 'expired';
   promoTrialClaimedAt: string | null;

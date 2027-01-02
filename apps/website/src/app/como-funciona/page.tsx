@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AppEntry } from "@/components/AppEntry";
+import { GetApp } from "@/components/GetApp";
 import { PageShell } from "@/components/PageShell";
 import { Phone } from "@/components/Phone";
 import { Reveal } from "@/components/Reveal";
@@ -25,7 +25,7 @@ export default function HowItWorksPage() {
         <Reveal className="tile is-dark"><div><h3>Una meta semanal, siete oportunidades</h3><p>Calorías, macros y actividad se miran juntas. Lo que falta hoy se reparte en los días que quedan.</p></div></Reveal>
         <Reveal className="tile is-lime"><div><h3>VITAMATE propone, tú decides</h3><p>Una foto de comida no es una verdad absoluta. Corrige cantidades, rechaza opciones y edita tus datos cuando quieras.</p></div></Reveal>
       </section>
-      <section className="closing"><div className="shell"><h2>No necesitas tener todo resuelto.</h2><p>Empieza con lo que comiste hoy.</p><AppEntry>Crear mi perfil</AppEntry></div></section>
+      <section className="closing"><div className="shell"><h2>No necesitas tener todo resuelto.</h2><p>Empieza con lo que comiste hoy.</p><GetApp /></div></section>
     </PageShell>
   );
 }

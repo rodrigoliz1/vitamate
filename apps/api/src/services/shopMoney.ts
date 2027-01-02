@@ -233,7 +233,7 @@ export async function refundedOutside(charge: Stripe.Charge): Promise<void> {
   await pushPending([order.seller, order.buyer].filter((person): person is string => Boolean(person)));
 }
 
-const EVENTS = ['checkout.session.completed', 'charge.refunded', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.paid', 'invoice.payment_failed'];
+const EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'charge.refunded', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.paid', 'invoice.payment_failed'];
 /** Lo que falta para cobrar de verdad. Sólo dice si está o no: nunca devuelve una clave. */
 export async function shopReadiness(): Promise<ShopReadiness> {
   if (!stripe) return { key: false, account: null, connect: null, webhook: null, plans: null };

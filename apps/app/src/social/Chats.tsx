@@ -71,7 +71,7 @@ function eventText(message: ChatMessage, event: ChatEvent): string {
     default: return '';
   }
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: 'numeric', minute: '2-digit' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function Ticks({ message, readAt, arrived = 0 }: { message: Pick<ChatMessage, 'createdAt' | 'receipt'>; readAt: string | null; arrived?: number }) {
   const state = messageState(message, readAt, arrived);
