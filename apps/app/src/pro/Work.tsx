@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidLeave, useIonViewWillEnter } from '@ionic/react';
 import { chevronForward, copyOutline, desktopOutline, keyOutline, lockClosedOutline, ribbonOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
@@ -20,8 +20,11 @@ const STATE: Record<ProState, [string, string]> = {
   review: ['Estamos revisando tus documentos', 'Lo revisa una persona. Te avisamos en cuanto haya respuesta.'], rejected: ['No pudimos verificar tu registro', 'Revisa el motivo y corrígelo en el portal web.'], suspended: ['Tu cuenta profesional está suspendida', 'Escríbenos a soporte@vitamate.mx.'], verified: ['', ''],
 };
 
+// El PDF sólo se carga cuando alguien lo pide.
+const ExportCase = lazy(() => import('./Exit').then((all) => ({ default: all.ExportCase })));
+
 /** Segundo paso con la misma cuenta: no cierra sesión ni pide la contraseña otra vez. */
-function SecondStep({ onDone }: { onDone(): void }) {
+export function SecondStep({ onDone }: { onDone(): void }) {
   const [factor, setFactor] = useState<{ id: string; uri?: string; secret?: string } | null>(null), [ready, setReady] = useState(false), [code, setCode] = useState(''), { busy, error, submit } = useSubmit();
   useEffect(() => { void supabase?.auth.mfa.listFactors().then(({ data }) => { const known = data?.totp[0]; if (known) setFactor({ id: known.id }); setReady(true); }); }, []);
   const start = () => void submit(async () => {
@@ -77,7 +80,7 @@ function Patient({ id }: { id: string }) {
   const { data, error, reload } = useLoad(async () => { const [{ patients }, shared, { proposals }] = await Promise.all([proApi.patients(), proApi.shared({ id, days: 30 }), proApi.proposals({ id })]); return { row: patients.find((one) => one.id === id)!, shared, proposals }; }, [id]);
   if (!data) return <p role="status">{error || 'Un momento…'}</p>;
   const { row, shared } = data, open = data.proposals.filter(({ state }) => state === 'open'), weights = shared.weights ?? [];
-  return <><section className="pro-card"><header><h3 translate="no">{row.name ?? '—'}</h3><small>{row.kinds.map((kind) => translate(KIND_LABEL[kind])).join(' · ')}</small></header>{shared.diet?.allergies?.length ? <p className="form-error">{t`Alergias: ${shared.diet.allergies.join(', ')}`}</p> : null}</section>
+  return <><section className="pro-card"><header><h3 translate="no">{row.name ?? '—'}</h3><small>{row.kinds.map((kind) => translate(KIND_LABEL[kind])).join(' · ')}</small></header>{shared.diet?.allergies?.length ? <p className="form-error">{t`Alergias: ${shared.diet.allergies.join(', ')}`}</p> : null}<Suspense fallback={null}><ExportCase id={id} name={row.name} onDone={say} /></Suspense></section>
     <Segments<'sum' | 'plans' | 'talk'> label="Secciones" value={tab} onChange={(next) => { setTab(next); if (tab === 'talk') void reload(); }} options={[{ value: 'sum', label: 'Avance', count: open.length }, { value: 'plans', label: 'Planes' }, { value: 'talk', label: 'Mensajes', count: row.unread + row.requests }]} />
     {problem && <p className="form-error" role="alert">{problem}</p>}
     {tab === 'sum' && <section>{open.map((one) => <article className="pro-card" key={one.id}><header><h3 translate="no">{one.title}</h3><small>Propuesta</small></header><p className="pro-pre" translate="no">{one.detail}</p><p className="pro-note">La preparó tu paciente con VITACOACH. Aprobarla no cambia el plan: haz el ajuste y publícalo.</p><div className="pro-actions">{([[true, 'Me parece bien'], [false, 'Descartar']] as const).map(([accept, label]) => <button type="button" key={label} className={`pill-button${accept ? ' is-primary' : ''}`} disabled={busy} onClick={() => void submit(async () => { await proApi.proposals({ id, decide: one.id, accept }); await reload(); })}>{label}</button>)}</div></article>)}

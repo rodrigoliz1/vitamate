@@ -1,16 +1,19 @@
 import { errorText } from '../services/errorText';
 import { t, uiLocale } from '@vitamate/domain';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { IonButton, IonContent, IonIcon, IonModal, IonPage, IonSpinner } from '@ionic/react';
 import { PRO_OPEN } from '../pro/open';
 import { Link } from 'react-router-dom';
 import type { ProMine } from '@vitamate/domain/pro';
 import { proPending } from '../pro/Managed';
+import { proApi } from '../pro/api';
 import { callOutline, cardOutline, chevronForward, closeOutline, cloudDoneOutline, createOutline, logOutOutline, mailOutline, peopleOutline, personCircleOutline, ribbonOutline, settingsOutline, shieldCheckmarkOutline, trashOutline, trophyOutline, warningOutline } from 'ionicons/icons';
 import { BrandMark } from '../components/BrandMark';
 import { VoiceCreditsModal } from '../components/VoiceCreditsModal';
 import type { VitamateSnapshot } from '../data/localRepository';
 import type { BillingEntitlement, VoiceCreditBalance, VoiceCreditOffer } from '../services/api';
+
+const ProExit = lazy(() => import('../pro/Exit'));
 
 interface Props {
   snapshot: VitamateSnapshot;
@@ -25,7 +28,7 @@ interface Props {
   onOpenSubscription(): void;
   onPurchaseVoice(offer: VoiceCreditOffer): Promise<unknown>;
   onSignOut(): Promise<void>;
-  onDeleteAccount(): Promise<void>;
+  onDeleteAccount(eraseCases?: boolean): Promise<void>;
 }
 
 const goalLabels: Record<string, string> = {
@@ -44,6 +47,13 @@ const Cuenta = ({ snapshot, pro, username, cloudEmail, entitlement, voiceBalance
   const confirmWord = uiLocale() === 'en-US' ? 'DELETE' : 'ELIMINAR';
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  // Quien atiende a otras personas decide primero qué hace con sus expedientes.
+  const [exit, setExit] = useState<{ secure: boolean } | null>(null);
+  const [eraseCases, setEraseCases] = useState(false);
+  const startDelete = () => {
+    setDeleteOpen(true);
+    if (PRO_OPEN) void proApi.me().then((me) => { if (me.profile?.state === 'verified') setExit({ secure: me.secure }); }).catch(() => undefined);
+  };
   const [voiceCatalogOpen, setVoiceCatalogOpen] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState('');
@@ -171,7 +181,7 @@ const Cuenta = ({ snapshot, pro, username, cloudEmail, entitlement, voiceBalance
             {signOutBusy && <IonSpinner />}
           </button>
           {signOutError && <p className="form-error" role="alert">{signOutError}</p>}
-          <button className="account-delete-link" type="button" onClick={() => setDeleteOpen(true)}>
+          <button className="account-delete-link" type="button" onClick={startDelete}>
             <IonIcon icon={trashOutline} />
             Eliminar mi cuenta y mis datos
           </button>
@@ -184,6 +194,8 @@ const Cuenta = ({ snapshot, pro, username, cloudEmail, entitlement, voiceBalance
           setDeleteOpen(false);
           setConfirmation('');
           setDeleteError('');
+          setExit(null);
+          setEraseCases(false);
         }}
         className="account-delete-modal"
       >
@@ -194,9 +206,12 @@ const Cuenta = ({ snapshot, pro, username, cloudEmail, entitlement, voiceBalance
           <span>
             <IonIcon icon={warningOutline} />
           </span>
+          {exit ? <Suspense fallback={<p role="status">Un momento…</p>}><ProExit secure={exit.secure} onContinue={() => { setEraseCases(true); setExit(null); }} /></Suspense> : <>
           <p className="eyebrow">Acción permanente</p>
           <h2>Eliminar cuenta VITAMATE</h2>
           <p>Se eliminarán tu perfil, comidas, entrenamientos, documentos, memoria y conversaciones. Esta acción no se puede deshacer.</p>
+          {eraseCases && <p><strong>También se borran todos los expedientes que llevas.</strong></p>}
+          {pro.links.length > 0 && <p>Tus profesionales dejan de tener el expediente que hicieron contigo en VITAMATE, salvo las copias que ya hayan exportado.</p>}
           {premium && entitlement?.source === 'apple' && (
             <p>
               <strong>Importante:</strong> una suscripción de App Store seguirá cobrándose hasta que la canceles con Apple. Antes de eliminar tu cuenta, abre Suscripción y elige Administrar en App Store.
@@ -215,17 +230,19 @@ const Cuenta = ({ snapshot, pro, username, cloudEmail, entitlement, voiceBalance
               setDeleteBusy(true);
               setDeleteError('');
               try {
-                await onDeleteAccount();
+                await onDeleteAccount(eraseCases);
                 setDeleteOpen(false);
               } catch (error) {
-                setDeleteError(errorText(error, 'No fue posible eliminar la cuenta.'));
+                // La comprobación de arriba no alcanzó a llegar: el servidor avisa y se ofrece exportar.
+                if ((error as { code?: string }).code === 'PRO_CASES') setExit({ secure: false });
+                else setDeleteError(errorText(error, 'No fue posible eliminar la cuenta.'));
               } finally {
                 setDeleteBusy(false);
               }
             }}
           >
             {deleteBusy ? <IonSpinner /> : 'Eliminar definitivamente'}
-          </IonButton>
+          </IonButton></>}
         </section>
       </IonModal>
     </IonPage>

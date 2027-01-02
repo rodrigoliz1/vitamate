@@ -56,18 +56,28 @@ Pruebas con base real: `sh supabase/local/start.sh` y luego `npx tsx --test test
 1. Revisión legal de la lista de abajo.
 2. Respaldar la base y aplicar `202701010053_vitamate_pro.sql`. Sólo agrega.
 3. Supabase: activar segundo paso por app de códigos (TOTP).
-4. API: confirmar `HEALTH_DATA_KEY` y su respaldo; `PRO_MFA_REQUIRED=true`; `PRO_DRAFTS_ENABLED=false`; `CRON_SECRET`; agregar a `APP_ORIGIN` la dirección del portal.
+4. API: confirmar `HEALTH_DATA_KEY` y su respaldo; `PRO_MFA_REQUIRED=true`; `PRO_DRAFTS_ENABLED=false`; `CRON_SECRET`; `PRO_ORIGIN` ya vale `https://pro.vitamate.mx`.
 5. Portal: proyecto aparte con raíz `apps/pro`, subdominio y variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` y `VITE_API_BASE_URL=https://api.vitamate.mx`.
-6. Programar `GET /v1/pro/remind` cada hora, con `Authorization: Bearer <CRON_SECRET>`. Sin esto no salen recordatorios de citas.
+6. Recordatorios de citas: ya salen cada hora con `vitamate-avisos` (migración 0054), que llama a `/v1/notifications/tick`.
 7. App: `VITE_PRO_URL` con la dirección del portal, versión nueva para iPhone y subir `NEWEST_IOS_BUILD`.
 8. Publicar el aviso de privacidad actualizado antes o junto con la app.
 9. Probar con dos cuentas ficticias en producción antes de invitar a alguien real.
 
 Para volver atrás: publicar la versión anterior de API y app. Las tablas pueden quedarse; no afectan lo demás.
 
+## Expedientes: conservar, exportar y borrar
+
+Decisión de Rodrigo (1 de enero de 2027): borrar expedientes está permitido. Conservarlos, cuidarlos o borrarlos es responsabilidad de cada profesional. Está dicho en los términos (sección 13) y en el aviso de privacidad (sección 9).
+
+- **Exportar:** un PDF por persona, o todos en un ZIP. Lo arma el navegador o el teléfono (`packages/expediente`); el archivo no pasa por otro servicio.
+- **Respaldo:** `respaldo.vitamate`, dentro del ZIP, va sellado por el servidor. Si alguien lo altera no se restaura. Trae datos de salud sin contraseña: su cuidado es del profesional.
+- **Restaurar:** en una cuenta profesional verificada, también una nueva. Llega a «Anteriores», nunca reactiva una relación. Si se pierde `HEALTH_DATA_KEY`, los respaldos tampoco se pueden comprobar.
+- **Borrar:** dos confirmaciones y una palabra escrita. El servidor también exige la palabra.
+- **Borrar la cuenta:** si hay expedientes, el servidor se detiene (`PRO_CASES`) hasta que la persona decide exportar o borrarlo todo.
+- **Cuenta del paciente:** al borrarla se va también su expediente de VITAMATE, no las copias exportadas.
+
 ## Revisión legal pendiente
 
-- **Conservación del expediente.** Terminar la relación conserva el registro. Pero si el paciente o el profesional **borra su cuenta**, hoy se borra también su expediente. Hay que decidir si la ley obliga al nutriólogo a conservarlo y cómo, antes de atender personas reales.
 - Papeles de VITAMATE, profesional y clínica ante la ley mexicana de datos, y el contrato entre ellos.
 - Alcance de las normas de expediente clínico para nutriólogos; no aplican igual a entrenadores.
 - Consentimientos, aviso de privacidad y condiciones para profesionales. Son textos de trabajo.

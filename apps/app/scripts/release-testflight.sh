@@ -51,7 +51,7 @@ if [ "${1:-}" = "subir" ]; then
 fi
 
 mkdir -p "$out"
-export VITE_API_BASE_URL=https://api.vitamate.mx VITE_APNS_ENVIRONMENT=production
+export VITE_API_BASE_URL=https://api.vitamate.mx VITE_APNS_ENVIRONMENT=production VITE_PRO_URL=https://pro.vitamate.mx
 node_modules/.bin/tsc --noEmit
 node_modules/.bin/vite build --mode ios
 node_modules/.bin/cap sync ios

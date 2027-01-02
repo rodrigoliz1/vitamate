@@ -43,7 +43,8 @@ export async function buildApp(options: { logger?: boolean } = {}) {
     trustProxy: config.TRUST_PROXY,
   });
   const configuredOrigins = new Set(
-    config.APP_ORIGIN.split(",")
+    `${config.APP_ORIGIN},${config.PRO_ORIGIN}`
+      .split(",")
       .map((origin) => origin.trim())
       .filter(Boolean),
   );

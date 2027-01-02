@@ -1,4 +1,4 @@
-import type { ProMine, ProMessage, ProScope, ProKind, ProCard, ProCardInfo, ProCredential, ProState, PatientRow, SharedData, PlanState, DietPlan, TrainingPlan, FormQuestion, ProAppointment, AppointmentState, ProHours } from './types.js';
+import type { ProMine, ProMessage, ProScope, ProKind, ProCard, ProCardInfo, ProCredential, ProState, PatientRow, SharedData, PlanState, DietPlan, TrainingPlan, FormQuestion, ProAppointment, AppointmentState, ProHours, CaseRow, SealedPart } from './types.js';
 
 export interface ProMe {
   profile: null | { user_id: string; kinds: ProKind[]; approved: ProKind[]; licensed: boolean; state: ProState; card: ProCardInfo; code: string; open_code: boolean; listed: boolean; plan: string; terms_version: number | null; reason: string | null; submitted_at: string | null; reviewed_at: string | null };
@@ -43,7 +43,10 @@ export function proClient(post: <T>(path: string, body: unknown) => Promise<T>) 
     org: with_<{ id?: string; do?: 'create' | 'join' | 'leave' | 'add' | 'remove' | 'role' | 'edit'; name?: string; kind?: 'clinic' | 'gym'; logo?: string; username?: string; user?: string; role?: string }, ProOrg>('org'),
     dashboard: call<ProDashboard>('dashboard'), directory: with_<{ kind?: ProKind; modality?: string; text?: string }, { people: ProCard[] }>('directory'), seen: with_<{ side: 'pro' | 'patient' }, void>('seen'),
     contribute: with_<{ template: string; id: string; version: number } | { revoke: string }, void>('contribute'),
-    upload: with_<{ folder: 'credential' | 'photo' | 'link'; link?: string; type: string; data: string }, { path: string }>('file/upload'), file: with_<{ path: string }, { url: string }>('file'),
+    cases: call<{ cases: CaseRow[] }>('cases'), caseOf: with_<{ id: string }, SealedPart & { files: Record<string, string> | null }>('case'), casePlan: with_<{ id: string; plan: string; version: number }, SealedPart>('case/plan'),
+    eraseCases: with_<{ ids: string[]; word: string }, { erased: number }>('case/erase'), backup: with_<{ template?: string }, SealedPart>('backup'),
+    restore: with_<SealedPart & { files?: Record<string, string> }, { skipped: boolean }>('restore'), adopt: with_<{ id: string; link: string } | { id: string; link: string; plan: string; version: number }, { added: number; left: number }>('case/adopt'),
+    upload: with_<{ folder: 'credential' | 'photo' | 'link' | 'archive'; link?: string; type: string; data: string }, { path: string }>('file/upload'), file: with_<{ path: string }, { url: string }>('file'),
     draft: with_<{ task: 'recipe' | 'message' | 'notes' | 'organize'; text: string }, { text: string }>('draft'),
   };
 }

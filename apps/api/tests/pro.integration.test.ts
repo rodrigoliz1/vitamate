@@ -255,4 +255,69 @@ describe('VITAMATE PRO, de punta a punta', { skip: ready ? false : 'sin Postgres
   test('la ayuda para redactar está apagada mientras no se apruebe su evaluación', async () => {
     await no('nora', 'draft', { task: 'message', text: 'Recordarle que anote su cena.' }, 'PRO_DRAFTS_OFF');
   });
+
+  // ── Expedientes: exportar, respaldar, restaurar y borrar ──
+  const open = <T,>({ text }: { text: string }) => JSON.parse(text) as T;
+  type Case = { id: string; name: string; state: string; records: Array<{ id: string; kind: string; value: { text?: string; file?: { path: string } } }>; plans: Array<{ id: string; version: number }> };
+  test('expedientes: se exportan, sobreviven al fin de la relación, se restauran en otra cuenta y se borran con confirmación', async () => {
+    const who = Object.fromEntries(['dora', 'dora2', 'pepe'].map((name) => [name, id()])); Object.assign(people, who);
+    for (const [name, user] of Object.entries(who)) { sql(`insert into auth.users (id, email) values ('${user}', '${name}@demo.test')`); sql(`insert into public.profiles (id, preferred_name, profile_data) values ('${user}', '${name}', '${JSON.stringify({ appSnapshot: { profile: { fullName: `${name} de prueba`, dateOfBirth: birth(30) } } })}') on conflict (id) do update set profile_data = excluded.profile_data`); }
+    for (const pro of ['dora', 'dora2']) await verify(pro, ['nutrition']);
+    const relation = await link('dora', 'pepe', ['nutrition'], ['basics']);
+    const { path } = await ok<{ path: string }>('dora', 'file/upload', { folder: 'link', link: relation, type: 'image/jpeg', data: jpg }), note = id(), fixed = id();
+    await ok('dora', 'record', { id: note, link: relation, area: 'nutrition', kind: 'note', day: today, value: { text: 'Secreto clínico' } });
+    await ok('dora', 'record', { id: fixed, link: relation, area: 'nutrition', kind: 'note', replaces: note, day: today, value: { text: 'Secreto corregido' } });
+    await ok('dora', 'record', { id: id(), link: relation, area: 'nutrition', kind: 'document', day: today, value: { title: 'Estudio', file: { path, name: 'a.jpg', type: 'image/jpeg' } } });
+    const { plan } = await publish('dora', relation, 'nutrition'); await ok('dora', 'template', { id: id(), kind: 'meal', title: 'Mi plantilla', value: diet() });
+
+    // Nadie más lo abre, ni la persona, ni sin segundo paso.
+    for (const other of ['nora', 'pepe']) { await no(other, 'case', { id: relation }, other === 'nora' ? 'PRO_LINK' : 'PRO_ONLY'); await no(other, 'case/plan', { id: relation, plan, version: 1 }, other === 'nora' ? 'PRO_PLAN' : 'PRO_ONLY'); }
+    await no('dora', 'case', { id: relation }, 'PRO_MFA', 'aal1'); await no('dora', 'case/erase', { ids: [relation], word: 'BORRAR' }, 'PRO_MFA', 'aal1');
+
+    await ok('pepe', 'unlink', { id: relation });
+    await no('dora', 'records', { id: relation }, 'PRO_LINK'); await no('dora', 'shared', { id: relation }, 'PRO_LINK');
+    const sealed = await ok<{ text: string; seal: string; files: null }>('dora', 'case', { id: relation }), file = open<Case>(sealed);
+    assert.equal(file.state, 'ended'); assert.equal(file.records.length, 3); assert.ok(file.records.some(({ value }) => value.text === 'Secreto corregido'));
+    await ok('dora', 'file', { path }); await no('nora', 'file', { path }, 'PRO_FILE'); await no('dora', 'file/upload', { folder: 'link', link: relation, type: 'image/jpeg', data: jpg }, 'PRO_LINK');
+    const planPart = await ok<{ text: string; seal: string }>('dora', 'case/plan', { id: relation, plan, version: 1 }), base = await ok<{ text: string; seal: string }>('dora', 'backup'), [template] = open<{ templates: string[] }>(base).templates, templatePart = await ok<{ text: string; seal: string }>('dora', 'backup', { template });
+    await no('nora', 'backup', { template }, 'PRO_INVALID');
+
+    // La cuenta no se borra sin decidir antes sobre los expedientes.
+    const leave = (name: string, query = '') => app.inject({ method: 'DELETE', url: `/v1/auth/account${query}`, headers: { authorization: `Bearer ${sign({ sub: people[name], role: 'authenticated', aal: 'aal1' })}` } });
+    const stopped = await leave('dora'); assert.equal(stopped.statusCode, 409); assert.equal(stopped.json().code, 'PRO_CASES'); assert.equal(sql(`select count(*) from public.pro_records where link_id = '${relation}'`), '3');
+
+    // Mientras sigue viva, restaurar no la duplica; un respaldo cambiado se rechaza.
+    assert.equal((await ok<{ skipped: boolean }>('dora', 'restore', { text: sealed.text, seal: sealed.seal })).skipped, true);
+    await no('dora2', 'restore', { text: sealed.text.replace('Secreto', 'Otro'), seal: sealed.seal }, 'PRO_BACKUP');
+    const { path: copy } = await ok<{ path: string }>('dora2', 'file/upload', { folder: 'archive', type: 'image/jpeg', data: jpg }); await no('dora', 'file', { path: copy }, 'PRO_FILE');
+    await no('dora2', 'restore', { text: sealed.text, seal: sealed.seal, files: { [path]: `archive/${people.dora}/${id()}.jpg` } }, 'PRO_INVALID');
+    for (let turn = 0; turn < 2; turn += 1) { await ok('dora2', 'restore', { text: sealed.text, seal: sealed.seal, files: turn ? {} : { [path]: copy } }); await ok('dora2', 'restore', planPart); await ok('dora2', 'restore', templatePart); }
+    assert.equal(sql(`select count(*) from public.pro_archive where pro = '${people.dora2}'`), '2'); assert.ok(!sql(`select payload || label from public.pro_archive where pro = '${people.dora2}'`).includes('Secreto'));
+    assert.equal((await ok<{ templates: unknown[] }>('dora2', 'templates')).templates.length, 1);
+    const { cases } = await ok<{ cases: Array<{ id: string; state: string; name: string; records: number; plans: number }> }>('dora2', 'cases'); assert.deepEqual(cases.map(({ id: one, state, name, records, plans }) => [one, state, name, records, plans]), [[relation, 'restored', 'pepe de prueba', 3, 1]]);
+    const again = await ok<{ text: string; files: Record<string, string> }>('dora2', 'case', { id: relation }); assert.equal(again.text, sealed.text); assert.deepEqual(again.files, { [path]: copy }); assert.equal((await ok<{ text: string }>('dora2', 'case/plan', { id: relation, plan, version: 1 })).text, planPart.text);
+
+    // La persona acepta de nuevo y su expediente pasa a la relación nueva, una sola vez.
+    const fresh = await link('dora2', 'pepe', ['nutrition'], ['basics']);
+    await no('dora', 'case/adopt', { id: relation, link: fresh }, 'PRO_LINK');
+    assert.deepEqual(await ok('dora2', 'case/adopt', { id: relation, link: fresh }), { added: 3, left: 0 }); assert.deepEqual(await ok('dora2', 'case/adopt', { id: relation, link: fresh }), { added: 0, left: 0 });
+    assert.deepEqual(await ok('dora2', 'case/adopt', { id: relation, link: fresh, plan, version: 1 }), { added: 1, left: 0 });
+    const { records } = await ok<{ records: Array<{ id: string; replaces: string | null; shared: boolean; value: { text?: string; file?: { path: string } } }> }>('dora2', 'records', { id: fresh }); assert.ok(records.some(({ replaces, value }) => value.text === 'Secreto corregido' && records.some((one) => one.id === replaces))); assert.ok(records.some(({ value }) => value.file?.path === copy)); assert.ok(records.every((one) => !one.shared));
+    assert.equal((await ok<{ plans: unknown[] }>('pepe', 'mine')).plans.length, 0);
+
+    // Borrar: la palabra también la exige el servidor, y sólo borra lo propio.
+    await no('dora', 'case/erase', { ids: [relation], word: 'borrar' }, 'PRO_CONFIRM');
+    assert.deepEqual(await ok('nora', 'case/erase', { ids: [relation], word: 'BORRAR' }), { erased: 0 }); assert.equal(sql(`select count(*) from public.pro_records where link_id = '${relation}'`), '3');
+    assert.deepEqual(await ok('dora', 'case/erase', { ids: [relation], word: 'BORRAR' }), { erased: 1 });
+    assert.equal(sql(`select (select count(*) from public.pro_records where link_id = '${relation}') + (select count(*) from public.pro_plans where link_id = '${relation}')`), '0'); assert.equal((await ok<{ cases: unknown[] }>('dora', 'cases')).cases.length, 0);
+    assert.ok(Number(sql(`select count(*) from public.pro_consents where link_id = '${relation}'`)) > 0); await no('dora', 'file', { path: 'link/' + relation + '/' + id() + '.pdf' }, 'PRO_FILE').catch(() => undefined);
+    // Decidido: la cuenta se va completa, sin dejar nada de sus expedientes.
+    const { requireSupabase } = await import('../src/services/supabase.js');
+    const { path: credential } = (await ok<{ credentials: Array<{ file: string }> }>('dora', 'me')).credentials.map(({ file: path }) => ({ path }))[0]!, kept = async (one: string) => !(await requireSupabase().storage.from('pro-files').createSignedUrl(one, 60)).error;
+    assert.equal(await kept(path), false); assert.equal(await kept(credential), true);
+    const gone = await leave('dora'); assert.equal(gone.statusCode, 200, gone.body); assert.equal(sql(`select count(*) from auth.users where id = '${people.dora}'`), '0'); assert.equal(await kept(credential), false);
+    assert.deepEqual(await ok('dora2', 'case/erase', { ids: [fresh, relation], word: 'BORRAR' }), { erased: 2 }); assert.equal((await ok<{ patients: unknown[] }>('dora2', 'patients')).patients.length, 0);
+    await link('dora2', 'pepe', ['nutrition'], ['basics']); assert.equal((await leave('dora2')).statusCode, 409); assert.equal((await leave('dora2', '?expedientes=borrar')).statusCode, 200); assert.equal(sql(`select count(*) from public.pro_profiles where user_id = '${people.dora2}'`), '0'); assert.equal(sql(`select count(*) from auth.users where id = '${people.pepe}'`), '1');
+    assert.equal(sql(`select has_function_privilege('authenticated', 'public.pro_erase(uuid, jsonb)', 'execute') or has_function_privilege('anon', 'public.pro_case(uuid, jsonb)', 'execute') or has_table_privilege('authenticated', 'public.pro_archive', 'select')`), 'f');
+  });
 });

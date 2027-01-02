@@ -1360,12 +1360,12 @@ export function useVitamate() {
     }
   }, [cloudUserId, sync]);
 
-  const deleteAccount = useCallback(async () => {
+  const deleteAccount = useCallback(async (eraseCases = false) => {
     if (!supabase || !cloudUserId) throw new Error('No encontramos una sesión activa.');
     setCloudBusy(true);
     setCloudMessage('');
     try {
-      await deleteRemoteAccount();
+      await deleteRemoteAccount(eraseCases);
       await forgetVault(cloudUserId);
       await cycleDisk(cloudUserId).clear().catch(() => undefined);
       await cycleDisk(`soul-${cloudUserId}`).clear().catch(() => undefined);

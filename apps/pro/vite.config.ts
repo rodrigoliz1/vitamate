@@ -6,6 +6,7 @@ const from = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 export default defineConfig({
   resolve: { alias: {
     '@vitamate/domain/pro': from('../../packages/domain/src/pro/index.ts'), '@vitamate/domain': from('../../packages/domain/src/index.ts'),
+    '@vitamate/expediente': from('../../packages/expediente/src/index.ts'),
     // El mismo logotipo de la app, sin copiarlo.
     '@vitamate/brand': from('../app/src/brand/Logo.tsx'),
   }, dedupe: ['react', 'react-dom'] },

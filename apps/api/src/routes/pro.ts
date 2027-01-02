@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { cleanDiet, cleanTraining, type ProCard } from '@vitamate/domain/pro';
+import { cleanDiet, cleanTraining, type BackupBase, type BackupTemplate, type CaseFile, type CasePlanFile, type CaseRow, type ProCard } from '@vitamate/domain/pro';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
@@ -8,7 +8,8 @@ import { LOGO_SVG } from '../services/brand.js';
 import { escapeHtml } from '../services/html.js';
 import { withoutIdentity, writeDraft } from '../services/proDraft.js';
 import { pushPro, remindPro } from '../services/proNotices.js';
-import { seal, unseal } from '../services/proVault.js';
+import { checkBackup, derivedId, seal, signBackup, unseal } from '../services/proVault.js';
+import { dropFiles } from '../services/proFiles.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { requireSupabase } from '../services/supabase.js';
 
@@ -19,6 +20,7 @@ const ERRORS: Record<string, [number, string]> = {
   PRO_ADULT: [403, 'Completa tu fecha de nacimiento en VITAMATE. Las cuentas profesionales son para mayores de 18 años.'], PRO_MINOR: [403, 'Por ahora sólo mayores de 18 años pueden vincularse con un profesional.'], PRO_LOCKED: [409, 'Tu nombre y especialidad no se pueden cambiar mientras se revisan o después de verificarse. Escríbenos para corregirlos.'], PRO_INCOMPLETE: [400, 'Completa tu nombre, tu especialidad y acepta los términos profesionales.'], PRO_DOCUMENTS: [400, 'Falta un documento para cada especialidad. Nutrición necesita además el número de cédula.'],
   PRO_INVITE: [404, 'Esta invitación ya no está disponible. Pide una nueva.'], PRO_CONSENT: [400, 'Hace falta que aceptes vincularte.'], PRO_LINKED: [409, 'Ya tienes una solicitud o relación con este profesional.'], PRO_FULL: [409, 'Llegaste al límite de pacientes de tu plan.'], PRO_TEMPLATES: [409, 'Llegaste al límite de plantillas de tu plan.'], PRO_PLAN_LIMIT: [409, 'Tu plan no incluye más miembros.'], PRO_LIMIT: [409, 'Llegaste al límite de elementos abiertos.'], PRO_SLOW: [429, 'Espera un momento e inténtalo de nuevo.'],
   PRO_PLAN: [409, 'Ese plan ya no está disponible o le falta la fecha de inicio.'], PRO_STALE: [409, 'Este plan se editó en otro lugar. Vuelve a abrirlo para no perder cambios.'], PRO_DATES: [400, 'Revisa las fechas.'], PRO_RECORD: [409, 'No se puede corregir ese registro.'], PRO_HISTORY: [409, 'El historial no se modifica.'], PRO_FORM: [404, 'Ese seguimiento ya no está activo.'], PRO_BUSY: [409, 'Ese horario ya está ocupado.'], PRO_CLOSED: [409, 'Esa cita ya se cerró.'], PRO_OWNER: [409, 'Quien creó la organización no puede salir de ella.'], PRO_INVALID: [400, 'Revisa la información.'], PRO_NOT_FOUND: [404, 'No encontramos esa cuenta.'],
+  PRO_CONFIRM: [400, 'Escribe BORRAR para confirmar.'], PRO_BACKUP: [400, 'Este respaldo no salió de VITAMATE o alguien lo cambió.'],
   PRO_SECONDARY_OFF: [403, 'Este uso de datos está deshabilitado.'],
 };
 const extras = (who: { secure: boolean }) => ({ secure: who.secure, drafts: config.PRO_DRAFTS_ENABLED === 'true' });
@@ -41,7 +43,7 @@ function secure(token: string): boolean {
 
 const uuid = z.string().uuid(), kind = z.enum(['nutrition', 'training']), kinds = z.array(kind).min(1).max(2), day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/), line = (most: number) => z.string().trim().max(most), words = z.array(line(80).min(1)).max(20);
 const scopes = z.array(z.enum(['basics', 'diet', 'meals', 'workouts', 'body', 'sleep', 'health', 'device', 'team'])).max(9);
-const path = z.string().regex(/^(credential|photo|link)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/), filed = z.object({ path, name: line(120), type: line(60) }).strict();
+const path = z.string().regex(/^(credential|photo|link|archive)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/), filed = z.object({ path, name: line(120), type: line(60) }).strict();
 const timezone = z.string().max(60).refine((value) => { try { new Intl.DateTimeFormat('es', { timeZone: value }); return true; } catch { return false; } });
 const hours = z.object({ days: z.array(z.number().int().min(0).max(6)).max(7), from: z.string().regex(/^\d{2}:\d{2}$/), to: z.string().regex(/^\d{2}:\d{2}$/), minutes: z.number().int().min(10).max(240), timezone }).strict();
 const card = z.object({ name: line(100).min(2), photo: path.optional(), nationality: line(60).optional(), country: line(60).optional(), city: line(80).optional(), bio: line(1200).optional(), education: line(400).optional(), experienceYears: z.number().int().min(0).max(70).optional(), modality: z.array(z.enum(['in_person', 'remote'])).max(2).optional(), specialties: words.optional(), services: words.optional(), population: words.optional(), languages: words.optional(), place: line(120).optional(), phone: line(30).optional(), email: line(120).optional(), hours: hours.optional(), autoReply: line(400).optional() }).strict();
@@ -147,6 +149,80 @@ export async function proRoutes(app: FastifyInstance) {
     return { records: found.records.map(({ payload, ...row }) => ({ ...row, value: unseal(input.id, 'record', row.id, payload) })), team: found.team.map(({ payload, link_id, author: _author, ...row }) => ({ ...row, value: unseal(String(link_id), 'record', row.id, payload) })) };
   });
 
+  // ── Expedientes: exportar, respaldar, restaurar y borrar ──
+  // Cada parte viaja como texto sellado. El mismo texto sirve para dibujar el PDF y para restaurar.
+  const sealed = (value: unknown) => { const text = JSON.stringify(value); return { text, seal: signBackup(text) }; };
+  type Kept = { text: string; seal: string; files?: Record<string, string> };
+  route('cases', { schema: none, pro: true }, async (_input, who) => {
+    const found = await db<{ cases: Array<CaseRow & { forms: number }>; restored: Array<{ id: string; label: string; at: string; plans: number }> }>('pro_cases', who.user);
+    return { cases: [...found.cases.map(({ forms: _forms, ...one }) => one), ...found.restored.map((one): CaseRow => ({ ...unseal<Pick<CaseRow, 'name' | 'kinds' | 'since' | 'endedAt' | 'records'>>(who.user, 'archive-label', one.id, one.label)!, id: one.id, state: 'restored', plans: one.plans, restoredAt: one.at }))] };
+  });
+  route('case', { schema: only, pro: true, limit: 120 }, async (input, who) => {
+    const found = await db<{ restored?: { payload: string }; case: Pick<CaseFile, 'id' | 'name' | 'state' | 'kinds' | 'since' | 'endedAt'>; pro: CaseFile['pro']; records: Row[]; plans: CaseFile['plans']; forms: Row[]; answers: Row[]; appointments: Row[]; consents: CaseFile['consents'] }>('pro_case', who.user, input);
+    if (found.restored) { const { text, seal: mark, files } = unseal<Kept>(who.user, 'archive', `${input.id}:case`, found.restored.payload)!; return { text, seal: mark, files: files ?? {} }; }
+    const file = {
+      type: 'case', ...found.case, exportedAt: new Date().toISOString(), pro: found.pro, plans: found.plans, consents: found.consents,
+      records: found.records.map(({ payload, ...row }) => ({ ...row, value: unseal(input.id, 'record', row.id, payload) ?? {} })),
+      forms: found.forms.map(({ payload, ...row }) => ({ ...row, questions: unseal(input.id, 'form', row.id, payload) ?? [] })), answers: found.answers.map(({ payload, ...row }) => ({ ...row, answers: unseal(input.id, 'answer', row.id, payload) ?? {} })),
+      appointments: found.appointments.map(({ payload, ...row }) => ({ ...row, note: unseal<string>(input.id, 'appointment', row.id, payload) ?? '' })),
+    } as unknown as CaseFile;
+    return { ...sealed(file), files: null };
+  });
+  const planPart = async (user: string, input: { id: string; plan: string; version: number }) => {
+    const found = await db<{ restored?: string; kind: CasePlanFile['kind']; title: string; payload: string }>('pro_case_plan', user, input);
+    if (found.restored) { const { text, seal: mark } = unseal<Kept>(user, 'archive', `${input.id}:${input.plan}:${input.version}`, found.restored)!; return { text, seal: mark }; }
+    return sealed({ type: 'plan', case: input.id, plan: input.plan, version: input.version, kind: found.kind, title: found.title, value: unseal(input.id, 'plan', input.plan, found.payload) } as CasePlanFile);
+  };
+  const onePlan = z.object({ id: uuid, plan: uuid, version: z.number().int().min(0).max(100_000) });
+  route('case/plan', { schema: onePlan.strict(), pro: true, limit: 240 }, async (input, who) => planPart(who.user, input));
+  route('backup', { schema: z.object({ template: uuid.optional() }).strict(), pro: true, limit: 240 }, async (input, who) => {
+    const { templates } = await db<{ templates: Array<Row & { pro: string; kind: string; title: string }> }>('pro_templates_of', who.user), mine = templates.filter(({ pro }) => pro === who.user);
+    if (!input.template) { const { profile } = await db<{ profile: Pick<BackupBase, 'kinds' | 'card'> }>('pro_me', who.user); return sealed({ type: 'base', exportedAt: new Date().toISOString(), kinds: profile.kinds, card: profile.card, templates: mine.map(({ id }) => id) } satisfies BackupBase); }
+    const found = mine.find(({ id }) => id === input.template);
+    if (!found) throw refuse(404, 'PRO_INVALID', 'Esa plantilla ya no existe.');
+    return sealed({ type: 'template', id: found.id, kind: found.kind, title: found.title, value: unseal(who.user, 'template', found.id, found.payload) } satisfies BackupTemplate);
+  });
+  route('restore', { schema: z.object({ text: z.string().min(2).max(4_000_000), seal: z.string().max(60), files: z.record(z.string().max(200), path).optional() }).strict(), pro: true, bodyLimit: 4_400_000, limit: 300 }, async (input, who) => {
+    if (!checkBackup(input.text, input.seal)) throw refuse(400, 'PRO_BACKUP', ERRORS.PRO_BACKUP![1]);
+    const part = JSON.parse(input.text) as CaseFile | CasePlanFile | BackupBase | BackupTemplate;
+    if (part.type === 'template') { const id = derivedId('template', who.user, part.id); return db('pro_restore', who.user, { template: part.id, id, kind: part.kind, title: part.title, payload: seal(who.user, 'template', id, part.value) }); }
+    if (part.type === 'base') return { skipped: true };
+    if (Object.values(input.files ?? {}).some((one) => !one.startsWith(`archive/${who.user}/`))) throw refuse(400, 'PRO_INVALID', 'Revisa los documentos.');
+    const source = part.type === 'case' ? part.id : part.case, name = part.type === 'case' ? 'case' : `${part.plan}:${part.version}`;
+    // Restaurar otra vez, ahora con el ZIP completo, agrega los documentos que faltaban y no deja copias sueltas.
+    const before = part.type === 'case' ? await db<{ restored?: { payload: string } }>('pro_case', who.user, { id: source }).then(({ restored }) => unseal<Kept>(who.user, 'archive', `${source}:case`, restored?.payload)?.files ?? {}, () => ({} as Record<string, string>)) : {}, files: Record<string, string> = { ...before, ...input.files };
+    const saved = await db<{ skipped: boolean }>('pro_restore', who.user, { source, part: name, payload: seal(who.user, 'archive', `${source}:${name}`, { text: input.text, seal: input.seal, files } satisfies Kept), ...(part.type === 'case' ? { label: seal(who.user, 'archive-label', source, { name: part.name, kinds: part.kinds, since: part.since, endedAt: part.endedAt, records: part.records.length }) } : {}) });
+    await dropFiles(saved.skipped ? Object.values(input.files ?? {}) : Object.entries(before).filter(([old, one]) => files[old] !== one).map(([, one]) => one));
+    return saved;
+  });
+  /** Lo restaurado pasa a la relación nueva con la misma persona. Los planes llegan como borrador: publicarlos es otra decisión. */
+  route('case/adopt', { schema: z.union([z.object({ id: uuid, link: uuid }).strict(), onePlan.extend({ link: uuid }).strict()]), pro: true, limit: 120 }, async (input, who) => {
+    const again = (kind: string, id: string) => derivedId(kind, who.user, input.link, id);
+    if ('plan' in input) {
+      const part = JSON.parse((await planPart(who.user, { id: input.id, plan: input.plan, version: input.version })).text) as CasePlanFile, id = again('plan', input.plan);
+      const made = await db('pro_plan_save', who.user, { id, link: input.link, kind: part.kind, title: part.title, rev: null, starts: null, ends: null, reviewOn: null, payload: seal(input.link, 'plan', id, planValue(part.kind, part.value)) }).then(() => 1, (reason: { code?: string }) => { if (['PRO_STALE', 'PRO_KIND', 'PRO_INVALID'].includes(reason.code ?? '')) return 0; throw reason; });
+      return { added: made, left: 1 - made };
+    }
+    const found = await db<{ restored?: { payload: string } }>('pro_case', who.user, { id: input.id });
+    if (!found.restored) throw refuse(404, 'PRO_LINK', ERRORS.PRO_LINK![1]);
+    const { text, files = {} } = unseal<Kept>(who.user, 'archive', `${input.id}:case`, found.restored.payload)!, file = JSON.parse(text) as CaseFile;
+    const records = [...file.records].sort((a, b) => a.created_at.localeCompare(b.created_at)).flatMap((one) => {
+      const old = (one.value as { file?: { path: string } }).file;
+      // Un documento cuyo archivo no venía en el respaldo no se puede abrir: se queda sólo en el expediente restaurado.
+      if (old && !files[old.path]) return [];
+      const id = again('record', one.id);
+      return [{ id, area: one.area, kind: one.kind, day: one.day, at: one.created_at, replaces: one.replaces && again('record', one.replaces), payload: seal(input.link, 'record', id, old ? { ...one.value, file: { ...old, path: files[old.path] } } : one.value) }];
+    });
+    const done = await db<{ added: number; left: number }>('pro_adopt', who.user, { id: input.id, link: input.link, records });
+    return { added: done.added, left: done.left + file.records.length - records.length };
+  });
+  route('case/erase', { schema: z.object({ ids: z.array(uuid).min(1).max(200), word: z.string().max(20) }).strict(), pro: true, limit: 20 }, async (input, who) => {
+    const gone = await db<{ erased: number; files: Row[]; restored: Array<{ source: string; payload: string }>; tell: string[] }>('pro_erase', who.user, input);
+    const paths = [...gone.files.flatMap((row) => unseal<{ file?: { path: string } }>(String(row.link), 'record', row.id, row.payload)?.file?.path ?? []), ...gone.restored.flatMap((row) => Object.values(unseal<Kept>(who.user, 'archive', `${row.source}:case`, row.payload)?.files ?? {}))];
+    await dropFiles(paths);
+    return { erased: gone.erased, tell: gone.tell };
+  });
+
   // ── Planes y plantillas ──
   route('plan', { schema: z.object({ id: uuid, version: z.number().int().min(1).optional() }).strict(), pro: true }, async (input, who) => {
     const { plan, versions } = await db<{ plan: Row & { link_id: string; draft: string | null; review_on: string | null }; versions: Array<{ version: number; title: string; payload: string | null; starts: string; ends: string | null; published_at: string }> }>('pro_plan', who.user, input);
@@ -235,7 +311,7 @@ export async function proRoutes(app: FastifyInstance) {
   });
 
   // ── Archivos: entran por la API y salen con una dirección que vence en un minuto ──
-  route('file/upload', { schema: z.object({ folder: z.enum(['credential', 'photo', 'link']), link: uuid.optional(), type: z.string().refine((value) => value in TYPES), data: z.string().max(4_200_000) }).strict(), bodyLimit: 4_400_000, limit: 15 }, async (input, who) => {
+  route('file/upload', { schema: z.object({ folder: z.enum(['credential', 'photo', 'link', 'archive']), link: uuid.optional(), type: z.string().refine((value) => value in TYPES), data: z.string().max(4_200_000) }).strict(), bodyLimit: 4_400_000, limit: 40 }, async (input, who) => {
     const bytes = Buffer.from(input.data, 'base64'), [extension, magic] = TYPES[input.type]!;
     if (bytes.length < 32 || bytes.length > 3_000_000 || !magic.test(bytes.subarray(0, 16).toString('hex')) || (input.folder === 'photo' && extension === 'pdf')) throw refuse(400, 'PRO_FILE', 'Usa una imagen o un PDF de hasta 3 MB.');
     if (input.folder === 'link' && !input.link) throw refuse(400, 'PRO_FILE', 'Falta a quién pertenece el archivo.');

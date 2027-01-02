@@ -16,6 +16,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3001),
   TRUST_PROXY: z.enum(['true', 'false']).default(process.env.NODE_ENV === 'production' ? 'true' : 'false').transform((value) => value === 'true'),
   APP_ORIGIN: z.string().default('http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:5173,http://localhost:5173'),
+  PRO_ORIGIN: z.string().default('https://pro.vitamate.mx'),
   NATIVE_APP_ORIGIN: z.string().default('capacitor://app.vitamate.mx'),
   PUBLIC_APP_URL: z.string().url().default('http://127.0.0.1:5173'),
   /** Dirección pública de esta API: la usan los enlaces de los correos. */

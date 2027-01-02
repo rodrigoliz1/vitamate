@@ -18,6 +18,7 @@
     "baseUrl": ".",
     "paths": {
       "@vitamate/domain": ["../../packages/domain/src/index.ts"],
+      "@vitamate/expediente": ["../../packages/expediente/src/index.ts"],
       "react": ["./node_modules/@types/react/index.d.ts"],
       "react/*": ["./node_modules/@types/react/*"]
     }

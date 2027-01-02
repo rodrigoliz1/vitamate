@@ -27,6 +27,9 @@
       "@vitamate/domain/pro": [
         "../../packages/domain/src/pro/index.ts"
       ],
+      "@vitamate/expediente": [
+        "../../packages/expediente/src/index.ts"
+      ],
       "@vitamate/brand": [
         "../app/src/brand/Logo.tsx"
       ],

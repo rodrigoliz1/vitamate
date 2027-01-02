@@ -17,9 +17,11 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   const body = await answer.json().catch(() => ({})) as T & { message?: string; code?: string };
   if (answer.ok) return body;
   if (answer.status === 401 || body.code === 'PRO_MFA') window.dispatchEvent(new Event('vitamate-pro-auth'));
-  throw new ApiError(body.code?.startsWith('PRO_') || body.code === 'RATE_LIMITED' ? body.message ?? '' : 'No se pudo completar. Inténtalo de nuevo.', body.code ?? 'ERROR', answer.status);
+  throw new ApiError(body.code?.startsWith('PRO_') || ['RATE_LIMITED', 'SHOP_OPEN_SALES'].includes(body.code ?? '') ? body.message ?? '' : 'No se pudo completar. Inténtalo de nuevo.', body.code ?? 'ERROR', answer.status);
 }
 export const api = proClient((path, body) => request(path, { method: 'POST', body: JSON.stringify(body ?? {}) }));
+/** La pantalla ya ofreció exportar y pidió dos confirmaciones. */
+export const deleteAccount = () => request<{ deleted: true }>('/v1/auth/account?expedientes=borrar', { method: 'DELETE' });
 export const searchFoods = async (query: string): Promise<FoodCatalogItem[]> => (await request<{ items: FoodCatalogItem[] }>(`/v1/foods/search?q=${encodeURIComponent(query)}`, { method: 'GET' })).items;
 
 /** Las fotos se reducen antes de subir; los PDF van tal cual. */

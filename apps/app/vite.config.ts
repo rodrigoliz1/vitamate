@@ -13,6 +13,7 @@ export default defineConfig({
       '@vitamate/domain/lingo': fileURLToPath(new URL('../../packages/domain/src/lingo/index.ts', import.meta.url)),
       '@vitamate/domain/soul': fileURLToPath(new URL('../../packages/domain/src/soul/index.ts', import.meta.url)),
       '@vitamate/domain/pro': fileURLToPath(new URL('../../packages/domain/src/pro/index.ts', import.meta.url)),
+      '@vitamate/expediente': fileURLToPath(new URL('../../packages/expediente/src/index.ts', import.meta.url)),
       '@vitamate/domain/run': fileURLToPath(new URL('../../packages/domain/src/run/index.ts', import.meta.url)),
       '@vitamate/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
     },

@@ -10,6 +10,7 @@ import { allowPersistentRequest } from '../services/rateLimit.js';
 import { removeAllPhotos } from '../services/socialMedia.js';
 import { PROGRESS_BUCKET } from '../services/progressPhotos.js';
 import { requireUser } from '../services/auth.js';
+import { proTraces, removeProFiles } from '../services/proFiles.js';
 import { requireSupabase } from '../services/supabase.js';
 
 const emailProvider = new BrevoAuthEmailProvider();
@@ -44,6 +45,9 @@ export async function authRoutes(app: FastifyInstance) {
     const db = requireSupabase();
     // Una venta cobrada es dinero de otra persona: primero se entrega o se devuelve.
     if (await callSocial<number>('shop_open_sales', { p_user: userId })) return reply.code(409).send({ code: 'SHOP_OPEN_SALES', message: 'Tienes compras o ventas pagadas sin terminar en VITASHOP. Termínalas o pide la devolución y después elimina tu cuenta.' });
+    // Quien atiende a otras personas decide antes qué hace con sus expedientes: exportarlos o borrarlos con la cuenta.
+    const pro = await proTraces(userId);
+    if (pro.cases && (request.query as { expedientes?: string }).expedientes !== 'borrar') return reply.code(409).send({ code: 'PRO_CASES', cases: pro.cases, message: 'Llevas expedientes de otras personas. Expórtalos o confirma que se borren con tu cuenta. Si no ves la opción, actualiza VITAMATE.' });
     for (const ad of await callSocial<Array<{ id: string }>>('ad_list', { p_user: userId })) await callSocial('ad_close', { p_user: userId, p_id: ad.id });
     // Las devoluciones quedan anotadas aparte de la cuenta: si Stripe falla ahora, se reintentan después.
     await refundAds().catch((reason: unknown) => request.log.warn({ err: reason }, 'ad refund deferred'));
@@ -57,7 +61,7 @@ export async function authRoutes(app: FastifyInstance) {
     }
     // La base borra en cascada; las fotos viven en el almacén y se quitan aparte, justo antes de la cuenta:
     // si falla, la cuenta sigue y se puede volver a intentar.
-    await Promise.all([removeAllPhotos(userId), removeAllPhotos(userId, PROGRESS_BUCKET)]);
+    await Promise.all([removeAllPhotos(userId), removeAllPhotos(userId, PROGRESS_BUCKET), removeProFiles(userId, pro.links)]);
     const { error } = await db.auth.admin.deleteUser(userId);
     if (error) throw error;
     // Por si una foto terminó de subir mientras se borraba la cuenta.

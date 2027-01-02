@@ -98,8 +98,9 @@ export async function requestAuthOtp(input: { email: string; fullName: string; p
     body: JSON.stringify(input),
   });
 }
-export function deleteAccount(): Promise<{ deleted: true }> {
-  return request('/v1/auth/account', { method: 'DELETE' });
+/** `eraseCases`: un profesional ya decidió qué hacer con los expedientes que lleva. Sin eso el servidor se niega. */
+export function deleteAccount(eraseCases = false): Promise<{ deleted: true }> {
+  return request(`/v1/auth/account${eraseCases ? '?expedientes=borrar' : ''}`, { method: 'DELETE' });
 }
 
 export interface BillingEntitlement {

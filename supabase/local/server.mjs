@@ -119,6 +119,7 @@ export function createLocal({ database, port = 54329, host = 'localhost', user =
     if (path === '/token' && query.get('grant_type') === 'refresh_token') { const saved = readToken(body.refresh_token); const user = saved && await userOf('id', saved.refresh); return user ? [200, session(user, saved.aal)] : [400, { msg: 'Invalid refresh token' }]; }
     if (path === '/admin/users' && method === 'POST') { const id = await run(`insert into auth.users (email, password, email_confirmed_at, raw_user_meta_data) values (${quote(body.email.toLowerCase())}, ${quote(hash(body.password ?? randomUUID()))}, now(), ${quote(JSON.stringify(body.user_metadata ?? {}))}) returning id`); return [200, publicUser(await userOf('id', id))]; }
     if (path.startsWith('/admin/users/') && method === 'GET') { const user = await userOf('id', path.split('/')[3]); return user ? [200, publicUser(user)] : [404, { msg: 'User not found' }]; }
+    if (path.startsWith('/admin/users/') && method === 'DELETE') { await run(`delete from auth.users where id = ${quote(path.split('/')[3])}`); return [200, {}]; }
     const user = claims?.sub && await userOf('id', claims.sub);
     if (!user) return [401, { msg: 'No session' }];
     if (path === '/user') return [200, publicUser(user)];
@@ -154,6 +155,7 @@ export function createLocal({ database, port = 54329, host = 'localhost', user =
       const file = url.pathname.match(/^\/storage\/v1\/object\/(?:(sign|public|authenticated|upload\/sign|info)\/)?(.+)$/);
       if (file) {
         const [, mode, path] = file, name = decodeURIComponent(path);
+        if (!mode && name.startsWith('list/') && request.method === 'POST') { const folder = `${name.slice(5)}/${body.prefix ?? ''}/`; return send(200, [...files.keys()].filter((key) => key.startsWith(folder)).map((key) => ({ name: key.slice(folder.length), id: key }))); }
         if (mode === 'sign' && request.method === 'POST') {
           if (body.paths) return send(200, body.paths.map((item) => ({ path: item, signedURL: `/object/sign/${name}/${item}?token=${signToken({ file: `${name}/${item}` }, body.expiresIn)}`, error: null })));
           return files.has(name) ? send(200, { signedURL: `/object/sign/${name}?token=${signToken({ file: name }, body.expiresIn)}` }) : send(400, { message: 'Object not found' });

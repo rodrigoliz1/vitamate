@@ -75,3 +75,21 @@ export interface SharedData {
   basics: Record<string, unknown> | null; diet: { allergies?: string[]; dietaryPattern?: string; favoriteFoods?: string[]; dislikedFoods?: string[]; preferredCuisines?: string[]; supplements?: unknown } | null;
   health: { safetyFlags: string[] } | null; weights: WeightEntry[] | null; weightKg: number | null; meals: MealEntry[] | null; workouts: WorkoutSession[] | null; sleep: SleepEntry[] | null;
 }
+
+/** Un expediente de la lista: relación activa, terminada o restaurada de un respaldo. */
+export interface CaseRow { id: string; name: string | null; state: 'active' | 'ended' | 'restored'; kinds: ProKind[]; since: string | null; endedAt: string | null; records: number; plans: number; restoredAt?: string }
+export interface CasePlan { id: string; kind: ProKind; title: string; state: PlanState; version: number; draft: boolean; versions: Array<{ version: number; title: string; starts: string; ends: string | null; publishedAt: string }> }
+export interface CaseRecord { id: string; area: ProKind; kind: 'history' | 'assessment' | 'measurement' | 'note' | 'document' | 'goal' | 'summary'; replaces: string | null; shared: boolean; day: string; created_at: string; value: Record<string, unknown> }
+/** Todo lo que el profesional escribió y lo que la persona le contestó. Los mensajes no forman parte del expediente. */
+export interface CaseFile {
+  type: 'case'; id: string; name: string | null; state: 'active' | 'ended'; kinds: ProKind[]; since: string | null; endedAt: string | null; exportedAt: string;
+  pro: { name: string; org: string | null; licensed: boolean; place: string | null; city: string | null; phone: string | null; email: string | null; credentials: Array<Pick<ProCredential, 'kind' | 'area' | 'title' | 'institution' | 'number'>> };
+  records: CaseRecord[]; plans: CasePlan[];
+  forms: Array<{ id: string; title: string; every: string; starts: string; active: boolean; questions: FormQuestion[] }>; answers: Array<{ id: string; form: string; day: string; answers: Record<string, string | number | boolean> }>;
+  appointments: Array<Omit<ProAppointment, 'link'>>; consents: Array<{ scope: ProScope | 'care'; granted: boolean; version: number; at: string }>;
+}
+export interface CasePlanFile { type: 'plan'; case: string; plan: string; version: number; kind: ProKind; title: string; value: DietPlan | TrainingPlan }
+export interface BackupBase { type: 'base'; exportedAt: string; kinds: ProKind[]; card: ProCardInfo; templates: string[] }
+export interface BackupTemplate { type: 'template'; id: string; kind: string; title: string; value: unknown }
+/** El texto exacto y su sello: al restaurar se comprueba que nadie lo cambió. */
+export interface SealedPart { text: string; seal: string }
