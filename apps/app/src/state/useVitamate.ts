@@ -126,6 +126,9 @@ export function useVitamate() {
   const latestSnapshot = useRef(snapshot);
   const logDoseRef = useRef<(id: string, time: string | undefined, day: string, outcome: 'completed' | 'skipped' | null, at?: string) => void>(() => undefined);
   const currentUserId = useRef<string | null>(null);
+  /** De quién es la copia que esta pestaña tiene en memoria. El dueño guardado en disco lo cambia también otra pestaña. */
+  const memoryOwner = useRef<string | null | undefined>(undefined);
+  if (memoryOwner.current === undefined) memoryOwner.current = window.localStorage.getItem(localSnapshotOwnerKey);
   const authRevision = useRef(0);
   const cloudEmailRef = useRef<string | null>(null);
   const retryCloud = useRef<() => void>(() => undefined);
@@ -167,6 +170,13 @@ export function useVitamate() {
         browserLocalRepository.save(value);
       };
       if (localOwner && localOwner !== session.user.id) put(browserLocalRepository.empty());
+      else if (memoryOwner.current && memoryOwner.current !== session.user.id) {
+        // Otra pestaña ya entró con esta cuenta: se suelta lo de la anterior sin tocar lo que aquella guardó.
+        const empty = browserLocalRepository.empty();
+        latestSnapshot.current = empty;
+        setSnapshot(empty);
+      }
+      memoryOwner.current = session.user.id;
       // Snapshots created before account scoping are adopted once by the
       // first authenticated account after this migration.
       keepLocal(localSnapshotOwnerKey, session.user.id);
@@ -1375,6 +1385,7 @@ export function useVitamate() {
       browserLocalRepository.save(empty);
       activeWorkoutRepository.clear();
       window.localStorage.removeItem(localSnapshotOwnerKey);
+      memoryOwner.current = null;
       window.localStorage.removeItem(billingKey);
       window.localStorage.removeItem(healthKey);
       forgetCloudBase();
