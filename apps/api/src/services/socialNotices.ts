@@ -1,4 +1,4 @@
-import { callerName, noticePath, noticeText, type SocialCall, type SocialNotice } from '@vitamate/domain';
+import { callerName, noticePath, noticeText, replyTarget, type SocialCall, type SocialNotice } from '@vitamate/domain';
 import { deactivateNotificationDevice, notificationDevicesForUser } from '../repositories/notificationRepository.js';
 import { networkRepository } from '../repositories/networkRepository.js';
 import { config } from '../config.js';
@@ -7,11 +7,11 @@ import { callKey, callKeyOwner } from './callKey.js';
 import { callSocial } from '../repositories/socialRepository.js';
 import { requireSupabase } from './supabase.js';
 
-export interface PhoneNotice { id: string; title: string; body: string; path: string; thread: string }
+export interface PhoneNotice { id: string; title: string; body: string; path: string; thread: string; /** A quién se contesta desde la notificación. */ chat?: string; temporary?: boolean }
 
 /** Cada aviso como lo muestra el teléfono: quién, qué y a dónde lleva. */
 export function phoneNotice(notice: SocialNotice, english: boolean): PhoneNotice {
-  return { id: notice.id, title: notice.group ? `${notice.actor.name} · ${notice.group.name}` : notice.actor.name, body: noticeText(notice, english), path: noticePath(notice), thread: notice.kind === 'message' ? `chat.${notice.group?.id ?? notice.actor.id}` : `social.${notice.kind}` };
+  return { id: notice.id, title: notice.group ? `${notice.actor.name} · ${notice.group.name}` : notice.actor.name, body: noticeText(notice, english), path: noticePath(notice), thread: notice.kind === 'message' ? `chat.${notice.group?.id ?? notice.actor.id}` : `social.${notice.kind}`, ...replyTarget(notice) };
 }
 
 /** Manda por push lo pendiente de cada persona. Sin la llave APNs (cuenta de
@@ -33,8 +33,9 @@ export async function pushPending(recipients: string[]): Promise<void> {
       const accepted = new Set<string>();
       await Promise.all(notices.flatMap((notice) => devices.map(async (device) => {
         const { title, body, path, thread } = phoneNotice(notice, english);
+        const reply = replyTarget(notice);
         // Un teléfono que falla no repite el aviso en los demás.
-        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, badge: counts.notices + counts.chats, id: `social.${notice.id}` }).catch((error: Error) => ({ status: 0, reason: error.message }));
+        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, reply, badge: counts.notices + counts.chats, id: `social.${notice.id}` }).catch((error: Error) => ({ status: 0, reason: error.message }));
         if (result.status === 200) accepted.add(notice.id);
         if (deadToken(result)) await deactivateNotificationDevice(device.id);
       })));

@@ -5,7 +5,7 @@ import { callSocial } from '../repositories/socialRepository.js';
 import { requireUser } from '../services/auth.js';
 
 /** Número de la compilación más nueva de iPhone. Una prueba revisa que coincida con el proyecto de Xcode. */
-export const NEWEST_IOS_BUILD = 47;
+export const NEWEST_IOS_BUILD = 48;
 
 export async function releaseRoutes(app: FastifyInstance) {
   /** La actualización se exige hasta que alguien ya la abrió desde TestFlight o la App Store: antes no habría de dónde bajarla. */

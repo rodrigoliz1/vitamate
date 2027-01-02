@@ -139,7 +139,7 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
       const { notices, counts: next } = await networkApi.claimNotices();
       if (user.current !== userId) return;
       // Sin novedad no se vuelve a dibujar toda la app.
-      setCounts((now) => now.notices === next.notices && now.chats === next.chats ? now : next);
+      setCounts((now) => now.notices === next.notices && now.chats === next.chats && now.requests === next.requests ? now : next);
       setBadge(next.notices + next.chats);
       if (!notices.length) return;
       void showNotices(notices).then(() => networkApi.shownNotices(notices.map(({ id }) => id))).catch(() => undefined);
@@ -170,8 +170,8 @@ export function useSocial(userId: string | null, email: string | null, snapshot:
   }, [hasUsername, userId]);
   useEffect(() => () => { forgetSocial(); setCounts({ notices: 0, chats: 0 }); }, [userId]);
 
-  const waiting = overview ? overview.incoming.length + overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0;
-  const pending = counts.chats + Math.max(counts.notices, waiting);
+  const waiting = overview ? overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0;
+  const pending = counts.chats + (counts.requests ?? 0) + Math.max(counts.notices, waiting);
   return { userId, counts, setCounts, check, overview, error, loading, refresh, run, pending, invite, dismissInvite: () => setInvite(null), needsUsername: Boolean(overview && !overview.me) };
 }
 

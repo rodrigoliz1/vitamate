@@ -112,17 +112,22 @@ final class PillBox {
             self.center.removeDeliveredNotifications(withIdentifiers: old.map(\.request.identifier))
             wait.leave()
         }
-        if let texts = plan?.texts {
-            wait.enter()
-            center.getNotificationCategories { known in
-                let pills = UNNotificationCategory(identifier: Self.category, actions: [
+        // Los botones se juntan en un solo lugar: iOS reemplaza la lista completa cada vez.
+        let texts = plan?.texts, reply = QuickReply.shared.option
+        wait.enter()
+        center.getNotificationCategories { known in
+            var mine: Set<UNNotificationCategory> = []
+            if let reply { mine.insert(reply) }
+            if let texts {
+                mine.insert(UNNotificationCategory(identifier: Self.category, actions: [
                     UNNotificationAction(identifier: "TAKEN", title: texts.take),
                     UNNotificationAction(identifier: "LATER", title: texts.later),
                     UNNotificationAction(identifier: "SKIP", title: texts.skip)
-                ], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: texts.dueMany)
-                self.center.setNotificationCategories(known.filter { $0.identifier != Self.category }.union([pills]))
-                wait.leave()
+                ], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: texts.dueMany))
             }
+            let kept = known.filter { $0.identifier != QuickReply.category && (texts == nil || $0.identifier != Self.category) }
+            self.center.setNotificationCategories(kept.union(mine))
+            wait.leave()
         }
         _ = wait.wait(timeout: .now() + 5)
         let adding = DispatchGroup()
@@ -178,7 +183,7 @@ final class NoticeDesk: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let finish = { DispatchQueue.main.async(execute: completionHandler) }
-        if PillBox.shared.handle(response, done: finish) { return }
+        if PillBox.shared.handle(response, done: finish) || QuickReply.shared.handle(response, done: finish) { return }
         if next?.userNotificationCenter?(center, didReceive: response, withCompletionHandler: completionHandler) == nil { early.append(response); completionHandler() }
     }
 }

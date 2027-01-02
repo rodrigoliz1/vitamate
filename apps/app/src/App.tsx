@@ -56,6 +56,7 @@ import Recordatorios from './pages/Recordatorios';
 import { usePills } from './state/usePills';
 import Social from './pages/Social';
 import { ChatPage, ChatsPage } from './social/Chats';
+import { ChatRequestsPage, FriendRequestsPage } from './social/Requests';
 import { Navigator } from './components/Navigator';
 import { LiveLayer } from './live/Layer';
 import { CallLayer } from './social/CallLayer';
@@ -498,7 +499,9 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
             <Route exact path="/social" render={still(() => <Social social={social} snapshot={snapshot} onEnableNotifications={actions.enableNotifications} />)} />
             <Route exact path="/social/avisos" render={still(() => <NoticesPage social={social} />)} />
             <Route exact path="/social/mensajes" render={still(() => <ChatsPage social={social} />)} />
-            <Route exact path="/social/mensajes/:id" render={() => <ChatPage social={social} training={training} log={log} />} />
+            <Route exact path="/social/solicitudes" render={still(() => <FriendRequestsPage social={social} />)} />
+            <Route exact path="/social/mensajes/solicitudes" render={still(() => <ChatRequestsPage social={social} />)} />
+            <Route exact path="/social/mensajes/:id([0-9a-f-]{36})" render={() => <ChatPage social={social} training={training} log={log} />} />
             <Route exact path="/social/persona/:id" render={() => <ProfilePage social={social} snapshot={snapshot} training={training} />} />
             <Route exact path="/social/u/:username" render={() => <MentionPage social={social} />} />
             <Route exact path="/social/reels" render={still(() => <ReelsPage social={social} />)} />

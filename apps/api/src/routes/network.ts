@@ -122,7 +122,7 @@ export async function networkRoutes(app: FastifyInstance) {
   });
   app.put('/v1/social/profile', async (request) => {
     const user = await socialMember(request, 'profile', 20);
-    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people', 'shop', 'games'])).max(6), keepStories: z.boolean(), tagsFrom: z.enum(['everyone', 'known', 'nobody']) }).partial().parse(request.body);
+    const changes = z.object({ bio: text(160), avatar: own(user).nullable(), isOpen: z.boolean(), searchable: z.boolean(), quiet: z.array(z.enum(['messages', 'posts', 'challenges', 'people', 'shop', 'games'])).max(6), keepStories: z.boolean(), tagsFrom: z.enum(['everyone', 'known', 'nobody']), messagesFrom: z.enum(['everyone', 'known', 'nobody']) }).partial().parse(request.body);
     await removePhotos([await network.updateProfile(user, changes)]);
     return { saved: true };
   });
@@ -401,6 +401,14 @@ export async function networkRoutes(app: FastifyInstance) {
     const [chats] = await Promise.all([network.chats(user), network.purgeTemporary().then(removePhotos).catch(() => undefined)]);
     return { chats: await withPhotos(chats) };
   });
+  // Mensajes de quien todavía no es amigo: se leen sin que se entere y se aceptan o se rechazan.
+  app.get('/v1/social/chats/requests', async (request) => ({ chats: await withPhotos(await network.chats(await socialMember(request, 'read'), true)) }));
+  app.put('/v1/social/chats/:id/request', async (request) => {
+    const user = await socialMember(request, 'chat', 120);
+    const { accept } = z.object({ accept: z.boolean() }).parse(request.body);
+    await network.answerChat(user, param(request), accept);
+    return { accepted: accept };
+  });
   app.get('/v1/social/chats/:id', async (request) => {
     const user = await socialMember(request, 'chat', 120);
     const { before } = z.object({ before: moment }).parse(request.query);
@@ -591,6 +599,25 @@ export async function networkRoutes(app: FastifyInstance) {
     if (!owner) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
     await network.shownNotices(owner.userId, shown(request));
     return { shown: true };
+  });
+  // Contestar desde la notificación, con la app cerrada. El mensaje ya viene cifrado: esta llave no alcanza para leer nada.
+  const replier = async (request: FastifyRequest) => {
+    const key = inboxHash(request);
+    if (!await allowPersistentRequest(`social:reply:${key.slice(0, 32)}`, 30)) throw tooMany();
+    const owner = await network.inboxUser(key);
+    if (!owner) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
+    return owner.userId;
+  };
+  app.get('/v1/social/inbox/chats/:id/keys', async (request) => ({ keys: await network.chatKeys(await replier(request), param(request)) }));
+  app.post('/v1/social/inbox/chats/:id/messages', async (request) => {
+    const user = await replier(request), other = param(request);
+    const { id: message, sealed, temporary } = z.object({ id, sealed: sealedSchema, temporary: z.boolean().default(false) }).strict().parse(request.body);
+    const sent = await network.send(user, other, { id: message, sealed, files: [], once: false, temporary, replyTo: null, ref: null });
+    // Quien contesta ya lo leyó.
+    await (temporary ? network.readTemporary : network.readChat)(user, other, sent.createdAt).catch(() => undefined);
+    await pushPending(await network.chatPeople(user, other));
+    const counts = await network.counts(user);
+    return { badge: counts.notices + counts.chats };
   });
   // Con la llave se borra sólo ésa; con la sesión, las de todos sus teléfonos.
   app.delete('/v1/social/inbox', async (request) => {

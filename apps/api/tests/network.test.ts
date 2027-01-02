@@ -63,7 +63,7 @@ test('nadie puede hacer pasar su tarjeta por una guía oficial', () => {
 });
 
 test('cada aviso dice qué pasó y abre su pantalla', () => {
-  assert.deepEqual(phoneNotice(notice('message', '¿Entrenamos?'), false), { id, title: 'Ana', body: '¿Entrenamos?', path: `/social/mensajes/${id}`, thread: `chat.${id}` });
+  assert.deepEqual(phoneNotice(notice('message', '¿Entrenamos?'), false), { id, title: 'Ana', body: '¿Entrenamos?', path: `/social/mensajes/${id}`, thread: `chat.${id}`, chat: id, temporary: false });
   assert.equal(noticeText(notice('message', '#photo'), true), 'Sent you a photo');
   assert.equal(noticeText(notice('cheer', 'streak'), false), '¡No sueltes la racha!');
   for (const kind of ['request', 'accepted', 'follow', 'like', 'comment', 'reply', 'comment_like', 'mention', 'story_like', 'story_mention', 'story_answer', 'message', 'cheer', 'challenge', 'challenge_joined'] as const) assert.equal(isSocialPath(noticePath(notice(kind))), true, kind);

@@ -1,15 +1,16 @@
 import { keepLocal } from './keep';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { noticePath, noticeText, uiLocale, type SocialNotice } from '@vitamate/domain';
+import { noticePath, noticeText, replyTarget, translate, uiLocale, type SocialNotice } from '@vitamate/domain';
 import { apiUrl } from './api';
 import { networkApi } from './network';
 import { forgetOutbox } from '../social/outbox';
 import { notificationPermission } from './reminders';
 
-interface PhoneNotice { id: string; title: string; body: string; path: string; thread: string }
+interface PhoneNotice { id: string; title: string; body: string; path: string; thread: string; chat?: string; temporary?: boolean }
 interface SocialInboxPlugin {
   status(): Promise<{ configured: boolean; backgroundRefresh: boolean }>;
   configure(options: { url: string; token: string }): Promise<void>;
+  allowReply(options: { user: string; id: string; secret: string; reply: string; send: string; hint: string; failed: string }): Promise<void>;
   clear(): Promise<void>;
   post(options: { notices: PhoneNotice[] }): Promise<void>;
   setBadge(options: { count: number; clearThread?: string }): Promise<void>;
@@ -30,6 +31,11 @@ export async function setUpInbox(userId: string, isCurrent: () => boolean): Prom
   if (!isCurrent()) return;
   await SocialInbox.configure({ url: apiUrl('/v1/social/inbox'), token });
   keepLocal(OWNER_KEY, owner);
+}
+
+/** Para contestar desde la notificación, iOS cierra el mensaje con la misma llave. Se guarda en el llavero y se borra al salir de la cuenta. */
+export async function allowReply(user: string, { id, private: secret }: { id: string; private: string }): Promise<void> {
+  if (native) await SocialInbox.allowReply({ user, id, secret, reply: translate('Responder'), send: translate('Enviar'), hint: translate('Mensaje'), failed: translate('No se envió:') }).catch(() => undefined);
 }
 
 /** Antes de cerrar sesión: ningún teléfono conserva llaves de esa cuenta. */
@@ -59,7 +65,7 @@ export async function showNotices(notices: SocialNotice[]): Promise<void> {
   if (!fresh.length) return;
   if (native && await notificationPermission() === 'granted') {
     const english = uiLocale() === 'en-US';
-    await SocialInbox.post({ notices: fresh.map((notice) => ({ id: notice.id, title: notice.actor.name, body: noticeText(notice, english), path: noticePath(notice), thread: notice.kind === 'message' ? `chat.${notice.actor.id}` : `social.${notice.kind}` })) });
+    await SocialInbox.post({ notices: fresh.map((notice) => ({ id: notice.id, title: notice.actor.name, body: noticeText(notice, english), path: noticePath(notice), thread: notice.kind === 'message' ? `chat.${notice.actor.id}` : `social.${notice.kind}`, ...replyTarget(notice) })) });
     return;
   }
   window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: fresh[fresh.length - 1] }));

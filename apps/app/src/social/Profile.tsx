@@ -107,7 +107,8 @@ function ProfileActions({ person, busy, onEdit, onPost, onMessage, onCheer, onCh
     {person.relation === 'incoming' ? <button type="button" className="pill-button is-primary" disabled={busy} onClick={onAccept}>{busy ? <IonSpinner /> : 'Aceptar amistad'}</button>
       : person.relation === 'requested' ? <button type="button" className="pill-button" disabled={busy} onClick={onCancel}>Cancelar solicitud</button>
       : <button type="button" className="pill-button is-primary" disabled={busy} onClick={onAdd}><IonIcon icon={personAddOutline} />Agregar</button>}
-    {(person.isOpen || person.following) && <button type="button" className="pill-button" disabled={busy} onClick={() => onFollow(!person.following)}>{person.following ? 'Siguiendo' : 'Seguir'}</button>}</div>;
+    {(person.isOpen || person.following) && <button type="button" className="pill-button" disabled={busy} onClick={() => onFollow(!person.following)}>{person.following ? 'Siguiendo' : 'Seguir'}</button>}
+    {person.canMessage && <button type="button" className="pill-button" onClick={onMessage}>Mensaje</button>}</div>;
 }
 
 function Connections({ id, kind, mine, onOpen, onChanged, onClose }: { id: string; kind: 'followers' | 'following'; mine: boolean; onOpen(id: string): void; onChanged(): void; onClose(): void }) {

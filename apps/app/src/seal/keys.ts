@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { ChatKey, MyKey } from '@vitamate/domain';
 import { networkApi } from '../services/network';
 import { isCode, keyName, newIdentity, openBackup, sealBackup, type Identity } from './crypto';
+import { allowReply } from '../services/inbox';
 import { clearVault, readVault, writeVault } from './store';
 
 /** Qué pasa con la llave de esta cuenta en este dispositivo.
@@ -58,7 +59,11 @@ async function open(user: string): Promise<void> {
   const ready = Boolean(next && vault.keys.some(({ id }) => id === next.id));
   if (ready && next && vault.current !== next.id) { vault = { ...vault, current: next.id }; await save(user); }
   set({ status: ready ? 'ready' : 'locked', saved: vault.saved });
+  shareReply();
 }
+
+/** El iPhone contesta desde la notificación con la llave vigente. */
+const shareReply = () => { const me = myIdentity(); if (me && state.user) void allowReply(state.user, me); };
 
 /** Deja lista la llave una sola vez por cuenta; quien la necesita espera aquí. */
 export function readySeal(again = false): Promise<void> {
@@ -89,6 +94,7 @@ export async function enterCode(code: string): Promise<boolean> {
   vault = { current: identity.id, keys: [identity, ...vault.keys.filter(({ id }) => id !== identity.id)], saved: true };
   await save(user);
   set({ status: 'ready', saved: true });
+  shareReply();
   return true;
 }
 
@@ -104,6 +110,7 @@ export async function startOver(): Promise<void> {
   vault = { ...vault, current: identity.id, saved: false };
   await save(user);
   set({ status: 'ready', saved: false });
+  shareReply();
 }
 
 export async function markSaved(): Promise<void> {

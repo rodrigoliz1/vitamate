@@ -33,9 +33,9 @@ function BotRows({ value, room, onChange }: { value: Skill[]; room: number; onCh
     {value.length < room && <button type="button" className="city-add" onClick={() => onChange([...value, 2])}><IonIcon icon={addOutline} aria-hidden="true" />Agregar un bot</button>}</div>;
 }
 
-function CreateRoom({ friends, look, goal: first, onClose, onMade }: { friends: SocialPerson[]; look: CityToken; goal: Mode; onClose(): void; onMade(id: string): void }) {
+export function CreateRoom({ friends, chosen, look, goal: first, onClose, onMade }: { friends: SocialPerson[]; chosen?: string; look: CityToken; goal: Mode; onClose(): void; onMade(id: string): void }) {
   const [goal, setGoal] = useState<Mode>(first);
-  const [people, setPeople] = useState<string[]>([]);
+  const [people, setPeople] = useState<string[]>(chosen ? [chosen] : []);
   const [bots, setBots] = useState<Skill[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

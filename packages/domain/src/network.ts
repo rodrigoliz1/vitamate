@@ -3,6 +3,7 @@ import type { PostMusic } from './music.js';
 import type { PrivateRef, PrivateState } from './intimacy.js';
 import type { ShopCard } from './shop.js';
 import type { SharedWorkout } from './together.js';
+import type { GameMatch } from './games/index.js';
 import { dateText } from './i18n.js';
 import { CHEERS, type CheerKind, type SocialActivity, type SocialPerson } from './social.js';
 
@@ -15,7 +16,7 @@ export type QuietGroup = 'messages' | 'posts' | 'challenges' | 'people' | 'shop'
 export type SocialProfile = SocialPerson & {
   bio: string; isOpen: boolean; visible: boolean; relation: SocialRelation;
   following: boolean; followsYou: boolean; followers: number; followed: number; posts: number;
-  memberSince: string; quiet?: QuietGroup[]; searchable?: boolean; keepStories?: boolean; tagsFrom?: TagsFrom; together?: PairStreak;
+  memberSince: string; quiet?: QuietGroup[]; searchable?: boolean; keepStories?: boolean; tagsFrom?: TagsFrom; messagesFrom?: TagsFrom; /** Se le puede escribir, aunque sea como solicitud. */ canMessage?: boolean; together?: PairStreak;
   /** Sólo aparece cuando ya cumple todo para pedir la verificación. */
   canVerify?: boolean; mutual?: number; mutualNames?: string[];
 } & Partial<SocialActivity>;
@@ -124,7 +125,13 @@ export type ChatEvent = { type: 'created' | 'left' | 'photo' } | { type: 'added'
 export interface CallRef { type: 'call'; video: boolean; state: 'missed' | 'declined' | 'ended'; seconds: number }
 /** Video del chat: archivo, qué parte se ve y su forma. La portada viaja como foto. */
 export interface ChatFilmFile { video: string; seconds: number; start?: number; ratio?: number; flip?: boolean; muted?: boolean }
-export type ChatRef = { type: 'story' } | CallRef | { type: 'workout'; id: string; workout: SharedWorkout | null } | PrivateRef | { type: 'post'; id: string; post: { author: SocialPerson; body: string; photo: string | null; card: SocialCard | null; reel?: boolean } | null };
+/** Te mencionó en su historia. Vacía cuando ya venció o quitaron la mención. */
+export interface MentionRef { type: 'mention'; id: string; story: SocialStory | null }
+/** Invitación a jugar; cambia con la partida. */
+export interface GameRef { type: 'game'; id: string; match: GameMatch | null }
+/** Solicitud de mensaje: la mandaste, te la mandaron, todavía no existe o no se puede. */
+export type ChatRequest = 'sent' | 'received' | 'declined' | 'none' | 'closed';
+export type ChatRef = { type: 'story' } | MentionRef | GameRef | CallRef | { type: 'workout'; id: string; workout: SharedWorkout | null } | PrivateRef | { type: 'post'; id: string; post: { author: SocialPerson; body: string; photo: string | null; card: SocialCard | null; reel?: boolean } | null };
 /** Mensaje cerrado en el teléfono. `s` y `p`: llave de quien lo manda; `w`: la llave del mensaje, cerrada para cada persona. */
 export interface Sealed { v: 1; s: string; n: string; i: string; c: string; w: Record<string, { i: string; k: string }>; p?: string | null }
 export interface KeyBackup { v: 1; n: string; i: string; c: string }
@@ -163,12 +170,12 @@ export interface SocialCall { id: string; mine: boolean; video: boolean; state: 
 /** Como se lee en la pantalla de llamadas del iPhone, que a todas las presenta como video. */
 export const callerName = (name: string, video: boolean, english: boolean): string => video ? name : `${name} · ${english ? 'Voice' : 'Voz'}`;
 export interface CallCheck extends SocialCall { signals: Array<{ n: number; data: unknown }> }
-export interface Chat { person: SocialPerson; open: boolean; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; streak?: PairStreak | null; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
-export interface ChatSummary { person: SocialPerson; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; streak?: PairStreak | null; muted: boolean; readAt: string | null; unread: number }
+export interface Chat { person: SocialPerson; open: boolean; friends?: boolean; request?: ChatRequest | null; /** Mensajes que caben antes de que acepte. */ left?: number | null; muted: boolean; readAt: string | null; messages: ChatMessage[]; temporary?: boolean; fleeting?: Fleeting; streak?: PairStreak | null; group?: { admin: boolean; members: GroupMember[] }; private?: PrivateState }
+export interface ChatSummary { person: SocialPerson; request?: ChatRequest | null; group?: boolean; last: ChatMessage | null; fleeting?: Fleeting; streak?: PairStreak | null; muted: boolean; readAt: string | null; unread: number }
 
 export type SocialNoticeKind = 'request' | 'accepted' | 'follow' | 'like' | 'comment' | 'reply' | 'comment_like' | 'comment_pin' | 'mention' | 'tag' | 'story_like' | 'story_mention' | 'story_repost' | 'story_answer' | 'moment_reaction' | 'message' | 'cheer' | 'challenge' | 'challenge_joined' | 'workout_accepted' | 'run_live' | 'run_club' | 'run_event' | 'missed_call' | 'game_invite' | 'game_turn' | 'game_over' | 'live' | 'shop_order' | 'shop_message' | 'shop_question' | 'shop_answer' | 'shop_review' | 'shop_saved';
 export interface SocialNotice { id: string; kind: SocialNoticeKind; actor: SocialPerson; entity: string | null; extra: string | null; createdAt: string; read: boolean; group?: { id: string; name: string } }
-export interface SocialCounts { notices: number; chats: number }
+export interface SocialCounts { notices: number; chats: number; requests?: number }
 export type ReportReason = 'harassment' | 'spam' | 'sexual' | 'violence' | 'self_harm' | 'other';
 export type ReportedContent = 'live' | 'moment' | 'post' | 'comment' | 'story' | 'message' | 'person' | 'run_segment' | 'run_effort' | 'run_club' | 'run_event' | 'run_note';
 
@@ -184,6 +191,8 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
     if (extra === '#once') return english ? 'Sent you something to view once' : 'Te mandó algo para ver una sola vez';
     if (extra === '#temporary') return english ? 'Sent you a temporary message' : 'Te mandó un mensaje temporal';
     if (extra === '#post') return english ? 'Shared a post with you' : 'Te compartió una publicación';
+    if (extra === '#request') return english ? 'Wants to send you a message' : 'Quiere mandarte un mensaje';
+    if (extra === '#mention') return english ? 'Mentioned you in their story' : 'Te mencionó en su historia';
     if (extra === '#workout') return english ? 'Added you to a workout' : 'Te agregó a un ejercicio';
     // Lo privado no se anuncia: el teléfono puede estar a la vista de cualquiera.
     if (extra === '#private') return english ? 'Sent you a message' : 'Te mandó un mensaje';
@@ -225,7 +234,7 @@ export function noticeText(notice: Pick<SocialNotice, 'kind' | 'extra'>, english
   return copy[kind as keyof typeof copy][english ? 1 : 0];
 }
 
-const GAMES: Record<string, [string, string]> = { chess: ['Ajedrez', 'Chess'], checkers: ['Damas', 'Checkers'], stars: ['Damas chinas', 'Chinese checkers'], line: ['Cuatro en línea', 'Four in a row'], domino: ['Dominó', 'Dominoes'], cards: ['VitaCards', 'VitaCards'] };
+const GAMES: Record<string, [string, string]> = { chess: ['Ajedrez', 'Chess'], checkers: ['Damas', 'Checkers'], stars: ['Damas chinas', 'Chinese checkers'], line: ['Cuatro en línea', 'Four in a row'], domino: ['Dominó', 'Dominoes'], cards: ['VitaCards', 'VitaCards'], city: ['VITACITY', 'VITACITY'] };
 function gameText(kind: 'game_invite' | 'game_turn' | 'game_over', extra: string, english: boolean): string {
   const [game, outcome] = extra.split(':');
   const name = (GAMES[game] ?? ['un juego', 'a game'])[english ? 1 : 0];
@@ -245,6 +254,8 @@ const SHOP_TEXTS: Record<string, [string, string]> = {
 const shopText = (step: string, english: boolean): string => (SHOP_TEXTS[step] ?? ['Hay novedades en tu pedido', 'Your order has an update'])[english ? 1 : 0];
 
 export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group'> & { extra?: string | null; actor: Pick<SocialPerson, 'id'> }): string {
+  if (notice.kind === 'message' && notice.extra === '#request') return '/social/mensajes/solicitudes';
+  if (notice.kind === 'request') return '/social/solicitudes';
   if (notice.kind === 'message') return `/social/mensajes/${notice.group?.id ?? notice.actor.id}${notice.extra === '#temporary' ? '?temporal=1' : ''}`;
   if (['like', 'comment', 'reply', 'comment_like', 'comment_pin', 'mention', 'tag'].includes(notice.kind) && notice.entity) return `/social/publicacion/${notice.entity}`;
   if (['story_like', 'story_mention', 'story_repost', 'story_answer'].includes(notice.kind) && notice.entity) return `/social?historia=${notice.entity}`;
@@ -262,7 +273,7 @@ export function noticePath(notice: Pick<SocialNotice, 'kind' | 'entity' | 'group
 }
 
 /** Rutas que un aviso puede abrir. Nada fuera de Social, Juegos y VITARUN. */
-export const isSocialPath = (path: string): boolean => /^\/juegos\/partida\/[0-9a-f-]{36}$|^\/vitarun\/(?:live|clubes)\/[0-9a-f-]{36}$|^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|archivo|momentos(?:\?tomar=1)?|mensajes\/[0-9a-f-]{36}\?temporal=1|tienda|tienda\/(?:p|pedidos)\/[0-9a-f-]{36}|(?:mensajes|persona|publicacion|reels|en-vivo)\/[0-9a-f-]{36}))?$/.test(path);
+export const isSocialPath = (path: string): boolean => /^\/juegos\/partida\/[0-9a-f-]{36}$|^\/vitarun\/(?:live|clubes)\/[0-9a-f-]{36}$|^\/social(?:\?ver=retos|\?historia=[0-9a-f-]{36}|\/(?:mensajes|avisos|reels|conocer|archivo|solicitudes|mensajes\/solicitudes|momentos(?:\?tomar=1)?|mensajes\/[0-9a-f-]{36}\?temporal=1|tienda|tienda\/(?:p|pedidos)\/[0-9a-f-]{36}|(?:mensajes|persona|publicacion|reels|en-vivo)\/[0-9a-f-]{36}))?$/.test(path);
 
 export function timeAgo(iso: string, english: boolean, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
@@ -347,3 +358,7 @@ export function voicePeaks(levels: number[], bars = 40): number[] {
   const top = Math.max(.02, ...groups);
   return groups.map((level) => Math.max(8, Math.round(level / top * 100)));
 }
+
+/** A qué chat se puede contestar desde la notificación. En un grupo el teléfono no puede comprobar quiénes están, así que se abre la app. */
+export const replyTarget = (notice: Pick<SocialNotice, 'kind' | 'extra' | 'group'> & { actor: Pick<SocialPerson, 'id'> }): { chat: string; temporary: boolean } | null =>
+  notice.kind === 'message' && !notice.group && notice.extra !== '#request' ? { chat: notice.actor.id, temporary: notice.extra === '#temporary' } : null;

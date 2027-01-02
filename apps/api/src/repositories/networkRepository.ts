@@ -1,7 +1,7 @@
 import type { NewTag, SocialStory, TagsFrom, Highlight, OpenHighlight, ArchiveKind, ChatKey, KeyBackup, MyKey, ReportEvidence, Sealed, MomentsToday, NewMoment, SocialMoment, MeetChanges, MeetFilters, MeetPerson, MeetProfile, Chat, ChatMessage, ChatSummary, MusicTrack, NewPost, QuietGroup, ReactionKind, ReportedContent, ReportReason, SocialAudience, SocialComment, SocialConnection, SocialCounts, SocialNotice, SocialPerson, SocialPost, SocialProfile, SocialThread, StoryGroup, StoryResult, StoryViewerPerson, NewStory } from '@vitamate/domain';
 import { callSocial as call } from './socialRepository.js';
 
-export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[]; keepStories?: boolean; tagsFrom?: TagsFrom }
+export interface ProfileChanges { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; quiet?: QuietGroup[]; keepStories?: boolean; tagsFrom?: TagsFrom; messagesFrom?: TagsFrom }
 export interface NewMessage { id: string; sealed: Sealed | null; files: string[]; once?: boolean; temporary?: boolean; replyTo: string | null; ref: { type: 'post' | 'story'; id: string } | null }
 type Paths = string[];
 
@@ -60,7 +60,8 @@ export const networkRepository = {
   seeStory: (user: string, story: string, liked: boolean | null) => call('social_see_story', { p_user: user, p_story: story, p_liked: liked }),
   storyViewers: (user: string, story: string) => call<StoryViewerPerson[]>('social_story_viewers', { p_user: user, p_story: story }),
   answerStory: (user: string, story: string, sticker: number, choice: number | null, body: string | null) => call<Record<string, StoryResult>>('social_answer_story', { p_user: user, p_story: story, p_sticker: sticker, p_choice: choice, p_body: body }),
-  chats: (user: string) => call<ChatSummary[]>('social_chats', { p_user: user }),
+  chats: (user: string, requests = false) => call<ChatSummary[]>('social_chats', { p_user: user, p_requests: requests }),
+  answerChat: (user: string, other: string, accept: boolean) => call('social_chat_answer', { p_user: user, p_other: other, p_accept: accept }),
   chat: (user: string, other: string, before: string | null) => call<Chat>('social_chat', { p_user: user, p_other: other, p_before: before }),
   send: (user: string, other: string, message: NewMessage) => call<ChatMessage>('social_send_message', { p_user: user, p_other: other, p_message: message }),
   readChat: (user: string, other: string, at: string) => call('social_read_chat', { p_user: user, p_other: other, p_at: at }),

@@ -10,6 +10,9 @@ struct SocialNotice: Decodable, Sendable {
     let body: String
     let path: String
     let thread: String
+    /// A quién se contesta sin abrir la app.
+    var chat: String?
+    var temporary: Bool?
 }
 
 /// Revisa la bandeja de Amigos cuando la app no está al frente y la convierte en
@@ -47,6 +50,12 @@ final class SocialInbox {
 
     var isConfigured: Bool { InboxKey.read() != nil && UserDefaults.standard.string(forKey: Self.addressKey) != nil }
 
+    /// Dónde está la bandeja y con qué llave se pide.
+    var address: (URL, String)? {
+        guard let token = InboxKey.read(), let text = UserDefaults.standard.string(forKey: Self.addressKey), let url = URL(string: text) else { return nil }
+        return (url, token)
+    }
+
     func configure(address: String, token: String) -> Bool {
         guard InboxKey.save(token) else { return false }
         UserDefaults.standard.set(address, forKey: Self.addressKey)
@@ -57,6 +66,7 @@ final class SocialInbox {
         endFarewell()
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskIdentifier)
         InboxKey.delete()
+        QuickReply.shared.clear()
         UserDefaults.standard.removeObject(forKey: Self.addressKey)
         Task {
             // Lo que ya estaba en la pantalla bloqueada tampoco se queda.
@@ -78,6 +88,10 @@ final class SocialInbox {
             content.sound = .vitamate
             content.threadIdentifier = notice.thread
             content.userInfo = ["cap_extra": ["path": notice.path]]
+            if let chat = notice.chat {
+                content.categoryIdentifier = QuickReply.category
+                content.userInfo = ["cap_extra": ["path": notice.path], "chat": chat, "temporary": notice.temporary ?? false]
+            }
             if let badge { content.badge = NSNumber(value: badge) }
             // El id del aviso evita repetirlo.
             if (try? await center.add(UNNotificationRequest(identifier: "social.\(notice.id)", content: content, trigger: nil))) != nil { shown.append(notice.id) }
@@ -108,6 +122,8 @@ final class SocialInbox {
 
     private func leave() {
         schedule()
+        // Otra parte de la app puede haber reemplazado los botones de las notificaciones.
+        PillBox.shared.refresh {}
         guard isConfigured, farewell == nil else { return }
         farewellTime = UIApplication.shared.beginBackgroundTask(withName: "Avisos de Amigos") {
             MainActor.assumeIsolated { SocialInbox.shared.endFarewell() }
@@ -194,6 +210,7 @@ final class SocialInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "configure", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "allowReply", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "post", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise)
@@ -215,6 +232,16 @@ final class SocialInboxPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func allowReply(_ call: CAPPluginCall) {
+        guard let user = call.getString("user"), let id = call.getString("id"), let secret = call.getString("secret"),
+              let reply = call.getString("reply"), let send = call.getString("send"), let hint = call.getString("hint"), let failed = call.getString("failed"),
+              QuickReply.shared.allow(.init(user: user, id: id, secret: secret), texts: .init(reply: reply, send: send, hint: hint, failed: failed)) else {
+            call.reject("No pudimos activar las respuestas.")
+            return
+        }
+        call.resolve()
+    }
+
     @objc func clear(_ call: CAPPluginCall) {
         Task { @MainActor in
             SocialInbox.shared.clear()
@@ -227,7 +254,7 @@ final class SocialInboxPlugin: CAPPlugin, CAPBridgedPlugin {
         let notices = (call.getArray("notices") ?? []).compactMap { item -> SocialNotice? in
             guard let item = item as? JSObject, let id = item["id"] as? String, let title = item["title"] as? String, let body = item["body"] as? String,
                   let path = item["path"] as? String, let thread = item["thread"] as? String else { return nil }
-            return SocialNotice(id: id, title: title, body: body, path: path, thread: thread)
+            return SocialNotice(id: id, title: title, body: body, path: path, thread: thread, chat: item["chat"] as? String, temporary: item["temporary"] as? Bool)
         }
         Task { @MainActor in
             await SocialInbox.shared.post(notices, badge: nil)

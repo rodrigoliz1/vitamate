@@ -16,7 +16,7 @@ export type FindKind = 'all' | 'reels' | 'posts';
 export const networkApi = {
   uploadPhoto: async (photo: string) => (await send<{ path: string }>('POST', '/media', { photo })).path,
   profile: (id: string) => get<SocialProfile>(`/people/${id}?today=${localDateKey()}`),
-  updateProfile: (changes: { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; keepStories?: boolean; tagsFrom?: TagsFrom; quiet?: QuietGroup[] }) => send('PUT', '/profile', changes),
+  updateProfile: (changes: { bio?: string; avatar?: string | null; isOpen?: boolean; searchable?: boolean; keepStories?: boolean; tagsFrom?: TagsFrom; messagesFrom?: TagsFrom; quiet?: QuietGroup[] }) => send('PUT', '/profile', changes),
   connections: async (id: string, kind: 'followers' | 'following', offset = 0) => (await get<{ people: SocialConnection[] }>(`/people/${id}/${kind}?offset=${offset}`)).people,
   follow: (id: string, on: boolean) => send(on ? 'PUT' : 'DELETE', `/follows/${id}`),
   removeFollower: (id: string) => send('DELETE', `/followers/${id}`),
@@ -73,6 +73,8 @@ export const networkApi = {
   seeStory: (id: string, liked: boolean | null = null, author?: string) => send('POST', `/stories/${id}/view`, { liked, author }),
   storyViewers: async (id: string) => (await get<{ people: StoryViewerPerson[] }>(`/stories/${id}/views`)).people,
   chats: async () => (await get<{ chats: ChatSummary[] }>('/chats')).chats,
+  chatRequests: async () => (await get<{ chats: ChatSummary[] }>('/chats/requests')).chats,
+  answerRequest: (id: string, accept: boolean) => send('PUT', `/chats/${id}/request`, { accept }),
   chat: (id: string, before: string | null = null) => get<Chat>(`/chats/${id}${query({ before })}`),
   sendMessage: (id: string, message: SealedMessage) => send<ChatMessage>('POST', `/chats/${id}/messages`, message),
   readChat: (id: string, at: string) => send('POST', `/chats/${id}/read`, { at }),

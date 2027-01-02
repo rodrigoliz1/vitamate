@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { splitMentions, threadComments, type SocialComment } from '../src/index.js';
+import { isSocialPath, replyTarget, splitMentions, threadComments, type SocialComment } from '../src/index.js';
 
 test('menciones: respeta correos y conserva el texto', () => {
   const text = 'Vamos @anasofi, escribe a yo@correo.com';
@@ -22,4 +22,13 @@ test('hashtags: con acentos, sin números solos ni enlaces', () => {
   assert.equal(parts.map((part) => part.text).join(''), text);
   assert.deepEqual(parts.flatMap(({ tag }) => tag ?? []), ['cardio', 'nutrición', 'día_1']);
   assert.deepEqual(parts.flatMap(({ username }) => username ?? []), ['ana_m']);
+});
+
+test('sólo se contesta desde la notificación a una persona, y los avisos llevan a donde se responden', () => {
+  const actor = { id: '11111111-1111-4111-8111-111111111111' };
+  assert.deepEqual(replyTarget({ kind: 'message', extra: '', actor }), { chat: actor.id, temporary: false });
+  assert.deepEqual(replyTarget({ kind: 'message', extra: '#temporary', actor }), { chat: actor.id, temporary: true });
+  assert.equal(replyTarget({ kind: 'message', extra: '#request', actor }), null);
+  assert.equal(replyTarget({ kind: 'like', extra: '', actor }), null);
+  for (const path of ['/social/solicitudes', '/social/mensajes/solicitudes']) assert.ok(isSocialPath(path), path);
 });

@@ -16,12 +16,15 @@ import { usePersonRows } from './People';
 import { GridSkeleton, PostGrid } from './PostGrid';
 import { forgetPeople, forgetPerson, forgetSearch, forgetSearches, recentPeople, recentSearches, rememberPerson, rememberSearch } from './recent';
 import { errorText } from './Sheets';
+import { GameCover } from '../games/art';
+import { canSee, useCoins } from '../services/coins';
+import type { Place } from './places';
 
-type Tab = 'all' | 'people' | 'reels' | 'posts' | 'tags' | 'shop';
-const TABS: Array<[Tab, string]> = [['all', 'Todo'], ['people', 'Cuentas'], ['reels', 'Reels'], ['posts', 'Publicaciones'], ['tags', 'Hashtags'], ['shop', 'Productos']];
+type Tab = 'all' | 'app' | 'people' | 'reels' | 'posts' | 'tags' | 'shop';
+const TABS: Array<[Tab, string]> = [['all', 'Todo'], ['app', 'En VITAMATE'], ['people', 'Cuentas'], ['reels', 'Reels'], ['posts', 'Publicaciones'], ['tags', 'Hashtags'], ['shop', 'Productos']];
 const plain = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Buscador de Social: descubrir, recientes y resultados de cuentas, publicaciones, reels, hashtags y productos. */
+/** Buscador: lo que hay en la app, cuentas, publicaciones, reels, hashtags y productos. */
 export function SearchPage({ social }: { social: SocialState }) {
   const router = useIonRouter();
   const [say, toast] = useToast();
@@ -82,12 +85,20 @@ export function SearchPage({ social }: { social: SocialState }) {
   const people = (data?.people ?? []).filter(({ username, name }) => fresh || username.startsWith(plain(words)) || plain(name).includes(plain(words)));
   const tags = (data?.tags ?? []).filter(({ tag }) => fresh || tag.startsWith(plain(words)));
   const rooms = useMemo(() => ready ? (live.data ?? []).filter(({ mine, title, host }) => !mine && [title, host.name, host.username].some((text) => plain(text).includes(plain(words)))) : [], [live.data, ready, words]);
-  const nothing = fresh && data && !people.length && !tags.length && !data.posts.length && !data.products.length && !rooms.length;
+  // Juegos, lecturas, cursos y secciones se buscan en el teléfono: salen al instante y sin conexión.
+  const { tables } = useCoins();
+  const [catalog, setCatalog] = useState<{ find(query: string): Place[] } | null>(null);
+  useEffect(() => { if (!active || catalog) return undefined; let on = true; void import('./places').then(({ findPlaces, places }) => { if (!on) return; const all = places(); setCatalog({ find: (text) => findPlaces(all, text) }); }, () => undefined); return () => { on = false; }; }, [active, catalog]);
+  const inside = useMemo(() => ready && !mark && catalog ? catalog.find(words).filter(({ game }) => !game || canSee(game, tables)) : [], [ready, mark, catalog, words, tables]);
+  const nothing = fresh && data && !inside.length && !people.length && !tags.length && !data.posts.length && !data.products.length && !rooms.length;
   const share = () => { if (me) void shareInvite(me.username).then((copied) => { if (copied) say('Copiamos tu enlace.'); }).catch(() => say('No pudimos abrir el menú para compartir.')); };
   const tagRow = (tag: HashtagInfo) => <button type="button" className="settings-row tag-row" key={tag.tag} onClick={() => openTag(tag)}><span aria-hidden="true">#</span><span><strong translate="no">{`#${tag.shown}`}</strong><small>{postsCount(tag.posts)}</small></span><IonIcon icon={chevronForward} /></button>;
   const none = (title: string) => <div className="people-none"><h2>{title}</h2><p>Revisa cómo se escribe o prueba con otras palabras.</p></div>;
   const head = (title: string, go?: Tab) => <header className="people-head"><h2>{title}</h2>{go && <button type="button" onClick={() => { setTab(go); void content.current?.scrollToTop(0); }}>Ver todo</button>}</header>;
   const products = (list: Discovered['products'], grid: boolean) => <div className={grid ? 'shop-grid' : 'shop-row-items'}>{list.map((product) => <ProductCard key={product.id} product={product} onOpen={() => { remember(); router.push(`/social/tienda/p/${product.id}`); }} onMessage={say} />)}</div>;
+
+  const placeRow = (place: Place) => <button type="button" className="settings-row place-row" key={place.id} onClick={() => { remember(); field.current?.blur(); router.push(place.path); }}>{place.game ? <i className="is-game"><GameCover game={place.game} /></i> : <i><IonIcon icon={place.icon} /></i>}<span><strong translate="no">{place.title}</strong><small translate="no">{place.note}</small></span><IonIcon icon={chevronForward} /></button>;
+  const placeList = (list: Place[]) => <div className="settings-group">{list.map(placeRow)}</div>;
 
   const seen = ids.flatMap((id) => recent.data?.find((person) => person.id === id) ?? []);
   const others = (suggested.data ?? []).filter(({ id }) => !ids.includes(id));
@@ -95,6 +106,9 @@ export function SearchPage({ social }: { social: SocialState }) {
 
   const results = () => {
     if (kind) return deep.data ? deep.data.length ? <PostGrid posts={deep.data} more={deep.more} onMore={() => void deep.next()} /> : none(kind === 'reels' ? 'No encontramos reels' : 'No encontramos publicaciones') : deep.error ? <LoadError text={deep.error} onRetry={() => void deep.refresh()} /> : mark === '@' ? none('Quita la arroba para buscar aquí') : <GridSkeleton />;
+    if (tab === 'app') return inside.length ? placeList(inside) : none('No encontramos eso en VITAMATE');
+    const insideFew = inside.length > 0 && <section key="app">{head('En VITAMATE', inside.length > 4 ? 'app' : undefined)}{placeList(inside.slice(0, 4))}</section>;
+    if (!data && tab === 'all' && insideFew) return <>{insideFew}{found?.error && fresh ? <LoadError text={found.error} onRetry={() => setTurn((current) => current + 1)} /> : <Skeleton rows={3} />}</>;
     if (!data) return found?.error && fresh ? <LoadError text={found.error} onRetry={() => setTurn((current) => current + 1)} /> : <Skeleton rows={5} />;
     if (tab === 'people') return people.length ? <div className="settings-group">{people.map((person) => row(person))}</div> : fresh ? <div className="people-none"><h2>{t`Sin cuentas para «${words}»`}</h2><p>Revisa cómo se escribe o mándale tu enlace para que te agregue.</p><button type="button" className="pill-button is-primary" onClick={share}>Compartir mi enlace</button></div> : <Skeleton rows={4} />;
     if (tab === 'tags') return tags.length ? <div className="settings-group">{tags.map(tagRow)}</div> : fresh ? none('No encontramos ese hashtag') : <Skeleton rows={4} />;
@@ -102,6 +116,7 @@ export function SearchPage({ social }: { social: SocialState }) {
     if (nothing) return <div className="people-none"><h2>{t`Sin resultados para «${query}»`}</h2><p>Revisa cómo se escribe o prueba con otras palabras.</p></div>;
     return <>
       {rooms.length > 0 && <section>{head('En vivo ahora')}<div className="search-lives">{rooms.map((room) => <button type="button" key={room.id} onClick={() => void watchRoom(room.id, room, say)}><i className="live-tag">EN VIVO</i><strong translate="no">{room.title || room.host.name}</strong><small translate="no">{`@${room.host.username}`}</small></button>)}</div></section>}
+      {insideFew}
       {people.length > 0 && <section>{head('Cuentas', people.length > 4 ? 'people' : undefined)}<div className="settings-group">{people.slice(0, 4).map((person) => row(person))}</div></section>}
       {tags.length > 0 && <section>{head('Hashtags', tags.length > 3 ? 'tags' : undefined)}<div className="settings-group">{tags.slice(0, 3).map(tagRow)}</div></section>}
       {data.products.length > 0 && <section className="shop-row search-shop">{head('En VITASHOP', data.products.length > 3 ? 'shop' : undefined)}{products(data.products.slice(0, 8), false)}</section>}
@@ -111,7 +126,7 @@ export function SearchPage({ social }: { social: SocialState }) {
   return <IonPage className="app-page"><IonContent ref={content} fullscreen>
     <IonRefresher slot="fixed" disabled={active && !ready} onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
     <main className={`page-shell sub-page people-page search-page${active ? ' is-active' : ''}`}>
-      <NavBar title={<form className="search-form" role="search" onSubmit={(event) => { event.preventDefault(); remember(); field.current?.blur(); }}><label className="people-search"><IonIcon icon={searchOutline} aria-hidden="true" /><input ref={field} type="search" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="search" maxLength={60} value={value} aria-label="Buscar en Social" placeholder="Buscar" onFocus={() => setActive(true)} onChange={(event) => { setActive(true); setValue(event.target.value); void content.current?.scrollToTop(0); }} />{value && <button type="button" aria-label="Borrar búsqueda" onClick={() => { setValue(''); field.current?.focus(); }}><IonIcon icon={closeCircle} /></button>}</label>{active && <button type="button" className="search-cancel" onClick={leave}>Cancelar</button>}</form>} />
+      <NavBar title={<form className="search-form" role="search" onSubmit={(event) => { event.preventDefault(); remember(); field.current?.blur(); }}><label className="people-search"><IonIcon icon={searchOutline} aria-hidden="true" /><input ref={field} type="search" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="search" maxLength={60} value={value} aria-label="Buscar" placeholder="Personas, juegos, audiolibros…" onFocus={() => setActive(true)} onChange={(event) => { setActive(true); setValue(event.target.value); void content.current?.scrollToTop(0); }} />{value && <button type="button" aria-label="Borrar búsqueda" onClick={() => { setValue(''); field.current?.focus(); }}><IonIcon icon={closeCircle} /></button>}</label>{active && <button type="button" className="search-cancel" onClick={leave}>Cancelar</button>}</form>} />
       {!me ? <Skeleton /> : active && ready ? <>
         <div className="search-tabs" role="tablist" aria-label="Tipo de resultado">{TABS.map(([id, name]) => <button type="button" role="tab" key={id} aria-selected={tab === id} onClick={(event) => { setTab(id); event.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); void content.current?.scrollToTop(0); }}>{name}</button>)}</div>
         <div className="search-results" onClickCapture={remember}>{results()}</div>

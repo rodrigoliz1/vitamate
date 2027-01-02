@@ -80,11 +80,13 @@ const placeOf = (message: ChatMessage, me: string, chat: string, group: boolean)
 /** Un tropiezo con la llave no impide ver la lista: esos mensajes se marcan como cerrados. */
 const prepare = async () => { await readySeal().catch(() => undefined); return sealUser(); };
 
-export async function openChats(): Promise<ChatSummary[]> {
-  const [me, chats] = await Promise.all([prepare(), networkApi.chats()]);
+const openList = async (load: () => Promise<ChatSummary[]>): Promise<ChatSummary[]> => {
+  const [me, chats] = await Promise.all([prepare(), load()]);
   for (const { person, group } of chats) if (!group) expectMembers(person.id, [person.id]);
   return Promise.all(chats.map(async (chat) => chat.last ? { ...chat, last: await unseal(chat.last, placeOf(chat.last, me, chat.person.id, Boolean(chat.group))) } : chat));
-}
+};
+export const openChats = () => openList(networkApi.chats);
+export const openRequests = () => openList(networkApi.chatRequests);
 async function open(chat: Chat, id: string, me: string): Promise<Chat> {
   expectMembers(id, chat.group ? chat.group.members.map((member) => member.id) : [id]);
   return { ...chat, messages: await Promise.all(chat.messages.map((message) => unseal(message, placeOf(message, me, id, Boolean(chat.group))))) };

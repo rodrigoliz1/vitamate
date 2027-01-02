@@ -25,7 +25,7 @@ import { useEdgeCamera } from '../social/useEdgeCamera';
 import { clipOf } from '../media/MusicPicker';
 import { StoryRail, StoryViewer } from '../social/Stories';
 import { Avatar, Segments } from '../social/ui';
-import { Requests } from '../social/Notices';
+
 import { openStudio } from '../live/engine';
 import { LiveCircles, useLiveRooms } from '../live/Rail';
 import { Learn } from '../learn/Learn';
@@ -138,6 +138,8 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
     return () => { window.clearInterval(timer); stop(); };
   }, [visible, refresh, reloadStories]);
 
+  // Quien todavía no es tu amigo también cuenta: si no, nadie vería su solicitud.
+  const talks = counts.chats + (counts.requests ?? 0);
   const waiting = useMemo(() => overview ? overview.cheers.filter(({ read }) => !read).length + overview.challenges.filter(({ status }) => status === 'invited').length : 0, [overview]);
   const openPerson = (id: string) => router.push(`/social/persona/${id}`);
   const search = () => router.push('/social/buscar');
@@ -165,17 +167,16 @@ const Social = ({ social, snapshot, onEnableNotifications }: { social: SocialSta
         <button type="button" aria-label="Buscar" onClick={search}><IonIcon icon={searchOutline} /></button>
         <button type="button" aria-label="VITASHOP, la tienda" onClick={() => router.push('/social/tienda')}><IonIcon icon={storefrontOutline} /></button>
         <button type="button" aria-label={counts.notices ? t`Avisos: ${counts.notices}` : 'Avisos'} onClick={() => router.push('/social/avisos')}><IonIcon icon={notificationsOutline} />{counts.notices > 0 && <b key={counts.notices}>{counts.notices > 9 ? '9+' : counts.notices}</b>}</button>
-        <button type="button" aria-label={counts.chats ? t`Mensajes: ${counts.chats}` : 'Mensajes'} onClick={() => router.push('/social/mensajes')}><IonIcon icon={chatbubbleEllipsesOutline} />{counts.chats > 0 && <b key={counts.chats}>{counts.chats > 9 ? '9+' : counts.chats}</b>}</button>
+        <button type="button" aria-label={talks ? t`Mensajes: ${talks}` : 'Mensajes'} onClick={() => router.push('/social/mensajes')}><IonIcon icon={chatbubbleEllipsesOutline} />{talks > 0 && <b key={talks}>{talks > 9 ? '9+' : talks}</b>}</button>
         <button type="button" className="social-top-me" aria-label="Mi perfil" onClick={() => openPerson(me.id)}><Avatar person={me} size={34} /></button></>}</header>
 
-      <Segments<'home' | 'challenges' | 'learn'> label="Sección" value={tab} onChange={setTab} options={[{ value: 'home', label: 'Novedades', count: overview?.incoming.length }, { value: 'challenges', label: 'Retos', count: waiting }, { value: 'learn', label: 'Aprende' }]} />
+      <Segments<'home' | 'challenges' | 'learn'> label="Sección" value={tab} onChange={setTab} options={[{ value: 'home', label: 'Novedades' }, { value: 'challenges', label: 'Retos', count: waiting }, { value: 'learn', label: 'Aprende' }]} />
         <div className="tab-panel" key={tab}>
           {tab === 'learn' ? <Learn lessons={snapshot.lessons} /> : !me ? social.error && !social.loading ? <LoadError text={social.error} onRetry={() => void refresh()} /> : <Skeleton tall /> : tab === 'home' ? <>
             <StoryRail live={<LiveCircles rooms={live.data ?? []} say={say} />} me={me} groups={groups} onOpen={setWatching} onCreate={() => setCreating('story')} />
             <MomentDoor data={moments.data} onOpen={() => router.push('/social/momentos')} />
             <nav className="social-doors" aria-label="Descubrir"><button type="button" onClick={() => router.push('/social/reels')}><IonIcon icon={playCircleOutline} /><span><strong>Reels</strong><small>Videos cortos</small></span></button><button type="button" onClick={() => router.push('/social/conocer')}><IonIcon icon={peopleCircleOutline} /><span><strong>Conocer gente</strong><small>Con tus gustos</small></span></button><button type="button" onClick={() => void openStudio(say)}><IonIcon icon={radioOutline} /><span><strong>En vivo</strong><small>Transmite ahora</small></span></button></nav>
             <NoticePermission onEnable={onEnableNotifications} onMessage={say} />
-            {overview && <Requests social={social} onMessage={say} />}
             <button type="button" className="compose-row" onClick={() => setComposing(true)}><Avatar person={me} /><span>¿Qué quieres compartir?</span><IonIcon icon={imagesOutline} /></button>
             <Feed ads posts={feed.data} error={feed.error} author={null} myId={me.id} friends={overview?.friends ?? []} onUpdate={feed.update} onRetry={() => void reloadFeed()} onMessage={say}
               empty={<EmptyFeed title="Todavía no hay publicaciones" text="Comparte cómo te fue hoy o busca a quien ya entrena contigo." action="Buscar personas" onAction={search} />} />

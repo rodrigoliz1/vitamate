@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillEnter } from '@ionic/react';
 import { Link, useParams } from 'react-router-dom';
 import { checkmarkCircle, chevronForward, flame, helpCircleOutline, peopleOutline, playSharp } from 'ionicons/icons';
-import { COIN_TABLES_A_DAY, GAME_IDS, GAME_NAMES, PUZZLES, SEATS, STAKES, isTableGame, TRIAL_CHIPS, SKILL_NAMES, dailyLevel, gameLevel, gameTrophies, isBoardGame, localDateKey, rankOf, t, uiLanguage, type BoardGame, type DailyRow, type GameHome, type GameMatch, type GameStats, type Puzzle, type Skill, type SocialPerson } from '@vitamate/domain';
+import { BOARD_GAMES, COIN_TABLES_A_DAY, GAME_IDS, GAME_NAMES, PUZZLES, SEATS, STAKES, isTableGame, TRIAL_CHIPS, SKILL_NAMES, dailyLevel, gameLevel, gameTrophies, isBoardGame, localDateKey, rankOf, t, uiLanguage, type BoardGame, type DailyRow, type GameHome, type GameMatch, type GameStats, type Puzzle, type Skill, type SocialPerson } from '@vitamate/domain';
 import { gamesApi } from '../services/games';
 import { listenLive } from '../services/live';
 import type { SocialState } from '../state/useSocial';
@@ -16,7 +16,8 @@ import { canSee, syncCoins, useCoins } from '../services/coins';
 import { Coin } from '../components/CoinChip';
 import { CoinBanner } from './Coins';
 import { GameCover } from './art';
-import { CityMenu } from './city/lobby';
+import { CityMenu, CreateRoom } from './city/lobby';
+import { myToken } from './city/token';
 import { openSolo } from './Play';
 import { HOOKS, RULES } from './rules';
 import { clock, flushResults, readSolo, writeSolo } from './store';
@@ -90,8 +91,8 @@ export function GamesPage({ social }: { social: SocialState }) {
 }
 
 /** Elegir contra quién se juega. */
-function InviteSheet({ game, friends, onClose, onMade }: { game: BoardGame; friends: SocialPerson[]; onClose(): void; onMade(id: string): void }) {
-  const [people, setPeople] = useState<string[]>([]);
+function InviteSheet({ game, friends, chosen, onClose, onMade }: { game: BoardGame; friends: SocialPerson[]; /** Quien ya viene elegido. */ chosen?: string; onClose(): void; onMade(id: string): void }) {
+  const [people, setPeople] = useState<string[]>(chosen ? [chosen] : []);
   const [bots, setBots] = useState(0);
   const chips = isTableGame(game);
   const { tables } = useCoins();
@@ -112,6 +113,15 @@ function InviteSheet({ game, friends, onClose, onMade }: { game: BoardGame; frie
     {error && <p className="form-error" role="alert">{error}</p>}
     <button type="button" className="pill-button is-primary is-wide" disabled={!people.length || busy} onClick={() => { setBusy(true); setError(''); void gamesApi.invite({ id, game, people, bots: stake && !chips ? 0 : bots, level: 2, goal, stake }).then((match) => { if (stake) void syncCoins(true); onMade(match.id); }, (reason: Error) => setError(errorText(reason))).finally(() => setBusy(false)); }}>{busy ? <IonSpinner /> : stake ? t`Invitar y poner ${stake}` : 'Invitar'}</button>
   </SheetFrame>;
+}
+/** Desde un chat: se elige el juego y la invitación llega ahí mismo. */
+export function ChatInvite({ friend, friends, first, onClose, onMade }: { friend: SocialPerson; friends: SocialPerson[]; /** El de la partida anterior, para la revancha. */ first: BoardGame | null; onClose(): void; onMade(id: string): void }) {
+  const [game, setGame] = useState<BoardGame | null>(first);
+  const { tables } = useCoins();
+  const people = [friend, ...friends.filter(({ id }) => id !== friend.id)];
+  if (game === 'city') return <CreateRoom friends={people} chosen={friend.id} look={myToken()} goal={12} onClose={onClose} onMade={onMade} />;
+  if (game) return <InviteSheet game={game} friends={SEATS[game].max > 2 ? people : [friend]} chosen={friend.id} onClose={onClose} onMade={onMade} />;
+  return <SheetFrame title="¿A qué jugamos?" onClose={onClose}><div className="game-grid is-picker">{BOARD_GAMES.filter((item) => canSee(item, tables)).map((item) => <button type="button" key={item} className={`game-tile is-${item}`} onClick={() => setGame(item)}><GameCover game={item} /><strong>{GAME_NAMES[item]}</strong><small>{HOOKS[item]}</small></button>)}</div></SheetFrame>;
 }
 /** Juego simple, o con VITACOINS de entrada. `people` son quienes ponen: con ellas se arma el bote. */
 function StakePicker({ game, value, people = 0, onChange }: { game: BoardGame; value: number; people?: number; onChange(value: number): void }) {

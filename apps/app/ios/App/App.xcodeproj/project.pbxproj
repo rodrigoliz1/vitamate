@@ -59,6 +59,8 @@
 		B22E00000000000000F0002F /* VitaWatch.app */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00011 /* VitaWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B22E0000000000000DA00003 /* PillSchedule.swift */ = {isa = PBXBuildFile; fileRef = B22E0000000000000DA00002 /* PillSchedule.swift */; };
 		B22E0000000000000EA00003 /* PillBox.swift */ = {isa = PBXBuildFile; fileRef = B22E0000000000000EA00002 /* PillBox.swift */; };
+		B22E0000000000000EB00003 /* SealedReply.swift */ = {isa = PBXBuildFile; fileRef = B22E0000000000000EB00002 /* SealedReply.swift */; };
+		B22E0000000000000EC00003 /* QuickReply.swift */ = {isa = PBXBuildFile; fileRef = B22E0000000000000EC00002 /* QuickReply.swift */; };
 		B22E00000000000000F00003 /* WatchInbox.swift */ = {isa = PBXBuildFile; fileRef = B22E00000000000000F00002 /* WatchInbox.swift */; };
 		B22E00000000000000450101 /* RunRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000450001 /* RunRecorder.swift */; };
 		B22E00000000000000450102 /* RunSensors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000450002 /* RunSensors.swift */; };
@@ -186,6 +188,8 @@
 		A11E00030000000000000003 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		B22E0000000000000DA00002 /* PillSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillSchedule.swift; sourceTree = "<group>"; };
 		B22E0000000000000EA00002 /* PillBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillBox.swift; sourceTree = "<group>"; };
+		B22E0000000000000EB00002 /* SealedReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SealedReply.swift; sourceTree = "<group>"; };
+		B22E0000000000000EC00002 /* QuickReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickReply.swift; sourceTree = "<group>"; };
 		B22E00000000000000F00002 /* WatchInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchInbox.swift; sourceTree = "<group>"; };
 		B22E00000000000000F00004 /* WatchData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchData.swift; sourceTree = "<group>"; };
 		B22E00000000000000F00005 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
@@ -294,6 +298,8 @@
 				B22E00000000000000000003 /* MainViewController.swift */,
 				B22E0000000000000DA00002 /* PillSchedule.swift */,
 				B22E0000000000000EA00002 /* PillBox.swift */,
+				B22E0000000000000EB00002 /* SealedReply.swift */,
+				B22E0000000000000EC00002 /* QuickReply.swift */,
 				B22E00000000000000F00002 /* WatchInbox.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -573,6 +579,8 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				B22E0000000000000DA00003 /* PillSchedule.swift */,
 				B22E0000000000000EA00003 /* PillBox.swift */,
+				B22E0000000000000EB00003 /* SealedReply.swift */,
+				B22E0000000000000EC00003 /* QuickReply.swift */,
 				B22E00000000000000F00003 /* WatchInbox.swift */,
 				B22E00000000000000000011 /* WorkoutAttributes.swift in Sources */,
 				B22E00000000000000450101 /* RunRecorder.swift in Sources */,
@@ -816,7 +824,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -842,7 +850,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -865,7 +873,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -889,7 +897,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;
@@ -914,7 +922,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -938,7 +946,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;
@@ -964,7 +972,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatchWidget/VitaWatchWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatchWidget/Info.plist;
@@ -991,7 +999,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatchWidget/VitaWatchWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatchWidget/Info.plist;
@@ -1018,7 +1026,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatch/VitaWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatch/Info.plist;
@@ -1044,7 +1052,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatch/VitaWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatch/Info.plist;
