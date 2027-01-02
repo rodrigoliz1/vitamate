@@ -87,7 +87,7 @@ export function checkLingoUnit(unit: PackUnit, notes: PackNotes, known: LingoKno
     for (const question of text.questions) { add(question.id, 'q'); say(question.options.length >= 3 && new Set(question.options.map(plain)).size === question.options.length, `opciones repetidas o insuficientes en ${question.id}`); say(question.options[question.answer] !== undefined, `sin respuesta correcta en ${question.id}`); }
   }
   for (const task of unit.tasks) { add(task.id, 'k'); say(task.min > 0 && task.must.length && task.must.every((group) => group.length), `la tarea ${task.id} no tiene criterios`); say(notes.tasks[task.id]?.trim(), `falta la consigna de ${task.id}`); }
-  say(unit.lessons.length === LINGO2.lessons && unit.lessons.every((lesson, index) => lesson.n === index && lesson.kind === LINGO_LESSON_KINDS[index]), 'no están las nueve lecciones en orden');
+  say(unit.lessons.length === LINGO2.lessons && unit.lessons.every((lesson, index) => lesson.n === index && lesson.kind === LINGO_LESSON_KINDS[index]), `tiene ${unit.lessons.length} lecciones y deben ser las nueve, en orden`);
   const met = new Set<string>();
   for (const lesson of unit.lessons) {
     say(lesson.steps.length >= 4, `la lección ${lesson.n + 1} tiene menos de cuatro pasos`);
@@ -118,6 +118,6 @@ export function lingoEncounters(units: PackUnit[]): Map<string, number> {
 /** Lo mínimo para abrir un paquete descargado sin que rompa la app. La revisión completa se hizo antes de publicarlo. */
 export function readLingoPack(text: string): LingoPackFile {
   const pack = JSON.parse(text) as LingoPackFile;
-  if (pack?.schema !== 1 || pack.edition !== 2 || !Array.isArray(pack.units) || !Array.isArray(pack.notes) || pack.units.some((unit) => unit.lang !== pack.lang || unit.level !== pack.level || !pack.notes.some((notes) => notes.unit === unit.id && notes.from === pack.from))) throw new Error('Paquete de idioma inválido');
+  if (pack?.schema !== 1 || pack.edition !== 2 || !Array.isArray(pack.units) || !Array.isArray(pack.notes) || pack.units.some((unit) => unit.lang !== pack.lang || unit.level !== pack.level || !pack.notes.some((notes) => notes.unit === unit.id && notes.from === pack.from))) throw new Error('LINGO_PACK');
   return pack;
 }

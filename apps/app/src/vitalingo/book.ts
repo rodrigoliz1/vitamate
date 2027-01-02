@@ -102,7 +102,7 @@ export class LingoBook {
     const source = { read: (after: LingoPlace | null, limit: number) => this.disk.read(user, after, limit), total: () => this.disk.total(user) };
     const { core, points } = await lingoCatchUp([], null, source);
     for (let after: LingoPlace | null = null; ;) { const page = await source.read(after, 1_000); for (const event of page) if (!events.has(event.id)) events.set(event.id, event); if (page.length < 1_000) break; after = page[page.length - 1]!; }
-    if (print(core) !== print(compute(events.values()))) throw new Error('El traslado no coincide; se repite la próxima vez.');
+    if (print(core) !== print(compute(events.values()))) throw new Error('LINGO_MOVE');
     // La copia anterior se queda una versión más, por si hay que volver atrás.
     await this.disk.change(user, { moved: true, points });
   }

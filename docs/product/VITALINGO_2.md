@@ -1,6 +1,6 @@
-# VitaLingo 2: diseño (fase 0)
+# VitaLingo 2: diseño y motor (fases 0 y 1)
 
-Curso completo de A1 a C2. Este documento es sólo el diseño: **no hay contenido nuevo, ni motor nuevo, ni nada publicado**.
+Curso completo de A1 a C2. El motor está hecho y apagado: **todavía no hay contenido nuevo ni nada visible para la gente**. Las decisiones 6 y 7 de la sección 8 las aprobó Rodrigo el 1 de enero de 2027.
 La edición actual está descrita en `VITALINGO.md`.
 
 ## 1. Lo que se comprobó en el código
@@ -46,7 +46,7 @@ Todo es JSON en `content/lingo/<idioma>/<nivel>/`, fuera del código de la app. 
 ```jsonc
 // en/A1/u007.json
 {
-  "schema": 1, "edition": 2, "lang": "en", "id": "en2.a1.u007", "level": "A1", "order": 7,
+  "schema": 1, "edition": 2, "lang": "en", "id": "en2.u007", "level": "A1", "order": 7,
   "function": "Pedir en un café", "grammar": ["en.g012"],
   "words": [{
     "id": "en2.w00187", "text": "coffee", "kind": "noun", "active": true, "rank": 912,
@@ -64,7 +64,7 @@ Todo es JSON en `content/lingo/<idioma>/<nivel>/`, fuera del código de la app. 
 // en/A1/u007.es.json: traducciones, respuestas aceptadas en español, explicación de gramática y contrastes
 ```
 
-- **Ids estables y numéricos**, sin significado. Nunca se reutilizan. Validador nuevo: `^[a-z]{2}2\.[wstqg]\d{5}$`.
+- **Ids estables y numéricos**, sin significado. Nunca se reutilizan. Llevan cinco cifras: palabra `w`, frase `s`, texto `t`, pregunta `q`, gramática `g` y tarea de escritura `k`. La unidad es `u` con tres cifras (1 a 240) y el examen `e` con tres. El formato exacto está en `packages/domain/src/lingo/pack.ts`; este ejemplo lo resume.
 - **Paquete** = un nivel de un idioma más un idioma de origen. Lleva versión, tamaño y SHA-256. El audio va en otro archivo para poder estudiar sin descargarlo.
 - **Manifiesto de producción** (`manifest.json`): por unidad, estado (`planned`, `written`, `checked`, `second`, `native`, `locked`), autor, tokens y errores. Permite detenerse y seguir en otra sesión.
 - Una unidad `locked` sólo cambia con una versión nueva del paquete y una nota.
@@ -134,9 +134,34 @@ Los precios de voz vienen de un comparador, no de la tarifa oficial: se confirma
 
 ## 9. Estado
 
-- **Hecho:** revisión del código, correcciones, formato, programa de inglés (anexo), riesgos y costos.
-- **Falta:** todo lo demás. Ninguna unidad está escrita.
-- **Siguiente lote:** fase 1, primero almacenamiento y cálculo incremental con sus pruebas; después ediciones.
+### Fase 1, motor: hecha
+| Pieza | Dónde | Qué se comprobó |
+| --- | --- | --- |
+| Cálculo incremental | `lingo/progress.ts`, `lingo/ledger.ts` | 600 historiales al azar dan lo mismo que el cálculo anterior; 120 partidos, repetidos y en desorden dan lo mismo que el completo. Con 5 años, una lección nueva lee 1 suceso en vez de 14,608 |
+| Almacenamiento en el teléfono | `vitalingo/disk.ts`, `vitalingo/book.ts` | Traslado completo, interrumpido y repetido; dos teléfonos sin conexión; cambio de cuenta; borrado; sin espacio |
+| Resúmenes y ediciones en el servidor | `routes/lingo.ts`, migración 0059 | Contra Postgres local: desorden, envíos simultáneos, app anterior y borrado de cuenta |
+| Memoria | `lingo/memory.ts` | FSRS 6, dos memorias por palabra, retención de 90 %. Se usa `ts-fsrs` 5.4.2: la 6 pide Node 24 y el proyecto usa 22 |
+| Paquetes | `lingo/pack.ts`, `vitalingo/packs.ts` | Revisión automática de unidades (15 defectos distintos detectados), descarga con suma de verificación, actualización y borrado |
+| Lecciones | `lingo/lesson2.ts` | Las nueve lecciones, repaso dirigido y escritura guiada, con una unidad de mentira |
+| Exámenes | `lingo/exam.ts`, `routes/lingo.ts` | Se califican en el servidor, sin mandar las respuestas; 80 % y 70 %; tres días de espera; diploma sólo en C2 |
+
+Arreglos que ya sirven a la edición 1:
+- Lo estudiado hace semanas que llegaba tarde regresaba la liga a esa semana.
+- Un hueco podía ofrecer la misma palabra dos veces, con y sin mayúscula.
+- Al cambiar de cuenta durante una sincronización, la segunda cuenta no empezaba la suya.
+
+**Sin probar:** el traslado en un iPhone real y la velocidad ahí; los ejercicios nuevos no tienen pantallas.
+
+### Notas para quien siga
+- Si cambian las reglas de `progress.ts`, hay que subir `LINGO_LEDGER`: los resúmenes guardados se descartan y se recalcula todo.
+- La copia anterior (`vitamate.lingo.v1.*`) se conserva en el teléfono una versión más. Después se puede quitar junto con `move` en `book.ts`.
+- Un curso se prueba sin abrirlo: renglón en `lingo_editions` con la persona en `testers`. Abrirlo o cerrarlo es cambiar `open`.
+- Para descargar paquetes en la web falta añadir su dirección a `connect-src` en `apps/app/vercel.json`.
+- Las respuestas abiertas de un examen quedan pendientes (`passed` vacío) hasta que exista el evaluador de la fase 4.
+
+### Falta
+- **Fase 2, piloto:** siete unidades de inglés desde español, sus pantallas y el audio de muestra. Necesita las decisiones 1 a 5.
+- Pantallas de exámenes, Ajustes para borrar paquetes, aviso de cambio de curso y adaptación de glosario, widgets y medallas.
 
 ## Fuentes
 

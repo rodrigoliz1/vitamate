@@ -31,7 +31,8 @@ con nombre, mascota (Pico, un colibrí), dibujos y lecciones propios.
 - Reglas y temario: `packages/domain/src/lingo/`. Para agregar una unidad: un bloque en `content.ts` (A1 inicial) o `advanced.ts`; ja, zh, ko, ru y nl van en `langs/`, un renglón por unidad y en el mismo orden.
 - Pantallas: `apps/app/src/vitalingo/`. API: `apps/api/src/routes/lingo.ts` (sólo guarda el avance).
 - Voz y micrófono: `NarratorPlugin.swift` y `SpeechPlugin.swift`. Widget: `WorkoutWidget/LingoWidget.swift`.
-- Base: `supabase/migrations/202612310044_vitalingo.sql`.
+- Base: `supabase/migrations/202612310044_vitalingo.sql` y `202701020059_lingo2_engine.sql`.
+- En el teléfono, el historial vive en IndexedDB (`disk.ts`); `localStorage` sólo guarda la portada para abrir al instante. La edición 2 está en `VITALINGO_2.md`.
 
 ## Límites conocidos
 - Temario sin revisión de hablantes nativos (beta).
