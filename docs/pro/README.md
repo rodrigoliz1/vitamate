@@ -1,6 +1,6 @@
 # VITAMATE PRO
 
-Estado al 1 de enero de 2027: programado y probado en local con personas ficticias. Sin publicar.
+Estado al 1 de enero de 2027: **abierto**. Portal en `https://pro.vitamate.mx` (proyecto `vitamate-pro` de Vercel), web y compilación 47 para iPhone. Migraciones 0053 a 0055 aplicadas. Falta probarlo con cuentas reales en producción.
 
 ## Cómo está armado
 
@@ -51,7 +51,7 @@ El plan profesional se **pone encima** del propio (`withProPlans`): no lo borra.
 
 Pruebas con base real: `sh supabase/local/start.sh` y luego `npx tsx --test tests/pro.integration.test.ts` en `apps/api`. **Si no hay Postgres local se omiten**, también en GitHub: antes de publicar hay que correrlas en una Mac con la base encendida o agregar Postgres al flujo de GitHub.
 
-## Para publicar (con autorización de Rodrigo)
+## Cómo se publicó (pasos hechos; el 9 sigue pendiente)
 
 1. Revisión legal de la lista de abajo.
 2. Respaldar la base y aplicar `202701010053_vitamate_pro.sql`. Sólo agrega.
