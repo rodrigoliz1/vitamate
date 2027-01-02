@@ -30,7 +30,7 @@ describe('VitaLingo contra la base', { skip: ready ? false : 'sin Postgres local
     psql(DB, '-f', `${root}local/stubs.sql`);
     for (const file of readdirSync(`${root}migrations`).filter((name) => name.endsWith('.sql')).sort()) psql(DB, '-f', `${root}migrations/${file}`);
     psql(DB, '-f', `${root}migrations/202701020059_lingo2_engine.sql`);
-    const server = await import('../../../supabase/local/server.mjs' as string), where = 54396;
+    const server = await import('../../../supabase/local/server.mjs' as string), where = 54394;
     local = server.createLocal({ database: DB, port, host: 'localhost', user: 'postgres' }); await local.listen(where); sign = server.signToken;
     Object.assign(process.env, { SUPABASE_URL: `http://127.0.0.1:${where}`, SUPABASE_SERVICE_ROLE_KEY: server.SERVICE_KEY, SUPABASE_PUBLISHABLE_KEY: server.ANON_KEY, SUPABASE_ANON_KEY: server.ANON_KEY });
     for (const user of [ana, beto]) sql(`insert into auth.users (id, email) values ('${user}', '${user}@demo.test')`);
