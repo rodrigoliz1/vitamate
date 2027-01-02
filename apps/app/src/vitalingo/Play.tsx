@@ -3,7 +3,7 @@ import { IonContent, IonIcon, IonPage, useIonViewWillEnter, useIonViewWillLeave 
 import { closeOutline, mic, volumeHigh } from 'ionicons/icons';
 import { useHistory, useParams } from 'react-router-dom';
 import { t, uiLanguage, weekdayLetter } from '@vitamate/domain';
-import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lessonExercises, lingoDayShift, lingoDue, lingoHear, lingoItem, lingoMeaning, lingoMistakes, lingoNewAwards, lingoProgress, lingoReading, lingoReasons, lingoTokens, lingoUnits, lingoWeek, PLACEMENT_LEVELS, PLACEMENT_PASS, PLACEMENT_SIZE, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoGlossary, type LingoLang, type LingoVerdict } from '@vitamate/domain/lingo';
+import { courseLangs, gradeLingo, jumpExercises, legendExercises, LINGO_LEVELS, LINGO_NODES, LINGO_QUESTS, LINGO_RULES, lessonExercises, lingoDayShift, lingoDue, lingoHear, lingoItem, lingoMeaning, lingoMistakes, lingoNewAwards, lingoReading, lingoReasons, lingoTokens, lingoUnits, lingoWeek, PLACEMENT_LEVELS, PLACEMENT_PASS, PLACEMENT_SIZE, placementExercises, reviewExercises, type LingoCourseId, type LingoExercise, type LingoGlossary, type LingoLang, type LingoVerdict } from '@vitamate/domain/lingo';
 import { Celebration, type CelebrationItem } from '../components/Celebration';
 import { Flame } from '../components/Medal';
 import { useBack } from '../services/useBack';
@@ -292,17 +292,15 @@ export function LingoPlay({ userId, kind, premium = false, onPremium }: LingoPro
     const reached = level === undefined ? '' : [...units].reverse().find((item) => LINGO_LEVELS.findIndex(({ id }) => id === item.level) < level)?.id ?? '';
     const passed = done && (kind !== 'saltar' || mistakes <= LINGO_RULES.jumpMistakes) && (kind !== 'legendario' || mistakes <= LINGO_RULES.legendMistakes);
     if (kind === 'ubicacion') markPlaced(state.profile.placed, course);
-    let events = state.events;
     if (kind !== 'ubicacion' || reached) {
-      const event = lingoActions.record({
+      lingoActions.record({
         course, kind: kind === 'leccion' ? 'lesson' : kind === 'saltar' || kind === 'ubicacion' ? 'jump' : kind === 'legendario' ? 'legend' : 'practice',
         ...(kind === 'ubicacion' ? { unit: reached, through: true } : review ? {} : { unit, ...(kind === 'leccion' ? { node: Number(node), charged: true, combo: Math.min(60, best) } : {}) }),
         done: kind === 'ubicacion' || done, correct: Math.min(60, correct), mistakes: Math.min(40, mistakes), strong: [...strong].filter((id) => !weak.has(id)).slice(0, 30), weak: [...weak].slice(0, 30), seconds,
       });
-      events = [...events, event];
     }
     // Se muestra lo que de verdad sumó, con los errores incluidos.
-    const after = lingoProgress(events, state.today);
+    const after = lingoActions.now();
     setResult({ done: passed || kind === 'ubicacion', dead: costs && !done, xp: after.xp - before.xp, gems: after.gems - before.gems, accuracy: Math.round(correct / Math.max(1, correct + mistakes) * 100), mistakes, seconds, combo: best, level: level === undefined ? undefined : LINGO_LEVELS[level]?.id,
       streak: !before.days.has(state.today) && after.days.has(state.today) ? after.streak : 0,
       quests: LINGO_QUESTS.filter((quest) => quest.value(before.today) < quest.goal && quest.value(after.today) >= quest.goal).map((quest) => quest[uiLanguage()]),
