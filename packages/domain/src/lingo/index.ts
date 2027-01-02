@@ -8,3 +8,6 @@ export * from './scenes.js';
 export * from './pronounce.js';
 export * from './memory.js';
 export * from './ledger.js';
+export * from './pack.js';
+export * from './lesson2.js';
+export * from './exam.js';

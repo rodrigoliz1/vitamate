@@ -228,7 +228,8 @@ function builder(course: LingoCourseId, random: () => number, level: LingoLevel 
       const joined = CJK.test(item.to[0]);
       const least = joined || to === 'ko' ? 2 : 3;
       const wrong = lingoShuffle(allPhrases.flatMap((other) => other.cut.to).filter((word) => word.length >= least && word.toLowerCase() !== right.toLowerCase()), random);
-      const options = lingoShuffle([right, ...[...new Set(wrong)].slice(0, 2)], random);
+      const taken = new Set<string>();
+      const options = lingoShuffle([right, ...wrong.filter((word) => !taken.has(word.toLowerCase()) && Boolean(taken.add(word.toLowerCase()))).slice(0, 2)], random);
       const escaped = right.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const hole = joined ? new RegExp(escaped, 'u') : new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, 'u');
       return { type: 'blank', item: item.id, prompt: item.to[0].replace(hole, '_____'), hint: item.from[0], options, answer: options.indexOf(right), say: item.to[0] };

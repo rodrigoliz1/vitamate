@@ -5,9 +5,8 @@ import { lingoApply, lingoCore, lingoDayShift, lingoOrder, type LingoCore, type 
 
 /** Súbelo cuando cambien las reglas o el formato: los resúmenes anteriores se descartan y se recalcula todo. */
 export const LINGO_LEDGER = 1;
-/** Un resumen cada tantos sucesos y cuántos se guardan además del último. */
+/** Un resumen cada tantos sucesos. Además del último se guardan unos pocos, por si llega algo atrasado. */
 export const LINGO_STEP = 500;
-const KEPT = 3;
 export interface LingoPlace { at: string; id: string }
 export interface LingoPoint extends LingoPlace { v: number; n: number; core: unknown }
 
@@ -69,7 +68,7 @@ export interface LingoSource {
  * Pone el avance al día. `oldest` es el suceso nuevo más antiguo: si llegó tarde de otro dispositivo,
  * se vuelve al resumen anterior a su hora y se repite desde ahí. Si al final faltan sucesos, se recalcula todo.
  */
-export async function lingoCatchUp(points: LingoPoint[], oldest: LingoPlace | null, source: LingoSource, page = 1_000): Promise<{ core: LingoCore; points: LingoPoint[] }> {
+export async function lingoCatchUp(points: LingoPoint[], oldest: LingoPlace | null, source: LingoSource, page = 1_000, kept = 3): Promise<{ core: LingoCore; points: LingoPoint[] }> {
   const total = await source.total();
   const usable = points.filter((point) => point.v === LINGO_LEDGER && point.n > 0 && point.n <= total && (!oldest || lingoOrder(point, oldest) < 0)).sort((a, b) => a.n - b.n);
   const run = async (base: LingoPoint[]) => {
@@ -80,7 +79,7 @@ export async function lingoCatchUp(points: LingoPoint[], oldest: LingoPlace | nu
       for (const event of events) { lingoApply(core, event); if (core.count % LINGO_STEP === 0) made.push(lingoFreeze(core)); }
       if (events.length < page) break;
     }
-    const steps = [...base, ...made].filter((point) => point.n % LINGO_STEP === 0).slice(-KEPT);
+    const steps = [...base, ...made].filter((point) => point.n % LINGO_STEP === 0).slice(-kept);
     return { core, points: !core.count || steps[steps.length - 1]?.n === core.count ? steps : [...steps, lingoFreeze(core)] };
   };
   const result = await run(usable);
