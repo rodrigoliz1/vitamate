@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { build, defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+let connection: { url?: string; key?: string } = {};
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -41,6 +43,13 @@ export default defineConfig({
         const [{ output }] = Array.isArray(result) ? result : [result as { output: Array<{ type: string; code?: string }> }];
         this.emitFile({ type: 'asset', fileName: 'run-engine.js', source: (output.find(({ type }) => type === 'chunk') as { code: string }).code });
       },
+    },
+    {
+      // Lo que vitamate.mx necesita para iniciar sesión. Son los mismos datos públicos que ya lleva esta app, así nunca se desfasan.
+      name: 'vitamate-web-config',
+      apply: 'build',
+      configResolved({ env }) { connection = { url: env.VITE_SUPABASE_URL, key: env.VITE_SUPABASE_PUBLISHABLE_KEY }; },
+      generateBundle() { this.emitFile({ type: 'asset', fileName: 'web-config.json', source: JSON.stringify(connection) }); },
     },
     VitePWA({
       registerType: 'autoUpdate',

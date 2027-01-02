@@ -1,7 +1,8 @@
-import { API_URL } from "@/lib";
+import { API_URL, type Connection } from "@/lib";
 
 /** La misma cuenta de la app. La sesión vive sólo en esta pestaña: alcanza para ir a pagar y volver. */
-const SUPABASE = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+let connection: Connection | null = null;
+export const connect = (next: Connection | null) => { connection = next; };
 const STORE = "vitamate-comprar";
 export interface Session { token: string; refresh: string; email: string; expires: number }
 export interface Access { plan: "free" | "premium"; status: string; source: "none" | "stripe" | "apple" | "license"; billingInterval: "month" | "year" | null; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean; licenseUntil: string | null }
@@ -14,7 +15,8 @@ export function savedSession(): Session | null { try { return JSON.parse(window.
 export function forgetSession() { try { window.sessionStorage.removeItem(STORE); } catch { /* Sin almacenamiento no hay nada que borrar. */ } }
 
 async function auth(path: string, body: object): Promise<Session> {
-  const answer = await fetch(`${SUPABASE}/auth/v1/${path}`, { method: "POST", headers: { apikey: KEY, "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new Trouble(OFFLINE); });
+  if (!connection) throw new Trouble("No pudimos entrar. Inténtalo de nuevo en unos minutos.");
+  const answer = await fetch(`${connection.url}/auth/v1/${path}`, { method: "POST", headers: { apikey: connection.key, "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new Trouble(OFFLINE); });
   const data = await answer.json().catch(() => ({})) as { access_token?: string; refresh_token?: string; expires_in?: number; user?: { email?: string } };
   if (!answer.ok || !data.access_token || !data.refresh_token) throw new Trouble("", "AUTH", answer.status);
   const session = { token: data.access_token, refresh: data.refresh_token, email: data.user?.email ?? "", expires: Date.now() + (data.expires_in ?? 3600) * 1000 };

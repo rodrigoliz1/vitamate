@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { money, type Choice, type PlanId } from "@/lib";
-import { api, forgetSession, savedSession, signIn, Trouble, verifyCode, type Access, type CodeKind } from "./account";
+import { money, type Choice, type Connection, type PlanId } from "@/lib";
+import { api, connect, forgetSession, savedSession, signIn, Trouble, verifyCode, type Access, type CodeKind } from "./account";
 import { GetApp } from "./GetApp";
 
 type Step = "loading" | "choose" | "done" | "waiting";
@@ -12,7 +12,7 @@ const message = (reason: unknown) => reason instanceof Trouble ? reason.message 
 const isPremium = (access: Access | null) => access?.plan === "premium" && ["active", "trialing"].includes(access.status) && (!access.currentPeriodEnd || Date.parse(access.currentPeriodEnd) > Date.now());
 export const terms = ({ renews, amount, months }: Choice) => renews ? `Se cobran ${money(amount)} hoy y se renueva cada ${months === 12 ? "año" : "mes"} por el mismo importe hasta que canceles.` : `Un solo pago de ${money(amount)}. No se renueva ni se guarda para otro cobro.`;
 
-export function Checkout({ plans, open, giftDays }: { plans: Choice[]; open: boolean; giftDays: number }) {
+export function Checkout({ plans, open, giftDays, connection }: { plans: Choice[]; open: boolean; giftDays: number; connection: Connection | null }) {
   const [step, setStep] = useState<Step>("loading");
   const [picked, setPicked] = useState<PlanId>("year");
   const [email, setEmail] = useState<string | null>(null);
@@ -30,6 +30,7 @@ export function Checkout({ plans, open, giftDays }: { plans: Choice[]; open: boo
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    connect(connection);
     void (async () => {
       const query = new URLSearchParams(window.location.search), wanted = query.get("plan"), paid = query.get("session_id");
       if (plans.some(({ id }) => id === wanted)) setPicked(wanted as PlanId);
@@ -46,7 +47,7 @@ export function Checkout({ plans, open, giftDays }: { plans: Choice[]; open: boo
       } catch (reason) { fail(reason); }
       setStep("choose");
     })();
-  }, [fail, plans, refresh]);
+  }, [connection, fail, plans, refresh]);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;

@@ -27,6 +27,15 @@ export async function getPlans(): Promise<Plans> {
     return { ...plans, offers: plans.offers.length ? plans.offers : FALLBACK.offers };
   } catch { return FALLBACK; }
 }
+/** Dónde inicia sesión la cuenta de VITAMATE. Lo publica la app web con cada versión. */
+export interface Connection { url: string; key: string }
+export async function getConnection(): Promise<Connection | null> {
+  try {
+    const answer = await fetch(`${WEB_APP_URL}/web-config.json`, { next: { revalidate: 300 }, signal: AbortSignal.timeout(6000) });
+    const { url, key } = await answer.json() as Partial<Connection>;
+    return answer.ok && url && key ? { url, key } : null;
+  } catch { return null; }
+}
 export const money = (cents: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(cents / 100);
 
 export interface Choice { id: PlanId; name: string; amount: number; months: number; renews: boolean }
