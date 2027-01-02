@@ -109,7 +109,7 @@ export function PokerTable({ state, seat, locked, players, coins, frame, clock, 
   return <><Stage game="poker" label="Mesa de póker" onTap={pause ? skip : undefined}>
     <div className="pot-pile" data-pot style={{ left: `calc(${POT.x} * var(--sx))`, top: `calc(${POT.y} * var(--u))` }}><Pile chips={pot} base={scene.blind} wide={124} max={6} /></div>
     <At x={836} y={277} className="table-pill is-pot"><span>Bote</span><b>{amountText(pot + scene.bets.reduce((sum, chips) => sum + chips, 0))}</b></At>
-    {BOARD.map((x) => <At key={x} x={x} y={392} className="board-place" />)}
+    {BOARD.map((x) => <At key={x} x={x} y={392} className="poker-slot" />)}
     {board.map((card, index) => <Piece key={`${round}-b${index}`} x={scene.sweep ? POT.x : BOARD[index]} y={scene.sweep ? 330 : 392} turn={scene.sweep ? index * 9 : 0} scale={scene.sweep ? .5 : best.has(card) ? 1.05 : 1} width={112} from={DECK} up front={<PlayingCard card={card} />} back={<PlayingCard card={-1} />} z={5 + index} gone={scene.sweep} dim={Boolean(closed?.shown) && !best.has(card)} glow={best.has(card)} />)}
     <p className="sr-only" aria-live="polite">{board.length ? t`En la mesa: ${board.map(playingCardName).join(', ')}` : 'Todavía no hay cartas en la mesa'}</p>
     {players.map((player) => { const who = player.seat; const place = placeOf(who); return <div key={who} className="seat-group">

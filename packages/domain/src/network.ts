@@ -143,6 +143,17 @@ export interface StaffState { staff: boolean; owner: boolean; open: number; /** 
 export type StaffPerson = SocialPerson & { owner: boolean };
 export type ModerationType = 'live' | 'post' | 'comment' | 'story' | 'moment' | 'message' | 'person' | 'product' | 'question' | 'ad' | 'username' | 'run_segment' | 'run_effort' | 'run_club' | 'run_event' | 'run_note';
 export interface ModerationItem { type: ModerationType; id: string; count: number; at: string; outcome?: 'kept' | 'removed' | null; reasons: string[]; excerpt?: string | null; evidence: ReportEvidence[]; person: SocialPerson | null; username: string; suspended: boolean; before?: number; content: { body: string; photos?: string[]; video?: string | null; hidden: boolean } | null }
+/** En un grupo, `arrived` y `seen` son de todos. Una hora nula: pasó antes de que se anotara. */
+export interface MessageReceipt { arrived: boolean; seen: boolean; total: number; people: Array<{ id: string; deliveredAt: string | null; readAt: string | null }> }
+export type MessageState = 'sent' | 'arrived' | 'seen';
+/** Una palomita, dos, o dos azules. `readAt`: hasta dónde ha leído la otra persona. `arrivedUntil`: lo más nuevo que ya le llegó; lo anterior también. */
+export function messageState(message: Pick<ChatMessage, 'createdAt' | 'receipt'>, readAt: string | null, arrivedUntil = 0): MessageState {
+  const at = Date.parse(message.createdAt);
+  if (message.receipt?.seen || (readAt && Date.parse(readAt) >= at)) return 'seen';
+  return message.receipt?.arrived || arrivedUntil >= at ? 'arrived' : 'sent';
+}
+export const arrivedUntil = (messages: ChatMessage[]): number => messages.reduce((last, { mine, receipt, createdAt }) => mine && receipt?.arrived ? Math.max(last, Date.parse(createdAt)) : last, 0);
+
 export interface ChatMessage {
   id: string; mine: boolean; createdAt: string; deleted: boolean;
   body?: string; photo?: string | null; ref?: ChatRef | null; replyTo?: ChatReply | null;
@@ -153,6 +164,8 @@ export interface ChatMessage {
   /** Foto o video de una vez: el archivo sólo llega al abrirlo. `video` lo sabe el teléfono, no el servidor. */
   once?: { opened: boolean; video?: boolean };
   temporary?: boolean;
+  /** Sólo en los propios: si ya llegó y si ya se leyó. */
+  receipt?: MessageReceipt;
   /** En grupos, quién lo mandó. */
   from?: SocialPerson; event?: ChatEvent;
   sealed?: Sealed; files?: Array<string | null>;

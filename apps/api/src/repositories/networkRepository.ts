@@ -66,6 +66,10 @@ export const networkRepository = {
   send: (user: string, other: string, message: NewMessage) => call<ChatMessage>('social_send_message', { p_user: user, p_other: other, p_message: message }),
   readChat: (user: string, other: string, at: string) => call('social_read_chat', { p_user: user, p_other: other, p_at: at }),
   react: (user: string, message: string, kind: ReactionKind | null) => call('social_react', { p_user: user, p_message: message, p_kind: kind }),
+  /** El teléfono de esta persona ya tiene sus mensajes. Un acuse nunca impide lo demás. */
+  receive: (user: string) => call('social_receive', { p_user: user }).catch(() => undefined),
+  receiveMessage: (user: string, message: string) => call('social_receive_message', { p_user: user, p_message: message }),
+  hideMessage: (user: string, message: string) => call('social_hide_message', { p_user: user, p_message: message }),
   deleteMessage: (user: string, message: string) => call<Paths>('social_delete_message', { p_user: user, p_message: message }),
   chatOptions: (user: string, other: string, options: { muted?: boolean; clear?: boolean }) => call('social_chat_options', { p_user: user, p_other: other, p_muted: options.muted ?? null, p_clear: options.clear ?? false }),
   chatPeople: (user: string, other: string) => call<string[]>('social_chat_people', { p_user: user, p_other: other }),
@@ -95,6 +99,7 @@ export const networkRepository = {
   meetPeople: (user: string, filters: MeetFilters) => call<MeetPerson[]>('social_meet_people', { p_user: user, p_filters: filters }),
   notices: (user: string) => call<SocialNotice[]>('social_activity_list', { p_user: user }),
   readNotices: (user: string) => call('social_read_notices', { p_user: user }),
+  deleteNotices: (user: string, notice: string | null, until: string | null) => call('social_delete_notices', { p_user: user, p_notice: notice, p_until: until }),
   counts: (user: string) => call<SocialCounts>('social_counts', { p_user: user }),
   /** Con `lease`, el aviso queda apartado dos minutos hasta que el teléfono confirme que lo mostró. */
   claimNotices: (user: string, lease = false) => call<SocialNotice[]>('social_claim_notices', { p_user: user, p_lease: lease }),

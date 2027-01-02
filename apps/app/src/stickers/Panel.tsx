@@ -24,10 +24,10 @@ export function StickerPanel({ owner, onClose, onPick }: { owner: string; onClos
   const send = (id: string) => { noteSticker(id); workoutHaptics.tap(); onPick({ id }); };
   const cell = (id: string) => <button type="button" key={id} aria-label={t`Enviar sticker: ${translate(stickerOf(id)!.name)}`} onClick={() => send(id)}><VitaSticker id={id} /></button>;
   return <SheetFrame title="Stickers" onClose={onClose}><div className="sticker-panel">
-    <h3>Tus stickers</h3><div className="sticker-grid"><button type="button" className="sticker-create" onClick={() => setMaking(true)}><IonIcon icon={addOutline} /><small>Crear</small></button>{mine?.map((item) => <OwnCell key={item.id} item={item} onSend={() => { workoutHaptics.tap(); onPick({ image: item.image }); }} onHold={() => { workoutHaptics.tap(); setRemoving(item); }} />)}</div>
+    <h3>Tus stickers</h3><div className="sticker-shelf"><button type="button" className="sticker-create" onClick={() => setMaking(true)}><IonIcon icon={addOutline} /><small>Crear</small></button>{mine?.map((item) => <OwnCell key={item.id} item={item} onSend={() => { workoutHaptics.tap(); onPick({ image: item.image }); }} onHold={() => { workoutHaptics.tap(); setRemoving(item); }} />)}</div>
     {error && <p className="form-error" role="alert">{error}</p>}
-    {recent.length > 0 && <><h3>Recientes</h3><div className="sticker-grid">{recent.map(cell)}</div></>}
-    <h3 translate="no">VITAMATE</h3><div className="sticker-grid">{STICKERS.map(({ id }) => cell(id))}</div></div>
+    {recent.length > 0 && <><h3>Recientes</h3><div className="sticker-shelf">{recent.map(cell)}</div></>}
+    <h3 translate="no">VITAMATE</h3><div className="sticker-shelf">{STICKERS.map(({ id }) => cell(id))}</div></div>
     <IonModal className="full-modal" isOpen={making} onDidDismiss={() => setMaking(false)}>{making && <StickerCreator owner={owner} onClose={() => setMaking(false)} onReady={() => { setMaking(false); load(); }} />}</IonModal>
     <IonActionSheet isOpen={Boolean(removing)} header="Este sticker está guardado sólo en este dispositivo" onDidDismiss={() => setRemoving(null)} buttons={[{ text: 'Quitar sticker', role: 'destructive', handler: () => { if (removing) void dropSticker(removing.id).then(load, (reason: Error) => setError(errorText(reason))); } }, { text: 'Cancelar', role: 'cancel' }]} /></SheetFrame>;
 }

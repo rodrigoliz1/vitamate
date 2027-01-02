@@ -32,8 +32,10 @@
 		B22E00000000000000000014 /* WorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000001 /* WorkoutAttributes.swift */; };
 		B22E00000000000000000015 /* WorkoutWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000004 /* WorkoutWidget.swift */; };
 		B22E00000000000000000512 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000501 /* ShareViewController.swift */; };
+		B22E00000000000000490012 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000490001 /* NotificationService.swift */; };
 		B22E00000000000000000016 /* WorkoutWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000006 /* WorkoutWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B22E00000000000000000506 /* ShareToVitamate.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000505 /* ShareToVitamate.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B22E00000000000000490006 /* MessageArrived.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B22E00000000000000490005 /* MessageArrived.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -88,6 +90,13 @@
 			remoteGlobalIDString = B22E00000000000000000508;
 			remoteInfo = ShareToVitamate;
 		};
+		B22E0000000000000049000C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B22E00000000000000490008;
+			remoteInfo = MessageArrived;
+		};
 		B22E00000000000000F00029 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
@@ -113,6 +122,7 @@
 			files = (
 				B22E00000000000000000016 /* WorkoutWidget.appex in Embed Foundation Extensions */,
 				B22E00000000000000000506 /* ShareToVitamate.appex in Embed Foundation Extensions */,
+				B22E00000000000000490006 /* MessageArrived.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -167,10 +177,13 @@
 		B22E00000000000000000003 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		B22E00000000000000000004 /* WorkoutWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutWidget.swift; sourceTree = "<group>"; };
 		B22E00000000000000000501 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		B22E00000000000000490001 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		B22E00000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B22E00000000000000000503 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B22E00000000000000490003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B22E00000000000000000006 /* WorkoutWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WorkoutWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B22E00000000000000000505 /* ShareToVitamate.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareToVitamate.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B22E00000000000000490005 /* MessageArrived.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MessageArrived.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -239,6 +252,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B22E00000000000000490009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -251,6 +271,7 @@
 				B22E00000000000000F00013 /* VitaWatch */,
 				B22E00000000000000F00014 /* VitaWatchWidget */,
 				B22E00000000000000000507 /* ShareToVitamate */,
+				B22E00000000000000490007 /* MessageArrived */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -263,6 +284,7 @@
 				504EC3041FED79650016851F /* App.app */,
 				B22E00000000000000000006 /* WorkoutWidget.appex */,
 				B22E00000000000000000505 /* ShareToVitamate.appex */,
+				B22E00000000000000490005 /* MessageArrived.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -338,6 +360,15 @@
 			path = ShareToVitamate;
 			sourceTree = "<group>";
 		};
+		B22E00000000000000490007 /* MessageArrived */ = {
+			isa = PBXGroup;
+			children = (
+				B22E00000000000000490001 /* NotificationService.swift */,
+				B22E00000000000000490003 /* Info.plist */,
+			);
+			path = MessageArrived;
+			sourceTree = "<group>";
+		};
 		B22E00000000000000F00013 /* VitaWatch */ = {
 			isa = PBXGroup;
 			children = (
@@ -385,6 +416,7 @@
 			dependencies = (
 				B22E00000000000000000020 /* PBXTargetDependency */,
 				B22E0000000000000000050B /* PBXTargetDependency */,
+				B22E0000000000000049000B /* PBXTargetDependency */,
 				B22E00000000000000F00032 /* PBXTargetDependency */,
 			);
 			name = App;
@@ -425,6 +457,22 @@
 			name = ShareToVitamate;
 			productName = ShareToVitamate;
 			productReference = B22E00000000000000000505 /* ShareToVitamate.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		B22E00000000000000490008 /* MessageArrived */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B22E0000000000000049000F /* Build configuration list for PBXNativeTarget "MessageArrived" */;
+			buildPhases = (
+				B22E0000000000000049000A /* Sources */,
+				B22E00000000000000490009 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MessageArrived;
+			productName = MessageArrived;
+			productReference = B22E00000000000000490005 /* MessageArrived.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 		B22E00000000000000F0001D /* VitaWatchWidget */ = {
@@ -491,6 +539,10 @@
 						CreatedOnToolsVersion = 27.3;
 						ProvisioningStyle = Automatic;
 					};
+					B22E00000000000000490008 = {
+						CreatedOnToolsVersion = 27.3;
+						ProvisioningStyle = Automatic;
+					};
 					B22E00000000000000F0002E = {
 						CreatedOnToolsVersion = 27.3;
 						ProvisioningStyle = Automatic;
@@ -521,6 +573,7 @@
 				504EC3031FED79650016851F /* App */,
 				B22E00000000000000000028 /* WorkoutWidget */,
 				B22E00000000000000000508 /* ShareToVitamate */,
+				B22E00000000000000490008 /* MessageArrived */,
 				B22E00000000000000F0002E /* VitaWatch */,
 				B22E00000000000000F0001D /* VitaWatchWidget */,
 			);
@@ -630,6 +683,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B22E0000000000000049000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B22E00000000000000490012 /* NotificationService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B22E00000000000000F00017 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -664,6 +725,11 @@
 			isa = PBXTargetDependency;
 			target = B22E00000000000000000508 /* ShareToVitamate */;
 			targetProxy = B22E0000000000000000050C /* PBXContainerItemProxy */;
+		};
+		B22E0000000000000049000B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B22E00000000000000490008 /* MessageArrived */;
+			targetProxy = B22E0000000000000049000C /* PBXContainerItemProxy */;
 		};
 		B22E00000000000000F0002A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -824,7 +890,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -850,7 +916,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = VitamateIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(VITAMATE_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -873,7 +939,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -897,7 +963,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;
@@ -916,13 +982,37 @@
 			};
 			name = Debug;
 		};
+		B22E0000000000000049000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 49;
+				DEVELOPMENT_TEAM = L297395L2V;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MessageArrived/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = mx.vitamate.app.MessageArrived;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		B22E0000000000000000002C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WorkoutWidget/Info.plist;
@@ -946,7 +1036,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ShareToVitamate/ShareToVitamate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareToVitamate/Info.plist;
@@ -965,6 +1055,30 @@
 			};
 			name = Release;
 		};
+		B22E0000000000000049000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 49;
+				DEVELOPMENT_TEAM = L297395L2V;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MessageArrived/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = mx.vitamate.app.MessageArrived;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		B22E00000000000000F0001A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -972,7 +1086,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatchWidget/VitaWatchWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatchWidget/Info.plist;
@@ -999,7 +1113,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatchWidget/VitaWatchWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatchWidget/Info.plist;
@@ -1026,7 +1140,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatch/VitaWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatch/Info.plist;
@@ -1052,7 +1166,7 @@
 				CODE_SIGN_ENTITLEMENTS = VitaWatch/VitaWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 48;
+				CURRENT_PROJECT_VERSION = 49;
 				DEVELOPMENT_TEAM = L297395L2V;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = VitaWatch/Info.plist;
@@ -1105,6 +1219,15 @@
 			buildConfigurations = (
 				B22E0000000000000000050D /* Debug */,
 				B22E0000000000000000050E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B22E0000000000000049000F /* Build configuration list for PBXNativeTarget "MessageArrived" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B22E0000000000000049000D /* Debug */,
+				B22E0000000000000049000E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

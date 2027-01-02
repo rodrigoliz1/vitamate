@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { IonActionSheet, IonContent, IonIcon, IonModal, IonPage, IonRefresher, IonRefresherContent, IonSpinner, useIonRouter, useIonViewDidEnter, useIonViewWillLeave } from '@ionic/react';
 import { useBackTo } from '../services/useBack';
-import { alertCircle, call as callIcon, callOutline, playSharp, videocam, videocamOutline, arrowRedo, arrowUndo, arrowUp, downloadOutline, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, chevronForward, copyOutline, createOutline, gameControllerOutline, searchOutline, ellipsisHorizontal, fitnessOutline, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, lockClosedOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
+import { alertCircle, call as callIcon, callOutline, playSharp, videocam, videocamOutline, arrowRedo, arrowUndo, arrowUp, downloadOutline, cameraOutline, chatbubbleEllipsesOutline, checkmark, checkmarkDone, closeOutline, chevronForward, copyOutline, createOutline, gameControllerOutline, searchOutline, ellipsisHorizontal, fitnessOutline, eyeOffOutline, eyeOutline, flagOutline, heart, hourglassOutline, informationCircleOutline, lockClosedOutline, micOutline, notificationsOffOutline, pencilOutline, peopleOutline, timeOutline, trashOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
-import { canEdit, GAME_NAMES, localDateKey, type BoardGame, type SocialConnection, mergeMessages, sportOf, t, translate, dateText, uiLocale, VOICE_SECONDS, type CallRef, type Chat, type ChatEvent, type ChatMessage, type SharedWorkout, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
+import { arrivedUntil, canEdit, GAME_NAMES, messageState, localDateKey, type BoardGame, type SocialConnection, mergeMessages, sportOf, t, translate, dateText, uiLocale, VOICE_SECONDS, type CallRef, type Chat, type ChatEvent, type ChatMessage, type SharedWorkout, type ChatSummary, type ReactionKind, type SocialPerson } from '@vitamate/domain';
 import { setBadge } from '../services/inbox';
 import { connectTyping, isLive, listenLive } from '../services/live';
 import { setKeyboardAccessory, setNativeTheme } from '../services/nativePlatform';
@@ -36,6 +36,7 @@ import { placeCall } from './calls';
 import { dropOutgoing, sendOutgoing, useOutbox } from './outbox';
 import { keepDraft, readDraft } from './drafts';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
+import { MessageInfo } from './MessageInfo';
 import { AcceptWorkout, ActivityForm, WorkoutCard, type NewActivity } from './ActivityForm';
 import { PrivateCard, PrivateSpace } from './PrivateSpace';
 import { ago, CardArt, ReportSheet, Rich } from './PostCard';
@@ -72,14 +73,14 @@ function eventText(message: ChatMessage, event: ChatEvent): string {
 }
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: 'numeric', minute: '2-digit' });
 
-function Ticks({ message, readAt }: { message: Pick<ChatMessage, 'createdAt'>; readAt: string | null }) {
-  const read = Boolean(readAt && Date.parse(readAt) >= Date.parse(message.createdAt));
-  return <IonIcon className={`ticks${read ? ' is-read' : ''}`} icon={read ? checkmarkDone : checkmark} aria-label={read ? 'Leído' : 'Enviado'} />;
+function Ticks({ message, readAt, arrived = 0 }: { message: Pick<ChatMessage, 'createdAt' | 'receipt'>; readAt: string | null; arrived?: number }) {
+  const state = messageState(message, readAt, arrived);
+  return <IonIcon className={`ticks${state === 'seen' ? ' is-read' : ''}`} icon={state === 'sent' ? checkmark : checkmarkDone} aria-label={state === 'seen' ? 'Leído' : state === 'arrived' ? 'Entregado' : 'Enviado'} />;
 }
 
 export function ChatsPage({ social }: { social: SocialState }) {
   const router = useIonRouter();
-  const [say, toast] = useToast();
+  const [, toast] = useToast();
   const [picking, setPicking] = useState(false);
   const [grouping, setGrouping] = useState(false);
   const { data, error, refresh } = useRemote(`chats:${social.userId}`, openChats);
@@ -190,6 +191,10 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const [once, setOnce] = useState<OnceView | null>(null);
   const [opening, setOpening] = useState('');
   const [info, setInfo] = useState(false);
+  /** Eliminados sólo para mí: una respuesta pedida antes ya no los regresa. */
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+  const [detail, setDetail] = useState('');
   const [reporting, setReporting] = useState<ChatMessage | null>(null);
   const [away, setAway] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -230,7 +235,9 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
     return () => { window.clearTimeout(timer); channel.current?.close(); channel.current = null; setTyping(false); };
   }, [visible, me, id, isGroup]);
 
-  const messages = useMemo(() => mergeMessages(mergeMessages(temporary ? [] : older, chat?.messages ?? []), pending.filter(({ message }) => !chat?.messages.some((item) => item.id === message.id)).map(({ message }) => message)), [older, chat, pending, temporary]);
+  const messages = useMemo(() => mergeMessages(mergeMessages(temporary ? [] : older, chat?.messages ?? []), pending.filter(({ message }) => !chat?.messages.some((item) => item.id === message.id)).map(({ message }) => message)).filter((message) => !gone.has(message.id)), [older, chat, pending, temporary, gone]);
+  const arrived = useMemo(() => arrivedUntil(messages), [messages]);
+  const detailed = messages.find((message) => message.id === detail);
   // Conserva las páginas viejas aunque la primera página avance.
   // Si llegó más de una página de golpe, unirlas dejaría un hueco: se empieza de nuevo.
   useEffect(() => {
@@ -333,6 +340,10 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
   const remove = async (message: ChatMessage) => {
     try { await networkApi.deleteMessage(message.id); if (message.temporary) { update((current) => ({ ...current, messages: current.messages.filter((item) => item.id !== message.id) })); return; } patch(message.id, ({ id: key, mine, createdAt, from }) => ({ id: key, mine, createdAt, from, deleted: true })); } catch (reason) { say(errorText(reason)); }
   };
+  const hide = async (message: ChatMessage) => {
+    setGone((current) => new Set([...current, message.id]));
+    try { await networkApi.hideMessage(message.id); update((current) => ({ ...current, messages: current.messages.filter((item) => item.id !== message.id) })); } catch (reason) { setGone((current) => new Set([...current].filter((item) => item !== message.id))); say(errorText(reason)); }
+  };
   const setting = async (changes: { muted?: boolean; clear?: boolean }, done: string) => {
     try { await networkApi.chatOptions(id, changes); if (changes.clear) { setOlder([]); setEnded(true); update((current) => ({ ...current, messages: [] })); } await refresh(); say(done); } catch (reason) { say(errorText(reason)); }
   };
@@ -387,8 +398,8 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
         const joins = (other?: ChatMessage) => Boolean(other && other.mine === message.mine && !other.event && other.from?.id === message.from?.id && Math.abs(Date.parse(other.createdAt) - Date.parse(message.createdAt)) < 120_000);
         const waiting = pending.find((item) => item.message.id === message.id);
         return <div key={message.id} className="chat-item">{newDay && <p className="chat-day">{dayLabel(day)}</p>}
-          {message.event ? <p className="chat-event">{eventText(message, message.event)}</p> : <Bubble message={message} card={cardFor(message)} name={person?.name ?? ''} group={isGroup} opening={opening === message.id} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} state={waiting ? waiting.state : 'sent'} hidden={menu?.message.id === message.id}
-            onMenu={(box) => { workoutHaptics.tap(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setMenu({ message, box }); }} onReply={() => { setReply(message); field.current?.focus(); }} onHeart={(origin) => { if (!message.reactions?.some((item) => item.mine && item.kind === 'heart')) burst(origin, heart); void react(message, 'heart'); }} onRetry={() => { if (waiting) void deliver(waiting); }} onPhoto={(url, all) => setPhoto({ list: all, index: Math.max(0, all.indexOf(url)) })} onOnce={() => void see(message)} onFilm={() => setFilm(message)} onPerson={(other) => router.push(`/social/persona/${other}`)} onPost={(post, reel) => router.push(reel ? `/social/reels/${post}` : `/social/publicacion/${post}`)} />}</div>;
+          {message.event ? <p className="chat-event">{eventText(message, message.event)}</p> : <Bubble message={message} card={cardFor(message)} name={person?.name ?? ''} group={isGroup} opening={opening === message.id} first={newDay || !joins(before)} last={!joins(after)} readAt={chat?.readAt ?? null} arrived={arrived} state={waiting ? waiting.state : 'sent'} hidden={menu?.message.id === message.id}
+            onMenu={(box) => { workoutHaptics.tap(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setMenu({ message, box }); }} onInfo={() => setDetail(message.id)} onReply={() => { setReply(message); field.current?.focus(); }} onHeart={(origin) => { if (!message.reactions?.some((item) => item.mine && item.kind === 'heart')) burst(origin, heart); void react(message, 'heart'); }} onRetry={() => { if (waiting) void deliver(waiting); }} onPhoto={(url, all) => setPhoto({ list: all, index: Math.max(0, all.indexOf(url)) })} onOnce={() => void see(message)} onFilm={() => setFilm(message)} onPerson={(other) => router.push(`/social/persona/${other}`)} onPost={(post, reel) => router.push(reel ? `/social/reels/${post}` : `/social/publicacion/${post}`)} />}</div>;
       })}
       {typing && <div className="bubble-row"><div className="bubble typing" aria-label="Escribiendo…"><i /><i /><i /></div></div>}
     </div></div>
@@ -408,8 +419,10 @@ function Conversation({ id, social, training, log }: { id: string; social: Socia
       : chat && person && (asking === 'received' || asking === 'declined') ? <RequestBar person={person} declined={asking === 'declined'} onAnswer={answerRequest} onBlock={() => setBlocking(true)} />
       : asking && <p className="chat-closed">{asking === 'sent' ? t`Solicitud enviada. Podrás seguir escribiendo cuando ${person?.name ?? ''} la acepte.` : asking === 'closed' ? 'Esta persona sólo recibe mensajes de sus amigos.' : null}</p>}
   </main></IonContent>
-    {menu && <MessageMenu message={menu.message} card={cardFor(menu.message)} box={menu.box} group={isGroup} canWrite={canWrite} onEdit={() => { edit(menu.message); setMenu(null); }} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
-      onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onForward={() => { const { message } = menu; setMenu(null); setForwarding(message); }} onKeep={() => { void saveSticker(menu.message); setMenu(null); }} onDelete={() => { void remove(menu.message); setMenu(null); }} onReport={() => { setReporting(menu.message); setMenu(null); }} />}
+    {menu && <MessageMenu message={menu.message} card={cardFor(menu.message)} box={menu.box} canWrite={canWrite} onEdit={() => { edit(menu.message); setMenu(null); }} onClose={() => setMenu(null)} onReact={(kind) => { setMenu(null); void react(menu.message, kind); }} onReply={() => { setReply(menu.message); setMenu(null); window.setTimeout(() => field.current?.focus(), 50); }}
+      onCopy={() => { void navigator.clipboard.writeText(menu.message.body ?? '').then(() => say('Copiado.'), () => say('No pudimos copiarlo.')); setMenu(null); }} onForward={() => { const { message } = menu; setMenu(null); setForwarding(message); }} onKeep={() => { void saveSticker(menu.message); setMenu(null); }} onDelete={() => { setDeleting(menu.message); setMenu(null); }} onInfo={() => { setDetail(menu.message.id); setMenu(null); }} onReport={() => { setReporting(menu.message); setMenu(null); }} />}
+    <IonActionSheet isOpen={Boolean(deleting)} header="¿Eliminar este mensaje?" onDidDismiss={() => setDeleting(null)} buttons={[...(deleting?.mine && !deleting.deleted && deleting.ref?.type !== 'call' ? [{ text: 'Eliminar para todos', role: 'destructive', handler: () => { void remove(deleting); } }] : []), { text: 'Eliminar para mí', role: 'destructive', handler: () => { if (deleting) void hide(deleting); } }, { text: 'Cancelar', role: 'cancel' }]} />
+    <Sheet open={Boolean(detailed)} onClose={() => setDetail('')}>{detailed && <MessageInfo message={detailed} state={messageState(detailed, chat?.readAt ?? null, arrived)} members={chat?.group?.members} onClose={() => setDetail('')} />}</Sheet>
     <ChatCamera open={camera !== null} items={camera ?? undefined} name={person?.name ?? ''} canOnce={!isGroup} caption={text} onClose={() => setCamera(null)} onSend={sendMedia} />
     <Sheet open={stickers} onClose={() => setStickers(false)}><StickerPanel owner={me} onClose={() => setStickers(false)} onPick={(sticker) => { setStickers(false); compose({ sticker }); }} /></Sheet>
     <Sheet open={Boolean(forwarding)} onClose={() => setForwarding(null)}>{forwarding && <ForwardSheet message={forwarding} friends={social.overview?.friends ?? []} onClose={() => setForwarding(null)} onDone={(text) => { setForwarding(null); say(text); void refresh(); }} />}</Sheet>
@@ -435,15 +448,18 @@ function dayLabel(day: string): string {
 }
 
 const SWIPE = 56;
-function Bubble({ message, card, name, group, opening, first, last, readAt, state, hidden, onMenu, onReply, onHeart, onRetry, onPhoto, onOnce, onFilm, onPerson, onPost }: { message: ChatMessage; card: ReactNode; name: string; group: boolean; opening: boolean; first: boolean; last: boolean; readAt: string | null; state: 'sent' | 'sending' | 'failed'; hidden: boolean; onMenu(box: DOMRect): void; onReply(): void; onHeart(origin: { x: number; y: number }): void; onRetry(): void; onPhoto(url: string, all: string[]): void; onOnce(): void; onFilm(): void; onPerson(id: string): void; onPost(id: string, reel: boolean): void }) {
+function Bubble({ message, card, name, group, opening, first, last, readAt, arrived, state, hidden, onMenu, onReply, onInfo, onHeart, onRetry, onPhoto, onOnce, onFilm, onPerson, onPost }: { message: ChatMessage; card: ReactNode; name: string; group: boolean; opening: boolean; first: boolean; last: boolean; readAt: string | null; arrived: number; state: 'sent' | 'sending' | 'failed'; hidden: boolean; onMenu(box: DOMRect): void; onReply(): void; onInfo(): void; onHeart(origin: { x: number; y: number }): void; onRetry(): void; onPhoto(url: string, all: string[]): void; onOnce(): void; onFilm(): void; onPerson(id: string): void; onPost(id: string, reel: boolean): void }) {
   const row = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const gesture = useRef({ on: false, x: 0, y: 0, dx: 0, side: false, held: false, timer: 0, tapped: 0 });
-  const usable = state === 'sent' && !message.deleted;
+  const sent = state === 'sent';
+  const usable = sent && !message.deleted;
+  /** Hacia la izquierda, los propios enseñan a qué hora llegaron y se leyeron. */
+  const tells = usable && Boolean(message.mine && message.receipt);
   useEffect(() => { const state = gesture.current; return () => window.clearTimeout(state.timer); }, []);
-  const offset = (value: number, animate: boolean) => { if (!row.current) return; row.current.style.transition = animate ? 'transform 260ms cubic-bezier(.23, 1, .32, 1)' : 'none'; row.current.style.transform = value ? `translateX(${value}px)` : ''; row.current.style.setProperty('--pull', String(Math.min(1, value / SWIPE))); };
+  const offset = (value: number, animate: boolean) => { if (!row.current) return; row.current.style.transition = animate ? 'transform 260ms cubic-bezier(.23, 1, .32, 1)' : 'none'; row.current.style.transform = value ? `translateX(${value}px)` : ''; row.current.style.setProperty('--pull', String(Math.max(0, Math.min(1, value / SWIPE)))); row.current.style.setProperty('--tell', String(Math.max(0, Math.min(1, -value / SWIPE)))); };
   const down = (event: ReactPointerEvent) => {
-    if (!usable) return;
+    if (!sent) return;
     const current = gesture.current;
     Object.assign(current, { on: true, x: event.clientX, y: event.clientY, dx: 0, side: false, held: false });
     window.clearTimeout(current.timer);
@@ -457,13 +473,15 @@ function Bubble({ message, card, name, group, opening, first, last, readAt, stat
     if (!current.side) {
       if (Math.hypot(dx, dy) < 10) return;
       window.clearTimeout(current.timer);
-      if (dx <= 0 || Math.abs(dy) > Math.abs(dx)) { current.on = false; return; }
+      if (!usable || (dx <= 0 && !tells) || Math.abs(dy) > Math.abs(dx)) { current.on = false; return; }
       current.side = true;
       row.current?.setPointerCapture(event.pointerId);
     }
     // Después del punto de respuesta ofrece resistencia.
-    const next = dx < SWIPE ? Math.max(0, dx) : SWIPE + (dx - SWIPE) * .25;
-    if (current.dx < SWIPE && next >= SWIPE) workoutHaptics.tap();
+    const far = Math.abs(dx);
+    const pulled = far < SWIPE ? far : SWIPE + (far - SWIPE) * .25;
+    const next = dx > 0 ? pulled : tells ? -pulled : 0;
+    if (Math.abs(current.dx) < SWIPE && Math.abs(next) >= SWIPE) workoutHaptics.tap();
     current.dx = next;
     offset(next, false);
   };
@@ -472,19 +490,19 @@ function Bubble({ message, card, name, group, opening, first, last, readAt, stat
     window.clearTimeout(current.timer);
     if (!current.on) return;
     current.on = false;
-    if (current.side) { offset(0, true); if (current.dx >= SWIPE) onReply(); return; }
-    if (current.held) return;
+    if (current.side) { offset(0, true); if (current.dx >= SWIPE) onReply(); else if (current.dx <= -SWIPE) onInfo(); return; }
+    if (current.held || !usable) return;
     if (event.timeStamp - current.tapped < 300) { current.tapped = 0; onHeart({ x: event.clientX, y: event.clientY }); } else current.tapped = event.timeStamp;
   };
   const cancel = () => { const current = gesture.current; window.clearTimeout(current.timer); if (current.side) offset(0, true); current.on = false; };
   const photos = photosOf(message);
   const post = message.ref?.type === 'post' ? message.ref : null;
   const from = group && !message.mine ? message.from : undefined;
-  return <div ref={row} className={`bubble-row${from ? ' has-face' : ''}${message.mine ? ' is-mine' : ''}${first ? ' is-first' : ''}${last ? ' is-last' : ''}${message.reactions?.length ? ' has-reactions' : ''}`} style={{ visibility: hidden ? 'hidden' : undefined }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onContextMenu={(event) => { event.preventDefault(); if (usable && bubble.current && !gesture.current.held) onMenu(bubble.current.getBoundingClientRect()); }}>
-    <span className="bubble-pull" aria-hidden="true"><IonIcon icon={arrowUndo} /></span>
+  return <div ref={row} className={`bubble-row${from ? ' has-face' : ''}${message.mine ? ' is-mine' : ''}${first ? ' is-first' : ''}${last ? ' is-last' : ''}${message.reactions?.length ? ' has-reactions' : ''}`} style={{ visibility: hidden ? 'hidden' : undefined }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onContextMenu={(event) => { event.preventDefault(); if (sent && bubble.current && !gesture.current.held) onMenu(bubble.current.getBoundingClientRect()); }}>
+    <span className="bubble-pull" aria-hidden="true"><IonIcon icon={arrowUndo} /></span>{tells && <span className="bubble-pull is-tell" aria-hidden="true"><IonIcon icon={informationCircleOutline} /></span>}
     {from && last && <button type="button" className="bubble-face" aria-label={t`Abrir a ${from.name}`} onClick={() => onPerson(from.id)}><Avatar person={from} size={28} /></button>}
     <div ref={bubble} className={`bubble${(photos.length || message.film) && !message.body ? ' is-photo' : ''}${message.voice ? ' is-voice' : ''}${message.sticker && !message.deleted ? ' is-sticker' : ''}${message.temporary ? ' is-fleeting' : ''}${message.deleted ? ' is-deleted' : ''}${state === 'failed' ? ' is-failed' : ''}`}>{from && first && <strong className={`bubble-name tone-${toneOf(from.id)}`} translate="no">{from.name}</strong>}{card ?? <BubbleBody message={message} name={name} photos={photos} post={post} opening={opening} onOnce={() => { if (usable) onOnce(); }} onFilm={() => { if (usable) onFilm(); }} onPhoto={(url) => { if (usable) onPhoto(url, photos); }} onPost={onPost} />}
-      <span className="bubble-meta">{message.plain && !message.deleted && <span>Sin cifrar</span>}{message.edited && !message.deleted && <span>Editado</span>}<time>{clock(message.createdAt)}</time>{message.mine && !message.deleted && (state === 'sending' ? <IonIcon icon={timeOutline} aria-label="Enviando" /> : state === 'failed' ? <IonIcon icon={alertCircle} aria-label="No se envió" /> : <Ticks message={message} readAt={readAt} />)}</span>
+      <span className="bubble-meta">{message.plain && !message.deleted && <span>Sin cifrar</span>}{message.edited && !message.deleted && <span>Editado</span>}<time>{clock(message.createdAt)}</time>{message.mine && !message.deleted && (state === 'sending' ? <IonIcon icon={timeOutline} aria-label="Enviando" /> : state === 'failed' ? <IonIcon icon={alertCircle} aria-label="No se envió" /> : <Ticks message={message} readAt={readAt} arrived={arrived} />)}</span>
       {message.reactions && message.reactions.length > 0 && <span className="bubble-reactions">{message.reactions.map((reaction, index) => <IonIcon key={`${reaction.kind}-${index}`} className={`is-${reaction.kind}`} icon={REACTIONS[reaction.kind].icon} aria-label={REACTIONS[reaction.kind].label} />)}</span>}</div>
     {state === 'failed' && <button type="button" className="bubble-retry" onClick={onRetry}>No se envió. Reintentar</button>}</div>;
 }
@@ -550,15 +568,18 @@ function OnceFilm({ view: { video: url, film: { start, seconds, flip, muted } } 
 }
 
 /** El mensaje se levanta en su lugar, con reacciones arriba y acciones abajo. */
-function MessageMenu({ message, card, box, group, canWrite, onEdit, onReact, onReply, onCopy, onForward, onKeep, onDelete, onReport, onClose }: { onForward(): void; onKeep(): void; message: ChatMessage; card: ReactNode; box: DOMRect; group: boolean; canWrite: boolean; onEdit(): void; onReact(kind: ReactionKind): void; onReply(): void; onCopy(): void; onDelete(): void; onReport(): void; onClose(): void }) {
+function MessageMenu({ message, card, box, canWrite: writes, onInfo, onEdit, onReact, onReply, onCopy, onForward, onKeep, onDelete, onReport, onClose }: { onForward(): void; onKeep(): void; message: ChatMessage; card: ReactNode; box: DOMRect; canWrite: boolean; onInfo(): void; onEdit(): void; onReact(kind: ReactionKind): void; onReply(): void; onCopy(): void; onDelete(): void; onReport(): void; onClose(): void }) {
+  const canWrite = writes && !message.deleted;
   const actions = [
     ...(canWrite ? [{ label: 'Responder', icon: arrowUndo, run: onReply, danger: false }] : []),
     ...(canWrite && canEdit(message) && !message.film && !message.sticker && !message.forwarded ? [{ label: 'Editar', icon: pencilOutline, run: onEdit, danger: false }] : []),
-    ...(message.body && !message.unreadable && !message.temporary ? [{ label: 'Copiar', icon: copyOutline, run: onCopy, danger: false }] : []),
+    ...(message.body && !message.deleted && !message.unreadable && !message.temporary ? [{ label: 'Copiar', icon: copyOutline, run: onCopy, danger: false }] : []),
     ...(canForward(message) ? [{ label: 'Reenviar', icon: arrowRedo, run: onForward, danger: false }] : []),
     ...(message.sticker?.image ? [{ label: 'Guardar sticker', icon: downloadOutline, run: onKeep, danger: false }] : []),
-    message.ref?.type === 'call' ? null : message.mine ? { label: group ? 'Eliminar para todos' : 'Eliminar para ambos', icon: trashOutline, run: onDelete, danger: true } : { label: 'Reportar', icon: flagOutline, run: onReport, danger: true },
-  ].filter((action) => action !== null);
+    ...(message.mine && message.receipt && !message.deleted ? [{ label: 'Información', icon: informationCircleOutline, run: onInfo, danger: false }] : []),
+    ...(!message.mine && !message.deleted && message.ref?.type !== 'call' ? [{ label: 'Reportar', icon: flagOutline, run: onReport, danger: true }] : []),
+    { label: 'Eliminar', icon: trashOutline, run: onDelete, danger: true },
+  ];
   const below = actions.length * 46 + 12;
   const height = Math.min(box.height, window.innerHeight - below - 200);
   const top = Math.max(120, Math.min(box.top, window.innerHeight - height - below - 40));

@@ -828,6 +828,12 @@ button.header-icon { border: 0; background: transparent; }
 .pill-button { flex: 0 0 auto; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; color: var(--accent-text); background: var(--fill-strong); font-size: .9375rem; font-weight: 600; transition: transform var(--press); }
 a.pill-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .pill-button.is-primary { color: var(--on-action); background: var(--vita-action); }
+.pill-button.is-danger { color: #c13d2e; }
+:root[data-theme='dark'] .pill-button.is-danger { color: #ff8a7a; }
+.pill-button.is-wide { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin-top: 8px; border-radius: 25px; font-size: 1.0625rem; }
+.pill-button.is-wide ion-icon { margin: 0; }
+.nav-title h1 > small { display: block; overflow: hidden; color: var(--vita-muted); font-size: .8125rem; font-weight: 500; text-overflow: ellipsis; }
+.modal-card fieldset { min-width: 0; }
 .pill-button:active, .cheer-grid button:active, .friend-chips button:active, .social-options button:active, .social-share-row:active { transform: scale(.97); }
 .pill-button:disabled, .cheer-grid button:disabled { opacity: .5; }
 .pill-button ion-spinner { width: 20px; height: 20px; }
@@ -1142,3 +1148,8 @@ ion-action-sheet .action-sheet-group-cancel.sc-ion-action-sheet-ios .action-shee
 
 .settings-row--stack { display: grid; gap: 10px; padding-block: 12px; }
 .settings-row--stack .segmented button { min-width: 0; padding: 0 2px; font-size: .875rem; }
+
+/* La pantalla pedida todavía viene en camino: una línea arriba, sin tapar lo que se está viendo. */
+.page-arriving { position: fixed; z-index: 20000; top: var(--safe-top, 0px); right: 0; left: 0; height: 2px; overflow: hidden; pointer-events: none; }
+.page-arriving::before { content: ''; position: absolute; inset: 0; background: var(--vita-action); transform-origin: left; animation: page-arriving 1.4s var(--glide) infinite; }
+@keyframes page-arriving { from { transform: translateX(-100%); } to { transform: translateX(100%); } }

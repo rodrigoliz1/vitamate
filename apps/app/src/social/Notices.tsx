@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
-import { call, gameController, radio, arrowUndo, at, barbell, chatbubble, flag, heart, helpCircle, notificationsOutline, people, personAdd, personCircle, repeat, pin, settingsOutline, sparkles, bagHandle, bookmark, star, storefront, footsteps } from 'ionicons/icons';
+import { IonAlert, IonContent, IonIcon, IonPage, IonRefresher, IonRefresherContent, useIonRouter, useIonViewDidEnter, useIonViewDidLeave } from '@ionic/react';
+import { call, gameController, radio, arrowUndo, at, barbell, chatbubble, flag, heart, helpCircle, notificationsOutline, people, personAdd, personCircle, repeat, pin, settingsOutline, sparkles, bagHandle, bookmark, star, storefront, footsteps, trashOutline } from 'ionicons/icons';
 import { localDateKey, noticePath, noticeText, uiLocale, type SocialNotice, type SocialNoticeKind } from '@vitamate/domain';
 import { NOTICE_EVENT } from '../services/inbox';
 import { listenLive } from '../services/live';
 import { networkApi } from '../services/network';
 import type { SocialState } from '../state/useSocial';
 import { useRemote } from './data';
+import { errorText } from '../services/errorText';
+import { SwipeRow } from './SwipeRow';
 import { LoadError, NavBar, Skeleton, useToast } from './page';
 import { ago } from './PostCard';
 import { FriendRequestsRow } from './Requests';
@@ -28,8 +30,12 @@ export function NoticesPage({ social }: { social: SocialState }) {
   const router = useIonRouter();
   const [say, toast] = useToast();
   const [settings, setSettings] = useState(false);
-  const { data, error, refresh } = useRemote(`notices:${social.userId}`, networkApi.notices);
+  const { data, error, refresh, update } = useRemote(`notices:${social.userId}`, networkApi.notices);
   const [visible, setVisible] = useState(false);
+  /** Lo borrado no vuelve a verse aunque una respuesta anterior todavía lo traiga. */
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const [opened, setOpened] = useState('');
+  const [emptying, setEmptying] = useState<0 | 1 | 2>(0);
   const { check } = social;
   useIonViewDidEnter(() => { setVisible(true); void refresh(); });
   useIonViewDidLeave(() => setVisible(false));
@@ -37,17 +43,25 @@ export function NoticesPage({ social }: { social: SocialState }) {
   useEffect(() => { if (visible && data?.some(({ read }) => !read)) void networkApi.readNotices().then(check).catch(() => undefined); }, [visible, data, check]);
   useEffect(() => visible ? listenLive(({ event }) => { if (event === 'poll') void refresh(); }) : undefined, [visible, refresh]);
   const incoming = social.overview?.incoming ?? [];
-  const list = data?.filter((notice) => !(notice.kind === 'request' && incoming.some(({ id }) => id === notice.actor.id))) ?? [];
-  const row = (notice: SocialNotice) => <button type="button" key={notice.id} className={`notice-row${notice.read ? '' : ' is-new'}`} onClick={() => router.push(notice.kind === 'request' ? `/social/persona/${notice.actor.id}` : noticePath(notice))}><span className="notice-face"><Avatar person={notice.actor} size={46} /><i style={{ background: (ART[notice.kind] ?? ART.accepted).tone }}><IonIcon icon={(ART[notice.kind] ?? ART.accepted).icon} /></i></span><span><strong translate="no">{notice.actor.name}<Verified person={notice.actor} /></strong><small translate="no">{noticeText(notice, uiLocale() === 'en-US')}</small></span><time>{ago(notice.createdAt)}</time></button>;
+  const list = data?.filter((notice) => !gone.has(notice.id) && !(notice.kind === 'request' && incoming.some(({ id }) => id === notice.actor.id))) ?? [];
+  const erase = async (ids: string[], action: () => Promise<unknown>) => {
+    setOpened('');
+    setGone((current) => new Set([...current, ...ids]));
+    try { await action(); update((current) => current.filter(({ id }) => !ids.includes(id))); void check(); return true; } catch (reason) { setGone((current) => new Set([...current].filter((id) => !ids.includes(id)))); say(errorText(reason)); return false; }
+  };
+  const empty = async () => { if (data?.length && await erase(data.map(({ id }) => id), () => networkApi.emptyNotices(data[0].createdAt))) say('Notificaciones vaciadas.'); };
+  const row = (notice: SocialNotice) => <SwipeRow key={notice.id} open={opened === notice.id} onOpen={(open) => setOpened(open ? notice.id : '')} onDelete={() => void erase([notice.id], () => networkApi.deleteNotice(notice.id))}><button type="button" className={`notice-row${notice.read ? '' : ' is-new'}`} onClick={() => router.push(notice.kind === 'request' ? `/social/persona/${notice.actor.id}` : noticePath(notice))}><span className="notice-face"><Avatar person={notice.actor} size={46} /><i style={{ background: (ART[notice.kind] ?? ART.accepted).tone }}><IonIcon icon={(ART[notice.kind] ?? ART.accepted).icon} /></i></span><span><strong translate="no">{notice.actor.name}<Verified person={notice.actor} /></strong><small translate="no">{noticeText(notice, uiLocale() === 'en-US')}</small></span><time>{ago(notice.createdAt)}</time></button></SwipeRow>;
   const fresh = list.filter(({ read }) => !read);
   const old = list.filter(({ read }) => read);
   return <IonPage className="app-page"><IonContent fullscreen>
     <IonRefresher slot="fixed" onIonRefresh={(event) => void refresh().finally(() => event.detail.complete())}><IonRefresherContent /></IonRefresher>
-    <main className="page-shell sub-page"><NavBar title="Avisos"><button type="button" aria-label="Ajustes de amigos" onClick={() => setSettings(true)}><IonIcon icon={settingsOutline} /></button></NavBar>
+    <main className="page-shell sub-page"><NavBar title="Avisos">{list.length > 0 && <button type="button" aria-label="Vaciar notificaciones" onClick={() => { setOpened(''); setEmptying(1); }}><IonIcon icon={trashOutline} /></button>}<button type="button" aria-label="Ajustes de amigos" onClick={() => setSettings(true)}><IonIcon icon={settingsOutline} /></button></NavBar>
       <FriendRequestsRow social={social} onOpen={() => router.push('/social/solicitudes')} />
       {!data ? error ? <LoadError text={error} onRetry={() => void refresh()} /> : <Skeleton rows={5} /> : !list.length ? <section className="empty-state"><span className="social-empty-icon"><IonIcon icon={notificationsOutline} /></span><h2>Sin novedades</h2><p>Aquí verás retos, me gusta y comentarios.</p></section>
         : <>{fresh.length > 0 && <section className="notice-list"><h2>Nuevos</h2>{fresh.map(row)}</section>}{['Hoy', 'Últimos 7 días', 'Antes'].map((name) => { const part = old.filter(({ createdAt }) => when(createdAt) === name); return part.length > 0 && <section className="notice-list" key={name}><h2>{name}</h2>{part.map(row)}</section>; })}</>}
     </main></IonContent>
+    <IonAlert isOpen={emptying === 1} header="¿Vaciar tus notificaciones?" message="Se quitan todas las de esta lista. Tus mensajes y solicitudes de amistad se quedan." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Continuar', role: 'confirm' }]} onDidDismiss={({ detail }) => setEmptying(detail.role === 'confirm' ? 2 : 0)} />
+    <IonAlert isOpen={emptying === 2} header="¿Seguro?" message="Ya no se pueden recuperar." buttons={[{ text: 'Cancelar', role: 'cancel' }, { text: 'Vaciar todo', role: 'destructive' }]} onDidDismiss={({ detail }) => { setEmptying(0); if (detail.role === 'destructive') void empty(); }} />
     <Sheet open={settings} onClose={() => setSettings(false)}><SocialSettings social={social} onMessage={say} onClose={() => setSettings(false)} /></Sheet>{toast}</IonPage>;
 }
 

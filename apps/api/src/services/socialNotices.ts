@@ -3,7 +3,7 @@ import { deactivateNotificationDevice, notificationDevicesForUser } from '../rep
 import { networkRepository } from '../repositories/networkRepository.js';
 import { config } from '../config.js';
 import { apnsConfigured, deadToken, sendApplePush, sendCallPush } from './apns.js';
-import { callKey, callKeyOwner } from './callKey.js';
+import { callKey, callKeyOwner, messageKey, messageKeyOwner } from './callKey.js';
 import { callSocial } from '../repositories/socialRepository.js';
 import { requireSupabase } from './supabase.js';
 
@@ -34,8 +34,9 @@ export async function pushPending(recipients: string[]): Promise<void> {
       await Promise.all(notices.flatMap((notice) => devices.map(async (device) => {
         const { title, body, path, thread } = phoneNotice(notice, english);
         const reply = replyTarget(notice);
+        const receipt = notice.kind === 'message' && notice.entity ? { message: notice.entity, key: messageKey(callSecret(), recipient, notice.entity) } : null;
         // Un teléfono que falla no repite el aviso en los demás.
-        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, reply, badge: counts.notices + counts.chats, id: `social.${notice.id}` }).catch((error: Error) => ({ status: 0, reason: error.message }));
+        const result = await sendApplePush({ token: device.token, environment: device.environment, title, body, path, thread, reply, receipt, badge: counts.notices + counts.chats, id: `social.${notice.id}` }).catch((error: Error) => ({ status: 0, reason: error.message }));
         if (result.status === 200) accepted.add(notice.id);
         if (deadToken(result)) await deactivateNotificationDevice(device.id);
       })));
@@ -48,6 +49,9 @@ export async function pushPending(recipients: string[]): Promise<void> {
 const callSecret = (): string => { if (!config.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Falta la llave del servidor.'); return config.SUPABASE_SERVICE_ROLE_KEY; };
 /** De quién es la llave que el teléfono recibió con la llamada. */
 export const phoneOwner = (key: unknown, callId: string): string | null => config.SUPABASE_SERVICE_ROLE_KEY ? callKeyOwner(callSecret(), key, callId) : null;
+
+/** De quién es la llave que llegó con la notificación de ese mensaje. */
+export const receiptOwner = (key: unknown, message: string): string | null => config.SUPABASE_SERVICE_ROLE_KEY ? messageKeyOwner(callSecret(), key, message) : null;
 
 /** Suena en los teléfonos como llamada. Dice si Apple aceptó al menos uno. */
 async function ringPhones(callee: string, call: { call: string; name: string; key?: string; ended?: boolean }, lives: number): Promise<boolean> {

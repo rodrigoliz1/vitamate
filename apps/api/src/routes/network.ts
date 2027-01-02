@@ -7,7 +7,7 @@ import { socialError } from '../repositories/socialRepository.js';
 import { allowPersistentRequest } from '../services/rateLimit.js';
 import { confirmSealed, confirmVideo, fileLink, readFile, removePhotos, storePhoto, sealedTicket, sweepUnused, videoTicket, voiceTicket, withPhotos } from '../services/socialMedia.js';
 import { searchSongs } from '../services/songSearch.js';
-import { phoneNotice, pushPending } from '../services/socialNotices.js';
+import { phoneNotice, pushPending, receiptOwner } from '../services/socialNotices.js';
 import { assertRunCard, runCardSchema } from '../services/runShare.js';
 import { assertSellable } from './shop.js';
 import { id, socialMember, today, tooMany } from './social.js';
@@ -398,7 +398,7 @@ export async function networkRoutes(app: FastifyInstance) {
   // Mensajes
   app.get('/v1/social/chats', async (request) => {
     const user = await socialMember(request, 'read');
-    const [chats] = await Promise.all([network.chats(user), network.purgeTemporary().then(removePhotos).catch(() => undefined)]);
+    const [chats] = await Promise.all([network.chats(user), network.receive(user), network.purgeTemporary().then(removePhotos).catch(() => undefined)]);
     return { chats: await withPhotos(chats) };
   });
   // Mensajes de quien todavía no es amigo: se leen sin que se entere y se aceptan o se rechazan.
@@ -557,13 +557,34 @@ export async function networkRoutes(app: FastifyInstance) {
     await removePhotos(await network.deleteMessage(await socialMember(request, 'message', 60), param(request)));
     return { deleted: true };
   });
+  // Sólo para quien lo pide: la otra persona lo conserva.
+  app.post('/v1/social/messages/:id/hide', async (request) => {
+    await network.hideMessage(await socialMember(request, 'message', 60), param(request));
+    return { hidden: true };
+  });
+  // Lo avisa el iPhone al recibir la notificación, con la app cerrada y sin sesión a la mano.
+  app.post('/v1/social/received', async (request) => {
+    const { message } = z.object({ message: id }).parse(request.body);
+    const owner = receiptOwner(request.headers['x-message-key'], message);
+    if (!owner) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
+    if (!await allowPersistentRequest(`social:received:${owner}`, 120)) throw tooMany();
+    await network.receiveMessage(owner, message);
+    return { received: true };
+  });
 
   // Avisos
   app.get('/v1/social/notices', async (request) => ({ notices: await withPhotos(await network.notices(await socialMember(request, 'read'))) }));
   app.post('/v1/social/notices/read', async (request) => { await network.readNotices(await socialMember(request, 'read')); return { read: true }; });
+  app.delete('/v1/social/notices/:id', async (request) => { await network.deleteNotices(await socialMember(request, 'notices', 120), param(request), null); return { deleted: true }; });
+  // Vaciar: hasta el más nuevo que la persona tenía a la vista.
+  app.delete('/v1/social/notices', async (request) => {
+    const { until } = z.object({ until: z.string().datetime({ offset: true }) }).parse(request.query);
+    await network.deleteNotices(await socialMember(request, 'notices', 120), null, until);
+    return { deleted: true };
+  });
   app.post('/v1/social/notices/claim', async (request) => {
     const user = await socialMember(request, 'claim', 60);
-    const [notices, counts] = await Promise.all([network.claimNotices(user, z.object({ lease: z.boolean().default(false) }).parse(request.body ?? {}).lease), network.counts(user)]);
+    const [notices, counts] = await Promise.all([network.claimNotices(user, z.object({ lease: z.boolean().default(false) }).parse(request.body ?? {}).lease), network.counts(user), network.receive(user)]);
     return { notices: await withPhotos(notices), counts };
   });
 
@@ -589,7 +610,7 @@ export async function networkRoutes(app: FastifyInstance) {
     if (!await allowPersistentRequest(`social:inbox:${key.slice(0, 32)}`, 20)) throw tooMany();
     const owner = await network.inboxUser(key);
     if (!owner) throw Object.assign(new Error('Inicia sesión para continuar.'), { statusCode: 401, code: 'AUTH_REQUIRED' });
-    const [notices, counts] = await Promise.all([network.claimNotices(owner.userId, request.headers['x-vitamate-confirm'] === '1'), network.counts(owner.userId)]);
+    const [notices, counts] = await Promise.all([network.claimNotices(owner.userId, request.headers['x-vitamate-confirm'] === '1'), network.counts(owner.userId), network.receive(owner.userId)]);
     return { notices: notices.map((notice) => phoneNotice(notice, owner.english)), badge: counts.notices + counts.chats };
   });
   app.post('/v1/social/inbox/shown', async (request) => {

@@ -69,12 +69,14 @@ export function sendApplePush(input: {
   nudge?: string;
   /** Se puede contestar sin abrir la app. */
   reply?: { chat: string; temporary: boolean } | null;
+  /** El teléfono confirma que le llegó, aunque la app esté cerrada. */
+  receipt?: { message: string; key: string } | null;
 }): Promise<PushResult> {
   return push(input, {
     'apns-topic': config.APNS_BUNDLE_ID,
     'apns-push-type': 'alert',
     ...(input.id ? { 'apns-collapse-id': input.id } : {}),
-  }, { aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-vita.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.reply ? { category: 'vitamate.message' } : {}), ...(input.badge === undefined ? {} : { badge: input.badge }) }, path: input.path ?? '/hoy', ...(input.nudge ? { nudge: input.nudge } : {}), ...(input.reply ?? {}) }, input.lives);
+  }, { aps: { alert: { title: input.title, body: input.body }, sound: 'vitamate-vita.caf', 'thread-id': input.thread ?? 'vitamate.coach', ...(input.reply ? { category: 'vitamate.message' } : {}), ...(input.badge === undefined ? {} : { badge: input.badge }), ...(input.receipt ? { 'mutable-content': 1 } : {}) }, path: input.path ?? '/hoy', ...(input.nudge ? { nudge: input.nudge } : {}), ...(input.reply ?? {}), ...(input.receipt ? { receipt: input.receipt } : {}) }, input.lives);
 }
 
 /** Aviso de llamada: abre la app en segundo plano y el iPhone suena como con cualquier llamada. */

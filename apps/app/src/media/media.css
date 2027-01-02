@@ -217,7 +217,6 @@
 .sticker-grid button:active { transform: scale(.96); }
 .sticker-grid button:disabled { opacity: .4; }
 .sticker-grid ion-icon { color: var(--accent-text); font-size: 1.75rem; }
-.pill-button.is-wide { width: 100%; min-height: 50px; margin-top: 8px; }
 
 /* ---------- Visor de historias ---------- */
 .story-viewer { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; overflow: clip; padding-top: var(--safe-top); color: white; background: #0b0d0e; will-change: transform; -webkit-user-select: none; user-select: none; }

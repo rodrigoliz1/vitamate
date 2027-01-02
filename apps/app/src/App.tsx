@@ -1,6 +1,6 @@
 import { errorText } from './services/errorText';
 import { keepLocal } from './services/keep';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, Route, useLocation } from 'react-router-dom';
 import { IonApp, IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs, setupIonicReact, useIonViewWillEnter } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
@@ -87,7 +87,9 @@ import { useCycle } from './state/useCycle';
 import { usePrivate } from './state/usePrivate';
 import { useCoachWeek } from './state/useCoachWeek';
 import { Recover } from './components/Recover';
-import { later } from './components/later';
+import { bringPages, later } from './components/later';
+import { glide } from './components/glide';
+import { warmSocial } from './social/warm';
 import type { NewActivity } from './social/ActivityForm';
 import './App.css';
 import './features.css';
@@ -177,7 +179,7 @@ const CycleSettingsPage = later(() => import('./cycle/Settings').then((m) => m.C
 const CalendarioPage = later(() => import('./pages/Calendario').then((m) => m.CalendarioPage));
 
 // El teclado lo gobierna nativePlatform.ts; la ayuda de Ionic sumaría un segundo desplazamiento.
-setupIonicReact({ mode: 'ios', scrollAssist: false, scrollPadding: false, inputBlurring: false });
+setupIonicReact({ mode: 'ios', scrollAssist: false, scrollPadding: false, inputBlurring: false, navAnimation: glide });
 
 const pendingProfileStorageKey = 'vitamate.pending-signup-profile.v1';
 const pendingEmailStorageKey = 'vitamate.pending-signup-email.v1';
@@ -207,7 +209,7 @@ const App: React.FC = () => {
 const Kept = ({ render }: { render(): React.ReactNode }) => {
   const entered = useRef(false);
   const [, redraw] = useState(0);
-  useIonViewWillEnter(() => { if (entered.current) redraw((count) => count + 1); entered.current = true; });
+  useIonViewWillEnter(() => { if (entered.current) startTransition(() => redraw((count) => count + 1)); entered.current = true; });
   return <>{render()}</>;
 };
 /** Cambiar de pantalla no vuelve a dibujar las que quedaron abiertas detrás: sólo se dibujan si cambian sus datos o al entrar. */
@@ -425,6 +427,11 @@ const AppContent: React.FC<{ onReady(ready: boolean): void; splashGone: boolean 
   // BrandSplash cubre la pantalla mientras no se sabe a dónde ir.
   const loaded = actions.cloud.sessionReady && (!actions.cloud.email || actions.cloud.snapshotReady || actions.cloud.failed);
   useEffect(() => { onReady(loaded); }, [loaded, onReady]);
+  // Con la primera pantalla a la vista se traen las demás: al tocarlas ya están.
+  const settled = Boolean(splashGone && snapshot.profile && snapshot.planSelectionCompleted);
+  useEffect(() => { if (!settled) return undefined; let stop = () => undefined as void; const timer = window.setTimeout(() => { stop = bringPages(); }, 900); return () => { window.clearTimeout(timer); stop(); }; }, [settled]);
+  const socialId = settled ? social.overview?.me?.id : undefined;
+  useEffect(() => { if (!socialId) return undefined; let stop = () => undefined as void; const timer = window.setTimeout(() => { stop = warmSocial(socialId); }, 1_200); return () => { window.clearTimeout(timer); stop(); }; }, [socialId]);
   if (!actions.cloud.sessionReady) return <IonApp />;
   if (!actions.cloud.email)
     return (

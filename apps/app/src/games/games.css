@@ -3,9 +3,6 @@
 .game-section { margin-top: 30px; }
 .game-section > h2, .play-card > h2, .match-lobby h2 { margin: 0 0 10px; font-size: 1.1875rem; font-weight: 650; letter-spacing: -.01em; }
 .game-note { margin: -6px 0 12px; color: var(--vita-muted); font-size: .9375rem; }
-.pill-button.is-wide { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; border-radius: 25px; font-size: 1.0625rem; }
-.pill-button.is-wide ion-icon { margin: 0; }
-.nav-title h1 > small { display: block; overflow: hidden; color: var(--vita-muted); font-size: .8125rem; font-weight: 500; text-overflow: ellipsis; }
 .game-clock { align-self: center; color: var(--vita-muted); font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ---------- Piezas ---------- */
@@ -83,7 +80,7 @@
 
 /* ---------- Página de un juego ---------- */
 .game-hero { display: grid; gap: 14px; } .game-hero .game-cover { aspect-ratio: 1.75; border-radius: 28px; } .game-hero h2 { margin: 0; font-size: 1.625rem; letter-spacing: -.02em; text-wrap: balance; } .game-hero p { margin: 4px 0 0; color: var(--vita-muted); }
-.play-card { margin-top: 16px; padding: 18px; border-radius: 24px; background: var(--card); box-shadow: var(--vita-shadow); } .play-card > p { margin: -4px 0 14px; color: var(--vita-muted); font-size: .9375rem; } .play-card h3, .social-form h3 { margin: 16px 0 8px; font-size: .9375rem; font-weight: 600; } .play-card .is-wide { margin-top: 16px; } .play-card .slide-tabs button { min-height: 42px; }
+.play-card { margin-top: 16px; padding: 18px; border-radius: 24px; background: var(--card); box-shadow: var(--vita-shadow); } .play-card > p { margin: -4px 0 14px; color: var(--vita-muted); font-size: .9375rem; } .play-card h3, .social-form:has(.invite-list) h3 { margin: 16px 0 8px; font-size: .9375rem; font-weight: 600; } .play-card .is-wide { margin-top: 16px; } .play-card .slide-tabs button { min-height: 42px; }
 .resume-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin-top: 16px; padding: 10px 16px; border: 0; border-radius: 20px; color: var(--on-action); background: var(--vita-action); text-align: left; } .resume-row span { display: grid; flex: 1; } .resume-row > ion-icon:first-child { font-size: 1.5rem; } .game-page > .match-list { margin-top: 16px; }
 .tally { display: grid; grid-template-columns: repeat(4, 1fr); margin: 22px 0 0; text-align: center; } .tally dt { color: var(--vita-muted); font-size: .8125rem; } .tally dd { margin: 2px 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .invite-list { display: grid; max-height: 46vh; overflow-y: auto; } .invite-list button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 4px; border: 0; color: var(--vita-ink); background: none; text-align: left; } .invite-list button:disabled { opacity: .45; } .invite-list span:not([class]) { display: grid; flex: 1; min-width: 0; } .invite-list small { color: var(--vita-muted); } .invite-list i { width: 26px; height: 26px; border: 2px solid var(--fill-strong); border-radius: 50%; } .invite-list [aria-pressed='true'] i { border: 8px solid var(--vita-action); background: var(--on-action); } .social-form .is-wide { margin-top: 20px; }

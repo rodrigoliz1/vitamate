@@ -6,10 +6,25 @@ import { forgetOutbox } from './outbox';
 
 /** Lo último que respondió el servidor, para abrir cada pantalla sin espera. */
 const cache = new Map<string, unknown>();
-export const forgetSocial = (): void => { cache.clear(); links.clear(); forgetOutbox(); forgetSealed(); };
+/** Cambia al salir de la cuenta: lo que se pidió antes ya no se guarda. */
+let age = 0;
+export const forgetSocial = (): void => { age += 1; cache.clear(); links.clear(); forgetOutbox(); forgetSealed(); };
 
 /** Mientras se abre la sesión no hay a quién preguntarle: la pantalla sigue cargando y se vuelve a pedir al cambiar la clave. */
 export const waiting = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
+/** Trae por adelantado lo que una pantalla va a pedir, si todavía no está. Un tropiezo no se avisa: la pantalla lo pide al abrirse. */
+export async function warm<T>(key: string, load: () => Promise<T>): Promise<T | null> {
+  const known = cache.get(key) as T | undefined;
+  if (known) return known;
+  const mine = age;
+  try {
+    const data = await load();
+    if (mine !== age) return null;
+    if (!cache.has(key)) cache.set(key, data);
+    return data;
+  } catch { return null; }
+}
 
 /** Con `join`, lo que llega se une a lo que ya se había cargado en vez de reemplazarlo. */
 export function useRemote<T>(key: string, load: () => Promise<T>, join?: (known: T, fresh: T) => T) {

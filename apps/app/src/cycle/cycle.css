@@ -41,7 +41,7 @@
 .cyc-quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .cyc-page .cyc-quick .pill-button { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 7px; min-height: 48px; border-radius: 24px; }
 .pill-button.is-flow { color: var(--cyc-flow-text); background: var(--cyc-flow-soft); }
-.pill-button.is-danger { color: #fff; background: #b3392f; }
+.pill-button.is-erase { color: #fff; background: #b3392f; }
 .cyc-card > strong { font-size: 1.0625rem; }
 .cyc-card > small, .cyc-origin { color: var(--vita-muted); font-size: .875rem; }
 .cyc-card ul, .cyc-urgent ul { display: grid; gap: 7px; margin: 0; padding-left: 1.1em; line-height: 1.4; }
