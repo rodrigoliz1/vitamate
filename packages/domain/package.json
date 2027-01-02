@@ -20,5 +20,8 @@
   "devDependencies": {
     "tsx": "^4.19.3",
     "typescript": "^5.3.3"
+  },
+  "dependencies": {
+    "ts-fsrs": "5.4.2"
   }
 }
